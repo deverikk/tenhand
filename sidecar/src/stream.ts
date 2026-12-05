@@ -1,4 +1,5 @@
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { baseOptions } from "./claude.ts";
 
 const readOnlyTools = ["Read", "Glob", "Grep"];
 const prompt = process.argv[2] ?? "Look at package.json in this folder and tell me in one sentence what this package is.";
@@ -53,7 +54,7 @@ function print(message: SDKMessage) {
 
 for await (const message of query({
   prompt,
-  options: { tools: readOnlyTools, allowedTools: readOnlyTools, maxTurns: 5 },
+  options: { ...baseOptions(process.cwd()), tools: readOnlyTools, allowedTools: readOnlyTools, maxTurns: 5 },
 })) {
   print(message);
 }

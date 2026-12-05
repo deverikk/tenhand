@@ -7,6 +7,7 @@
   "scripts": {
     "say-hi": "node src/say-hi.ts",
     "stream": "node src/stream.ts",
+    "check-claude-md": "node src/check-claude-md.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
