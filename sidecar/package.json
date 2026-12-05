@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "start": "node src/main.ts",
+    "build": "node scripts/build.ts",
     "check-claude-md": "node src/check-claude-md.ts",
     "typecheck": "tsc --noEmit"
   },
