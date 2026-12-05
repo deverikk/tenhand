@@ -1,4 +1,4 @@
 import type { Feature } from "../core";
-import { welcomeFeature } from "./welcome";
+import { sessionFeature } from "./session";
 
-export const builtinFeatures: Feature[] = [welcomeFeature];
+export const builtinFeatures: Feature[] = [sessionFeature];

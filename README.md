@@ -6,19 +6,23 @@
 
 - **Tauri 2** (Rust core, WebView2)
 - **SolidJS + TypeScript** frontend (Vite)
-- Node sidecar hosting the **Claude Agent SDK**
+- A sidecar that hosts the **Claude Agent SDK**, compiled to a single exe with Bun
 
 ## Develop
 
-Prerequisites: Rust (MSVC toolchain), Node LTS, Visual Studio Build Tools with the
-Windows SDK, WebView2, and a logged-in `claude` CLI.
+Prerequisites: Rust (MSVC toolchain), Node 26, Bun, Visual Studio Build Tools with the
+Windows SDK, WebView2, and Claude Code installed and logged in (`claude` on `PATH`).
 
 ```bash
 npm install
-npm run tauri dev     # run the app with hot reload
+npm install --prefix sidecar
+npm run tauri dev     # build the sidecar, then run the app with hot reload
 npm run typecheck     # TypeScript check
 npm run tauri build   # release build + installer
 ```
+
+The sidecar can also run on its own with Node: `npm start --prefix sidecar`, then send it
+JSON commands, one per line, on stdin.
 
 ## Layout
 
@@ -26,7 +30,8 @@ npm run tauri build   # release build + installer
 src/            SolidJS frontend
   core/         plugin-ready core: command registry, event bus, pane registry
   features/     built-in features; each registers itself into the core
-src-tauri/      Rust core (Tauri)
+src-tauri/      Rust core (Tauri); spawns the sidecar and forwards its events
+sidecar/        agent host: JSON commands on stdin, JSON events on stdout
 ```
 
 Built-in features register commands, panes and event handlers the same way a

@@ -5,17 +5,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "vite",
     "dev": "vite",
     "build": "vite build",
+    "build:sidecar": "npm run build --prefix sidecar",
     "typecheck": "tsc --noEmit",
-    "serve": "vite preview",
     "tauri": "tauri"
   },
   "license": "Apache-2.0",
   "dependencies": {
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2",
     "solid-js": "^1.9.3"
   },
   "devDependencies": {
