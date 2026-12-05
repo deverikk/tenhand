@@ -1,0 +1,10 @@
+/* @refresh reload */
+import { render } from "solid-js/web";
+import { activateFeature, events } from "./core";
+import { builtinFeatures } from "./features";
+import App from "./App";
+
+for (const feature of builtinFeatures) activateFeature(feature);
+events.emit("app.ready", { features: builtinFeatures.map((f) => f.id) });
+
+render(() => <App />, document.getElementById("root") as HTMLElement);
