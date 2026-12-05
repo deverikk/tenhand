@@ -2,13 +2,14 @@ use std::{sync::Mutex, time::Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Manager, async_runtime};
+use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
 use tauri_plugin_shell::{
     ShellExt,
     process::{CommandChild, CommandEvent},
 };
 
 const SIDECAR: &str = "navarch-sidecar";
+const EVENT_CHANNEL: &str = "sidecar://event";
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "type")]
@@ -22,14 +23,17 @@ pub enum Command {
         prompt: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_turns: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tools: Option<Vec<String>>,
     },
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {
     #[serde(rename = "type")]
     pub kind: String,
     pub v: u32,
+    pub ts: u64,
     pub payload: Value,
 }
 
@@ -97,60 +101,34 @@ fn handle(app: &AppHandle, event: Event, ping_sent: &mut Option<Instant>) {
                 Err(error) => eprintln!("[sidecar] ping failed: {error}"),
             }
         }
-        "pong" => {
-            match ping_sent.take() {
-                Some(sent) => println!("[sidecar] pong {} in {:?}", event.payload, sent.elapsed()),
-                None => println!("[sidecar] pong {}", event.payload),
-            }
-            if let Ok(prompt) = std::env::var("NAVARCH_PROMPT") {
-                start_dev_session(app, prompt);
-            }
-        }
-        "session.message" => print_message(&event.payload),
-        "session.ended" => println!("[session] ended {}", event.payload),
-        _ => println!("[sidecar] {} {}", event.kind, event.payload),
-    }
-}
-
-fn start_dev_session(app: &AppHandle, prompt: String) {
-    let cwd = std::env::current_dir()
-        .map(|dir| dir.display().to_string())
-        .unwrap_or_else(|_| ".".into());
-    let start = Command::SessionStart {
-        session_id: "dev".into(),
-        cwd,
-        prompt,
-        max_turns: Some(1),
-    };
-    if let Err(error) = app.state::<Sidecar>().send(&start) {
-        eprintln!("[session] start failed: {error}");
-    }
-}
-
-fn print_message(payload: &Value) {
-    let message = &payload["message"];
-    match message["type"].as_str() {
-        Some("system") if message["subtype"] == "init" => {
-            println!(
-                "[session] init model={} cwd={}",
-                message["model"], message["cwd"]
-            );
-        }
-        Some("assistant") => {
-            let blocks = message["message"]["content"]
-                .as_array()
-                .into_iter()
-                .flatten();
-            for text in blocks.filter_map(|block| block["text"].as_str()) {
-                println!("[claude] {text}");
-            }
-        }
-        Some("result") => println!(
-            "[session] result {} in {} turns, {} ms",
-            message["subtype"], message["num_turns"], message["duration_ms"]
-        ),
+        "pong" => match ping_sent.take() {
+            Some(sent) => println!("[sidecar] pong {} in {:?}", event.payload, sent.elapsed()),
+            None => println!("[sidecar] pong {}", event.payload),
+        },
         _ => {}
     }
+    if let Err(error) = app.emit(EVENT_CHANNEL, &event) {
+        eprintln!("[sidecar] could not forward {}: {error}", event.kind);
+    }
+}
+
+#[tauri::command]
+pub fn start_session(
+    session_id: String,
+    prompt: String,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    let cwd = std::env::current_dir()
+        .map_err(|e| e.to_string())?
+        .display()
+        .to_string();
+    sidecar.send(&Command::SessionStart {
+        session_id,
+        cwd,
+        prompt,
+        max_turns: None,
+        tools: Some(Vec::new()),
+    })
 }
 
 pub fn kill(app: &AppHandle) {

@@ -4,7 +4,7 @@ import { panes } from "./core";
 import "./App.css";
 
 function App() {
-  const active = () => panes.get("welcome") ?? panes.all()[0];
+  const active = () => panes.get("session") ?? panes.all()[0];
 
   return (
     <main class="shell">
