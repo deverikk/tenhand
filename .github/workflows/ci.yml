@@ -50,6 +50,17 @@ jobs:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: sidecar/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+      - name: Build sidecar
+        working-directory: sidecar
+        run: |
+          npm ci
+          npm run build
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
