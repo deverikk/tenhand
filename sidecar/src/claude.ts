@@ -1,0 +1,23 @@
+import { existsSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import type { Options, SettingSource } from "@anthropic-ai/claude-agent-sdk";
+
+export const settingSources: SettingSource[] = ["user", "project", "local"];
+
+export function findClaudeExecutable(): string {
+  const override = process.env.NAVARCH_CLAUDE_PATH;
+  if (override) {
+    if (!existsSync(override)) throw new Error(`NAVARCH_CLAUDE_PATH does not exist: ${override}`);
+    return override;
+  }
+  const name = process.platform === "win32" ? "claude.exe" : "claude";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    const candidate = join(dir, name);
+    if (dir && existsSync(candidate)) return candidate;
+  }
+  throw new Error("Claude Code executable not found on PATH; set NAVARCH_CLAUDE_PATH");
+}
+
+export function baseOptions(cwd: string): Options {
+  return { cwd, pathToClaudeCodeExecutable: findClaudeExecutable(), settingSources };
+}
