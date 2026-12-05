@@ -41,6 +41,11 @@ function SessionPane() {
   const [detail, setDetail] = createSignal("");
 
   const sub = events.on("sidecar.event", ({ payload: event }) => {
+    if (event.type === "sidecar.exited" && status() === "running") {
+      setStatus("failed");
+      setDetail("the sidecar stopped unexpectedly");
+      return;
+    }
     if (!sessionId() || event.payload.sessionId !== sessionId()) return;
     const message = event.payload.message;
 

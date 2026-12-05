@@ -1,7 +1,10 @@
-use std::{sync::Mutex, time::Instant};
+use std::{
+    sync::Mutex,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
 use tauri_plugin_shell::{
     ShellExt,
@@ -79,6 +82,8 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
                 CommandEvent::Error(error) => eprintln!("[sidecar:error] {error}"),
                 CommandEvent::Terminated(status) => {
                     eprintln!("[sidecar] exited with code {:?}", status.code);
+                    app.state::<Sidecar>().0.lock().unwrap().take();
+                    forward(&app, &exited_event(status.code));
                     break;
                 }
                 _ => {}
@@ -107,8 +112,24 @@ fn handle(app: &AppHandle, event: Event, ping_sent: &mut Option<Instant>) {
         },
         _ => {}
     }
-    if let Err(error) = app.emit(EVENT_CHANNEL, &event) {
+    forward(app, &event);
+}
+
+fn forward(app: &AppHandle, event: &Event) {
+    if let Err(error) = app.emit(EVENT_CHANNEL, event) {
         eprintln!("[sidecar] could not forward {}: {error}", event.kind);
+    }
+}
+
+fn exited_event(code: Option<i32>) -> Event {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    Event {
+        kind: "sidecar.exited".into(),
+        v: 0,
+        ts,
+        payload: json!({ "code": code }),
     }
 }
 
