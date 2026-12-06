@@ -205,14 +205,19 @@ fn exited_event(code: Option<i32>, error: Option<String>, restarting: bool) -> E
 #[tauri::command]
 pub fn start_session(
     session_id: String,
-    cwd: String,
+    cwd: Option<String>,
     prompt: String,
     resume: bool,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
-    if !Path::new(&cwd).is_dir() {
-        return Err(format!("The folder {cwd} doesn't exist anymore."));
-    }
+    let cwd = match cwd {
+        Some(cwd) if !Path::new(&cwd).is_dir() => {
+            return Err(format!("The folder {cwd} doesn't exist anymore."));
+        }
+        Some(cwd) => cwd,
+        None => crate::folders::scratch_folder(&app, &session_id)?,
+    };
     sidecar.send(&Command::SessionStart {
         session_id,
         cwd,

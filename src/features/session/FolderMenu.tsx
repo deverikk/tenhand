@@ -7,6 +7,7 @@ interface FolderMenuProps {
   recent: string[];
   home: string;
   locked: boolean;
+  sessionPath: string;
   checkFolders(paths: string[]): Promise<boolean[]>;
   onSelect(path: string): void;
   onClear(): void;
@@ -169,16 +170,15 @@ export function FolderMenu(props: FolderMenuProps) {
       <button
         type="button"
         class="folder"
-        classList={{ missing: !props.folder }}
         ref={trigger}
         aria-haspopup="menu"
         aria-expanded={open()}
-        title={props.folder || undefined}
-        aria-label={props.folder ? `Working folder: ${folderName(props.folder)}` : "Choose a working folder"}
+        title={props.folder || "No folder: Claude works in a private scratch folder"}
+        aria-label={props.folder ? `Working folder: ${folderName(props.folder)}` : "Working folder: none"}
         onClick={toggle}
       >
         <FolderIcon />
-        <span>{props.folder ? folderName(props.folder) : "Choose folder"}</span>
+        <span>{props.folder ? folderName(props.folder) : "No folder"}</span>
         <svg class="folder-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
         </svg>
@@ -190,16 +190,22 @@ export function FolderMenu(props: FolderMenuProps) {
             fallback={
               <>
                 <p class="menu-note">
-                  <span class="menu-path">{props.folder}</span>
-                  This session stays in the folder it started in.
+                  <Show when={props.sessionPath}>
+                    <span class="menu-path">{props.sessionPath}</span>
+                  </Show>
+                  {props.folder
+                    ? "This session stays in the folder it started in."
+                    : "No folder was chosen, so this chat has its own scratch folder."}
                 </p>
-                <div class="menu-sep" role="separator" />
-                <button type="button" role="menuitem" class="menu-item" onClick={() => pick(props.onReveal)}>
-                  Show in File Explorer
-                </button>
-                <button type="button" role="menuitem" class="menu-item" onClick={copy}>
-                  {copied() ? "Copied" : "Copy path"}
-                </button>
+                <Show when={props.sessionPath}>
+                  <div class="menu-sep" role="separator" />
+                  <button type="button" role="menuitem" class="menu-item" onClick={() => pick(props.onReveal)}>
+                    Show in File Explorer
+                  </button>
+                  <button type="button" role="menuitem" class="menu-item" onClick={copy}>
+                    {copied() ? "Copied" : "Copy path"}
+                  </button>
+                </Show>
               </>
             }
           >
