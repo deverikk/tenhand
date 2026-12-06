@@ -1,4 +1,4 @@
-import { createSignal, Match, Show, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { highlight } from "./highlight";
 import { toolLabel } from "./tools";
 
@@ -71,12 +71,10 @@ function ToolDetails(props: { tool: ToolCall }) {
   );
 }
 
-export function ToolCard(props: { tool: ToolCall }) {
-  const [open, setOpen] = createSignal(false);
-
+export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): void }) {
   return (
-    <div class="tool" classList={{ open: open() }} data-status={props.tool.status}>
-      <button type="button" class="tool-head" aria-expanded={open()} onClick={() => setOpen(!open())}>
+    <div class="tool" classList={{ open: props.open }} data-status={props.tool.status}>
+      <button type="button" class="tool-head" aria-expanded={props.open} onClick={() => props.onToggle()}>
         <StatusIcon status={props.tool.status} />
         <span class="tool-name">{toolLabel(props.tool.name)}</span>
         <span class="tool-summary" title={props.tool.summary}>
@@ -86,7 +84,7 @@ export function ToolCard(props: { tool: ToolCall }) {
           <path d="M6 4l4 4-4 4" />
         </svg>
       </button>
-      <Show when={open()}>
+      <Show when={props.open}>
         <ToolDetails tool={props.tool} />
       </Show>
     </div>

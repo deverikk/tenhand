@@ -94,7 +94,6 @@ function SessionPane() {
   let hasHistory = false;
   let cwd = "";
   let scroller: HTMLDivElement | undefined;
-  let content: HTMLDivElement | undefined;
   let intent: "down" | "up" | "drag" = "down";
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
@@ -195,14 +194,9 @@ function SessionPane() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   };
 
-  onMount(() => {
-    if (!content) return;
-    const observer = new ResizeObserver(() => {
-      if (pinned() && scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
-    observer.observe(content);
-    onCleanup(() => observer.disconnect());
-  });
+  const followEnd = () => {
+    if (pinned() && scroller) scroller.scrollTop = scroller.scrollHeight;
+  };
 
   const upsertTool = (turn: Turn, { id = "", name = "", input }: ContentBlock) => {
     const summary = toolSummary(name, input, cwd);
@@ -362,14 +356,14 @@ function SessionPane() {
         onTouchMove={() => release("drag")}
         onTouchEnd={endDrag}
       >
-        <div class="column" ref={content}>
+        <div class="column">
           <Show when={turns.length} fallback={
               <h1 class="intro" ref={intro}>
                 What should Claude work on?
               </h1>
             }
           >
-            <MessageList turns={turns} />
+            <MessageList turns={turns} scroller={() => scroller} onLayout={followEnd} />
           </Show>
         </div>
       </div>

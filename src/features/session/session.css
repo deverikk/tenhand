@@ -79,20 +79,29 @@
 }
 
 .messages {
+  position: relative;
   list-style: none;
   margin: 0;
-  padding: var(--space-8) 0 var(--space-4);
-  display: grid;
-  gap: var(--space-8);
+  padding: 0;
+}
+
+.messages > li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
 }
 
 .turn {
   display: grid;
   gap: var(--space-6);
+}
+
+.turn.enter {
   animation: turn-in 280ms ease-out both;
 }
 
-.turn:first-child {
+.turn.enter.first {
   animation-delay: 180ms;
 }
 
