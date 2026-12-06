@@ -24,7 +24,13 @@ jobs:
         with:
           node-version: 26
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            sidecar/package-lock.json
       - run: npm ci
+      # The frontend takes its sidecar event types, SDK messages included, from sidecar/src/protocol.ts.
+      - run: npm ci --omit=optional
+        working-directory: sidecar
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build

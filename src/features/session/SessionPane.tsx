@@ -82,36 +82,27 @@ export function SessionPane() {
   });
 
   const sub = events.on("sidecar.event", ({ payload: event }) => {
-    const { payload } = event;
     if (event.type === "sidecar.ready") {
       if (notice()?.source === "sidecar") setNotice(null);
-      return;
-    }
-    if (event.type === "sidecar.exited") {
+    } else if (event.type === "sidecar.exited") {
       finish("failed", "The connection to Claude Code was lost");
-      setNotice(payload.restarting ? reconnecting() : disconnected(payload.error));
-      return;
-    }
-    if (event.type === "error") {
-      if (payload.command?.type !== "session.start" || payload.command.sessionId !== sessionId) return;
-      const { message } = payload as { message?: unknown };
-      const text = typeof message === "string" ? message : "Claude Code could not start this reply.";
+      setNotice(event.payload.restarting ? reconnecting() : disconnected(event.payload.error));
+    } else if (event.type === "error") {
+      const { command, message } = event.payload;
+      if (typeof command !== "object" || command.type !== "session.start" || command.sessionId !== sessionId) return;
+      const text = message || "Claude Code could not start this reply.";
       finish("failed", text);
       sessionFailed(text);
-      return;
-    }
-    if (payload.sessionId !== sessionId) return;
-
-    const message = payload.message;
-    if (event.type === "session.message" && message) {
+    } else if (event.type === "session.message" && event.payload.sessionId === sessionId) {
+      const { message } = event.payload;
       setHasHistory(true);
-      if (message.parent_tool_use_id) return;
-      if (message.type === "system" && message.subtype === "init" && message.cwd) setWorkingIn(message.cwd);
+      if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
+      if (message.type === "system" && message.subtype === "init") setWorkingIn(message.cwd);
       else updateLast((turn) => applyMessage(turn, message, workingIn()));
-    } else if (event.type === "session.ended") {
-      const { reason, error } = payload;
+    } else if (event.type === "session.ended" && event.payload.sessionId === sessionId) {
+      const { reason, error } = event.payload;
       if (reason === "stopped") finish("stopped", "Stopped");
-      else finish(reason === "failed" ? "failed" : "done", error ?? undefined);
+      else finish(reason === "failed" ? "failed" : "done", error);
       if (reason === "failed") sessionFailed(error ?? "Claude Code stopped with an error.");
     }
   });
