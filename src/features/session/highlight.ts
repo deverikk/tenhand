@@ -44,8 +44,7 @@ const languages = {
   xml,
   yaml,
 };
-for (const [name, language] of Object.entries(languages))
-  hljs.registerLanguage(name, language);
+for (const [name, language] of Object.entries(languages)) hljs.registerLanguage(name, language);
 
 export function highlight(code: string, language: string): string | undefined {
   if (!language || !hljs.getLanguage(language)) return undefined;

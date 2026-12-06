@@ -8,8 +8,7 @@ const relative = (path: string, cwd: string) => {
   return path.slice(base.length).replace(/^[\\/]+/, "") || ".";
 };
 
-export const toolLabel = (name: string) =>
-  name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name;
+export const toolLabel = (name: string) => (name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name);
 
 export function toolSummary(name: string, input: Input, cwd: string): string {
   if (!input) return "";

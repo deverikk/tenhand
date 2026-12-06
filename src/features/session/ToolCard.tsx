@@ -56,9 +56,7 @@ function ToolDetails(props: { tool: ToolCall }) {
         <p class="tool-label">{props.tool.status === "failed" ? "Error" : "Output"}</p>
         <Show
           when={props.tool.output}
-          fallback={
-            <p class="tool-empty">{props.tool.status === "running" ? "Waiting for output…" : "No output"}</p>
-          }
+          fallback={<p class="tool-empty">{props.tool.status === "running" ? "Waiting for output…" : "No output"}</p>}
         >
           {(output) => (
             <pre class="tool-pre" classList={{ error: props.tool.status === "failed" }}>

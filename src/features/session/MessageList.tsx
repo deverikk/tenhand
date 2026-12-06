@@ -59,7 +59,9 @@ function TurnView(props: TurnViewProps) {
           <Markdown text={props.turn.streaming} />
         </Show>
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
-          <p class="meta" role="status">Working…</p>
+          <p class="meta" role="status">
+            Working…
+          </p>
         </Show>
         <Show when={props.turn.status !== "running" && props.turn.detail}>
           <p class="meta" classList={{ error: props.turn.status === "failed" }}>
@@ -113,13 +115,7 @@ export function MessageList(props: MessageListProps) {
                   ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
                   style={{ transform: `translateY(${row.start}px)` }}
                 >
-                  <TurnView
-                    turn={turn}
-                    enter={enter}
-                    first={row.index === 0}
-                    expanded={expanded()}
-                    onToggle={toggle}
-                  />
+                  <TurnView turn={turn} enter={enter} first={row.index === 0} expanded={expanded()} onToggle={toggle} />
                 </li>
               );
             }}

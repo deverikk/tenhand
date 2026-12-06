@@ -9,6 +9,8 @@
     "build": "vite build",
     "build:sidecar": "npm run build --prefix sidecar",
     "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "tauri": "tauri"
   },
   "license": "Apache-2.0",
@@ -25,6 +27,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2",
     "@types/node": "^26.6.11",
+    "prettier": "3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.0.16",
     "vite-plugin-solid": "^2.11.12"
