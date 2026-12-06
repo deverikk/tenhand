@@ -33,6 +33,7 @@ jobs:
         working-directory: sidecar
       - run: npm run format:check
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   sidecar:
@@ -49,6 +50,7 @@ jobs:
           cache-dependency-path: sidecar/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
 
   rust:
     runs-on: windows-latest
@@ -78,4 +80,5 @@ jobs:
           workspaces: src-tauri
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
       - run: cargo build --locked

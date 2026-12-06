@@ -7,12 +7,13 @@ pub fn folders_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|path| Path::new(path).is_dir()).collect()
 }
 
+// The id becomes a folder name, so it must not be able to climb out of the scratch folder.
+fn is_valid_session_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
 pub fn scratch_folder(app: &AppHandle, session_id: &str) -> Result<String, String> {
-    if session_id.is_empty()
-        || !session_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
+    if !is_valid_session_id(session_id) {
         return Err(format!("Invalid session id: {session_id}"));
     }
     let dir = app
@@ -23,4 +24,31 @@ pub fn scratch_folder(app: &AppHandle, session_id: &str) -> Result<String, Strin
         .join(session_id);
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create a scratch folder: {e}"))?;
     Ok(dir.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_uuid_session_ids() {
+        assert!(is_valid_session_id("0b6f8f8e-5c1a-4b7e-9a51-3f1f6d2c9e10"));
+    }
+
+    #[test]
+    fn rejects_session_ids_that_could_escape_the_scratch_folder() {
+        for id in ["", "..", "../x", "a/b", r"a\b", "C:", "a b", "é"] {
+            assert!(!is_valid_session_id(id), "{id:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn reports_which_folders_exist() {
+        let here = std::env::temp_dir().display().to_string();
+        let missing = std::env::temp_dir()
+            .join("navarch-does-not-exist")
+            .display()
+            .to_string();
+        assert_eq!(folders_exist(vec![here, missing]), vec![true, false]);
+    }
 }

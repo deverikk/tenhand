@@ -9,6 +9,7 @@
     "build": "vite build",
     "build:sidecar": "npm run build --prefix sidecar",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "tauri": "tauri"
@@ -30,6 +31,7 @@
     "prettier": "3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.0.16",
-    "vite-plugin-solid": "^2.11.12"
+    "vite-plugin-solid": "^2.11.12",
+    "vitest": "^5.1.2"
   }
 }

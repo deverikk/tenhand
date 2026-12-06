@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import process from "node:process";
@@ -15,5 +16,11 @@ export default defineConfig(() => ({
     watch: {
       ignored: ["**/src-tauri/**"],
     },
+  },
+  test: {
+    // The sidecar runs its own tests with node:test.
+    include: ["src/**/*.test.ts"],
+    // vite-plugin-solid defaults to jsdom; these tests only cover plain logic.
+    environment: "node",
   },
 }));
