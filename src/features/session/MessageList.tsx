@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { Markdown } from "./Markdown";
 import { ToolCard, type ToolCall } from "./ToolCard";
 
-export type TurnStatus = "running" | "done" | "failed";
+export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
 export type TurnItem = { kind: "text"; text: string } | ToolCall;
 

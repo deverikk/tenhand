@@ -51,6 +51,10 @@ declare module "../../core/events" {
   }
 }
 
+interface StopSession {
+  sessionId: string;
+}
+
 interface StartSession {
   sessionId: string;
   prompt: string;
@@ -83,6 +87,7 @@ function SessionPane() {
 
   const [draft, setDraft] = createSignal("");
   const [turns, setTurns] = createStore<Turn[]>([]);
+  const [stopping, setStopping] = createSignal(false);
   const running = () => turns.at(-1)?.status === "running";
 
   const updateLast = (change: (turn: Turn) => void) =>
@@ -93,18 +98,20 @@ function SessionPane() {
       }),
     );
 
-  const finish = (status: Turn["status"], detail?: string) =>
+  const finish = (status: Turn["status"], detail?: string) => {
+    setStopping(false);
     updateLast((turn) => {
       if (turn.status !== "running") return;
       if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
       turn.streaming = "";
       for (const item of turn.items) {
-        if (item.kind === "tool" && item.status === "running") item.status = status === "failed" ? "failed" : "done";
+        if (item.kind === "tool" && item.status === "running") item.status = status === "done" ? "done" : "failed";
       }
       turn.status = status;
       if (detail) turn.detail = detail;
       else if (status === "failed" && !turn.detail) turn.detail = "Failed";
     });
+  };
 
   // The heading unmounts on send, so a fixed copy fades out in its place.
   const fadeOutIntro = () => {
@@ -194,7 +201,9 @@ function SessionPane() {
         });
       }
     } else if (event.type === "session.ended") {
-      finish(event.payload.reason === "failed" ? "failed" : "done", event.payload.error);
+      const { reason, error } = event.payload;
+      if (reason === "stopped") finish("stopped", "Stopped");
+      else finish(reason === "failed" ? "failed" : "done", error);
     }
   });
   onCleanup(() => sub.dispose());
@@ -217,6 +226,16 @@ function SessionPane() {
     }
   };
 
+  const stop = async () => {
+    if (!running() || stopping()) return;
+    setStopping(true);
+    try {
+      await executeCommand("session.stop", { sessionId } satisfies StopSession);
+    } catch {
+      setStopping(false);
+    }
+  };
+
   return (
     <section class="session" classList={{ empty: !turns.length }}>
       <div class="scroller" ref={scroller}>
@@ -233,7 +252,14 @@ function SessionPane() {
       </div>
       <div class="dock" ref={dock}>
         <div class="column">
-          <Composer value={draft()} busy={running()} onInput={setDraft} onSend={send} />
+          <Composer
+            value={draft()}
+            busy={running()}
+            stopping={stopping()}
+            onInput={setDraft}
+            onSend={send}
+            onStop={stop}
+          />
         </div>
       </div>
     </section>
@@ -251,6 +277,12 @@ export const sessionFeature: Feature = {
       title: "Start a session",
       category: "Session",
       run: (args: StartSession) => invoke("start_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.stop",
+      title: "Stop the running reply",
+      category: "Session",
+      run: (args: StopSession) => invoke("stop_session", { ...args }),
     });
     ctx.registerPane({ id: "session", title: "Session", component: SessionPane });
   },
