@@ -7,7 +7,7 @@ import { Composer } from "./Composer";
 import type { StartSession, StopSession } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
-import { folderName } from "./folders";
+import { baseName } from "./paths";
 import { createFolderState } from "./folderState";
 import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
@@ -202,7 +202,7 @@ export function SessionPane() {
             onStop={stop}
             textareaRef={(el) => (input = el)}
             formRef={(el) => (composer = el)}
-            dropHint={dropFolder() && `Work in ${folderName(dropFolder())}`}
+            dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
             tools={
               <FolderMenu
                 folder={folders.folder()}

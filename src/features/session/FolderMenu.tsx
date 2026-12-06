@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { folderName, folderParent, hasFolder, sameFolder } from "./folders";
+import { folderParent, hasFolder } from "./folders";
+import { baseName, samePath } from "./paths";
 import "./FolderMenu.css";
 
 interface FolderMenuProps {
@@ -125,7 +126,7 @@ export function FolderMenu(props: FolderMenuProps) {
   };
 
   const FolderRow = (row: { path: string }) => {
-    const current = () => sameFolder(row.path, props.folder);
+    const current = () => samePath(row.path, props.folder);
     const pinned = () => hasFolder(props.pinned, row.path);
     const gone = () => hasFolder(missing(), row.path);
     return (
@@ -143,7 +144,7 @@ export function FolderMenu(props: FolderMenuProps) {
         >
           <FolderIcon />
           <span class="folder-text">
-            <span class="folder-name">{folderName(row.path)}</span>
+            <span class="folder-name">{baseName(row.path)}</span>
             <span class="folder-parent">{gone() ? "Not found" : folderParent(row.path, props.home)}</span>
           </span>
           <Show when={current()}>
@@ -156,7 +157,7 @@ export function FolderMenu(props: FolderMenuProps) {
           type="button"
           class="menu-pin"
           tabindex="-1"
-          aria-label={pinned() ? `Unpin ${folderName(row.path)}` : `Pin ${folderName(row.path)}`}
+          aria-label={pinned() ? `Unpin ${baseName(row.path)}` : `Pin ${baseName(row.path)}`}
           title={pinned() ? "Unpin" : "Pin to top"}
           onClick={() => keepFocus(row.path, () => props.onTogglePin(row.path))}
         >
@@ -175,11 +176,11 @@ export function FolderMenu(props: FolderMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open()}
         title={props.folder || "No folder: Claude works in a private scratch folder"}
-        aria-label={props.folder ? `Working folder: ${folderName(props.folder)}` : "Working folder: none"}
+        aria-label={props.folder ? `Working folder: ${baseName(props.folder)}` : "Working folder: none"}
         onClick={toggle}
       >
         <FolderIcon />
-        <span>{props.folder ? folderName(props.folder) : "No folder"}</span>
+        <span>{props.folder ? baseName(props.folder) : "No folder"}</span>
         <svg class="folder-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
         </svg>
