@@ -1,10 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
+import { homeDir } from "@tauri-apps/api/path";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { events, executeCommand, toDisposable, type Feature } from "../../core";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
+import { FolderMenu } from "./FolderMenu";
+import {
+  folderName,
+  hasFolder,
+  loadPinnedFolders,
+  loadRecentFolders,
+  loadSelectedFolder,
+  MAX_RECENT,
+  savePinnedFolders,
+  saveRecentFolders,
+  saveSelectedFolder,
+  without,
+} from "./folders";
 import { MessageList, type Turn } from "./MessageList";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
@@ -65,6 +82,7 @@ interface StopSession {
 
 interface StartSession {
   sessionId: string;
+  cwd: string;
   prompt: string;
   resume: boolean;
 }
@@ -91,14 +109,24 @@ const SCROLL_DOWN_KEYS = new Set(["ArrowDown", "PageDown", "End", " "]);
 
 function SessionPane() {
   const sessionId = crypto.randomUUID();
-  let hasHistory = false;
   let cwd = "";
   let scroller: HTMLDivElement | undefined;
   let intent: "down" | "up" | "drag" = "down";
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
+  let input: HTMLTextAreaElement | undefined;
 
   const [draft, setDraft] = createSignal("");
+  let composer: HTMLFormElement | undefined;
+  const [pinnedFolders, setPinnedFolders] = createSignal(loadPinnedFolders());
+  const [recent, setRecent] = createSignal(loadRecentFolders());
+  const [folder, setFolder] = createSignal(loadSelectedFolder(pinnedFolders()[0] ?? recent()[0] ?? ""));
+  const [dropFolder, setDropFolder] = createSignal("");
+  createEffect(() => saveSelectedFolder(folder()));
+  createEffect(() => savePinnedFolders(pinnedFolders()));
+  createEffect(() => saveRecentFolders(recent()));
+  const [home, setHome] = createSignal("");
+  const [hasHistory, setHasHistory] = createSignal(false);
   const [turns, setTurns] = createStore<Turn[]>([]);
   const [stopping, setStopping] = createSignal(false);
   const [notice, setNotice] = createSignal<Notice | null>(null);
@@ -244,6 +272,7 @@ function SessionPane() {
   }
 
   onMount(async () => {
+    homeDir().then(setHome, () => {});
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
     } catch {
@@ -274,7 +303,7 @@ function SessionPane() {
     const message = event.payload.message;
 
     if (event.type === "session.message" && message) {
-      hasHistory = true;
+      setHasHistory(true);
       if (message.parent_tool_use_id) return;
       if (message.type === "system" && message.subtype === "init" && message.cwd) {
         cwd = message.cwd;
@@ -314,9 +343,69 @@ function SessionPane() {
   });
   onCleanup(() => sub.dispose());
 
+  const selectFolder = (path: string) => {
+    if (hasHistory() || running()) return;
+    setFolder(path);
+    if (!hasFolder(pinnedFolders(), path)) setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
+    input?.focus();
+  };
+
+  const forgetFolders = (paths: string[]) => {
+    const keep = (folders: string[]) => folders.filter((other) => !hasFolder(paths, other));
+    setPinnedFolders(keep);
+    setRecent(keep);
+    if (hasFolder(paths, folder())) setFolder("");
+  };
+
+  const togglePin = (path: string) => {
+    if (hasFolder(pinnedFolders(), path)) {
+      setPinnedFolders((folders) => without(folders, path));
+      setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
+    } else {
+      setPinnedFolders((folders) => [...folders, path]);
+      setRecent((folders) => without(folders, path));
+    }
+  };
+
+  const overComposer = ({ x, y }: { x: number; y: number }) => {
+    const box = composer?.getBoundingClientRect();
+    const [left, top] = [x / devicePixelRatio, y / devicePixelRatio];
+    return !!box && left >= box.left && left <= box.right && top >= box.top && top <= box.bottom;
+  };
+
+  // The webview gets dropped paths only through Tauri's drag events, not the DOM ones.
+  onMount(() => {
+    let candidate = "";
+    const stopListening = getCurrentWebview().onDragDropEvent(async ({ payload }) => {
+      if (payload.type === "enter") {
+        candidate = "";
+        if (payload.paths.length !== 1 || hasHistory() || running()) return;
+        const [path] = payload.paths;
+        const [isFolder] = await executeCommand<boolean[]>("session.foldersExist", { paths: [path] });
+        if (isFolder) candidate = path;
+        setDropFolder(candidate && overComposer(payload.position) ? candidate : "");
+      } else if (payload.type === "over") {
+        setDropFolder(candidate && overComposer(payload.position) ? candidate : "");
+      } else {
+        if (payload.type === "drop" && candidate && overComposer(payload.position)) selectFolder(candidate);
+        candidate = "";
+        setDropFolder("");
+      }
+    });
+    onCleanup(() => void stopListening.then((stop) => stop()));
+  });
+
+  const chooseFolder = async () => {
+    const picked = await executeCommand<string | null>("session.chooseFolder", { defaultPath: folder() || undefined });
+    if (picked) selectFolder(picked);
+    else input?.focus();
+  };
+
   const send = async () => {
+    if (!draft().trim() || running()) return;
+    if (!folder()) await chooseFolder();
     const prompt = draft().trim();
-    if (!prompt || running()) return;
+    if (!prompt || !folder() || running()) return;
 
     const from = dock?.getBoundingClientRect().top;
     fadeOutIntro();
@@ -327,7 +416,7 @@ function SessionPane() {
     jumpToEnd();
 
     try {
-      await executeCommand("session.start", { sessionId, prompt, resume: hasHistory } satisfies StartSession);
+      await executeCommand("session.start", { sessionId, cwd: folder(), prompt, resume: hasHistory() } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
       sessionFailed(String(error));
@@ -387,6 +476,30 @@ function SessionPane() {
             onInput={setDraft}
             onSend={send}
             onStop={stop}
+            textareaRef={(el) => (input = el)}
+            formRef={(el) => (composer = el)}
+            dropHint={dropFolder() && `Work in ${folderName(dropFolder())}`}
+            tools={
+              <FolderMenu
+                folder={folder()}
+                pinned={pinnedFolders()}
+                recent={recent()}
+                home={home()}
+                locked={hasHistory() || running()}
+                checkFolders={(paths) => executeCommand<boolean[]>("session.foldersExist", { paths })}
+                onSelect={selectFolder}
+                onClear={() => {
+                  setFolder("");
+                  input?.focus();
+                }}
+                onBrowse={chooseFolder}
+                onForget={forgetFolders}
+                onTogglePin={togglePin}
+                onClearRecent={() => setRecent([])}
+                onReveal={() => void executeCommand("session.revealFolder", { path: folder() })}
+                onCopy={() => navigator.clipboard.writeText(folder())}
+              />
+            }
           />
         </div>
       </div>
@@ -411,6 +524,25 @@ export const sessionFeature: Feature = {
       title: "Stop the running reply",
       category: "Session",
       run: (args: StopSession) => invoke("stop_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.chooseFolder",
+      title: "Choose the working folder",
+      category: "Session",
+      run: ({ defaultPath }: { defaultPath?: string } = {}) =>
+        open({ directory: true, title: "Choose the folder Claude works in", defaultPath }),
+    });
+    ctx.registerCommand({
+      id: "session.foldersExist",
+      title: "Check which folders exist",
+      category: "Session",
+      run: ({ paths }: { paths: string[] }) => invoke<boolean[]>("folders_exist", { paths }),
+    });
+    ctx.registerCommand({
+      id: "session.revealFolder",
+      title: "Show the working folder in File Explorer",
+      category: "Session",
+      run: ({ path }: { path: string }) => revealItemInDir(path),
     });
     ctx.registerCommand({
       id: "sidecar.restart",
