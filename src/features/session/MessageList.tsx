@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { Markdown } from "./Markdown";
 
 export type TurnStatus = "running" | "done" | "failed";
 
@@ -21,9 +22,9 @@ export function MessageList(props: { turns: Turn[] }) {
               <p>{turn.prompt}</p>
             </div>
             <div class="message assistant">
-              <For each={turn.replies}>{(reply) => <p>{reply}</p>}</For>
+              <For each={turn.replies}>{(reply) => <Markdown text={reply} />}</For>
               <Show when={turn.streaming}>
-                <p>{turn.streaming}</p>
+                <Markdown text={turn.streaming} />
               </Show>
               <Show when={turn.status === "running" && !turn.streaming}>
                 <p class="meta" role="status">Working…</p>

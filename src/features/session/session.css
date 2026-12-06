@@ -74,10 +74,17 @@
   }
 }
 
-.message p {
+.message > p {
   margin: 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.message.user p {
+  white-space: pre-wrap;
 }
 
 .message.user {
