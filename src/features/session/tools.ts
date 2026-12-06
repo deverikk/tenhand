@@ -1,12 +1,8 @@
+import { relativePath } from "./paths";
+
 type Input = Record<string, unknown> | undefined;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
-
-const relative = (path: string, cwd: string) => {
-  const base = cwd.replace(/[\\/]+$/, "");
-  if (!base || !path.toLowerCase().startsWith(base.toLowerCase())) return path;
-  return path.slice(base.length).replace(/^[\\/]+/, "") || ".";
-};
 
 export const toolLabel = (name: string) => (name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name);
 
@@ -19,11 +15,11 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return relative(path, cwd);
+      return relativePath(path, cwd);
     case "Glob":
     case "Grep": {
       const where = text(input.path);
-      return where ? `${text(input.pattern)} in ${relative(where, cwd)}` : text(input.pattern);
+      return where ? `${text(input.pattern)} in ${relativePath(where, cwd)}` : text(input.pattern);
     }
     case "Bash":
       return text(input.description) || text(input.command).split("\n")[0];
