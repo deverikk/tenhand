@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyMessage, finishTurn, newTurn, type Turn } from "./messages";
+import type { SDKMessage } from "./protocol";
+
+const cwd = "C:\\work\\app";
+
+// Test messages carry only the fields the reducers read.
+const apply = (turn: Turn, message: object) => applyMessage(turn, message as SDKMessage, cwd);
+const stream = (turn: Turn, event: object) => apply(turn, { type: "stream_event", event });
+const assistant = (turn: Turn, ...content: object[]) => apply(turn, { type: "assistant", message: { content } });
+const toolResult = (turn: Turn, block: object) =>
+  apply(turn, { type: "user", message: { role: "user", content: [{ type: "tool_result", ...block }] } });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("streamed text", () => {
+  it("collects deltas until the finished block arrives", () => {
+    const turn = newTurn("hi");
+    stream(turn, { type: "content_block_start", content_block: { type: "text", text: "" } });
+    stream(turn, { type: "content_block_delta", delta: { type: "text_delta", text: "Hel" } });
+    stream(turn, { type: "content_block_delta", delta: { type: "text_delta", text: "lo" } });
+    expect(turn.streaming).toBe("Hello");
+
+    assistant(turn, { type: "text", text: "Hello" });
+    expect(turn.streaming).toBe("");
+    expect(turn.items).toEqual([{ kind: "text", text: "Hello" }]);
+  });
+});
+
+describe("thinking", () => {
+  it("streams live and records how long it took", () => {
+    const turn = newTurn("hi");
+    stream(turn, { type: "content_block_start", content_block: { type: "thinking", thinking: "" } });
+    stream(turn, { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "Let me " } });
+    stream(turn, { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "look." } });
+    expect(turn.items[0]).toMatchObject({ kind: "thinking", text: "Let me look.", live: true });
+
+    vi.setSystemTime(3200);
+    stream(turn, { type: "content_block_stop" });
+    expect(turn.items[0]).toMatchObject({ live: false, seconds: 3 });
+  });
+
+  it("takes the final text from the assistant message", () => {
+    const turn = newTurn("hi");
+    stream(turn, { type: "content_block_start", content_block: { type: "thinking", thinking: "" } });
+    assistant(turn, { type: "thinking", thinking: "Full summary" });
+    expect(turn.items).toHaveLength(1);
+    expect(turn.items[0]).toMatchObject({ text: "Full summary", live: false, seconds: 1 });
+  });
+
+  it("adds thinking that only arrives whole", () => {
+    const turn = newTurn("hi");
+    assistant(turn, { type: "thinking", thinking: "Quick thought" });
+    expect(turn.items[0]).toMatchObject({ kind: "thinking", text: "Quick thought", live: false });
+  });
+});
+
+describe("tool calls", () => {
+  it("fills in the input once the full call arrives", () => {
+    const turn = newTurn("hi");
+    stream(turn, {
+      type: "content_block_start",
+      content_block: { type: "tool_use", id: "t1", name: "Read", input: {} },
+    });
+    expect(turn.items[0]).toMatchObject({ kind: "tool", id: "t1", status: "running", summary: "", input: undefined });
+
+    assistant(turn, { type: "tool_use", id: "t1", name: "Read", input: { file_path: "C:\\work\\app\\a.ts" } });
+    expect(turn.items).toHaveLength(1);
+    expect(turn.items[0]).toMatchObject({ summary: "a.ts", input: { file_path: "C:\\work\\app\\a.ts" } });
+  });
+
+  it("records results and errors", () => {
+    const turn = newTurn("hi");
+    assistant(
+      turn,
+      { type: "tool_use", id: "t1", name: "Grep", input: { pattern: "x" } },
+      { type: "tool_use", id: "t2", name: "Read", input: { file_path: "b.png" } },
+    );
+    toolResult(turn, { tool_use_id: "t1", content: "no match", is_error: true });
+    toolResult(turn, { tool_use_id: "t2", content: [{ type: "text", text: "Image:" }, { type: "image" }] });
+    expect(turn.items).toMatchObject([
+      { status: "failed", output: "no match" },
+      { status: "done", output: "Image:\n[image]" },
+    ]);
+  });
+
+  it("ignores results for unknown calls", () => {
+    const turn = newTurn("hi");
+    toolResult(turn, { tool_use_id: "missing", content: "?" });
+    expect(turn.items).toEqual([]);
+  });
+});
+
+describe("results", () => {
+  it("summarise a successful turn", () => {
+    const turn = newTurn("hi");
+    apply(turn, { type: "result", subtype: "success", num_turns: 2, duration_ms: 3400 });
+    expect(turn.detail).toBe("2 turns · 3.4 s");
+    apply(turn, { type: "result", subtype: "success", num_turns: 1, duration_ms: 500 });
+    expect(turn.detail).toBe("1 turn · 0.5 s");
+  });
+
+  it("show the errors of a failed turn", () => {
+    const turn = newTurn("hi");
+    apply(turn, { type: "result", subtype: "error_max_turns", errors: ["Hit the limit", "Stopped"] });
+    expect(turn.detail).toBe("Hit the limit; Stopped");
+  });
+});
+
+describe("finishTurn", () => {
+  const busyTurn = () => {
+    const turn = newTurn("hi");
+    stream(turn, { type: "content_block_start", content_block: { type: "thinking", thinking: "" } });
+    assistant(turn, { type: "tool_use", id: "t1", name: "Grep", input: { pattern: "x" } });
+    turn.streaming = "Partial";
+    return turn;
+  };
+
+  it("keeps streamed text and closes open work", () => {
+    const turn = busyTurn();
+    finishTurn(turn, "done");
+    expect(turn.status).toBe("done");
+    expect(turn.streaming).toBe("");
+    expect(turn.items).toMatchObject([{ kind: "thinking", live: false }, { status: "done" }, { text: "Partial" }]);
+  });
+
+  it("marks running tools as failed when the turn fails", () => {
+    const turn = busyTurn();
+    finishTurn(turn, "failed");
+    expect(turn.items[1]).toMatchObject({ status: "failed" });
+    expect(turn.detail).toBe("Failed");
+  });
+
+  it("keeps an existing detail unless a new one is given", () => {
+    const turn = newTurn("hi");
+    turn.detail = "Hit the limit";
+    finishTurn(turn, "failed");
+    expect(turn.detail).toBe("Hit the limit");
+
+    const other = newTurn("hi");
+    finishTurn(other, "stopped", "Stopped");
+    expect(other.detail).toBe("Stopped");
+  });
+
+  it("does nothing once the turn has finished", () => {
+    const turn = newTurn("hi");
+    finishTurn(turn, "done", "First");
+    finishTurn(turn, "failed", "Second");
+    expect(turn).toMatchObject({ status: "done", detail: "First" });
+  });
+});

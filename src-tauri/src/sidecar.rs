@@ -258,3 +258,89 @@ pub fn kill(app: &AppHandle) {
         let _ = child.kill();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: &str, payload: Value) -> Event {
+        Event {
+            kind: kind.into(),
+            v: PROTOCOL_VERSION,
+            ts: 0,
+            payload,
+        }
+    }
+
+    #[test]
+    fn accepts_a_sidecar_with_the_same_protocol() {
+        let ready = event(
+            "sidecar.ready",
+            json!({ "protocol": PROTOCOL_VERSION, "pid": 1 }),
+        );
+        assert!(check_ready(&ready).is_ok());
+    }
+
+    #[test]
+    fn refuses_a_sidecar_with_another_protocol() {
+        let old = event("sidecar.ready", json!({ "protocol": 0, "pid": 1 }));
+        let error = check_ready(&old).unwrap_err();
+        assert!(error.contains("protocol 0"), "{error}");
+
+        let unknown = event("sidecar.ready", json!({ "pid": 1 }));
+        assert!(check_ready(&unknown).unwrap_err().contains("(unknown)"));
+    }
+
+    #[test]
+    fn only_checks_the_ready_event() {
+        assert!(check_ready(&event("session.started", json!({ "sessionId": "s1" }))).is_ok());
+    }
+
+    #[test]
+    fn sends_commands_in_the_shape_the_sidecar_parses() {
+        let start = Command::SessionStart {
+            session_id: "s1".into(),
+            cwd: r"C:\work".into(),
+            prompt: "hi".into(),
+            resume: false,
+            tools: Some(vec!["Read".into()]),
+        };
+        assert_eq!(
+            serde_json::to_value(&start).unwrap(),
+            json!({ "type": "session.start", "sessionId": "s1", "cwd": r"C:\work", "prompt": "hi", "resume": false, "tools": ["Read"] })
+        );
+
+        let all_tools = Command::SessionStart {
+            session_id: "s1".into(),
+            cwd: r"C:\work".into(),
+            prompt: "hi".into(),
+            resume: true,
+            tools: None,
+        };
+        assert!(
+            serde_json::to_value(&all_tools)
+                .unwrap()
+                .get("tools")
+                .is_none()
+        );
+
+        let stop = Command::SessionStop {
+            session_id: "s1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&stop).unwrap(),
+            json!({ "type": "session.stop", "sessionId": "s1" })
+        );
+    }
+
+    #[test]
+    fn describes_an_exit_for_the_frontend() {
+        let exited = exited_event(Some(1), Some("crashed".into()), true);
+        assert_eq!(exited.kind, "sidecar.exited");
+        assert_eq!(exited.v, PROTOCOL_VERSION);
+        assert_eq!(
+            exited.payload,
+            json!({ "code": 1, "error": "crashed", "restarting": true })
+        );
+    }
+}
