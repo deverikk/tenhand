@@ -3,26 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
-import type { SdkMessage } from "./messages";
+import type { HostEvent, SidecarEvent } from "./protocol";
 import { SessionPane } from "./SessionPane";
 
-export interface SidecarEvent {
-  type: string;
-  v: number;
-  ts: number;
-  payload: {
-    sessionId?: string;
-    message?: SdkMessage;
-    reason?: string;
-    error?: string | null;
-    restarting?: boolean;
-    command?: { type?: string; sessionId?: string };
-  };
-}
+export type ChannelEvent = SidecarEvent | HostEvent;
 
 declare module "../../core/events" {
   interface EventMap {
-    "sidecar.event": SidecarEvent;
+    "sidecar.event": ChannelEvent;
   }
 }
 
@@ -40,7 +28,7 @@ export interface StopSession {
 export const sessionFeature: Feature = {
   id: "session",
   activate(ctx) {
-    const unlisten = listen<SidecarEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
+    const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
 
     ctx.registerCommand({

@@ -1,14 +1,7 @@
 import { createInterface } from "node:readline";
 import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
-import {
-  parseCommand,
-  PROTOCOL_VERSION,
-  type Command,
-  type EventPayloads,
-  type EventType,
-  type SidecarEvent,
-} from "./protocol.ts";
+import { parseCommand, PROTOCOL_VERSION, type Command, type EventPayloads, type EventType } from "./protocol.ts";
 
 interface Run {
   query?: Query;
@@ -19,8 +12,7 @@ interface Run {
 const sessions = new Map<string, Run>();
 
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
-  const event: SidecarEvent<T> = { type, v: PROTOCOL_VERSION, ts: Date.now(), payload };
-  process.stdout.write(`${JSON.stringify(event)}\n`);
+  process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
 }
 
 async function runSession(command: Extract<Command, { type: "session.start" }>) {
