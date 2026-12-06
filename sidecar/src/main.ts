@@ -30,8 +30,6 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       abortController,
       includePartialMessages: true,
       ...(command.resume ? { resume: sessionId } : { sessionId }),
-      ...(command.model && { model: command.model }),
-      ...(command.maxTurns && { maxTurns: command.maxTurns }),
       ...(command.tools && { tools: command.tools }),
     };
     run.query = query({ prompt: command.prompt, options });
@@ -49,8 +47,6 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
 
 function handle(command: Command) {
   switch (command.type) {
-    case "ping":
-      return emit("pong", { id: command.id });
     case "session.start":
       return void runSession(command).catch((error) => emit("error", { message: errorMessage(error), command }));
     case "session.stop": {
@@ -58,8 +54,6 @@ function handle(command: Command) {
       if (!run) return emit("error", { message: `no such session: ${command.sessionId}`, command });
       return stop(run);
     }
-    case "shutdown":
-      return shutdown();
   }
 }
 
