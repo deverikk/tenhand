@@ -1,0 +1,94 @@
+import { createSignal, Match, Show, Switch } from "solid-js";
+import { highlight } from "./highlight";
+import { toolLabel } from "./tools";
+
+export type ToolStatus = "running" | "done" | "failed";
+
+export interface ToolCall {
+  kind: "tool";
+  id: string;
+  name: string;
+  summary: string;
+  status: ToolStatus;
+  input?: Record<string, unknown>;
+  output?: string;
+}
+
+const STATUS_LABEL: Record<ToolStatus, string> = { running: "Running", done: "Done", failed: "Failed" };
+
+function StatusIcon(props: { status: ToolStatus }) {
+  return (
+    <span class="tool-icon" role="img" aria-label={STATUS_LABEL[props.status]}>
+      <Switch>
+        <Match when={props.status === "running"}>
+          <span class="tool-spinner" />
+        </Match>
+        <Match when={props.status === "done"}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 8.5l3 3 6-7" />
+          </svg>
+        </Match>
+        <Match when={props.status === "failed"}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4.5 4.5l7 7m0-7l-7 7" />
+          </svg>
+        </Match>
+      </Switch>
+    </span>
+  );
+}
+
+function ToolDetails(props: { tool: ToolCall }) {
+  const input = () => JSON.stringify(props.tool.input ?? {}, null, 2);
+  const inputHtml = () => highlight(input(), "json");
+
+  return (
+    <div class="tool-body">
+      <div class="tool-section">
+        <p class="tool-label">Input</p>
+        <pre class="tool-pre">
+          <Show when={inputHtml()} fallback={<code>{input()}</code>}>
+            {(html) => <code innerHTML={html()} />}
+          </Show>
+        </pre>
+      </div>
+      <div class="tool-section">
+        <p class="tool-label">{props.tool.status === "failed" ? "Error" : "Output"}</p>
+        <Show
+          when={props.tool.output}
+          fallback={
+            <p class="tool-empty">{props.tool.status === "running" ? "Waiting for output…" : "No output"}</p>
+          }
+        >
+          {(output) => (
+            <pre class="tool-pre" classList={{ error: props.tool.status === "failed" }}>
+              <code>{output()}</code>
+            </pre>
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+export function ToolCard(props: { tool: ToolCall }) {
+  const [open, setOpen] = createSignal(false);
+
+  return (
+    <div class="tool" classList={{ open: open() }} data-status={props.tool.status}>
+      <button type="button" class="tool-head" aria-expanded={open()} onClick={() => setOpen(!open())}>
+        <StatusIcon status={props.tool.status} />
+        <span class="tool-name">{toolLabel(props.tool.name)}</span>
+        <span class="tool-summary" title={props.tool.summary}>
+          {props.tool.summary}
+        </span>
+        <svg class="tool-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M6 4l4 4-4 4" />
+        </svg>
+      </button>
+      <Show when={open()}>
+        <ToolDetails tool={props.tool} />
+      </Show>
+    </div>
+  );
+}

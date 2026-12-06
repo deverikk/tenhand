@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
 import {
   parseCommand,
@@ -10,7 +10,13 @@ import {
   type SidecarEvent,
 } from "./protocol.ts";
 
-const sessions = new Map<string, AbortController>();
+interface Run {
+  query?: Query;
+  abortController: AbortController;
+  stopping: boolean;
+}
+
+const sessions = new Map<string, Run>();
 
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   const event: SidecarEvent<T> = { type, v: PROTOCOL_VERSION, ts: Date.now(), payload };
@@ -22,7 +28,8 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
-  sessions.set(sessionId, abortController);
+  const run: Run = { abortController, stopping: false };
+  sessions.set(sessionId, run);
   emit("session.started", { sessionId });
 
   try {
@@ -35,12 +42,13 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...(command.maxTurns && { maxTurns: command.maxTurns }),
       ...(command.tools && { tools: command.tools }),
     };
-    for await (const message of query({ prompt: command.prompt, options })) {
+    run.query = query({ prompt: command.prompt, options });
+    for await (const message of run.query) {
       emit("session.message", { sessionId, message });
     }
-    emit("session.ended", { sessionId, reason: "completed" });
+    emit("session.ended", { sessionId, reason: run.stopping ? "stopped" : "completed" });
   } catch (error) {
-    if (abortController.signal.aborted) emit("session.ended", { sessionId, reason: "stopped" });
+    if (run.stopping || abortController.signal.aborted) emit("session.ended", { sessionId, reason: "stopped" });
     else emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
   } finally {
     sessions.delete(sessionId);
@@ -54,17 +62,23 @@ function handle(command: Command) {
     case "session.start":
       return void runSession(command).catch((error) => emit("error", { message: errorMessage(error), command }));
     case "session.stop": {
-      const controller = sessions.get(command.sessionId);
-      if (!controller) return emit("error", { message: `no such session: ${command.sessionId}`, command });
-      return controller.abort();
+      const run = sessions.get(command.sessionId);
+      if (!run) return emit("error", { message: `no such session: ${command.sessionId}`, command });
+      return stop(run);
     }
     case "shutdown":
       return shutdown();
   }
 }
 
+function stop(run: Run) {
+  run.stopping = true;
+  if (!run.query) return run.abortController.abort();
+  run.query.interrupt().catch(() => run.abortController.abort());
+}
+
 function shutdown() {
-  for (const controller of sessions.values()) controller.abort();
+  for (const run of sessions.values()) run.abortController.abort();
   process.exit(0);
 }
 

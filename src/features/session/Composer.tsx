@@ -1,10 +1,12 @@
-import { onMount } from "solid-js";
+import { onMount, Show } from "solid-js";
 
 interface ComposerProps {
   value: string;
   busy: boolean;
+  stopping: boolean;
   onInput(value: string): void;
   onSend(): void;
+  onStop(): void;
 }
 
 export function Composer(props: ComposerProps) {
@@ -33,11 +35,22 @@ export function Composer(props: ComposerProps) {
           e.currentTarget.form?.requestSubmit();
         }}
       />
-      <button type="submit" class="send" disabled={!canSend()} aria-label="Send">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+      <Show
+        when={props.busy}
+        fallback={
+          <button type="submit" class="send" disabled={!canSend()} aria-label="Send">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        }
+      >
+        <button type="button" class="send" disabled={props.stopping} aria-label="Stop" onClick={() => props.onStop()}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" />
+          </svg>
+        </button>
+      </Show>
     </form>
   );
 }

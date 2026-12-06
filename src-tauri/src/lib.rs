@@ -6,7 +6,10 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .manage(sidecar::Sidecar::default())
-        .invoke_handler(tauri::generate_handler![sidecar::start_session])
+        .invoke_handler(tauri::generate_handler![
+            sidecar::start_session,
+            sidecar::stop_session
+        ])
         .setup(|app| {
             sidecar::spawn(app.handle())?;
             Ok(())
