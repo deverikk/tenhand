@@ -13,6 +13,8 @@ use tauri_plugin_shell::{
 
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
+// Nothing can ask for permission yet, so only tools that never need it.
+const READ_ONLY_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "type")]
@@ -151,7 +153,7 @@ pub fn start_session(
         prompt,
         resume,
         max_turns: None,
-        tools: Some(Vec::new()),
+        tools: Some(READ_ONLY_TOOLS.map(String::from).to_vec()),
     })
 }
 

@@ -5,6 +5,8 @@ import { createStore, produce } from "solid-js/store";
 import { events, executeCommand, toDisposable, type Feature } from "../../core";
 import { Composer } from "./Composer";
 import { MessageList, type Turn } from "./MessageList";
+import type { ToolCall } from "./ToolCard";
+import { toolSummary } from "./tools";
 import "./session.css";
 
 export interface SidecarEvent {
@@ -14,18 +16,29 @@ export interface SidecarEvent {
   payload: { sessionId?: string; message?: SdkMessage; reason?: string; error?: string };
 }
 
+interface ContentBlock {
+  type: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+  tool_use_id?: string;
+  is_error?: boolean;
+}
+
 interface StreamEvent {
   type: string;
-  content_block?: { type: string };
+  content_block?: ContentBlock;
   delta?: { type: string; text?: string };
 }
 
 interface SdkMessage {
   type: string;
   subtype?: string;
+  cwd?: string;
   parent_tool_use_id?: string | null;
   event?: StreamEvent;
-  message?: { content?: { type: string; text?: string }[] };
+  message?: { content?: ContentBlock[] | string };
   num_turns?: number;
   duration_ms?: number;
   errors?: string[];
@@ -43,11 +56,13 @@ interface StartSession {
   resume: boolean;
 }
 
-const replyText = (message: SdkMessage) =>
-  (message.message?.content ?? [])
-    .filter((block) => block.type === "text" && block.text)
-    .map((block) => block.text)
-    .join("\n");
+const contentBlocks = (message: SdkMessage) => {
+  const content = message.message?.content;
+  return Array.isArray(content) ? content : [];
+};
+
+const findTool = (turn: Turn, id?: string) =>
+  turn.items.find((item): item is ToolCall => item.kind === "tool" && item.id === id);
 
 const summary = ({ num_turns = 0, duration_ms = 0 }: SdkMessage) =>
   `${num_turns} ${num_turns === 1 ? "turn" : "turns"} · ${(duration_ms / 1000).toFixed(1)} s`;
@@ -55,6 +70,7 @@ const summary = ({ num_turns = 0, duration_ms = 0 }: SdkMessage) =>
 function SessionPane() {
   const sessionId = crypto.randomUUID();
   let hasHistory = false;
+  let cwd = "";
   let scroller: HTMLDivElement | undefined;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
@@ -74,8 +90,11 @@ function SessionPane() {
   const finish = (status: Turn["status"], detail?: string) =>
     updateLast((turn) => {
       if (turn.status !== "running") return;
-      if (turn.streaming) turn.replies.push(turn.streaming);
+      if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
       turn.streaming = "";
+      for (const item of turn.items) {
+        if (item.kind === "tool" && item.status === "running") item.status = status === "failed" ? "failed" : "done";
+      }
       turn.status = status;
       if (detail) turn.detail = detail;
       else if (status === "failed" && !turn.detail) turn.detail = "Failed";
@@ -107,10 +126,21 @@ function SessionPane() {
   const scrollToEnd = () =>
     requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
 
+  const upsertTool = (turn: Turn, { id = "", name = "", input }: ContentBlock) => {
+    const summary = toolSummary(name, input, cwd);
+    const existing = findTool(turn, id);
+    if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running" });
+    else if (summary) existing.summary = summary;
+  };
+
   // Each finished text block arrives right after its deltas, so `streaming` holds only the current block.
   const applyStreamEvent = (event?: StreamEvent) => {
-    if (event?.type === "content_block_start" && event.content_block?.type === "text") {
+    const block = event?.type === "content_block_start" ? event.content_block : undefined;
+    if (block?.type === "text") {
       updateLast((turn) => void (turn.streaming = ""));
+    } else if (block?.type === "tool_use") {
+      updateLast((turn) => upsertTool(turn, block));
+      scrollToEnd();
     } else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
       const text = event.delta.text;
       updateLast((turn) => void (turn.streaming += text));
@@ -125,17 +155,30 @@ function SessionPane() {
 
     if (event.type === "session.message" && message) {
       hasHistory = true;
-      if (message.type === "stream_event") {
-        if (!message.parent_tool_use_id) applyStreamEvent(message.event);
+      if (message.parent_tool_use_id) return;
+      if (message.type === "system" && message.subtype === "init" && message.cwd) {
+        cwd = message.cwd;
+      } else if (message.type === "stream_event") {
+        applyStreamEvent(message.event);
       } else if (message.type === "assistant") {
-        const text = replyText(message);
-        if (text) {
-          updateLast((turn) => {
-            turn.replies.push(text);
-            turn.streaming = "";
-          });
-          scrollToEnd();
-        }
+        updateLast((turn) => {
+          for (const block of contentBlocks(message)) {
+            if (block.type === "text" && block.text) {
+              turn.items.push({ kind: "text", text: block.text });
+              turn.streaming = "";
+            } else if (block.type === "tool_use") {
+              upsertTool(turn, block);
+            }
+          }
+        });
+        scrollToEnd();
+      } else if (message.type === "user") {
+        updateLast((turn) => {
+          for (const block of contentBlocks(message)) {
+            const tool = block.type === "tool_result" ? findTool(turn, block.tool_use_id) : undefined;
+            if (tool) tool.status = block.is_error ? "failed" : "done";
+          }
+        });
       } else if (message.type === "result") {
         updateLast((turn) => {
           turn.detail = message.subtype === "success" ? summary(message) : (message.errors ?? []).join("; ");
@@ -153,7 +196,7 @@ function SessionPane() {
 
     const from = dock?.getBoundingClientRect().top;
     fadeOutIntro();
-    setTurns(turns.length, { id: crypto.randomUUID(), prompt, replies: [], streaming: "", status: "running", detail: "" });
+    setTurns(turns.length, { id: crypto.randomUUID(), prompt, items: [], streaming: "", status: "running", detail: "" });
     setDraft("");
     if (from !== undefined) slideDock(from);
     scrollToEnd();
