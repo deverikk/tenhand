@@ -1,6 +1,8 @@
 import { Match, Show, Switch } from "solid-js";
+import { Spinner } from "../../ui/Spinner";
 import { highlight } from "./highlight";
 import { toolLabel } from "./tools";
+import "./ToolCard.css";
 
 export type ToolStatus = "running" | "done" | "failed";
 
@@ -21,7 +23,7 @@ function StatusIcon(props: { status: ToolStatus }) {
     <span class="tool-icon" role="img" aria-label={STATUS_LABEL[props.status]}>
       <Switch>
         <Match when={props.status === "running"}>
-          <span class="tool-spinner" />
+          <Spinner />
         </Match>
         <Match when={props.status === "done"}>
           <svg viewBox="0 0 16 16" aria-hidden="true">

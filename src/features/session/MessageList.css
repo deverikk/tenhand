@@ -1,0 +1,72 @@
+.messages {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.messages > li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.turn {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.turn.enter {
+  animation: turn-in 280ms ease-out both;
+}
+
+.turn.enter.first {
+  animation-delay: 180ms;
+}
+
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn {
+    animation: none;
+  }
+}
+
+.message > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.message.user p {
+  white-space: pre-wrap;
+}
+
+.message.user {
+  justify-self: end;
+  max-width: 80%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunk);
+  border-radius: var(--radius-md);
+}
+
+.message.assistant {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.message .meta {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.message .meta.error {
+  color: var(--danger);
+}

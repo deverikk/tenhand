@@ -13,7 +13,7 @@ import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { createFollowScroll } from "./scroll";
-import "./session.css";
+import "./SessionPane.css";
 
 export function SessionPane() {
   const sessionId = crypto.randomUUID();

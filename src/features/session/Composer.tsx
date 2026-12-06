@@ -1,4 +1,5 @@
 import { onMount, Show, type JSX } from "solid-js";
+import "./Composer.css";
 
 interface ComposerProps {
   value: string;
