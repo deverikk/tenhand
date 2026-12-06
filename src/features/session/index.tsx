@@ -85,11 +85,17 @@ const findTool =(turn: Turn, id?: string) =>
 const summary = ({ num_turns = 0, duration_ms = 0 }: SdkMessage) =>
   `${num_turns} ${num_turns === 1 ? "turn" : "turns"} · ${(duration_ms / 1000).toFixed(1)} s`;
 
+const PIN_THRESHOLD = 48;
+const SCROLL_UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
+const SCROLL_DOWN_KEYS = new Set(["ArrowDown", "PageDown", "End", " "]);
+
 function SessionPane() {
   const sessionId = crypto.randomUUID();
   let hasHistory = false;
   let cwd = "";
   let scroller: HTMLDivElement | undefined;
+  let content: HTMLDivElement | undefined;
+  let intent: "down" | "up" | "drag" = "down";
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
 
@@ -145,8 +151,58 @@ function SessionPane() {
     });
   };
 
-  const scrollToEnd = () =>
-    requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
+  const [pinned, setPinned] = createSignal(true);
+  const distanceFromEnd = () => (scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0);
+
+  // Follow scrolls fire scroll events a frame late, so only the user's last input decides re-pinning.
+  const release = (next: typeof intent) => {
+    intent = next;
+    if (scroller && scroller.scrollTop > 0) setPinned(false);
+  };
+
+  const pinIfAtEnd = () => {
+    if (distanceFromEnd() < PIN_THRESHOLD) setPinned(true);
+  };
+
+  const onScroll = () => {
+    if (intent === "down") pinIfAtEnd();
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    if (e.deltaY < 0) release("up");
+    else intent = "down";
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (SCROLL_UP_KEYS.has(e.key)) release("up");
+    else if (SCROLL_DOWN_KEYS.has(e.key)) intent = "down";
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.target !== scroller) return;
+    release("drag");
+    addEventListener("pointerup", endDrag, { once: true });
+  };
+
+  const endDrag = () => {
+    intent = "down";
+    pinIfAtEnd();
+  };
+
+  const jumpToEnd = () => {
+    intent = "down";
+    setPinned(true);
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  };
+
+  onMount(() => {
+    if (!content) return;
+    const observer = new ResizeObserver(() => {
+      if (pinned() && scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    observer.observe(content);
+    onCleanup(() => observer.disconnect());
+  });
 
   const upsertTool = (turn: Turn, { id = "", name = "", input }: ContentBlock) => {
     const summary = toolSummary(name, input, cwd);
@@ -163,11 +219,9 @@ function SessionPane() {
       updateLast((turn) => void (turn.streaming = ""));
     } else if (block?.type === "tool_use") {
       updateLast((turn) => upsertTool(turn, block));
-      scrollToEnd();
     } else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
       const text = event.delta.text;
       updateLast((turn) => void (turn.streaming += text));
-      scrollToEnd();
     }
   };
 
@@ -243,7 +297,6 @@ function SessionPane() {
             }
           }
         });
-        scrollToEnd();
       } else if (message.type === "user") {
         updateLast((turn) => {
           for (const block of contentBlocks(message)) {
@@ -277,7 +330,7 @@ function SessionPane() {
     setDraft("");
     if (notice()?.source === "session") setNotice(null);
     if (from !== undefined) slideDock(from);
-    scrollToEnd();
+    jumpToEnd();
 
     try {
       await executeCommand("session.start", { sessionId, prompt, resume: hasHistory } satisfies StartSession);
@@ -299,8 +352,17 @@ function SessionPane() {
 
   return (
     <section class="session" classList={{ empty: !turns.length }}>
-      <div class="scroller" ref={scroller}>
-        <div class="column">
+      <div
+        class="scroller"
+        ref={scroller}
+        onScroll={onScroll}
+        onWheel={onWheel}
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onTouchMove={() => release("drag")}
+        onTouchEnd={endDrag}
+      >
+        <div class="column" ref={content}>
           <Show when={turns.length} fallback={
               <h1 class="intro" ref={intro}>
                 What should Claude work on?
@@ -312,6 +374,14 @@ function SessionPane() {
         </div>
       </div>
       <div class="dock" ref={dock}>
+        <Show when={turns.length && !pinned()}>
+          <button type="button" class="jump" onClick={jumpToEnd}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+            </svg>
+            Latest
+          </button>
+        </Show>
         <div class="column">
           <Show when={notice()}>
             {(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}
