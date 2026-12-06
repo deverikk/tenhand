@@ -28,7 +28,12 @@ export function Composer(props: ComposerProps) {
   };
 
   return (
-    <form class="composer" classList={{ dropping: !!props.dropHint }} ref={(el) => props.formRef?.(el)} onSubmit={submit}>
+    <form
+      class="composer"
+      classList={{ dropping: !!props.dropHint }}
+      ref={(el) => props.formRef?.(el)}
+      onSubmit={submit}
+    >
       <Show when={props.dropHint}>
         <div class="drop-hint" aria-live="polite">
           {props.dropHint}
@@ -53,7 +58,14 @@ export function Composer(props: ComposerProps) {
         fallback={
           <button type="submit" class="send" disabled={!canSend()} aria-label="Send">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path
+                d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </button>
         }

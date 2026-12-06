@@ -99,7 +99,7 @@ const resultText = (content: ContentBlock["content"]) =>
     ? content
     : (content ?? []).map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`)).join("\n");
 
-const findTool =(turn: Turn, id?: string) =>
+const findTool = (turn: Turn, id?: string) =>
   turn.items.find((item): item is ToolCall => item.kind === "tool" && item.id === id);
 
 const liveThinking = (turn: Turn) => {
@@ -173,11 +173,22 @@ function SessionPane() {
     if (!intro?.isConnected || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const { left, top, width } = intro.getBoundingClientRect();
     const ghost = intro.cloneNode(true) as HTMLElement;
-    Object.assign(ghost.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${width}px`, margin: "0", pointerEvents: "none" });
+    Object.assign(ghost.style, {
+      position: "fixed",
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${width}px`,
+      margin: "0",
+      pointerEvents: "none",
+    });
     ghost.setAttribute("aria-hidden", "true");
     document.body.append(ghost);
     ghost
-      .animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-8px)" }], { duration: 220, easing: "ease-out", fill: "forwards" })
+      .animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-8px)" }], {
+        duration: 220,
+        easing: "ease-out",
+        fill: "forwards",
+      })
       .finished.finally(() => ghost.remove());
   };
 
@@ -243,7 +254,8 @@ function SessionPane() {
     const summary = toolSummary(name, input, workingIn());
     const existing = findTool(turn, id);
     const hasInput = input && Object.keys(input).length > 0;
-    if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running", input: hasInput ? input : undefined });
+    if (!existing)
+      turn.items.push({ kind: "tool", id, name, summary, status: "running", input: hasInput ? input : undefined });
     else if (hasInput) Object.assign(existing, { summary, input });
   };
 
@@ -261,7 +273,11 @@ function SessionPane() {
     } else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
       const text = event.delta.text;
       updateLast((turn) => void (turn.streaming += text));
-    } else if (event?.type === "content_block_delta" && event.delta?.type === "thinking_delta" && event.delta.thinking) {
+    } else if (
+      event?.type === "content_block_delta" &&
+      event.delta?.type === "thinking_delta" &&
+      event.delta.thinking
+    ) {
       const text = event.delta.thinking;
       updateLast((turn) => {
         const thinking = liveThinking(turn);
@@ -351,7 +367,13 @@ function SessionPane() {
                 if (last.live) endThinking(last);
                 if (block.thinking) last.text = block.thinking;
               } else if (block.thinking) {
-                turn.items.push({ kind: "thinking", id: crypto.randomUUID(), text: block.thinking, live: false, startedAt: Date.now() });
+                turn.items.push({
+                  kind: "thinking",
+                  id: crypto.randomUUID(),
+                  text: block.thinking,
+                  live: false,
+                  startedAt: Date.now(),
+                });
               }
             }
           }
@@ -382,7 +404,8 @@ function SessionPane() {
   const selectFolder = (path: string) => {
     if (hasHistory() || running()) return;
     setFolder(path);
-    if (!hasFolder(pinnedFolders(), path)) setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
+    if (!hasFolder(pinnedFolders(), path))
+      setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
     input?.focus();
   };
 
@@ -443,14 +466,26 @@ function SessionPane() {
 
     const from = dock?.getBoundingClientRect().top;
     fadeOutIntro();
-    setTurns(turns.length, { id: crypto.randomUUID(), prompt, items: [], streaming: "", status: "running", detail: "" });
+    setTurns(turns.length, {
+      id: crypto.randomUUID(),
+      prompt,
+      items: [],
+      streaming: "",
+      status: "running",
+      detail: "",
+    });
     setDraft("");
     if (notice()?.source === "session") setNotice(null);
     if (from !== undefined) slideDock(from);
     jumpToEnd();
 
     try {
-      await executeCommand("session.start", { sessionId, cwd: folder() || null, prompt, resume: hasHistory() } satisfies StartSession);
+      await executeCommand("session.start", {
+        sessionId,
+        cwd: folder() || null,
+        prompt,
+        resume: hasHistory(),
+      } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
       sessionFailed(String(error));
@@ -480,7 +515,9 @@ function SessionPane() {
         onTouchEnd={endDrag}
       >
         <div class="column">
-          <Show when={turns.length} fallback={
+          <Show
+            when={turns.length}
+            fallback={
               <h1 class="intro" ref={intro}>
                 What should Claude work on?
               </h1>
@@ -500,9 +537,7 @@ function SessionPane() {
           </button>
         </Show>
         <div class="column">
-          <Show when={notice()}>
-            {(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}
-          </Show>
+          <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
           <Composer
             value={draft()}
             busy={running()}

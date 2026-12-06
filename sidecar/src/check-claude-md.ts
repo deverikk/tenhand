@@ -15,7 +15,9 @@ try {
 
   for await (const message of query({ prompt: "What is the project codeword?", options })) {
     if (message.type === "system" && message.subtype === "init") {
-      console.log(`[init] version=${message.claude_code_version} cwd=${message.cwd} mcp=${message.mcp_servers.map((s) => s.name).join(",") || "none"}`);
+      console.log(
+        `[init] version=${message.claude_code_version} cwd=${message.cwd} mcp=${message.mcp_servers.map((s) => s.name).join(",") || "none"}`,
+      );
     }
     if (message.type !== "result") continue;
     if (message.subtype !== "success") throw new Error(message.errors.join("; "));

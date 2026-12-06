@@ -16,7 +16,8 @@ export function folderParent(path: string, home: string) {
   const parent = parts.slice(0, -1).join("\\");
   const homeDir = trimSlashes(home);
   const rest = parent.slice(homeDir.length);
-  if (homeDir && sameFolder(parent.slice(0, homeDir.length), homeDir) && (!rest || rest.startsWith("\\"))) return `~${rest}`;
+  if (homeDir && sameFolder(parent.slice(0, homeDir.length), homeDir) && (!rest || rest.startsWith("\\")))
+    return `~${rest}`;
   return parent.endsWith(":") ? `${parent}\\` : parent;
 }
 
