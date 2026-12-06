@@ -8,10 +8,12 @@ pub fn run() {
         .manage(sidecar::Sidecar::default())
         .invoke_handler(tauri::generate_handler![
             sidecar::start_session,
-            sidecar::stop_session
+            sidecar::stop_session,
+            sidecar::restart_sidecar,
+            sidecar::sidecar_status
         ])
         .setup(|app| {
-            sidecar::spawn(app.handle())?;
+            sidecar::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
