@@ -1,0 +1,242 @@
+import { homeDir } from "@tauri-apps/api/path";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createStore, produce } from "solid-js/store";
+import { events, executeCommand } from "../../core";
+import { Banner, type Notice } from "./Banner";
+import { Composer } from "./Composer";
+import type { StartSession, StopSession } from "./feature";
+import { createFolderDrop } from "./folderDrop";
+import { FolderMenu } from "./FolderMenu";
+import { folderName } from "./folders";
+import { createFolderState } from "./folderState";
+import { MessageList } from "./MessageList";
+import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
+import { fadeOutCopy, slideFrom } from "./motion";
+import { createFollowScroll } from "./scroll";
+import "./session.css";
+
+export function SessionPane() {
+  const sessionId = crypto.randomUUID();
+  let dock: HTMLDivElement | undefined;
+  let intro: HTMLHeadingElement | undefined;
+  let input: HTMLTextAreaElement | undefined;
+  let composer: HTMLFormElement | undefined;
+
+  const scroll = createFollowScroll();
+  const folders = createFolderState();
+  const [draft, setDraft] = createSignal("");
+  const [home, setHome] = createSignal("");
+  const [hasHistory, setHasHistory] = createSignal(false);
+  const [workingIn, setWorkingIn] = createSignal("");
+  const [turns, setTurns] = createStore<Turn[]>([]);
+  const [stopping, setStopping] = createSignal(false);
+  const [notice, setNotice] = createSignal<Notice | null>(null);
+  const running = () => turns.at(-1)?.status === "running";
+  const locked = () => hasHistory() || running();
+  const sessionPath = () => workingIn() || folders.folder();
+
+  const updateLast = (change: (turn: Turn) => void) =>
+    setTurns(
+      produce((all) => {
+        const last = all.at(-1);
+        if (last) change(last);
+      }),
+    );
+
+  const finish = (status: TurnStatus, detail?: string) => {
+    setStopping(false);
+    updateLast((turn) => finishTurn(turn, status, detail));
+  };
+
+  const reconnecting = (): Notice => ({
+    source: "sidecar",
+    tone: "info",
+    message: "Lost the connection to Claude Code. Reconnecting…",
+  });
+
+  const disconnected = (error?: string | null): Notice => ({
+    source: "sidecar",
+    tone: "error",
+    message: error ? `Couldn't reconnect to Claude Code: ${error}` : "Couldn't reconnect to Claude Code.",
+    action: { label: "Retry", run: retry },
+  });
+
+  const sessionFailed = (message: string) => setNotice({ source: "session", tone: "error", message });
+
+  async function retry() {
+    setNotice(reconnecting());
+    try {
+      await executeCommand("sidecar.restart");
+    } catch (error) {
+      setNotice(disconnected(String(error)));
+    }
+  }
+
+  onMount(async () => {
+    homeDir().then(setHome, () => {});
+    try {
+      if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
+    } catch {
+      setNotice(disconnected());
+    }
+  });
+
+  const sub = events.on("sidecar.event", ({ payload: event }) => {
+    const { payload } = event;
+    if (event.type === "sidecar.ready") {
+      if (notice()?.source === "sidecar") setNotice(null);
+      return;
+    }
+    if (event.type === "sidecar.exited") {
+      finish("failed", "The connection to Claude Code was lost");
+      setNotice(payload.restarting ? reconnecting() : disconnected(payload.error));
+      return;
+    }
+    if (event.type === "error") {
+      if (payload.command?.type !== "session.start" || payload.command.sessionId !== sessionId) return;
+      const { message } = payload as { message?: unknown };
+      const text = typeof message === "string" ? message : "Claude Code could not start this reply.";
+      finish("failed", text);
+      sessionFailed(text);
+      return;
+    }
+    if (payload.sessionId !== sessionId) return;
+
+    const message = payload.message;
+    if (event.type === "session.message" && message) {
+      setHasHistory(true);
+      if (message.parent_tool_use_id) return;
+      if (message.type === "system" && message.subtype === "init" && message.cwd) setWorkingIn(message.cwd);
+      else updateLast((turn) => applyMessage(turn, message, workingIn()));
+    } else if (event.type === "session.ended") {
+      const { reason, error } = payload;
+      if (reason === "stopped") finish("stopped", "Stopped");
+      else finish(reason === "failed" ? "failed" : "done", error ?? undefined);
+      if (reason === "failed") sessionFailed(error ?? "Claude Code stopped with an error.");
+    }
+  });
+  onCleanup(() => sub.dispose());
+
+  const selectFolder = (path: string) => {
+    if (locked()) return;
+    folders.select(path);
+    input?.focus();
+  };
+
+  const chooseFolder = async () => {
+    const picked = await executeCommand<string | null>("session.chooseFolder", {
+      defaultPath: folders.folder() || undefined,
+    });
+    if (picked) selectFolder(picked);
+    else input?.focus();
+  };
+
+  const checkFolders = (paths: string[]) => executeCommand<boolean[]>("session.foldersExist", { paths });
+
+  const dropFolder = createFolderDrop({
+    target: () => composer,
+    enabled: () => !locked(),
+    isFolder: async (path) => (await checkFolders([path]))[0] ?? false,
+    onDrop: selectFolder,
+  });
+
+  const send = async () => {
+    const prompt = draft().trim();
+    if (!prompt || running()) return;
+
+    const dockTop = dock?.getBoundingClientRect().top;
+    fadeOutCopy(intro);
+    setTurns(turns.length, newTurn(prompt));
+    setDraft("");
+    if (notice()?.source === "session") setNotice(null);
+    slideFrom(dock, dockTop);
+    scroll.jumpToEnd();
+
+    try {
+      await executeCommand("session.start", {
+        sessionId,
+        cwd: folders.folder() || null,
+        prompt,
+        resume: hasHistory(),
+      } satisfies StartSession);
+    } catch (error) {
+      finish("failed", String(error));
+      sessionFailed(String(error));
+    }
+  };
+
+  const stop = async () => {
+    if (!running() || stopping()) return;
+    setStopping(true);
+    try {
+      await executeCommand("session.stop", { sessionId } satisfies StopSession);
+    } catch {
+      setStopping(false);
+    }
+  };
+
+  return (
+    <section class="session" classList={{ empty: !turns.length }}>
+      <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
+        <div class="column">
+          <Show
+            when={turns.length}
+            fallback={
+              <h1 class="intro" ref={intro}>
+                What should Claude work on?
+              </h1>
+            }
+          >
+            <MessageList turns={turns} scroller={scroll.scroller} onLayout={scroll.followEnd} />
+          </Show>
+        </div>
+      </div>
+      <div class="dock" ref={dock}>
+        <Show when={turns.length && !scroll.pinned()}>
+          <button type="button" class="jump" onClick={scroll.jumpToEnd}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+            </svg>
+            Latest
+          </button>
+        </Show>
+        <div class="column">
+          <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
+          <Composer
+            value={draft()}
+            busy={running()}
+            stopping={stopping()}
+            onInput={setDraft}
+            onSend={send}
+            onStop={stop}
+            textareaRef={(el) => (input = el)}
+            formRef={(el) => (composer = el)}
+            dropHint={dropFolder() && `Work in ${folderName(dropFolder())}`}
+            tools={
+              <FolderMenu
+                folder={folders.folder()}
+                pinned={folders.pinned()}
+                recent={folders.recent()}
+                home={home()}
+                locked={locked()}
+                sessionPath={sessionPath()}
+                checkFolders={checkFolders}
+                onSelect={selectFolder}
+                onClear={() => {
+                  folders.clear();
+                  input?.focus();
+                }}
+                onBrowse={chooseFolder}
+                onForget={folders.forget}
+                onTogglePin={folders.togglePin}
+                onClearRecent={folders.clearRecent}
+                onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
+                onCopy={() => navigator.clipboard.writeText(sessionPath())}
+              />
+            }
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

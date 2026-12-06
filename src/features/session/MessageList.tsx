@@ -1,21 +1,9 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createSignal, For, Show } from "solid-js";
 import { Markdown } from "./Markdown";
-import { Thinking, type ThinkingBlock } from "./Thinking";
-import { ToolCard, type ToolCall } from "./ToolCard";
-
-export type TurnStatus = "running" | "done" | "failed" | "stopped";
-
-export type TurnItem = { kind: "text"; text: string } | ToolCall | ThinkingBlock;
-
-export interface Turn {
-  id: string;
-  prompt: string;
-  items: TurnItem[];
-  streaming: string;
-  status: TurnStatus;
-  detail: string;
-}
+import type { Turn } from "./messages";
+import { Thinking } from "./Thinking";
+import { ToolCard } from "./ToolCard";
 
 const ESTIMATED_TURN_HEIGHT = 240;
 const LIST_PADDING_START = 32;
