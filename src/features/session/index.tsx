@@ -81,8 +81,7 @@ function SessionPane() {
       else if (status === "failed" && !turn.detail) turn.detail = "Failed";
     });
 
-  // FLIP: the layout jumps instantly, then the dock is animated from where it was.
-  // The heading leaves the DOM with the first message, so a fixed copy fades out in its place.
+  // The heading unmounts on send, so a fixed copy fades out in its place.
   const fadeOutIntro = () => {
     if (!intro?.isConnected || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const { left, top, width } = intro.getBoundingClientRect();
@@ -108,8 +107,7 @@ function SessionPane() {
   const scrollToEnd = () =>
     requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
 
-  // The SDK sends the finished assistant message for each text block right after its deltas,
-  // so `streaming` only ever holds the block that is still being written.
+  // Each finished text block arrives right after its deltas, so `streaming` holds only the current block.
   const applyStreamEvent = (event?: StreamEvent) => {
     if (event?.type === "content_block_start" && event.content_block?.type === "text") {
       updateLast((turn) => void (turn.streaming = ""));
