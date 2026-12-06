@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { permissionKind, permissionNote, permissionPreview, permissionTitle } from "./permissions";
+import type { PermissionRequest } from "./protocol";
+
+const cwd = "C:\\work\\app";
+
+const request = (toolName: string, input: Record<string, unknown>, extra: Partial<PermissionRequest> = {}) => ({
+  sessionId: "s1",
+  requestId: "t1",
+  toolName,
+  input,
+  ...extra,
+});
+
+describe("permissionKind", () => {
+  it("groups tools by what they touch", () => {
+    expect(permissionKind("Bash")).toBe("command");
+    expect(permissionKind("Edit")).toBe("file");
+    expect(permissionKind("WebFetch")).toBe("web");
+    expect(permissionKind("mcp__github__create_issue")).toBe("other");
+  });
+});
+
+describe("permissionTitle", () => {
+  it("prefers the title Claude Code wrote", () => {
+    expect(permissionTitle(request("Bash", {}, { title: "Claude wants to run npm test" }), cwd)).toBe(
+      "Claude wants to run npm test",
+    );
+  });
+
+  it("names the file relative to the working folder", () => {
+    expect(permissionTitle(request("Edit", { file_path: "C:\\work\\app\\src\\main.ts" }), cwd)).toBe(
+      "Claude wants to edit src\\main.ts",
+    );
+    expect(permissionTitle(request("Write", { file_path: "D:\\other.txt" }), cwd)).toBe(
+      "Claude wants to write D:\\other.txt",
+    );
+  });
+
+  it("falls back to the tool's name", () => {
+    expect(permissionTitle(request("mcp__github__create_issue", {}), cwd)).toBe(
+      "Claude wants to use github create_issue",
+    );
+  });
+});
+
+describe("permissionNote", () => {
+  it("skips a description that only repeats the title", () => {
+    expect(
+      permissionNote(request("Write", {}, { description: "a.txt" }), "Claude wants to write a.txt"),
+    ).toBeUndefined();
+    expect(permissionNote(request("Bash", {}, { description: "Run tests" }), "Claude wants to run a command")).toBe(
+      "Run tests",
+    );
+    expect(permissionNote(request("Bash", {}, { decisionReason: "Outside the folder" }), "x")).toBe(
+      "Outside the folder",
+    );
+  });
+});
+
+describe("permissionPreview", () => {
+  it("shows the whole command", () => {
+    expect(permissionPreview(request("Bash", { command: "npm test\nnpm run build", description: "Test" }))).toEqual({
+      text: "npm test\nnpm run build",
+    });
+  });
+
+  it("shows the URL, and nothing for files the title already names", () => {
+    expect(permissionPreview(request("Write", { file_path: "C:\\work\\app\\a.txt", content: "x" }))).toBeNull();
+    expect(permissionPreview(request("WebFetch", { url: "https://example.com", prompt: "?" }))).toEqual({
+      text: "https://example.com",
+    });
+  });
+
+  it("shows other tools' input as JSON", () => {
+    expect(permissionPreview(request("mcp__x__y", { id: 1 }))).toEqual({
+      text: '{\n  "id": 1\n}',
+      language: "json",
+    });
+    expect(permissionPreview(request("mcp__x__y", {}))).toBeNull();
+  });
+});

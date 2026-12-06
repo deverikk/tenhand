@@ -2,7 +2,9 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 export type { SDKMessage };
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+
+export type PermissionDecision = "allow" | "deny";
 
 export type Command =
   | {
@@ -11,15 +13,30 @@ export type Command =
       cwd: string;
       prompt: string;
       resume?: boolean;
-      tools?: string[];
     }
-  | { type: "session.stop"; sessionId: string };
+  | { type: "session.stop"; sessionId: string }
+  | { type: "permission.respond"; sessionId: string; requestId: string; decision: PermissionDecision };
+
+export interface PermissionRequest {
+  sessionId: string;
+  requestId: string;
+  toolName: string;
+  input: Record<string, unknown>;
+  title?: string;
+  description?: string;
+  decisionReason?: string;
+  blockedPath?: string;
+  // No single keystroke may approve it, so the prompt opens on Deny.
+  defaultToNo?: boolean;
+}
 
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
   "session.message": { sessionId: string; message: SDKMessage };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
+  "permission.requested": PermissionRequest;
+  "permission.settled": { sessionId: string; requestId: string };
   error: { message: string; command?: Command | string };
 }
 
@@ -51,6 +68,13 @@ export function parseCommand(line: string): Command {
       requireString(command, "sessionId");
       requireString(command, "cwd");
       requireString(command, "prompt");
+      return command;
+    case "permission.respond":
+      requireString(command, "sessionId");
+      requireString(command, "requestId");
+      if (command.decision !== "allow" && command.decision !== "deny") {
+        throw new Error("decision must be allow or deny");
+      }
       return command;
     default:
       throw new Error(`unknown command type: ${String((command as { type: unknown }).type)}`);

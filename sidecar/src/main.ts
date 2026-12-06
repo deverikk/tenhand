@@ -1,18 +1,59 @@
 import { createInterface } from "node:readline";
-import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
+import { query, type CanUseTool, type PermissionResult, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
-import { parseCommand, PROTOCOL_VERSION, type Command, type EventPayloads, type EventType } from "./protocol.ts";
+import {
+  parseCommand,
+  PROTOCOL_VERSION,
+  type Command,
+  type EventPayloads,
+  type EventType,
+  type PermissionDecision,
+} from "./protocol.ts";
 
 interface Run {
   query?: Query;
   abortController: AbortController;
   stopping: boolean;
+  permissions: Map<string, (decision: PermissionDecision) => void>;
 }
 
 const sessions = new Map<string, Run>();
 
+const DENIED = "The user denied permission to use this tool.";
+
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
+}
+
+function askPermission(sessionId: string, run: Run): CanUseTool {
+  return (toolName, input, options) =>
+    new Promise<PermissionResult>((resolve) => {
+      const requestId = options.toolUseID;
+      const onAbort = () => answer("deny");
+      const answer = (decision: PermissionDecision) => {
+        if (!run.permissions.delete(requestId)) return;
+        options.signal.removeEventListener("abort", onAbort);
+        emit("permission.settled", { sessionId, requestId });
+        resolve(
+          decision === "allow" ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: DENIED },
+        );
+      };
+
+      if (options.signal.aborted) return resolve({ behavior: "deny", message: DENIED, interrupt: true });
+      run.permissions.set(requestId, answer);
+      options.signal.addEventListener("abort", onAbort, { once: true });
+      emit("permission.requested", {
+        sessionId,
+        requestId,
+        toolName,
+        input,
+        title: options.title,
+        description: options.description,
+        decisionReason: options.decisionReason,
+        blockedPath: options.blockedPath,
+        defaultToNo: options.defaultToNo,
+      });
+    });
 }
 
 async function runSession(command: Extract<Command, { type: "session.start" }>) {
@@ -20,7 +61,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
-  const run: Run = { abortController, stopping: false };
+  const run: Run = { abortController, stopping: false, permissions: new Map() };
   sessions.set(sessionId, run);
   emit("session.started", { sessionId });
 
@@ -29,8 +70,8 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...baseOptions(command.cwd),
       abortController,
       includePartialMessages: true,
+      canUseTool: askPermission(sessionId, run),
       ...(command.resume ? { resume: sessionId } : { sessionId }),
-      ...(command.tools && { tools: command.tools }),
     };
     run.query = query({ prompt: command.prompt, options });
     for await (const message of run.query) {
@@ -41,6 +82,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
     if (run.stopping || abortController.signal.aborted) emit("session.ended", { sessionId, reason: "stopped" });
     else emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
   } finally {
+    denyAll(run);
     sessions.delete(sessionId);
   }
 }
@@ -54,11 +96,21 @@ function handle(command: Command) {
       if (!run) return emit("error", { message: `no such session: ${command.sessionId}`, command });
       return stop(run);
     }
+    case "permission.respond": {
+      const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
+      if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
+      return answer(command.decision);
+    }
   }
+}
+
+function denyAll(run: Run) {
+  for (const answer of [...run.permissions.values()]) answer("deny");
 }
 
 function stop(run: Run) {
   run.stopping = true;
+  denyAll(run);
   if (!run.query) return run.abortController.abort();
   run.query.interrupt().catch(() => run.abortController.abort());
 }

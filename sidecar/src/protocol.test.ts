@@ -9,7 +9,7 @@ describe("parseCommand", () => {
       sessionId: "s1",
       cwd: "C:\\a",
       prompt: "hi",
-      tools: ["Read"],
+      resume: true,
     });
     assert.deepEqual(parseCommand(line), JSON.parse(line));
   });
@@ -31,6 +31,24 @@ describe("parseCommand", () => {
 
   it("requires a session id to stop", () => {
     assert.throws(() => parseCommand('{"type":"session.stop"}'), /sessionId must be a non-empty string/);
+  });
+
+  it("accepts a permission answer", () => {
+    for (const decision of ["allow", "deny"]) {
+      const line = JSON.stringify({ type: "permission.respond", sessionId: "s1", requestId: "t1", decision });
+      assert.deepEqual(parseCommand(line), JSON.parse(line));
+    }
+  });
+
+  it("requires a known decision and both ids to answer a permission request", () => {
+    const answer = { type: "permission.respond", sessionId: "s1", requestId: "t1", decision: "allow" };
+    assert.throws(
+      () => parseCommand(JSON.stringify({ ...answer, decision: "maybe" })),
+      /decision must be allow or deny/,
+    );
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, decision: undefined })), /decision must be/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, requestId: "" })), /requestId must be/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, sessionId: undefined })), /sessionId must be/);
   });
 
   it("rejects unknown and removed commands", () => {
