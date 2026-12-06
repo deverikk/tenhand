@@ -6,7 +6,7 @@ export type PermissionKind = "command" | "file" | "web" | "other";
 
 export interface PermissionPreview {
   text: string;
-  language?: "json";
+  language?: "json" | "bash" | "powershell";
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -45,18 +45,18 @@ export function permissionTitle(request: PermissionRequest, cwd: string): string
   }
 }
 
-// Claude Code's description often only repeats what the title already says, such as the file name.
 export function permissionNote(request: PermissionRequest, title: string): string | undefined {
   const note = request.description || request.decisionReason;
   return note && !title.includes(note) ? note : undefined;
 }
 
-// File tools name the file in the title already.
 export function permissionPreview(request: PermissionRequest): PermissionPreview | null {
   const { input, toolName } = request;
   switch (permissionKind(toolName)) {
     case "command":
-      return text(input.command) ? { text: text(input.command) } : null;
+      return text(input.command)
+        ? { text: text(input.command), language: toolName === "PowerShell" ? "powershell" : "bash" }
+        : null;
     case "file":
       return null;
     case "web":

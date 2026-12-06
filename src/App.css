@@ -30,6 +30,7 @@
   --on-primary: #fafaf8;
   --focus: #3d74b8;
   --danger: #b3261e;
+  --added: #1f7a45;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -47,6 +48,7 @@
     --on-primary: #161615;
     --focus: #7aa9e0;
     --danger: #ef8a80;
+    --added: #7cc99a;
   }
 }
 

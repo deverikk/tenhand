@@ -9,7 +9,6 @@
   animation: permission-in 180ms ease-out;
 }
 
-/* Focused only so screen readers announce it; the buttons carry the visible focus. */
 .permission:focus-visible {
   outline: none;
 }

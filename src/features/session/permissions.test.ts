@@ -59,13 +59,15 @@ describe("permissionNote", () => {
 });
 
 describe("permissionPreview", () => {
-  it("shows the whole command", () => {
+  it("shows the whole command, highlighted for its shell", () => {
     expect(permissionPreview(request("Bash", { command: "npm test\nnpm run build", description: "Test" }))).toEqual({
       text: "npm test\nnpm run build",
+      language: "bash",
     });
+    expect(permissionPreview(request("PowerShell", { command: "Get-ChildItem" }))?.language).toBe("powershell");
   });
 
-  it("shows the URL, and nothing for files the title already names", () => {
+  it("shows the URL, and nothing for files, which get a diff", () => {
     expect(permissionPreview(request("Write", { file_path: "C:\\work\\app\\a.txt", content: "x" }))).toBeNull();
     expect(permissionPreview(request("WebFetch", { url: "https://example.com", prompt: "?" }))).toEqual({
       text: "https://example.com",

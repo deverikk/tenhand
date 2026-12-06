@@ -26,8 +26,10 @@ export interface PermissionRequest {
   description?: string;
   decisionReason?: string;
   blockedPath?: string;
-  // No single keystroke may approve it, so the prompt opens on Deny.
   defaultToNo?: boolean;
+  // The file a file tool would change, as it is now: null when it doesn't exist yet,
+  // left out when it couldn't be read or is too large to show.
+  fileContent?: string | null;
 }
 
 export interface EventPayloads {

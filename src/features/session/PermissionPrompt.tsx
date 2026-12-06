@@ -1,4 +1,6 @@
-import { createUniqueId, Match, onMount, Show, Switch } from "solid-js";
+import { createMemo, createUniqueId, Match, onMount, Show, Switch } from "solid-js";
+import { DiffView } from "./DiffView";
+import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
 import { permissionKind, permissionNote, permissionPreview, permissionTitle, type PermissionKind } from "./permissions";
 import type { PermissionDecision, PermissionRequest } from "./protocol";
@@ -35,6 +37,7 @@ export function PermissionPrompt(props: {
 
   const title = () => permissionTitle(props.request, props.cwd);
   const note = () => permissionNote(props.request, title());
+  const diff = createMemo(() => fileDiff(props.request));
   const preview = () => permissionPreview(props.request);
   const previewHtml = () => {
     const current = preview();
@@ -80,7 +83,8 @@ export function PermissionPrompt(props: {
           <span class="permission-count">1 of {props.queued}</span>
         </Show>
       </div>
-      <Show when={preview()}>
+      <Show when={diff()}>{(current) => <DiffView diff={current()} />}</Show>
+      <Show when={!diff() && preview()}>
         {(current) => (
           <pre class="permission-preview">
             <Show when={previewHtml()} fallback={<code>{current().text}</code>}>

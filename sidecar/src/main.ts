@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { query, type CanUseTool, type PermissionResult, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
+import { currentContent } from "./files.ts";
 import {
   parseCommand,
   PROTOCOL_VERSION,
@@ -26,8 +27,9 @@ function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
 }
 
 function askPermission(sessionId: string, run: Run): CanUseTool {
-  return (toolName, input, options) =>
-    new Promise<PermissionResult>((resolve) => {
+  return async (toolName, input, options) => {
+    const fileContent = await currentContent(toolName, input);
+    return new Promise<PermissionResult>((resolve) => {
       const requestId = options.toolUseID;
       const onAbort = () => answer("deny");
       const answer = (decision: PermissionDecision) => {
@@ -52,8 +54,10 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
         decisionReason: options.decisionReason,
         blockedPath: options.blockedPath,
         defaultToNo: options.defaultToNo,
+        fileContent,
       });
     });
+  };
 }
 
 async function runSession(command: Extract<Command, { type: "session.start" }>) {
