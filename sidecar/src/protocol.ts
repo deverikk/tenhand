@@ -2,26 +2,21 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 export type { SDKMessage };
 
-export const PROTOCOL_VERSION = 0;
+export const PROTOCOL_VERSION = 1;
 
 export type Command =
-  | { type: "ping"; id?: string }
   | {
       type: "session.start";
       sessionId: string;
       cwd: string;
       prompt: string;
       resume?: boolean;
-      model?: string;
-      maxTurns?: number;
       tools?: string[];
     }
-  | { type: "session.stop"; sessionId: string }
-  | { type: "shutdown" };
+  | { type: "session.stop"; sessionId: string };
 
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
-  pong: { id?: string };
   "session.started": { sessionId: string };
   "session.message": { sessionId: string; message: SDKMessage };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
@@ -49,9 +44,6 @@ export function parseCommand(line: string): Command {
   }
   const command = value as Command;
   switch (command.type) {
-    case "ping":
-    case "shutdown":
-      return command;
     case "session.stop":
       requireString(command, "sessionId");
       return command;

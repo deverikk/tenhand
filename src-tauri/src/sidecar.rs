@@ -18,6 +18,8 @@ use tauri_plugin_shell::{
 
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
+// Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
+const PROTOCOL_VERSION: u64 = 1;
 // Nothing can ask for permission yet, so only tools that never need it.
 const READ_ONLY_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
 const MAX_RESTARTS: u32 = 5;
@@ -27,16 +29,12 @@ const STABLE_RUN: Duration = Duration::from_secs(60);
 #[derive(Debug, Serialize)]
 #[serde(tag = "type")]
 pub enum Command {
-    #[serde(rename = "ping")]
-    Ping { id: String },
     #[serde(rename = "session.start", rename_all = "camelCase")]
     SessionStart {
         session_id: String,
         cwd: String,
         prompt: String,
         resume: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_turns: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         tools: Option<Vec<String>>,
     },
@@ -48,7 +46,7 @@ pub enum Command {
 pub struct Event {
     #[serde(rename = "type")]
     pub kind: String,
-    pub v: u32,
+    pub v: u64,
     pub ts: u64,
     pub payload: Value,
 }
@@ -112,11 +110,12 @@ fn supervise(app: &AppHandle) {
         } else {
             failures + 1
         };
-        let restarting = failures <= MAX_RESTARTS;
-        let (code, error) = match outcome {
-            Ok(code) => (code, None),
-            Err(error) => (None, Some(error)),
+        let (code, error, retry) = match outcome {
+            Outcome::Exited(code) => (code, None, true),
+            Outcome::Failed(error) => (None, Some(error), true),
+            Outcome::Incompatible(error) => (None, Some(error), false),
         };
+        let restarting = retry && failures <= MAX_RESTARTS;
         eprintln!("[sidecar] exited (code {code:?}, error {error:?}), restarting: {restarting}");
         forward(app, &exited_event(code, error, restarting));
         if !restarting {
@@ -126,23 +125,40 @@ fn supervise(app: &AppHandle) {
     }
 }
 
-fn run(app: &AppHandle) -> Result<Option<i32>, String> {
-    let (mut events, child) = app
+enum Outcome {
+    Exited(Option<i32>),
+    Failed(String),
+    // Restarting the same build would fail the same way.
+    Incompatible(String),
+}
+
+fn run(app: &AppHandle) -> Outcome {
+    let spawned = app
         .shell()
         .sidecar(SIDECAR)
-        .map_err(|e| e.to_string())?
-        .spawn()
-        .map_err(|e| e.to_string())?;
+        .and_then(|command| command.spawn());
+    let (mut events, child) = match spawned {
+        Ok(spawned) => spawned,
+        Err(error) => return Outcome::Failed(error.to_string()),
+    };
 
     println!("[sidecar] spawned pid {}", child.pid());
     *app.state::<Sidecar>().child.lock().unwrap() = Some(child);
 
-    let mut ping_sent = None;
     let mut code = None;
     while let Some(event) = events.blocking_recv() {
         match event {
             CommandEvent::Stdout(line) => match serde_json::from_slice::<Event>(&line) {
-                Ok(event) => handle(app, event, &mut ping_sent),
+                Ok(event) => {
+                    if let Err(error) = check_ready(&event) {
+                        eprintln!("[sidecar] {error}");
+                        if let Some(child) = app.state::<Sidecar>().child.lock().unwrap().take() {
+                            let _ = child.kill();
+                        }
+                        return Outcome::Incompatible(error);
+                    }
+                    forward(app, &event);
+                }
                 Err(error) => eprintln!(
                     "[sidecar] unreadable event ({error}): {}",
                     String::from_utf8_lossy(&line)
@@ -160,28 +176,21 @@ fn run(app: &AppHandle) -> Result<Option<i32>, String> {
         }
     }
     app.state::<Sidecar>().child.lock().unwrap().take();
-    Ok(code)
+    Outcome::Exited(code)
 }
 
-fn handle(app: &AppHandle, event: Event, ping_sent: &mut Option<Instant>) {
-    match event.kind.as_str() {
-        "sidecar.ready" => {
-            println!("[sidecar] ready (protocol v{}) {}", event.v, event.payload);
-            let ping = Command::Ping {
-                id: "startup".into(),
-            };
-            match app.state::<Sidecar>().send(&ping) {
-                Ok(()) => *ping_sent = Some(Instant::now()),
-                Err(error) => eprintln!("[sidecar] ping failed: {error}"),
-            }
-        }
-        "pong" => match ping_sent.take() {
-            Some(sent) => println!("[sidecar] pong {} in {:?}", event.payload, sent.elapsed()),
-            None => println!("[sidecar] pong {}", event.payload),
-        },
-        _ => {}
+fn check_ready(event: &Event) -> Result<(), String> {
+    if event.kind != "sidecar.ready" {
+        return Ok(());
     }
-    forward(app, &event);
+    println!("[sidecar] ready {}", event.payload);
+    match event.payload["protocol"].as_u64() {
+        Some(PROTOCOL_VERSION) => Ok(()),
+        found => Err(format!(
+            "The Claude Code bridge speaks protocol {} but this app needs {PROTOCOL_VERSION}. Reinstall Navarch.",
+            found.map_or("(unknown)".into(), |v| v.to_string())
+        )),
+    }
 }
 
 fn forward(app: &AppHandle, event: &Event) {
@@ -196,7 +205,7 @@ fn exited_event(code: Option<i32>, error: Option<String>, restarting: bool) -> E
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
     Event {
         kind: "sidecar.exited".into(),
-        v: 0,
+        v: PROTOCOL_VERSION,
         ts,
         payload: json!({ "code": code, "error": error, "restarting": restarting }),
     }
@@ -223,7 +232,6 @@ pub fn start_session(
         cwd,
         prompt,
         resume,
-        max_turns: None,
         tools: Some(READ_ONLY_TOOLS.map(String::from).to_vec()),
     })
 }
