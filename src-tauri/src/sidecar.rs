@@ -1,4 +1,5 @@
 use std::{
+    path::Path,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
@@ -204,14 +205,14 @@ fn exited_event(code: Option<i32>, error: Option<String>, restarting: bool) -> E
 #[tauri::command]
 pub fn start_session(
     session_id: String,
+    cwd: String,
     prompt: String,
     resume: bool,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| e.to_string())?
-        .display()
-        .to_string();
+    if !Path::new(&cwd).is_dir() {
+        return Err(format!("The folder {cwd} doesn't exist anymore."));
+    }
     sidecar.send(&Command::SessionStart {
         session_id,
         cwd,

@@ -1,4 +1,4 @@
-import { onMount, Show } from "solid-js";
+import { onMount, Show, type JSX } from "solid-js";
 
 interface ComposerProps {
   value: string;
@@ -7,13 +7,20 @@ interface ComposerProps {
   onInput(value: string): void;
   onSend(): void;
   onStop(): void;
+  tools?: JSX.Element;
+  textareaRef?(el: HTMLTextAreaElement): void;
+  formRef?(el: HTMLFormElement): void;
+  dropHint?: string;
 }
 
 export function Composer(props: ComposerProps) {
   let textarea!: HTMLTextAreaElement;
   const canSend = () => !props.busy && props.value.trim().length > 0;
 
-  onMount(() => textarea.focus());
+  onMount(() => {
+    props.textareaRef?.(textarea);
+    textarea.focus();
+  });
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
@@ -21,7 +28,12 @@ export function Composer(props: ComposerProps) {
   };
 
   return (
-    <form class="composer" onSubmit={submit}>
+    <form class="composer" classList={{ dropping: !!props.dropHint }} ref={(el) => props.formRef?.(el)} onSubmit={submit}>
+      <Show when={props.dropHint}>
+        <div class="drop-hint" aria-live="polite">
+          {props.dropHint}
+        </div>
+      </Show>
       <textarea
         ref={textarea}
         rows={1}
@@ -35,6 +47,7 @@ export function Composer(props: ComposerProps) {
           e.currentTarget.form?.requestSubmit();
         }}
       />
+      {props.tools}
       <Show
         when={props.busy}
         fallback={
