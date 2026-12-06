@@ -23,6 +23,7 @@ import {
   without,
 } from "./folders";
 import { MessageList, type Turn } from "./MessageList";
+import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
 import "./session.css";
@@ -44,6 +45,7 @@ export interface SidecarEvent {
 interface ContentBlock {
   type: string;
   text?: string;
+  thinking?: string;
   id?: string;
   name?: string;
   input?: Record<string, unknown>;
@@ -55,7 +57,7 @@ interface ContentBlock {
 interface StreamEvent {
   type: string;
   content_block?: ContentBlock;
-  delta?: { type: string; text?: string };
+  delta?: { type: string; text?: string; thinking?: string };
 }
 
 interface SdkMessage {
@@ -82,7 +84,7 @@ interface StopSession {
 
 interface StartSession {
   sessionId: string;
-  cwd: string;
+  cwd: string | null;
   prompt: string;
   resume: boolean;
 }
@@ -100,6 +102,16 @@ const resultText = (content: ContentBlock["content"]) =>
 const findTool =(turn: Turn, id?: string) =>
   turn.items.find((item): item is ToolCall => item.kind === "tool" && item.id === id);
 
+const liveThinking = (turn: Turn) => {
+  const last = turn.items.at(-1);
+  return last?.kind === "thinking" && last.live ? last : undefined;
+};
+
+const endThinking = (block: ThinkingBlock) => {
+  block.live = false;
+  block.seconds = Math.max(1, Math.round((Date.now() - block.startedAt) / 1000));
+};
+
 const summary = ({ num_turns = 0, duration_ms = 0 }: SdkMessage) =>
   `${num_turns} ${num_turns === 1 ? "turn" : "turns"} · ${(duration_ms / 1000).toFixed(1)} s`;
 
@@ -109,7 +121,6 @@ const SCROLL_DOWN_KEYS = new Set(["ArrowDown", "PageDown", "End", " "]);
 
 function SessionPane() {
   const sessionId = crypto.randomUUID();
-  let cwd = "";
   let scroller: HTMLDivElement | undefined;
   let intent: "down" | "up" | "drag" = "down";
   let dock: HTMLDivElement | undefined;
@@ -127,6 +138,7 @@ function SessionPane() {
   createEffect(() => saveRecentFolders(recent()));
   const [home, setHome] = createSignal("");
   const [hasHistory, setHasHistory] = createSignal(false);
+  const [workingIn, setWorkingIn] = createSignal("");
   const [turns, setTurns] = createStore<Turn[]>([]);
   const [stopping, setStopping] = createSignal(false);
   const [notice, setNotice] = createSignal<Notice | null>(null);
@@ -148,6 +160,7 @@ function SessionPane() {
       turn.streaming = "";
       for (const item of turn.items) {
         if (item.kind === "tool" && item.status === "running") item.status = status === "done" ? "done" : "failed";
+        if (item.kind === "thinking" && item.live) endThinking(item);
       }
       turn.status = status;
       if (detail) turn.detail = detail;
@@ -227,7 +240,7 @@ function SessionPane() {
   };
 
   const upsertTool = (turn: Turn, { id = "", name = "", input }: ContentBlock) => {
-    const summary = toolSummary(name, input, cwd);
+    const summary = toolSummary(name, input, workingIn());
     const existing = findTool(turn, id);
     const hasInput = input && Object.keys(input).length > 0;
     if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running", input: hasInput ? input : undefined });
@@ -241,9 +254,24 @@ function SessionPane() {
       updateLast((turn) => void (turn.streaming = ""));
     } else if (block?.type === "tool_use") {
       updateLast((turn) => upsertTool(turn, block));
+    } else if (block?.type === "thinking") {
+      updateLast((turn) =>
+        turn.items.push({ kind: "thinking", id: crypto.randomUUID(), text: "", live: true, startedAt: Date.now() }),
+      );
     } else if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
       const text = event.delta.text;
       updateLast((turn) => void (turn.streaming += text));
+    } else if (event?.type === "content_block_delta" && event.delta?.type === "thinking_delta" && event.delta.thinking) {
+      const text = event.delta.thinking;
+      updateLast((turn) => {
+        const thinking = liveThinking(turn);
+        if (thinking) thinking.text += text;
+      });
+    } else if (event?.type === "content_block_stop") {
+      updateLast((turn) => {
+        const thinking = liveThinking(turn);
+        if (thinking) endThinking(thinking);
+      });
     }
   };
 
@@ -306,7 +334,7 @@ function SessionPane() {
       setHasHistory(true);
       if (message.parent_tool_use_id) return;
       if (message.type === "system" && message.subtype === "init" && message.cwd) {
-        cwd = message.cwd;
+        setWorkingIn(message.cwd);
       } else if (message.type === "stream_event") {
         applyStreamEvent(message.event);
       } else if (message.type === "assistant") {
@@ -317,6 +345,14 @@ function SessionPane() {
               turn.streaming = "";
             } else if (block.type === "tool_use") {
               upsertTool(turn, block);
+            } else if (block.type === "thinking") {
+              const last = turn.items.at(-1);
+              if (last?.kind === "thinking") {
+                if (last.live) endThinking(last);
+                if (block.thinking) last.text = block.thinking;
+              } else if (block.thinking) {
+                turn.items.push({ kind: "thinking", id: crypto.randomUUID(), text: block.thinking, live: false, startedAt: Date.now() });
+              }
             }
           }
         });
@@ -402,10 +438,8 @@ function SessionPane() {
   };
 
   const send = async () => {
-    if (!draft().trim() || running()) return;
-    if (!folder()) await chooseFolder();
     const prompt = draft().trim();
-    if (!prompt || !folder() || running()) return;
+    if (!prompt || running()) return;
 
     const from = dock?.getBoundingClientRect().top;
     fadeOutIntro();
@@ -416,7 +450,7 @@ function SessionPane() {
     jumpToEnd();
 
     try {
-      await executeCommand("session.start", { sessionId, cwd: folder(), prompt, resume: hasHistory() } satisfies StartSession);
+      await executeCommand("session.start", { sessionId, cwd: folder() || null, prompt, resume: hasHistory() } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
       sessionFailed(String(error));
@@ -496,8 +530,9 @@ function SessionPane() {
                 onForget={forgetFolders}
                 onTogglePin={togglePin}
                 onClearRecent={() => setRecent([])}
-                onReveal={() => void executeCommand("session.revealFolder", { path: folder() })}
-                onCopy={() => navigator.clipboard.writeText(folder())}
+                sessionPath={workingIn() || folder()}
+                onReveal={() => void executeCommand("session.revealFolder", { path: workingIn() || folder() })}
+                onCopy={() => navigator.clipboard.writeText(workingIn() || folder())}
               />
             }
           />

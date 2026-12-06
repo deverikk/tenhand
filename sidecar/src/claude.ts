@@ -19,5 +19,11 @@ export function findClaudeExecutable(): string {
 }
 
 export function baseOptions(cwd: string): Options {
-  return { cwd, pathToClaudeCodeExecutable: findClaudeExecutable(), settingSources };
+  return {
+    cwd,
+    pathToClaudeCodeExecutable: findClaudeExecutable(),
+    settingSources,
+    // Thinking text is omitted by default; this keeps the model's own thinking mode and only asks for summaries.
+    extraArgs: { "thinking-display": "summarized" },
+  };
 }

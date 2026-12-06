@@ -1,11 +1,12 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createSignal, For, Show } from "solid-js";
 import { Markdown } from "./Markdown";
+import { Thinking, type ThinkingBlock } from "./Thinking";
 import { ToolCard, type ToolCall } from "./ToolCard";
 
 export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
-export type TurnItem = { kind: "text"; text: string } | ToolCall;
+export type TurnItem = { kind: "text"; text: string } | ToolCall | ThinkingBlock;
 
 export interface Turn {
   id: string;
@@ -21,17 +22,17 @@ const LIST_PADDING_START = 32;
 const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
 
-const toolRunning = (turn: Turn) => {
+const showsProgress = (turn: Turn) => {
   const last = turn.items.at(-1);
-  return last?.kind === "tool" && last.status === "running";
+  return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
 };
 
 interface TurnViewProps {
   turn: Turn;
   enter: boolean;
   first: boolean;
-  openTools: ReadonlySet<string>;
-  onToggleTool(id: string): void;
+  expanded: ReadonlyMap<string, boolean>;
+  onToggle(id: string, open: boolean): void;
 }
 
 function TurnView(props: TurnViewProps) {
@@ -42,18 +43,22 @@ function TurnView(props: TurnViewProps) {
       </div>
       <div class="message assistant">
         <For each={props.turn.items}>
-          {(item) =>
-            item.kind === "tool" ? (
-              <ToolCard tool={item} open={props.openTools.has(item.id)} onToggle={() => props.onToggleTool(item.id)} />
+          {(item) => {
+            if (item.kind === "text") return <Markdown text={item.text} />;
+            // Thinking stays open while it streams unless the reader closes it.
+            const open = () => props.expanded.get(item.id) ?? (item.kind === "thinking" && item.live);
+            const toggle = () => props.onToggle(item.id, !open());
+            return item.kind === "tool" ? (
+              <ToolCard tool={item} open={open()} onToggle={toggle} />
             ) : (
-              <Markdown text={item.text} />
-            )
-          }
+              <Thinking block={item} open={open()} onToggle={toggle} />
+            );
+          }}
         </For>
         <Show when={props.turn.streaming}>
           <Markdown text={props.turn.streaming} />
         </Show>
-        <Show when={props.turn.status === "running" && !props.turn.streaming && !toolRunning(props.turn)}>
+        <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
           <p class="meta" role="status">Working…</p>
         </Show>
         <Show when={props.turn.status !== "running" && props.turn.detail}>
@@ -75,14 +80,8 @@ interface MessageListProps {
 export function MessageList(props: MessageListProps) {
   // Rows unmount when scrolled away, so remember which turns already played their entrance.
   const seen = new Set<string>();
-  const [openTools, setOpenTools] = createSignal<ReadonlySet<string>>(new Set());
-
-  const toggleTool = (id: string) =>
-    setOpenTools((open) => {
-      const next = new Set(open);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const [expanded, setExpanded] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const toggle = (id: string, open: boolean) => setExpanded((current) => new Map(current).set(id, open));
 
   const virtualizer = createVirtualizer({
     get count() {
@@ -118,8 +117,8 @@ export function MessageList(props: MessageListProps) {
                     turn={turn}
                     enter={enter}
                     first={row.index === 0}
-                    openTools={openTools()}
-                    onToggleTool={toggleTool}
+                    expanded={expanded()}
+                    onToggle={toggle}
                   />
                 </li>
               );
