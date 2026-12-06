@@ -144,7 +144,7 @@
   background: var(--line);
 }
 
-.markdown {
+:root {
   --syn-keyword: #9a3b26;
   --syn-string: #3d7034;
   --syn-number: #8a5a00;
@@ -155,7 +155,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .markdown {
+  :root {
     --syn-keyword: #e39275;
     --syn-string: #a3c98f;
     --syn-number: #dcb877;

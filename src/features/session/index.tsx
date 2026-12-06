@@ -24,6 +24,7 @@ interface ContentBlock {
   input?: Record<string, unknown>;
   tool_use_id?: string;
   is_error?: boolean;
+  content?: string | ContentBlock[];
 }
 
 interface StreamEvent {
@@ -61,7 +62,12 @@ const contentBlocks = (message: SdkMessage) => {
   return Array.isArray(content) ? content : [];
 };
 
-const findTool = (turn: Turn, id?: string) =>
+const resultText = (content: ContentBlock["content"]) =>
+  typeof content === "string"
+    ? content
+    : (content ?? []).map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`)).join("\n");
+
+const findTool =(turn: Turn, id?: string) =>
   turn.items.find((item): item is ToolCall => item.kind === "tool" && item.id === id);
 
 const summary = ({ num_turns = 0, duration_ms = 0 }: SdkMessage) =>
@@ -129,8 +135,9 @@ function SessionPane() {
   const upsertTool = (turn: Turn, { id = "", name = "", input }: ContentBlock) => {
     const summary = toolSummary(name, input, cwd);
     const existing = findTool(turn, id);
-    if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running" });
-    else if (summary) existing.summary = summary;
+    const hasInput = input && Object.keys(input).length > 0;
+    if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running", input: hasInput ? input : undefined });
+    else if (hasInput) Object.assign(existing, { summary, input });
   };
 
   // Each finished text block arrives right after its deltas, so `streaming` holds only the current block.
@@ -176,7 +183,9 @@ function SessionPane() {
         updateLast((turn) => {
           for (const block of contentBlocks(message)) {
             const tool = block.type === "tool_result" ? findTool(turn, block.tool_use_id) : undefined;
-            if (tool) tool.status = block.is_error ? "failed" : "done";
+            if (!tool) continue;
+            tool.status = block.is_error ? "failed" : "done";
+            tool.output = resultText(block.content);
           }
         });
       } else if (message.type === "result") {
