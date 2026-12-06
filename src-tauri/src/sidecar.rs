@@ -24,6 +24,7 @@ pub enum Command {
         session_id: String,
         cwd: String,
         prompt: String,
+        resume: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_turns: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -137,6 +138,7 @@ fn exited_event(code: Option<i32>) -> Event {
 pub fn start_session(
     session_id: String,
     prompt: String,
+    resume: bool,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let cwd = std::env::current_dir()
@@ -147,6 +149,7 @@ pub fn start_session(
         session_id,
         cwd,
         prompt,
+        resume,
         max_turns: None,
         tools: Some(Vec::new()),
     })

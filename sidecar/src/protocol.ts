@@ -9,6 +9,7 @@ export type Command =
       sessionId: string;
       cwd: string;
       prompt: string;
+      resume?: boolean;
       model?: string;
       maxTurns?: number;
       tools?: string[];

@@ -1,4 +1,5 @@
 /* @refresh reload */
+import "@fontsource-variable/public-sans";
 import { render } from "solid-js/web";
 import { activateFeature, events } from "./core";
 import { builtinFeatures } from "./features";
