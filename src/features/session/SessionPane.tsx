@@ -4,7 +4,7 @@ import { createStore, produce } from "solid-js/store";
 import { events, executeCommand } from "../../core";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
-import type { StartSession, StopSession } from "./feature";
+import type { RespondPermission, StartSession, StopSession } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
 import { baseName } from "./paths";
@@ -12,6 +12,8 @@ import { createFolderState } from "./folderState";
 import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
 import { fadeOutCopy, slideFrom } from "./motion";
+import { PermissionPrompt } from "./PermissionPrompt";
+import type { PermissionDecision, PermissionRequest } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
@@ -31,6 +33,8 @@ export function SessionPane() {
   const [turns, setTurns] = createStore<Turn[]>([]);
   const [stopping, setStopping] = createSignal(false);
   const [notice, setNotice] = createSignal<Notice | null>(null);
+  const [permissions, setPermissions] = createSignal<PermissionRequest[]>([]);
+  const [answering, setAnswering] = createSignal(false);
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => hasHistory() || running();
   const sessionPath = () => workingIn() || folders.folder();
@@ -45,6 +49,8 @@ export function SessionPane() {
 
   const finish = (status: TurnStatus, detail?: string) => {
     setStopping(false);
+    setPermissions([]);
+    setAnswering(false);
     updateLast((turn) => finishTurn(turn, status, detail));
   };
 
@@ -99,6 +105,12 @@ export function SessionPane() {
       if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
       if (message.type === "system" && message.subtype === "init") setWorkingIn(message.cwd);
       else updateLast((turn) => applyMessage(turn, message, workingIn()));
+    } else if (event.type === "permission.requested" && event.payload.sessionId === sessionId) {
+      setPermissions((queue) => [...queue, event.payload]);
+    } else if (event.type === "permission.settled" && event.payload.sessionId === sessionId) {
+      const { requestId } = event.payload;
+      if (permissions()[0]?.requestId === requestId) setAnswering(false);
+      setPermissions((queue) => queue.filter((request) => request.requestId !== requestId));
     } else if (event.type === "session.ended" && event.payload.sessionId === sessionId) {
       const { reason, error } = event.payload;
       if (reason === "stopped") finish("stopped", "Stopped");
@@ -156,6 +168,21 @@ export function SessionPane() {
     }
   };
 
+  const answerPermission = async (request: PermissionRequest, decision: PermissionDecision) => {
+    if (answering()) return;
+    setAnswering(true);
+    try {
+      await executeCommand("session.respondPermission", {
+        sessionId,
+        requestId: request.requestId,
+        decision,
+      } satisfies RespondPermission);
+    } catch (error) {
+      setAnswering(false);
+      sessionFailed(`Couldn't send your answer to Claude Code: ${String(error)}`);
+    }
+  };
+
   const stop = async () => {
     if (!running() || stopping()) return;
     setStopping(true);
@@ -193,6 +220,17 @@ export function SessionPane() {
         </Show>
         <div class="column">
           <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
+          <Show when={permissions()[0]} keyed>
+            {(request) => (
+              <PermissionPrompt
+                request={request}
+                cwd={sessionPath()}
+                queued={permissions().length}
+                answering={answering()}
+                onAnswer={(decision) => answerPermission(request, decision)}
+              />
+            )}
+          </Show>
           <Composer
             value={draft()}
             busy={running()}

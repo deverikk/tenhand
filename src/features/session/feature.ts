@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
-import type { HostEvent, SidecarEvent } from "./protocol";
+import type { HostEvent, PermissionDecision, SidecarEvent } from "./protocol";
 import { SessionPane } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -25,6 +25,12 @@ export interface StopSession {
   sessionId: string;
 }
 
+export interface RespondPermission {
+  sessionId: string;
+  requestId: string;
+  decision: PermissionDecision;
+}
+
 export const sessionFeature: Feature = {
   id: "session",
   activate(ctx) {
@@ -42,6 +48,12 @@ export const sessionFeature: Feature = {
       title: "Stop the running reply",
       category: "Session",
       run: (args: StopSession) => invoke("stop_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.respondPermission",
+      title: "Answer a permission request",
+      category: "Session",
+      run: (args: RespondPermission) => invoke("respond_permission", { ...args }),
     });
     ctx.registerCommand({
       id: "session.chooseFolder",

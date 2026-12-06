@@ -19,9 +19,7 @@ use tauri_plugin_shell::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 1;
-// Nothing can ask for permission yet, so only tools that never need it.
-const READ_ONLY_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
+const PROTOCOL_VERSION: u64 = 2;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -35,11 +33,22 @@ pub enum Command {
         cwd: String,
         prompt: String,
         resume: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        tools: Option<Vec<String>>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
+    #[serde(rename = "permission.respond", rename_all = "camelCase")]
+    PermissionRespond {
+        session_id: String,
+        request_id: String,
+        decision: PermissionDecision,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PermissionDecision {
+    Allow,
+    Deny,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -232,13 +241,26 @@ pub fn start_session(
         cwd,
         prompt,
         resume,
-        tools: Some(READ_ONLY_TOOLS.map(String::from).to_vec()),
     })
 }
 
 #[tauri::command]
 pub fn stop_session(session_id: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::SessionStop { session_id })
+}
+
+#[tauri::command]
+pub fn respond_permission(
+    session_id: String,
+    request_id: String,
+    decision: PermissionDecision,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::PermissionRespond {
+        session_id,
+        request_id,
+        decision,
+    })
 }
 
 #[tauri::command]
@@ -303,25 +325,10 @@ mod tests {
             cwd: r"C:\work".into(),
             prompt: "hi".into(),
             resume: false,
-            tools: Some(vec!["Read".into()]),
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
-            json!({ "type": "session.start", "sessionId": "s1", "cwd": r"C:\work", "prompt": "hi", "resume": false, "tools": ["Read"] })
-        );
-
-        let all_tools = Command::SessionStart {
-            session_id: "s1".into(),
-            cwd: r"C:\work".into(),
-            prompt: "hi".into(),
-            resume: true,
-            tools: None,
-        };
-        assert!(
-            serde_json::to_value(&all_tools)
-                .unwrap()
-                .get("tools")
-                .is_none()
+            json!({ "type": "session.start", "sessionId": "s1", "cwd": r"C:\work", "prompt": "hi", "resume": false })
         );
 
         let stop = Command::SessionStop {
@@ -331,6 +338,23 @@ mod tests {
             serde_json::to_value(&stop).unwrap(),
             json!({ "type": "session.stop", "sessionId": "s1" })
         );
+
+        let allow = Command::PermissionRespond {
+            session_id: "s1".into(),
+            request_id: "t1".into(),
+            decision: PermissionDecision::Allow,
+        };
+        assert_eq!(
+            serde_json::to_value(&allow).unwrap(),
+            json!({ "type": "permission.respond", "sessionId": "s1", "requestId": "t1", "decision": "allow" })
+        );
+    }
+
+    #[test]
+    fn reads_the_decision_the_frontend_sends() {
+        let deny: PermissionDecision = serde_json::from_value(json!("deny")).unwrap();
+        assert!(matches!(deny, PermissionDecision::Deny));
+        assert!(serde_json::from_value::<PermissionDecision>(json!("Allow")).is_err());
     }
 
     #[test]
