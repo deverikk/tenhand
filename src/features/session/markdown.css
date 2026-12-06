@@ -102,6 +102,130 @@
   font-size: inherit;
 }
 
+.markdown .code-block {
+  background: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.markdown .code-block pre {
+  padding-top: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  min-height: 28px;
+}
+
+.code-lang {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.code-copy {
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.code-copy:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.markdown {
+  --syn-keyword: #9a3b26;
+  --syn-string: #3d7034;
+  --syn-number: #8a5a00;
+  --syn-title: #22577a;
+  --syn-type: #1d6b63;
+  --syn-attr: #7a5c1e;
+  --syn-comment: var(--text-3);
+}
+
+@media (prefers-color-scheme: dark) {
+  .markdown {
+    --syn-keyword: #e39275;
+    --syn-string: #a3c98f;
+    --syn-number: #dcb877;
+    --syn-title: #8fbbdc;
+    --syn-type: #82c7bf;
+    --syn-attr: #d6b98a;
+  }
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-tag,
+.hljs-name,
+.hljs-meta .hljs-keyword,
+.hljs-deletion {
+  color: var(--syn-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--syn-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--syn-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id {
+  color: var(--syn-title);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-selector-class {
+  color: var(--syn-type);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-meta,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--syn-attr);
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-doc {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+.hljs-section,
+.hljs-strong {
+  font-weight: 600;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
 .markdown hr {
   border: 0;
   border-top: 1px solid var(--line);
