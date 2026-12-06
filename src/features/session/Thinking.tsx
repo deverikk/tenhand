@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import { Markdown } from "./Markdown";
+import "./Thinking.css";
 
 export interface ThinkingBlock {
   kind: "thinking";

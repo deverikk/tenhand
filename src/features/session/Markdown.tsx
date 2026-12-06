@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import MarkdownIt from "markdown-it";
 import { highlight } from "./highlight";
-import "./markdown.css";
+import "./Markdown.css";
 
 // Raw HTML off: replies are untrusted.
 const md = new MarkdownIt({ html: false, linkify: true });

@@ -4,6 +4,7 @@ import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
 import { Thinking } from "./Thinking";
 import { ToolCard } from "./ToolCard";
+import "./MessageList.css";
 
 const ESTIMATED_TURN_HEIGHT = 240;
 const LIST_PADDING_START = 32;

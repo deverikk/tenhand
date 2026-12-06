@@ -1,4 +1,6 @@
 import { Show } from "solid-js";
+import { Spinner } from "../../ui/Spinner";
+import "./Banner.css";
 
 export interface Notice {
   source: "sidecar" | "session";
@@ -15,7 +17,7 @@ export function Banner(props: { notice: Notice; onDismiss(): void }) {
       role={props.notice.tone === "error" ? "alert" : "status"}
     >
       <span class="banner-icon" aria-hidden="true">
-        <Show when={props.notice.tone === "error"} fallback={<span class="tool-spinner" />}>
+        <Show when={props.notice.tone === "error"} fallback={<Spinner />}>
           <svg viewBox="0 0 16 16">
             <circle cx="8" cy="8" r="6" />
             <path d="M8 5v3.5M8 11h.01" />

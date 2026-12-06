@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { folderName, folderParent, hasFolder, sameFolder } from "./folders";
+import "./FolderMenu.css";
 
 interface FolderMenuProps {
   folder: string;
