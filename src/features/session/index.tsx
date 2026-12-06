@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { events, executeCommand, toDisposable, type Feature } from "../../core";
+import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { MessageList, type Turn } from "./MessageList";
 import type { ToolCall } from "./ToolCard";
@@ -13,7 +14,14 @@ export interface SidecarEvent {
   type: string;
   v: number;
   ts: number;
-  payload: { sessionId?: string; message?: SdkMessage; reason?: string; error?: string };
+  payload: {
+    sessionId?: string;
+    message?: SdkMessage;
+    reason?: string;
+    error?: string | null;
+    restarting?: boolean;
+    command?: { type?: string; sessionId?: string };
+  };
 }
 
 interface ContentBlock {
@@ -88,6 +96,7 @@ function SessionPane() {
   const [draft, setDraft] = createSignal("");
   const [turns, setTurns] = createStore<Turn[]>([]);
   const [stopping, setStopping] = createSignal(false);
+  const [notice, setNotice] = createSignal<Notice | null>(null);
   const running = () => turns.at(-1)?.status === "running";
 
   const updateLast = (change: (turn: Turn) => void) =>
@@ -162,9 +171,58 @@ function SessionPane() {
     }
   };
 
+  const reconnecting = (): Notice => ({
+    source: "sidecar",
+    tone: "info",
+    message: "Lost the connection to Claude Code. Reconnecting…",
+  });
+
+  const disconnected = (error?: string | null): Notice => ({
+    source: "sidecar",
+    tone: "error",
+    message: error ? `Couldn't reconnect to Claude Code: ${error}` : "Couldn't reconnect to Claude Code.",
+    action: { label: "Retry", run: retry },
+  });
+
+  const sessionFailed = (message: string) => setNotice({ source: "session", tone: "error", message });
+
+  async function retry() {
+    setNotice(reconnecting());
+    try {
+      await executeCommand("sidecar.restart");
+    } catch (error) {
+      setNotice(disconnected(String(error)));
+    }
+  }
+
+  onMount(async () => {
+    try {
+      if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
+    } catch {
+      setNotice(disconnected());
+    }
+  });
+
   const sub = events.on("sidecar.event", ({ payload: event }) => {
-    if (event.type === "sidecar.exited") return finish("failed", "The sidecar stopped unexpectedly");
-    if (event.payload.sessionId !== sessionId) return;
+    const { payload } = event;
+    if (event.type === "sidecar.ready") {
+      if (notice()?.source === "sidecar") setNotice(null);
+      return;
+    }
+    if (event.type === "sidecar.exited") {
+      finish("failed", "The connection to Claude Code was lost");
+      setNotice(payload.restarting ? reconnecting() : disconnected(payload.error));
+      return;
+    }
+    if (event.type === "error") {
+      if (payload.command?.type !== "session.start" || payload.command.sessionId !== sessionId) return;
+      const { message } = payload as { message?: unknown };
+      const text = typeof message === "string" ? message : "Claude Code could not start this reply.";
+      finish("failed", text);
+      sessionFailed(text);
+      return;
+    }
+    if (payload.sessionId !== sessionId) return;
     const message = event.payload.message;
 
     if (event.type === "session.message" && message) {
@@ -203,7 +261,8 @@ function SessionPane() {
     } else if (event.type === "session.ended") {
       const { reason, error } = event.payload;
       if (reason === "stopped") finish("stopped", "Stopped");
-      else finish(reason === "failed" ? "failed" : "done", error);
+      else finish(reason === "failed" ? "failed" : "done", error ?? undefined);
+      if (reason === "failed") sessionFailed(error ?? "Claude Code stopped with an error.");
     }
   });
   onCleanup(() => sub.dispose());
@@ -216,6 +275,7 @@ function SessionPane() {
     fadeOutIntro();
     setTurns(turns.length, { id: crypto.randomUUID(), prompt, items: [], streaming: "", status: "running", detail: "" });
     setDraft("");
+    if (notice()?.source === "session") setNotice(null);
     if (from !== undefined) slideDock(from);
     scrollToEnd();
 
@@ -223,6 +283,7 @@ function SessionPane() {
       await executeCommand("session.start", { sessionId, prompt, resume: hasHistory } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
+      sessionFailed(String(error));
     }
   };
 
@@ -252,6 +313,9 @@ function SessionPane() {
       </div>
       <div class="dock" ref={dock}>
         <div class="column">
+          <Show when={notice()}>
+            {(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}
+          </Show>
           <Composer
             value={draft()}
             busy={running()}
@@ -283,6 +347,18 @@ export const sessionFeature: Feature = {
       title: "Stop the running reply",
       category: "Session",
       run: (args: StopSession) => invoke("stop_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "sidecar.restart",
+      title: "Restart the Claude Code connection",
+      category: "Session",
+      run: () => invoke("restart_sidecar"),
+    });
+    ctx.registerCommand({
+      id: "sidecar.status",
+      title: "Check the Claude Code connection",
+      category: "Session",
+      run: () => invoke<string>("sidecar_status"),
     });
     ctx.registerPane({ id: "session", title: "Session", component: SessionPane });
   },
