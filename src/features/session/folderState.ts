@@ -1,0 +1,51 @@
+import { createEffect, createSignal } from "solid-js";
+import {
+  hasFolder,
+  loadPinnedFolders,
+  loadRecentFolders,
+  loadSelectedFolder,
+  MAX_RECENT,
+  savePinnedFolders,
+  saveRecentFolders,
+  saveSelectedFolder,
+  without,
+} from "./folders";
+
+export function createFolderState() {
+  const [pinned, setPinned] = createSignal(loadPinnedFolders());
+  const [recent, setRecent] = createSignal(loadRecentFolders());
+  const [folder, setFolder] = createSignal(loadSelectedFolder(pinned()[0] ?? recent()[0] ?? ""));
+  createEffect(() => saveSelectedFolder(folder()));
+  createEffect(() => savePinnedFolders(pinned()));
+  createEffect(() => saveRecentFolders(recent()));
+
+  const toFrontOfRecent = (path: string) =>
+    setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
+
+  return {
+    folder,
+    pinned,
+    recent,
+    select(path: string) {
+      setFolder(path);
+      if (!hasFolder(pinned(), path)) toFrontOfRecent(path);
+    },
+    clear: () => setFolder(""),
+    forget(paths: string[]) {
+      const keep = (folders: string[]) => folders.filter((other) => !hasFolder(paths, other));
+      setPinned(keep);
+      setRecent(keep);
+      if (hasFolder(paths, folder())) setFolder("");
+    },
+    togglePin(path: string) {
+      if (hasFolder(pinned(), path)) {
+        setPinned((folders) => without(folders, path));
+        toFrontOfRecent(path);
+      } else {
+        setPinned((folders) => [...folders, path]);
+        setRecent((folders) => without(folders, path));
+      }
+    },
+    clearRecent: () => setRecent([]),
+  };
+}
