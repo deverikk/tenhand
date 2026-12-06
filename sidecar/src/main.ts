@@ -29,6 +29,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
     const options = {
       ...baseOptions(command.cwd),
       abortController,
+      includePartialMessages: true,
       ...(command.resume ? { resume: sessionId } : { sessionId }),
       ...(command.model && { model: command.model }),
       ...(command.maxTurns && { maxTurns: command.maxTurns }),

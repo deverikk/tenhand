@@ -6,6 +6,7 @@ export interface Turn {
   id: string;
   prompt: string;
   replies: string[];
+  streaming: string;
   status: TurnStatus;
   detail: string;
 }
@@ -21,7 +22,10 @@ export function MessageList(props: { turns: Turn[] }) {
             </div>
             <div class="message assistant">
               <For each={turn.replies}>{(reply) => <p>{reply}</p>}</For>
-              <Show when={turn.status === "running"}>
+              <Show when={turn.streaming}>
+                <p>{turn.streaming}</p>
+              </Show>
+              <Show when={turn.status === "running" && !turn.streaming}>
                 <p class="meta" role="status">Working…</p>
               </Show>
               <Show when={turn.status !== "running" && turn.detail}>

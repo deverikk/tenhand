@@ -54,12 +54,17 @@
 .turn {
   display: grid;
   gap: var(--space-6);
-  animation: turn-in 240ms ease-out;
+  animation: turn-in 280ms ease-out both;
+}
+
+.turn:first-child {
+  animation-delay: 180ms;
 }
 
 @keyframes turn-in {
   from {
     opacity: 0;
+    transform: translateY(6px);
   }
 }
 
