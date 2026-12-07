@@ -106,6 +106,46 @@ describe("parseCommand", () => {
     );
   });
 
+  it("accepts a model to start with or switch to, and a request for the model list", () => {
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", model: "sonnet" };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    const switchModel = { type: "session.setModel", sessionId: "s1", model: "claude-opus-4-8" };
+    assert.deepEqual(parseCommand(JSON.stringify(switchModel)), switchModel);
+    assert.deepEqual(parseCommand('{"type":"models.list"}'), { type: "models.list" });
+  });
+
+  it("accepts an effort level to start with, to switch to, or null to go back to the default", () => {
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", effort: "xhigh" };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    for (const effort of ["max", null]) {
+      const switchEffort = { type: "session.setEffort", sessionId: "s1", effort };
+      assert.deepEqual(parseCommand(JSON.stringify(switchEffort)), switchEffort);
+    }
+  });
+
+  it("refuses unknown effort levels", () => {
+    for (const effort of ["extreme", "", 3, undefined]) {
+      assert.throws(
+        () => parseCommand(JSON.stringify({ type: "session.setEffort", sessionId: "s1", effort })),
+        /effort must be one of low, medium, high, xhigh, max/,
+      );
+    }
+  });
+
+  it("requires a model name to switch to", () => {
+    for (const model of ["", 7, undefined]) {
+      assert.throws(
+        () => parseCommand(JSON.stringify({ type: "session.setModel", sessionId: "s1", model })),
+        /model must be a non-empty string/,
+      );
+    }
+    assert.throws(
+      () =>
+        parseCommand(JSON.stringify({ type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", model: "" })),
+      /model must be a non-empty string/,
+    );
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);

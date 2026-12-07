@@ -1,0 +1,221 @@
+import { createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import "./Menu.css";
+import "./SelectMenu.css";
+
+export interface SelectOption<T extends string> {
+  value: T;
+  label: string;
+  detail?: string;
+  extra?: boolean;
+}
+
+const MENU_WIDTH = 300;
+const SUBMENU_WIDTH = 220;
+const GAP = 4;
+const EDGE = 16;
+const MAX_HEIGHT = 420;
+const HOVER_GRACE = 100;
+
+export function SelectMenu<T extends string>(props: {
+  label: string;
+  value: string;
+  text: string;
+  options: SelectOption<T>[];
+  changed?: boolean;
+  moreLabel?: string;
+  icon?(value: string): JSX.Element;
+  onSelect(value: T): void;
+}) {
+  let root!: HTMLDivElement;
+  let trigger!: HTMLButtonElement;
+  let menu: HTMLDivElement | undefined;
+  let moreItem: HTMLButtonElement | undefined;
+  let submenu: HTMLDivElement | undefined;
+  let leaveTimer: number | undefined;
+  const [open, setOpen] = createSignal(false);
+  const [subOpen, setSubOpen] = createSignal(false);
+  const [room, setRoom] = createSignal(MAX_HEIGHT);
+  const [subOnLeft, setSubOnLeft] = createSignal(false);
+
+  const moreLabel = () => props.moreLabel ?? "More";
+  const main = () => props.options.filter((option) => !option.extra);
+  const extra = () => props.options.filter((option) => option.extra);
+  const extraChosen = () => extra().find((option) => option.value === props.value);
+
+  const itemsOf = (list: HTMLElement | undefined) => [
+    ...(list?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]") ?? []),
+  ];
+
+  const focusIn = (list: HTMLElement | undefined, fallback: number) =>
+    queueMicrotask(() => {
+      const current = list?.querySelector<HTMLElement>(":scope > [aria-checked=true]") ?? itemsOf(list).at(fallback);
+      current?.focus();
+      current?.scrollIntoView({ block: "nearest" });
+    });
+
+  const onOutside = (e: PointerEvent) => {
+    if (!root.contains(e.target as Node)) close();
+  };
+
+  const show = () => {
+    const box = trigger.getBoundingClientRect();
+    setRoom(Math.min(MAX_HEIGHT, box.top - EDGE));
+    setSubOnLeft(box.left + MENU_WIDTH + GAP + SUBMENU_WIDTH > innerWidth - EDGE);
+    setSubOpen(false);
+    setOpen(true);
+    addEventListener("pointerdown", onOutside, true);
+    if (extraChosen()) queueMicrotask(() => moreItem?.focus());
+    else focusIn(menu, 0);
+  };
+
+  function close(refocus = false) {
+    clearTimeout(leaveTimer);
+    setSubOpen(false);
+    setOpen(false);
+    removeEventListener("pointerdown", onOutside, true);
+    if (refocus) trigger.focus();
+  }
+  onCleanup(() => {
+    clearTimeout(leaveTimer);
+    removeEventListener("pointerdown", onOutside, true);
+  });
+
+  const openSub = (focus: boolean) => {
+    clearTimeout(leaveTimer);
+    setSubOpen(true);
+    if (focus) focusIn(submenu, 0);
+  };
+
+  const closeSub = (refocus: boolean) => {
+    clearTimeout(leaveTimer);
+    setSubOpen(false);
+    if (refocus) moreItem?.focus();
+  };
+
+  const closeSubByPointer = () => closeSub(submenu?.contains(document.activeElement) ?? false);
+
+  const leaveSoon = () => {
+    clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(closeSubByPointer, HOVER_GRACE);
+  };
+
+  const onMainPointerOver = (e: PointerEvent) => {
+    if (subOpen() && !moreItem?.contains(e.target as Node)) closeSubByPointer();
+  };
+
+  const navigate = (e: KeyboardEvent, isSub: boolean) => {
+    const list = itemsOf(e.currentTarget as HTMLElement);
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    const focusAt = (i: number) => list[(i + list.length) % list.length]?.focus();
+    if (e.key === "ArrowDown") focusAt(index + 1);
+    else if (e.key === "ArrowUp") focusAt(index - 1);
+    else if (e.key === "Home") focusAt(0);
+    else if (e.key === "End") focusAt(-1);
+    else if (isSub && (e.key === "ArrowLeft" || e.key === "Escape")) closeSub(true);
+    else if (!isSub && e.key === "ArrowRight" && document.activeElement === moreItem) openSub(true);
+    else if (e.key === "Escape") close(true);
+    else if (e.key === "Tab") return close();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const pick = (value: T) => {
+    close(true);
+    if (value !== props.value) props.onSelect(value);
+  };
+
+  const Item = (itemProps: { option: SelectOption<T> }) => (
+    <button
+      type="button"
+      role="menuitemradio"
+      class="menu-item select-item"
+      aria-checked={itemProps.option.value === props.value}
+      onClick={() => pick(itemProps.option.value)}
+    >
+      {props.icon?.(itemProps.option.value)}
+      <span class="select-text">
+        <span>{itemProps.option.label}</span>
+        <Show when={itemProps.option.detail}>
+          <span class="select-detail">{itemProps.option.detail}</span>
+        </Show>
+      </span>
+      <Show when={itemProps.option.value === props.value}>
+        <svg class="select-check" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 8.5l3 3 6-7" />
+        </svg>
+      </Show>
+    </button>
+  );
+
+  return (
+    <div class="select-menu" ref={root}>
+      <button
+        type="button"
+        class="menu-trigger"
+        classList={{ changed: props.changed }}
+        ref={trigger}
+        aria-haspopup="menu"
+        aria-expanded={open()}
+        aria-label={`${props.label}: ${props.text}`}
+        onClick={() => (open() ? close() : show())}
+      >
+        {props.icon?.(props.value)}
+        <span>{props.text}</span>
+        <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
+        </svg>
+      </button>
+      <Show when={open()}>
+        <div
+          class="menu"
+          role="menu"
+          aria-label={props.label}
+          ref={menu}
+          style={{ "max-height": `${room()}px` }}
+          onKeyDown={(e) => navigate(e, false)}
+          onPointerOver={onMainPointerOver}
+        >
+          <For each={main()}>{(option) => <Item option={option} />}</For>
+          <Show when={extra().length > 0}>
+            <div class="menu-sep" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item select-more"
+              ref={moreItem}
+              aria-haspopup="menu"
+              aria-expanded={subOpen()}
+              onClick={() => (subOpen() ? closeSub(false) : openSub(true))}
+              onPointerEnter={() => openSub(false)}
+              onPointerLeave={leaveSoon}
+            >
+              <span class="select-text">
+                <span>{moreLabel()}</span>
+                <Show when={extraChosen()}>{(chosen) => <span class="select-detail">{chosen().label}</span>}</Show>
+              </span>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+            </button>
+          </Show>
+        </div>
+        <Show when={subOpen()}>
+          <div
+            class="menu select-submenu"
+            classList={{ left: subOnLeft() }}
+            role="menu"
+            aria-label={moreLabel()}
+            ref={submenu}
+            style={{ "max-height": `${room()}px` }}
+            onKeyDown={(e) => navigate(e, true)}
+            onPointerEnter={() => clearTimeout(leaveTimer)}
+            onPointerLeave={leaveSoon}
+          >
+            <For each={extra()}>{(option) => <Item option={option} />}</For>
+          </div>
+        </Show>
+      </Show>
+    </div>
+  );
+}

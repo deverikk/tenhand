@@ -13,6 +13,9 @@ pub fn run() {
             sidecar::start_session,
             sidecar::stop_session,
             sidecar::set_permission_mode,
+            sidecar::set_model,
+            sidecar::set_effort,
+            sidecar::list_models,
             sidecar::respond_permission,
             sidecar::restart_sidecar,
             sidecar::sidecar_status

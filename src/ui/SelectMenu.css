@@ -1,0 +1,77 @@
+.select-menu {
+  position: relative;
+  flex: none;
+}
+
+.select-menu .menu {
+  width: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.menu-trigger.changed {
+  color: var(--text);
+}
+
+.select-item {
+  align-items: flex-start;
+  padding-block: 6px;
+}
+
+.select-item svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.select-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.select-detail {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.select-menu .select-submenu {
+  left: calc(300px + 4px);
+  width: 220px;
+  min-width: 0;
+  animation: none;
+}
+
+.select-menu .select-submenu.left {
+  left: calc(-220px - 4px);
+}
+
+.select-more {
+  justify-content: space-between;
+}
+
+.select-more[aria-expanded="true"] {
+  background: var(--surface-sunk);
+}
+
+.select-more > svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.select-item .select-check {
+  margin-left: auto;
+  color: var(--text-2);
+}

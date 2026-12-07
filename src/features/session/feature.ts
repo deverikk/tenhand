@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
-import type { HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
+import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { SessionPane } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -20,6 +20,8 @@ export interface StartSession {
   prompt: string;
   resume: boolean;
   permissionMode?: SessionMode;
+  model?: string;
+  effort?: EffortLevel;
 }
 
 export interface StopSession {
@@ -29,6 +31,16 @@ export interface StopSession {
 export interface SetMode {
   sessionId: string;
   mode: SessionMode;
+}
+
+export interface SetModel {
+  sessionId: string;
+  model: string;
+}
+
+export interface SetEffort {
+  sessionId: string;
+  effort: EffortLevel | null;
 }
 
 export type RespondPermission = PermissionReply & {
@@ -46,7 +58,7 @@ export const sessionFeature: Feature = {
       id: "session.start",
       title: "Start a session",
       category: "Session",
-      run: (args: StartSession) => invoke("start_session", { ...args }),
+      run: (args: StartSession) => invoke("start_session", { request: args }),
     });
     ctx.registerCommand({
       id: "session.stop",
@@ -59,6 +71,24 @@ export const sessionFeature: Feature = {
       title: "Switch the permission mode",
       category: "Session",
       run: (args: SetMode) => invoke("set_permission_mode", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.setModel",
+      title: "Switch the model",
+      category: "Session",
+      run: (args: SetModel) => invoke("set_model", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.setEffort",
+      title: "Switch the effort level",
+      category: "Session",
+      run: (args: SetEffort) => invoke("set_effort", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.listModels",
+      title: "List the models Claude Code offers",
+      category: "Session",
+      run: () => invoke("list_models"),
     });
     ctx.registerCommand({
       id: "session.respondPermission",
