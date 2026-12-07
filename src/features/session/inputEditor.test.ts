@@ -13,6 +13,7 @@ describe("inputEditor", () => {
     expect(inputEditor("Edit", { file_path: "a", old_string: "a", new_string: "b" })).toMatchObject({
       field: "new_string",
     });
+    expect(inputEditor("ExitPlanMode", { plan: "1. Add a test" })).toMatchObject({ field: "plan", label: "Plan" });
   });
 
   it("falls back to the whole input as JSON", () => {

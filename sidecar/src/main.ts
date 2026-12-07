@@ -86,6 +86,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       abortController,
       includePartialMessages: true,
       canUseTool: askPermission(sessionId, run),
+      ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.resume ? { resume: sessionId } : { sessionId }),
     };
     run.query = query({ prompt: command.prompt, options });
@@ -110,6 +111,12 @@ function handle(command: Command) {
       const run = sessions.get(command.sessionId);
       if (!run) return emit("error", { message: `no such session: ${command.sessionId}`, command });
       return stop(run);
+    }
+    case "session.setMode": {
+      const run = sessions.get(command.sessionId);
+      return void run?.query
+        ?.setPermissionMode(command.mode)
+        .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);

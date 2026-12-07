@@ -71,3 +71,10 @@
   color: var(--text-3);
   cursor: default;
 }
+
+.composer-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}

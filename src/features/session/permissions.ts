@@ -2,7 +2,7 @@ import type { PermissionRequest, PermissionUpdate } from "./protocol";
 import { relativePath } from "./paths";
 import { toolLabel } from "./tools";
 
-export type PermissionKind = "command" | "file" | "web" | "other";
+export type PermissionKind = "command" | "file" | "web" | "plan" | "other";
 
 export interface PermissionPreview {
   text: string;
@@ -17,6 +17,7 @@ export function permissionKind(toolName: string): PermissionKind {
   if (toolName === "Bash" || toolName === "PowerShell") return "command";
   if (FILE_TOOLS.has(toolName)) return "file";
   if (toolName === "WebFetch" || toolName === "WebSearch") return "web";
+  if (toolName === "ExitPlanMode") return "plan";
   return "other";
 }
 
@@ -40,6 +41,8 @@ export function permissionTitle(request: PermissionRequest, cwd: string): string
       return "Claude wants to fetch a web page";
     case "WebSearch":
       return "Claude wants to search the web";
+    case "ExitPlanMode":
+      return "Claude is ready to start on this plan";
     default:
       return `Claude wants to use ${toolLabel(toolName)}`;
   }
@@ -58,12 +61,17 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
         ? { text: text(input.command), language: toolName === "PowerShell" ? "powershell" : "bash" }
         : null;
     case "file":
+    case "plan":
       return null;
     case "web":
       return text(input.url) || text(input.query) ? { text: text(input.url) || text(input.query) } : null;
     default:
       return Object.keys(input).length ? { text: JSON.stringify(input, null, 2), language: "json" } : null;
   }
+}
+
+export function planText(request: PermissionRequest): string {
+  return permissionKind(request.toolName) === "plan" ? text(request.input.plan) : "";
 }
 
 export function alwaysAllowLabels(updates: PermissionUpdate[], cwd: string): string[] {

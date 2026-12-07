@@ -2,6 +2,7 @@ import { createMemo, createSignal, createUniqueId, For, Match, onMount, Show, Sw
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
+import { Markdown } from "./Markdown";
 import { applyEditorText, editorText, inputEditor } from "./inputEditor";
 import {
   alwaysAllowLabels,
@@ -9,6 +10,7 @@ import {
   permissionNote,
   permissionPreview,
   permissionTitle,
+  planText,
   type PermissionKind,
 } from "./permissions";
 import type { PermissionReply, PermissionRequest } from "./protocol";
@@ -23,6 +25,9 @@ function KindIcon(props: { kind: PermissionKind }) {
         </Match>
         <Match when={props.kind === "file"}>
           <path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />
+        </Match>
+        <Match when={props.kind === "plan"}>
+          <path d="M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.5M3 8h.5M3 11.5h.5" />
         </Match>
         <Match when={props.kind === "web"}>
           <circle cx="8" cy="8" r="5.5" />
@@ -56,6 +61,7 @@ export function PermissionPrompt(props: {
   const note = () => permissionNote(props.request, title());
   const diff = createMemo(() => fileDiff(shown()));
   const preview = () => permissionPreview(shown());
+  const plan = () => planText(shown());
   const rules = () => alwaysAllowLabels(props.request.alwaysAllow ?? [], props.cwd);
   const offerAlways = () => rules().length > 0 && !edited() && draft() === null;
 
@@ -155,6 +161,13 @@ export function PermissionPrompt(props: {
         </Show>
       </Show>
       <Show when={draft() === null && diff()}>{(current) => <DiffView diff={current()} />}</Show>
+      <Show when={draft() === null && plan()}>
+        {(text) => (
+          <div class="permission-plan">
+            <Markdown text={text()} />
+          </div>
+        )}
+      </Show>
       <Show when={draft() === null && !diff() && preview()}>
         {(current) => (
           <pre class="permission-preview">
@@ -202,10 +215,10 @@ export function PermissionPrompt(props: {
             </Show>
           </div>
           <button type="button" class="permission-deny" disabled={props.answering} onClick={deny}>
-            Deny
+            {plan() ? "Keep planning" : "Deny"}
           </button>
           <button type="button" class="permission-allow" disabled={props.answering} onClick={allow}>
-            {edited() ? "Allow edited" : "Allow"}
+            {plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
           </button>
         </Show>
       </div>

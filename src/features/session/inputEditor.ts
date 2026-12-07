@@ -16,6 +16,8 @@ export function inputEditor(toolName: string, input: Input): InputEditor {
       return field("content", "File content");
     case "Edit":
       return field("new_string", "Replace with");
+    case "ExitPlanMode":
+      return field("plan", "Plan");
     default:
       return JSON_EDITOR;
   }
