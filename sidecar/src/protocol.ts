@@ -90,6 +90,7 @@ export type EventType = keyof EventPayloads;
 // Sent by the Rust host on the same channel, never by the sidecar.
 export interface HostEventPayloads {
   "sidecar.exited": { code: number | null; error: string | null; restarting: boolean };
+  "sessions.changed": Record<string, never>;
 }
 
 type Envelope<Payloads> = {

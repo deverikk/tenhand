@@ -81,7 +81,22 @@ body {
 }
 
 .shell {
+  display: flex;
   height: 100%;
+}
+
+.sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 260px;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
 }
 
 .muted {

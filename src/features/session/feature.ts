@@ -4,7 +4,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
-import { SessionPane } from "./SessionPane";
+import { current } from "./current";
+import { SessionList } from "./SessionList";
+import type { SessionSummary } from "./history";
+import { CurrentSession } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -127,6 +130,19 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: () => invoke<string>("sidecar_status"),
     });
-    ctx.registerPane({ id: "session", title: "Session", component: SessionPane });
+    ctx.registerCommand({
+      id: "session.list",
+      title: "List saved sessions",
+      category: "Session",
+      run: () => invoke<SessionSummary[]>("list_sessions"),
+    });
+    ctx.registerCommand({
+      id: "session.new",
+      title: "New session",
+      category: "Session",
+      run: () => current.startNew(),
+    });
+    ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
+    ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
   },
 };

@@ -272,15 +272,26 @@ fn forward(app: &AppHandle, event: &Event) {
 }
 
 fn exited_event(code: Option<i32>, error: Option<String>, restarting: bool) -> Event {
+    host_event(
+        "sidecar.exited",
+        json!({ "code": code, "error": error, "restarting": restarting }),
+    )
+}
+
+fn host_event(kind: &str, payload: Value) -> Event {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
     Event {
-        kind: "sidecar.exited".into(),
+        kind: kind.into(),
         v: PROTOCOL_VERSION,
         ts,
-        payload: json!({ "code": code, "error": error, "restarting": restarting }),
+        payload,
     }
+}
+
+fn sessions_changed(app: &AppHandle) {
+    forward(app, &host_event("sessions.changed", json!({})));
 }
 
 #[tauri::command]
@@ -312,7 +323,7 @@ pub fn start_session(
     sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
-        prompt,
+        prompt: prompt.clone(),
         resume,
         permission_mode,
         model,
@@ -322,15 +333,19 @@ pub fn start_session(
         model: saved_model.as_deref(),
         effort: saved_effort.as_deref(),
     };
-    remember(&database, &session_id, |connection| {
+    let saved = remember(&database, &session_id, |connection| {
         sessions::started(
             connection,
             &session_id,
             folder.as_deref(),
+            &prompt,
             &settings,
             db::now(),
         )
     });
+    if saved {
+        sessions_changed(&app);
+    }
     Ok(())
 }
 
@@ -388,16 +403,20 @@ fn remember(
     database: &Database,
     session_id: &str,
     write: impl FnOnce(&Connection) -> rusqlite::Result<()>,
-) {
-    if let Err(error) = write(&database.lock()) {
+) -> bool {
+    let result = write(&database.lock());
+    if let Err(error) = &result {
         eprintln!("[sessions] could not save {session_id}: {error}");
     }
+    result.is_ok()
 }
 
 fn record(app: &AppHandle, event: &Event) {
     let database = app.state::<Database>();
-    if let Err(error) = sessions::record(&database.lock(), &event.kind, &event.payload, db::now()) {
-        eprintln!("[sessions] could not record {}: {error}", event.kind);
+    match sessions::record(&database.lock(), &event.kind, &event.payload, db::now()) {
+        Ok(true) => sessions_changed(app),
+        Ok(false) => {}
+        Err(error) => eprintln!("[sessions] could not record {}: {error}", event.kind),
     }
 }
 

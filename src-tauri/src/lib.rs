@@ -12,6 +12,7 @@ pub fn run() {
         .manage(sidecar::Sidecar::default())
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
+            sessions::list_sessions,
             sidecar::start_session,
             sidecar::stop_session,
             sidecar::set_permission_mode,
