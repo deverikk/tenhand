@@ -1,12 +1,14 @@
 import { combineDisposables, type Disposable } from "./disposable";
 import { commands, type Command } from "./commands";
 import { panes, type PaneType } from "./panes";
+import { sidebar, type SidebarSection } from "./sidebar";
 import { events } from "./events";
 
 export interface FeatureContext {
   readonly featureId: string;
   registerCommand(command: Command): void;
   registerPane(pane: PaneType): void;
+  registerSidebarSection(section: SidebarSection): void;
   track(d: Disposable): void;
   readonly events: typeof events;
 }
@@ -22,6 +24,7 @@ export function activateFeature(feature: Feature): Disposable {
     featureId: feature.id,
     registerCommand: (c) => void owned.push(commands.register(c)),
     registerPane: (p) => void owned.push(panes.register(p)),
+    registerSidebarSection: (s) => void owned.push(sidebar.register(s)),
     track: (d) => void owned.push(d),
     events,
   };

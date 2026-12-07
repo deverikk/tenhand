@@ -1,10 +1,11 @@
 import { homeDir } from "@tauri-apps/api/path";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { events, executeCommand } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
+import { current } from "./current";
 import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
 import type { RespondPermission, SetEffort, SetMode, SetModel, StartSession, StopSession } from "./feature";
 import { createFolderDrop } from "./folderDrop";
@@ -24,8 +25,16 @@ import type { ModelOption, PermissionMode, PermissionReply, PermissionRequest, S
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
-export function SessionPane() {
-  const sessionId = crypto.randomUUID();
+export function CurrentSession() {
+  return (
+    <Show when={current.id()} keyed>
+      {(id) => <SessionPane sessionId={id} />}
+    </Show>
+  );
+}
+
+function SessionPane(props: { sessionId: string }) {
+  const { sessionId } = props;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
   let input: HTMLTextAreaElement | undefined;
@@ -52,6 +61,9 @@ export function SessionPane() {
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => hasHistory() || running();
   const sessionPath = () => workingIn() || folders.folder();
+
+  createEffect(() => current.setBusy(running()));
+  onCleanup(() => current.setBusy(false));
 
   const updateLast = (change: (turn: Turn) => void) =>
     setTurns(

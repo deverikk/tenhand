@@ -1,5 +1,9 @@
 use rusqlite::{Connection, params};
+use serde::Serialize;
 use serde_json::Value;
+use tauri::State;
+
+use crate::db::Database;
 
 #[derive(Debug, Default)]
 pub struct Settings<'a> {
@@ -20,20 +24,52 @@ pub fn started(
     connection: &Connection,
     id: &str,
     folder: Option<&str>,
+    prompt: &str,
     settings: &Settings,
     now: i64,
 ) -> rusqlite::Result<()> {
     connection.execute(
-        "INSERT INTO sessions (id, folder, model, effort, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+        "INSERT INTO sessions (id, title, folder, model, effort, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
          ON CONFLICT (id) DO UPDATE SET
+             title = coalesce(sessions.title, excluded.title),
              model = excluded.model,
              effort = excluded.effort,
              outcome = NULL,
              updated_at = excluded.updated_at",
-        params![id, folder, settings.model, settings.effort, now],
+        params![
+            id,
+            title_from(prompt),
+            folder,
+            settings.model,
+            settings.effort,
+            now
+        ],
     )?;
     Ok(())
+}
+
+const TITLE_LENGTH: usize = 60;
+
+// The first line of the first prompt, cut at a word when it runs long.
+fn title_from(prompt: &str) -> Option<String> {
+    let line = prompt
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let words = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.chars().count() <= TITLE_LENGTH {
+        return Some(words);
+    }
+    let cut: String = words.chars().take(TITLE_LENGTH).collect();
+    let cut = match cut.rfind(' ') {
+        Some(space) if space > TITLE_LENGTH / 2 => &cut[..space],
+        _ => &cut,
+    };
+    Some(format!(
+        "{}…",
+        cut.trim_end_matches(|c: char| c.is_whitespace() || ",.;:-".contains(c))
+    ))
 }
 
 pub fn changed(
@@ -50,27 +86,62 @@ pub fn changed(
     Ok(())
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub id: String,
+    pub title: Option<String>,
+    pub folder: Option<String>,
+    pub outcome: Option<String>,
+    pub updated_at: i64,
+}
+
+#[tauri::command]
+pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, String> {
+    list(&database.lock()).map_err(|error| format!("Couldn't load your sessions: {error}"))
+}
+
+pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
+    connection
+        .prepare(
+            "SELECT id, title, folder, outcome, updated_at FROM sessions
+             ORDER BY updated_at DESC, created_at DESC",
+        )?
+        .query_map([], |row| {
+            Ok(Summary {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                folder: row.get(2)?,
+                outcome: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        })?
+        .collect()
+}
+
+// Returns whether the event changed something the session list shows.
 pub fn record(
     connection: &Connection,
     kind: &str,
     payload: &Value,
     now: i64,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<bool> {
     let Some(id) = payload["sessionId"].as_str() else {
-        return Ok(());
+        return Ok(false);
     };
     match kind {
         "session.message" if payload["message"]["type"] == "result" => {
-            spent(connection, id, &payload["message"])
+            spent(connection, id, &payload["message"])?;
+            Ok(false)
         }
         "session.ended" => {
-            connection.execute(
+            let updated = connection.execute(
                 "UPDATE sessions SET outcome = ?2, updated_at = ?3 WHERE id = ?1",
                 params![id, payload["reason"].as_str(), now],
             )?;
-            Ok(())
+            Ok(updated > 0)
         }
-        _ => Ok(()),
+        _ => Ok(false),
     }
 }
 
@@ -114,6 +185,7 @@ mod tests {
 
     #[derive(Debug, PartialEq)]
     struct Row {
+        title: Option<String>,
         folder: Option<String>,
         model: Option<String>,
         effort: Option<String>,
@@ -125,17 +197,18 @@ mod tests {
     fn row(connection: &Connection, id: &str) -> Row {
         connection
             .query_row(
-                "SELECT folder, model, effort, outcome, created_at, updated_at
+                "SELECT title, folder, model, effort, outcome, created_at, updated_at
                  FROM sessions WHERE id = ?1",
                 [id],
                 |row| {
                     Ok(Row {
-                        folder: row.get(0)?,
-                        model: row.get(1)?,
-                        effort: row.get(2)?,
-                        outcome: row.get(3)?,
-                        created_at: row.get(4)?,
-                        updated_at: row.get(5)?,
+                        title: row.get(0)?,
+                        folder: row.get(1)?,
+                        model: row.get(2)?,
+                        effort: row.get(3)?,
+                        outcome: row.get(4)?,
+                        created_at: row.get(5)?,
+                        updated_at: row.get(6)?,
                     })
                 },
             )
@@ -181,10 +254,19 @@ mod tests {
     #[test]
     fn saves_a_new_session_with_its_settings() {
         let connection = db::in_memory();
-        started(&connection, "s1", Some(r"C:\work"), &OPUS, 100).unwrap();
+        started(
+            &connection,
+            "s1",
+            Some(r"C:\work"),
+            "Fix the login bug",
+            &OPUS,
+            100,
+        )
+        .unwrap();
         assert_eq!(
             row(&connection, "s1"),
             Row {
+                title: Some("Fix the login bug".into()),
                 folder: Some(r"C:\work".into()),
                 model: Some("opus".into()),
                 effort: Some("high".into()),
@@ -197,9 +279,17 @@ mod tests {
     }
 
     #[test]
-    fn a_later_prompt_keeps_the_folder_and_takes_the_new_settings() {
+    fn a_later_prompt_keeps_the_title_and_folder_and_takes_the_new_settings() {
         let connection = db::in_memory();
-        started(&connection, "s1", Some(r"C:\work"), &OPUS, 100).unwrap();
+        started(
+            &connection,
+            "s1",
+            Some(r"C:\work"),
+            "Fix the login bug",
+            &OPUS,
+            100,
+        )
+        .unwrap();
         record(
             &connection,
             "session.ended",
@@ -211,6 +301,7 @@ mod tests {
             &connection,
             "s1",
             Some(r"C:\other"),
+            "Now add a test",
             &Settings::default(),
             250,
         )
@@ -218,6 +309,7 @@ mod tests {
         assert_eq!(
             row(&connection, "s1"),
             Row {
+                title: Some("Fix the login bug".into()),
                 folder: Some(r"C:\work".into()),
                 model: None,
                 effort: None,
@@ -231,7 +323,7 @@ mod tests {
     #[test]
     fn follows_settings_switched_mid_run() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         changed(&connection, "s1", Setting::Model, Some("haiku")).unwrap();
         changed(&connection, "s1", Setting::Effort, None).unwrap();
         let saved = row(&connection, "s1");
@@ -242,7 +334,7 @@ mod tests {
     #[test]
     fn records_how_a_run_ended() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         record(
             &connection,
             "session.ended",
@@ -258,7 +350,7 @@ mod tests {
     #[test]
     fn rejects_an_unknown_outcome() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         let ended = json!({ "sessionId": "s1", "reason": "exploded" });
         assert!(record(&connection, "session.ended", &ended, 180).is_err());
     }
@@ -266,7 +358,7 @@ mod tests {
     #[test]
     fn adds_up_the_tokens_of_every_model() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         record(&connection, "session.message", &result(0.42, 20), 120).unwrap();
         assert_eq!(usage(&connection, "s1"), (0.42, [25, 31, 400, 59]));
     }
@@ -274,7 +366,7 @@ mod tests {
     #[test]
     fn keeps_the_larger_total_when_a_crashed_run_reports_less() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         record(&connection, "session.message", &result(0.42, 20), 120).unwrap();
         record(&connection, "session.message", &result(0.0, 0), 130).unwrap();
         assert_eq!(usage(&connection, "s1").0, 0.42);
@@ -285,11 +377,113 @@ mod tests {
     #[test]
     fn ignores_other_events() {
         let connection = db::in_memory();
-        started(&connection, "s1", None, &OPUS, 100).unwrap();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
         let text = json!({ "sessionId": "s1", "message": { "type": "assistant" } });
-        record(&connection, "session.message", &text, 120).unwrap();
-        record(&connection, "sidecar.ready", &json!({ "pid": 1 }), 120).unwrap();
+        assert!(!record(&connection, "session.message", &text, 120).unwrap());
+        assert!(!record(&connection, "sidecar.ready", &json!({ "pid": 1 }), 120).unwrap());
         assert_eq!(row(&connection, "s1").updated_at, 100);
         assert_eq!(usage(&connection, "s1").0, 0.0);
+    }
+
+    #[test]
+    fn only_an_ended_run_changes_the_list() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
+        assert!(!record(&connection, "session.message", &result(0.42, 20), 120).unwrap());
+        let ended = |id: &str| json!({ "sessionId": id, "reason": "completed" });
+        assert!(record(&connection, "session.ended", &ended("s1"), 130).unwrap());
+        assert!(!record(&connection, "session.ended", &ended("unknown"), 130).unwrap());
+    }
+
+    #[test]
+    fn lists_the_latest_session_first() {
+        let connection = db::in_memory();
+        started(
+            &connection,
+            "old",
+            Some(r"C:\work"),
+            "Fix the login bug",
+            &OPUS,
+            100,
+        )
+        .unwrap();
+        started(&connection, "new", None, "Fix the login bug", &OPUS, 200).unwrap();
+        let ended = json!({ "sessionId": "old", "reason": "failed" });
+        record(&connection, "session.ended", &ended, 300).unwrap();
+        started(&connection, "newest", None, "Fix the login bug", &OPUS, 250).unwrap();
+
+        assert_eq!(
+            list(&connection).unwrap(),
+            [
+                Summary {
+                    id: "old".into(),
+                    title: Some("Fix the login bug".into()),
+                    folder: Some(r"C:\work".into()),
+                    outcome: Some("failed".into()),
+                    updated_at: 300,
+                },
+                Summary {
+                    id: "newest".into(),
+                    title: Some("Fix the login bug".into()),
+                    folder: None,
+                    outcome: None,
+                    updated_at: 250,
+                },
+                Summary {
+                    id: "new".into(),
+                    title: Some("Fix the login bug".into()),
+                    folder: None,
+                    outcome: None,
+                    updated_at: 200,
+                },
+            ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+    use crate::db;
+
+    #[test]
+    fn uses_the_first_line_of_the_prompt() {
+        assert_eq!(
+            title_from("\n  Fix the  login\tbug  \nIt fails on Safari."),
+            Some("Fix the login bug".into())
+        );
+    }
+
+    #[test]
+    fn cuts_a_long_line_at_a_word() {
+        let title = title_from(
+            "Refactor the permission prompt so that editing a tool's input keeps the original, too",
+        )
+        .unwrap();
+        assert_eq!(
+            title,
+            "Refactor the permission prompt so that editing a tool's…"
+        );
+        assert!(title.chars().count() <= TITLE_LENGTH + 1);
+    }
+
+    #[test]
+    fn cuts_one_long_word_where_it_has_to() {
+        let title = title_from(&"x".repeat(100)).unwrap();
+        assert_eq!(title, format!("{}…", "x".repeat(TITLE_LENGTH)));
+    }
+
+    #[test]
+    fn has_no_title_for_a_blank_prompt() {
+        assert_eq!(title_from(" \n\t"), None);
+    }
+
+    #[test]
+    fn a_session_saved_without_a_title_gets_one_from_its_next_prompt() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "  ", &Settings::default(), 100).unwrap();
+        started(&connection, "s1", None, "Fix it", &Settings::default(), 200).unwrap();
+        let summary = list(&connection).unwrap().remove(0);
+        assert_eq!(summary.title.as_deref(), Some("Fix it"));
     }
 }
