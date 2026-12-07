@@ -13,7 +13,7 @@ import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
-import type { PermissionDecision, PermissionRequest } from "./protocol";
+import type { PermissionReply, PermissionRequest } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
@@ -168,19 +168,14 @@ export function SessionPane() {
     }
   };
 
-  const answerPermission = async (
-    request: PermissionRequest,
-    decision: PermissionDecision,
-    input?: Record<string, unknown>,
-  ) => {
+  const answerPermission = async (request: PermissionRequest, reply: PermissionReply) => {
     if (answering()) return;
     setAnswering(true);
     try {
       await executeCommand("session.respondPermission", {
         sessionId,
         requestId: request.requestId,
-        decision,
-        input,
+        ...reply,
       } satisfies RespondPermission);
     } catch (error) {
       setAnswering(false);
@@ -232,7 +227,7 @@ export function SessionPane() {
                 cwd={sessionPath()}
                 queued={permissions().length}
                 answering={answering()}
-                onAnswer={(decision, input) => answerPermission(request, decision, input)}
+                onAnswer={(reply) => answerPermission(request, reply)}
               />
             )}
           </Show>

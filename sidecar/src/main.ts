@@ -2,25 +2,27 @@ import { createInterface } from "node:readline";
 import { query, type CanUseTool, type PermissionResult, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
+import { alwaysAllowRules } from "./rules.ts";
 import {
   parseCommand,
   PROTOCOL_VERSION,
   type Command,
   type EventPayloads,
   type EventType,
-  type PermissionDecision,
+  type PermissionReply,
 } from "./protocol.ts";
 
 interface Run {
   query?: Query;
   abortController: AbortController;
   stopping: boolean;
-  permissions: Map<string, (decision: PermissionDecision, edited?: Record<string, unknown>) => void>;
+  permissions: Map<string, (reply: PermissionReply) => void>;
 }
 
 const sessions = new Map<string, Run>();
 
 const DENIED = "The user denied permission to use this tool.";
+const DENY: PermissionReply = { decision: "deny" };
 
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
@@ -29,18 +31,24 @@ function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
 function askPermission(sessionId: string, run: Run): CanUseTool {
   return async (toolName, input, options) => {
     const fileContent = await currentContent(toolName, input);
+    const alwaysAllow = alwaysAllowRules(options.suggestions, options.suppressAlwaysAllowRule);
     return new Promise<PermissionResult>((resolve) => {
       const requestId = options.toolUseID;
-      const onAbort = () => answer("deny");
-      const answer = (decision: PermissionDecision, edited?: Record<string, unknown>) => {
+      const onAbort = () => answer(DENY);
+      const answer = (reply: PermissionReply) => {
         if (!run.permissions.delete(requestId)) return;
         options.signal.removeEventListener("abort", onAbort);
         emit("permission.settled", { sessionId, requestId });
-        resolve(
-          decision === "allow"
-            ? { behavior: "allow", updatedInput: edited ?? input }
-            : { behavior: "deny", message: DENIED },
-        );
+        if (reply.decision === "deny") {
+          return resolve({ behavior: "deny", message: DENIED, decisionClassification: "user_reject" });
+        }
+        const always = reply.always && alwaysAllow.length > 0;
+        resolve({
+          behavior: "allow",
+          updatedInput: reply.input ?? input,
+          ...(always && { updatedPermissions: alwaysAllow }),
+          decisionClassification: always ? "user_permanent" : "user_temporary",
+        });
       };
 
       if (options.signal.aborted) return resolve({ behavior: "deny", message: DENIED, interrupt: true });
@@ -57,6 +65,7 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
         blockedPath: options.blockedPath,
         defaultToNo: options.defaultToNo,
         fileContent,
+        ...(alwaysAllow.length > 0 && { alwaysAllow }),
       });
     });
   };
@@ -105,13 +114,13 @@ function handle(command: Command) {
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
-      return answer(command.decision, command.input);
+      return answer({ decision: command.decision, input: command.input, always: command.always });
     }
   }
 }
 
 function denyAll(run: Run) {
-  for (const answer of [...run.permissions.values()]) answer("deny");
+  for (const answer of [...run.permissions.values()]) answer(DENY);
 }
 
 function stop(run: Run) {

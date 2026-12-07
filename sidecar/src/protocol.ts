@@ -1,8 +1,8 @@
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { PermissionUpdate, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
-export type { SDKMessage };
+export type { PermissionUpdate, SDKMessage };
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -21,7 +21,13 @@ export type Command =
       requestId: string;
       decision: PermissionDecision;
       input?: Record<string, unknown>;
+      always?: boolean;
     };
+
+export type PermissionReply = Omit<
+  Extract<Command, { type: "permission.respond" }>,
+  "type" | "sessionId" | "requestId"
+>;
 
 export interface PermissionRequest {
   sessionId: string;
@@ -36,6 +42,7 @@ export interface PermissionRequest {
   // The file a file tool would change, as it is now: null when it doesn't exist yet,
   // left out when it couldn't be read or is too large to show.
   fileContent?: string | null;
+  alwaysAllow?: PermissionUpdate[];
 }
 
 export interface EventPayloads {
@@ -85,6 +92,9 @@ export function parseCommand(line: string): Command {
       }
       if (command.input !== undefined && (command.decision !== "allow" || !isObject(command.input))) {
         throw new Error("input must be an object, and only comes with allow");
+      }
+      if (command.always !== undefined && (command.always !== true || command.decision !== "allow" || command.input)) {
+        throw new Error("always only comes as true with allow and no edited input");
       }
       return command;
     default:

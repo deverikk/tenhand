@@ -1,4 +1,4 @@
-import type { PermissionRequest } from "./protocol";
+import type { PermissionRequest, PermissionUpdate } from "./protocol";
 import { relativePath } from "./paths";
 import { toolLabel } from "./tools";
 
@@ -64,4 +64,12 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
     default:
       return Object.keys(input).length ? { text: JSON.stringify(input, null, 2), language: "json" } : null;
   }
+}
+
+export function alwaysAllowLabels(updates: PermissionUpdate[], cwd: string): string[] {
+  return updates.flatMap((update) => {
+    if (update.type === "addDirectories") return update.directories.map((dir) => `access to ${relativePath(dir, cwd)}`);
+    if (update.type !== "addRules") return [];
+    return update.rules.map((rule) => (rule.ruleContent ? `${rule.toolName}(${rule.ruleContent})` : rule.toolName));
+  });
 }

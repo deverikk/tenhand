@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
-import type { HostEvent, PermissionDecision, SidecarEvent } from "./protocol";
+import type { HostEvent, PermissionReply, SidecarEvent } from "./protocol";
 import { SessionPane } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -25,12 +25,10 @@ export interface StopSession {
   sessionId: string;
 }
 
-export interface RespondPermission {
+export type RespondPermission = PermissionReply & {
   sessionId: string;
   requestId: string;
-  decision: PermissionDecision;
-  input?: Record<string, unknown>;
-}
+};
 
 export const sessionFeature: Feature = {
   id: "session",

@@ -64,6 +64,19 @@ describe("parseCommand", () => {
     );
   });
 
+  it("accepts always only with a plain allow", () => {
+    const answer = { type: "permission.respond", sessionId: "s1", requestId: "t1", decision: "allow", always: true };
+    assert.deepEqual(parseCommand(JSON.stringify(answer)), answer);
+    for (const bad of [
+      { ...answer, always: "yes" },
+      { ...answer, always: false },
+      { ...answer, decision: "deny" },
+      { ...answer, input: { command: "ls" } },
+    ]) {
+      assert.throws(() => parseCommand(JSON.stringify(bad)), /always only comes/);
+    }
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);
