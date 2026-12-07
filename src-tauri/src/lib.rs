@@ -1,4 +1,6 @@
+mod db;
 mod folders;
+mod sessions;
 mod sidecar;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,6 +23,7 @@ pub fn run() {
             sidecar::sidecar_status
         ])
         .setup(|app| {
+            db::init(app.handle())?;
             sidecar::start(app.handle());
             Ok(())
         })

@@ -1,0 +1,172 @@
+use std::{
+    error::Error,
+    fs,
+    path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use rusqlite::Connection;
+use tauri::{AppHandle, Manager};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+// Append only: a released migration never changes, its index is the schema version.
+const MIGRATIONS: &[&str] = &["
+    CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        title TEXT,
+        folder TEXT,
+        model TEXT,
+        effort TEXT,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT CHECK (outcome IN ('completed', 'stopped', 'failed')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX sessions_by_update ON sessions (updated_at DESC);
+"];
+
+pub struct Database(Mutex<Connection>);
+
+impl Database {
+    // A panic mid-statement leaves SQLite consistent, so a poisoned lock is still safe to use.
+    pub fn lock(&self) -> MutexGuard<'_, Connection> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+#[cfg(test)]
+pub fn in_memory() -> Connection {
+    let mut connection = Connection::open_in_memory().unwrap();
+    migrate(&mut connection, MIGRATIONS).unwrap();
+    connection
+}
+
+pub fn init(app: &AppHandle) -> Result<()> {
+    let dir = app.path().app_data_dir()?;
+    fs::create_dir_all(&dir)?;
+    let connection = open(&dir.join("navarch.db"), MIGRATIONS)?;
+    app.manage(Database(Mutex::new(connection)));
+    Ok(())
+}
+
+fn open(path: &Path, migrations: &[&str]) -> Result<Connection> {
+    let mut connection = Connection::open(path)?;
+    connection
+        .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
+    connection.pragma_update(None, "foreign_keys", true)?;
+    connection.busy_timeout(Duration::from_secs(5))?;
+    migrate(&mut connection, migrations)?;
+    Ok(connection)
+}
+
+fn migrate(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
+    let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let applied = usize::try_from(version)?;
+    if applied > migrations.len() {
+        return Err(format!(
+            "the database is at schema version {version}, newer than this build of Navarch knows ({})",
+            migrations.len()
+        )
+        .into());
+    }
+    for (index, sql) in migrations.iter().enumerate().skip(applied) {
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(sql)?;
+        transaction.pragma_update(None, "user_version", u32::try_from(index + 1)?)?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOTES: &str = "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);";
+    const TAGS: &str =
+        "CREATE TABLE tags (note_id INTEGER NOT NULL REFERENCES notes(id), tag TEXT NOT NULL);";
+
+    fn version(connection: &Connection) -> u32 {
+        connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap()
+    }
+
+    fn has_table(connection: &Connection, name: &str) -> bool {
+        connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                [name],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+            == 1
+    }
+
+    #[test]
+    fn applies_migrations_in_order() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection, &[NOTES, TAGS]).unwrap();
+        assert_eq!(version(&connection), 2);
+        assert!(has_table(&connection, "notes"));
+        assert!(has_table(&connection, "tags"));
+    }
+
+    #[test]
+    fn applies_only_new_migrations() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection, &[NOTES]).unwrap();
+        migrate(&mut connection, &[NOTES, TAGS]).unwrap();
+        migrate(&mut connection, &[NOTES, TAGS]).unwrap();
+        assert_eq!(version(&connection), 2);
+    }
+
+    #[test]
+    fn rolls_back_a_failed_migration() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        let broken = "CREATE TABLE tags (tag TEXT); INSERT INTO missing VALUES (1);";
+        assert!(migrate(&mut connection, &[NOTES, broken]).is_err());
+        assert_eq!(version(&connection), 1);
+        assert!(!has_table(&connection, "tags"));
+    }
+
+    #[test]
+    fn refuses_a_database_from_a_newer_build() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection, &[NOTES, TAGS]).unwrap();
+        let error = migrate(&mut connection, &[NOTES]).unwrap_err();
+        assert!(error.to_string().contains("schema version 2"));
+    }
+
+    #[test]
+    fn opens_a_file_with_wal_and_foreign_keys() {
+        let dir = std::env::temp_dir().join(format!("navarch-db-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let connection = open(&dir.join("navarch.db"), &[NOTES, TAGS]).unwrap();
+        let mode: String = connection
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))
+            .unwrap();
+        let foreign_keys: bool = connection
+            .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+            .unwrap();
+        let orphan = connection.execute("INSERT INTO tags VALUES (1, 'x')", []);
+        drop(connection);
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(mode, "wal");
+        assert!(foreign_keys);
+        assert!(orphan.is_err());
+    }
+}
