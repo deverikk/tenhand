@@ -4,16 +4,18 @@ import { createStore, produce } from "solid-js/store";
 import { events, executeCommand } from "../../core";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
-import type { RespondPermission, StartSession, StopSession } from "./feature";
+import type { RespondPermission, SetMode, StartSession, StopSession } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
 import { baseName } from "./paths";
 import { createFolderState } from "./folderState";
 import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
+import { ModeMenu } from "./ModeMenu";
+import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
-import type { PermissionReply, PermissionRequest } from "./protocol";
+import type { PermissionMode, PermissionReply, PermissionRequest, SessionMode } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
@@ -35,6 +37,8 @@ export function SessionPane() {
   const [notice, setNotice] = createSignal<Notice | null>(null);
   const [permissions, setPermissions] = createSignal<PermissionRequest[]>([]);
   const [answering, setAnswering] = createSignal(false);
+  const [mode, setMode] = createSignal<PermissionMode>("default");
+  const [modeKnown, setModeKnown] = createSignal(false);
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => hasHistory() || running();
   const sessionPath = () => workingIn() || folders.folder();
@@ -95,7 +99,11 @@ export function SessionPane() {
       setNotice(event.payload.restarting ? reconnecting() : disconnected(event.payload.error));
     } else if (event.type === "error") {
       const { command, message } = event.payload;
-      if (typeof command !== "object" || command.type !== "session.start" || command.sessionId !== sessionId) return;
+      if (typeof command !== "object" || command.sessionId !== sessionId) return;
+      if (command.type === "session.setMode") {
+        return sessionFailed(`Couldn't switch to ${modeLabel(command.mode)}: ${message}`);
+      }
+      if (command.type !== "session.start") return;
       const text = message || "Claude Code could not start this reply.";
       finish("failed", text);
       sessionFailed(text);
@@ -103,8 +111,12 @@ export function SessionPane() {
       const { message } = event.payload;
       setHasHistory(true);
       if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
-      if (message.type === "system" && message.subtype === "init") setWorkingIn(message.cwd);
-      else updateLast((turn) => applyMessage(turn, message, workingIn()));
+      if (message.type === "system" && message.subtype === "init") {
+        setWorkingIn(message.cwd);
+        followMode(message.permissionMode);
+      } else if (message.type === "system" && message.subtype === "status" && message.permissionMode) {
+        followMode(message.permissionMode);
+      } else updateLast((turn) => applyMessage(turn, message, workingIn()));
     } else if (event.type === "permission.requested" && event.payload.sessionId === sessionId) {
       setPermissions((queue) => [...queue, event.payload]);
     } else if (event.type === "permission.settled" && event.payload.sessionId === sessionId) {
@@ -119,6 +131,22 @@ export function SessionPane() {
     }
   });
   onCleanup(() => sub.dispose());
+
+  function followMode(reported: PermissionMode) {
+    setMode(reported);
+    setModeKnown(true);
+  }
+
+  const selectMode = async (next: SessionMode) => {
+    followMode(next);
+    input?.focus();
+    if (!running()) return;
+    try {
+      await executeCommand("session.setMode", { sessionId, mode: next } satisfies SetMode);
+    } catch (error) {
+      sessionFailed(`Couldn't switch to ${modeLabel(next)}: ${String(error)}`);
+    }
+  };
 
   const selectFolder = (path: string) => {
     if (locked()) return;
@@ -155,12 +183,14 @@ export function SessionPane() {
     slideFrom(dock, dockTop);
     scroll.jumpToEnd();
 
+    const current = mode();
     try {
       await executeCommand("session.start", {
         sessionId,
         cwd: folders.folder() || null,
         prompt,
         resume: hasHistory(),
+        permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
       } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
@@ -242,26 +272,29 @@ export function SessionPane() {
             formRef={(el) => (composer = el)}
             dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
             tools={
-              <FolderMenu
-                folder={folders.folder()}
-                pinned={folders.pinned()}
-                recent={folders.recent()}
-                home={home()}
-                locked={locked()}
-                sessionPath={sessionPath()}
-                checkFolders={checkFolders}
-                onSelect={selectFolder}
-                onClear={() => {
-                  folders.clear();
-                  input?.focus();
-                }}
-                onBrowse={chooseFolder}
-                onForget={folders.forget}
-                onTogglePin={folders.togglePin}
-                onClearRecent={folders.clearRecent}
-                onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
-                onCopy={() => navigator.clipboard.writeText(sessionPath())}
-              />
+              <div class="composer-tools">
+                <FolderMenu
+                  folder={folders.folder()}
+                  pinned={folders.pinned()}
+                  recent={folders.recent()}
+                  home={home()}
+                  locked={locked()}
+                  sessionPath={sessionPath()}
+                  checkFolders={checkFolders}
+                  onSelect={selectFolder}
+                  onClear={() => {
+                    folders.clear();
+                    input?.focus();
+                  }}
+                  onBrowse={chooseFolder}
+                  onForget={folders.forget}
+                  onTogglePin={folders.togglePin}
+                  onClearRecent={folders.clearRecent}
+                  onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
+                  onCopy={() => navigator.clipboard.writeText(sessionPath())}
+                />
+                <ModeMenu mode={mode()} onSelect={selectMode} />
+              </div>
             }
           />
         </div>

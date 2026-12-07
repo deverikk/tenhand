@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
-import type { HostEvent, PermissionReply, SidecarEvent } from "./protocol";
+import type { HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { SessionPane } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -19,10 +19,16 @@ export interface StartSession {
   cwd: string | null;
   prompt: string;
   resume: boolean;
+  permissionMode?: SessionMode;
 }
 
 export interface StopSession {
   sessionId: string;
+}
+
+export interface SetMode {
+  sessionId: string;
+  mode: SessionMode;
 }
 
 export type RespondPermission = PermissionReply & {
@@ -47,6 +53,12 @@ export const sessionFeature: Feature = {
       title: "Stop the running reply",
       category: "Session",
       run: (args: StopSession) => invoke("stop_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.setMode",
+      title: "Switch the permission mode",
+      category: "Session",
+      run: (args: SetMode) => invoke("set_permission_mode", { ...args }),
     });
     ctx.registerCommand({
       id: "session.respondPermission",

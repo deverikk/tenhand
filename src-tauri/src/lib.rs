@@ -12,6 +12,7 @@ pub fn run() {
             folders::folders_exist,
             sidecar::start_session,
             sidecar::stop_session,
+            sidecar::set_permission_mode,
             sidecar::respond_permission,
             sidecar::restart_sidecar,
             sidecar::sidecar_status

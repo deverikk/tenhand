@@ -19,7 +19,7 @@ use tauri_plugin_shell::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 4;
+const PROTOCOL_VERSION: u64 = 5;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -33,9 +33,16 @@ pub enum Command {
         cwd: String,
         prompt: String,
         resume: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permission_mode: Option<SessionMode>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
+    #[serde(rename = "session.setMode", rename_all = "camelCase")]
+    SessionSetMode {
+        session_id: String,
+        mode: SessionMode,
+    },
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
         session_id: String,
@@ -53,6 +60,15 @@ pub enum Command {
 pub enum PermissionDecision {
     Allow,
     Deny,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SessionMode {
+    Default,
+    AcceptEdits,
+    Plan,
+    Auto,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -230,6 +246,7 @@ pub fn start_session(
     cwd: Option<String>,
     prompt: String,
     resume: bool,
+    permission_mode: Option<SessionMode>,
     app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
@@ -245,12 +262,22 @@ pub fn start_session(
         cwd,
         prompt,
         resume,
+        permission_mode,
     })
 }
 
 #[tauri::command]
 pub fn stop_session(session_id: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::SessionStop { session_id })
+}
+
+#[tauri::command]
+pub fn set_permission_mode(
+    session_id: String,
+    mode: SessionMode,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionSetMode { session_id, mode })
 }
 
 #[tauri::command]
@@ -333,10 +360,32 @@ mod tests {
             cwd: r"C:\work".into(),
             prompt: "hi".into(),
             resume: false,
+            permission_mode: None,
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
             json!({ "type": "session.start", "sessionId": "s1", "cwd": r"C:\work", "prompt": "hi", "resume": false })
+        );
+
+        let planned = Command::SessionStart {
+            session_id: "s1".into(),
+            cwd: "work".into(),
+            prompt: "hi".into(),
+            resume: true,
+            permission_mode: Some(SessionMode::AcceptEdits),
+        };
+        assert_eq!(
+            serde_json::to_value(&planned).unwrap()["permissionMode"],
+            json!("acceptEdits")
+        );
+
+        let switch = Command::SessionSetMode {
+            session_id: "s1".into(),
+            mode: SessionMode::Auto,
+        };
+        assert_eq!(
+            serde_json::to_value(&switch).unwrap(),
+            json!({ "type": "session.setMode", "sessionId": "s1", "mode": "auto" })
         );
 
         let stop = Command::SessionStop {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { alwaysAllowLabels, permissionKind, permissionNote, permissionPreview, permissionTitle } from "./permissions";
+import {
+  alwaysAllowLabels,
+  permissionKind,
+  permissionNote,
+  permissionPreview,
+  permissionTitle,
+  planText,
+} from "./permissions";
 import type { PermissionRequest } from "./protocol";
 
 const cwd = "C:\\work\\app";
@@ -17,6 +24,7 @@ describe("permissionKind", () => {
     expect(permissionKind("Bash")).toBe("command");
     expect(permissionKind("Edit")).toBe("file");
     expect(permissionKind("WebFetch")).toBe("web");
+    expect(permissionKind("ExitPlanMode")).toBe("plan");
     expect(permissionKind("mcp__github__create_issue")).toBe("other");
   });
 });
@@ -99,5 +107,14 @@ describe("alwaysAllowLabels", () => {
         cwd,
       ),
     ).toEqual(["Bash(npm test:*)", "mcp__github__create_issue", "access to D:\\data"]);
+  });
+});
+
+describe("planText", () => {
+  it("shows the plan Claude wants to start on, and nothing for other tools", () => {
+    const plan = request("ExitPlanMode", { plan: "1. Add a test" });
+    expect(planText(plan)).toBe("1. Add a test");
+    expect(permissionPreview(plan)).toBeNull();
+    expect(planText(request("Bash", { plan: "1. Add a test" }))).toBe("");
   });
 });

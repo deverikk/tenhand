@@ -77,6 +77,35 @@ describe("parseCommand", () => {
     }
   });
 
+  it("accepts a permission mode to start in or switch to", () => {
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", permissionMode: "plan" };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    const switchMode = { type: "session.setMode", sessionId: "s1", mode: "auto" };
+    assert.deepEqual(parseCommand(JSON.stringify(switchMode)), switchMode);
+  });
+
+  it("refuses modes the app doesn't offer", () => {
+    for (const mode of ["bypassPermissions", "dontAsk", "", undefined]) {
+      assert.throws(
+        () => parseCommand(JSON.stringify({ type: "session.setMode", sessionId: "s1", mode })),
+        /mode must be one of default, acceptEdits, plan, auto/,
+      );
+    }
+    assert.throws(
+      () =>
+        parseCommand(
+          JSON.stringify({
+            type: "session.start",
+            sessionId: "s1",
+            cwd: "C:\\a",
+            prompt: "hi",
+            permissionMode: "dontAsk",
+          }),
+        ),
+      /mode must be one of/,
+    );
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);

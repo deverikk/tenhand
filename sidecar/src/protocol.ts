@@ -1,8 +1,11 @@
-import type { PermissionUpdate, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { PermissionMode, PermissionUpdate, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
-export type { PermissionUpdate, SDKMessage };
+export type { PermissionMode, PermissionUpdate, SDKMessage };
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
+
+export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
+export type SessionMode = (typeof SESSION_MODES)[number];
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -13,8 +16,10 @@ export type Command =
       cwd: string;
       prompt: string;
       resume?: boolean;
+      permissionMode?: SessionMode;
     }
   | { type: "session.stop"; sessionId: string }
+  | { type: "session.setMode"; sessionId: string; mode: SessionMode }
   | {
       type: "permission.respond";
       sessionId: string;
@@ -83,6 +88,11 @@ export function parseCommand(line: string): Command {
       requireString(command, "sessionId");
       requireString(command, "cwd");
       requireString(command, "prompt");
+      if (command.permissionMode !== undefined) requireMode(command.permissionMode);
+      return command;
+    case "session.setMode":
+      requireString(command, "sessionId");
+      requireMode(command.mode);
       return command;
     case "permission.respond":
       requireString(command, "sessionId");
@@ -100,6 +110,10 @@ export function parseCommand(line: string): Command {
     default:
       throw new Error(`unknown command type: ${String((command as { type: unknown }).type)}`);
   }
+}
+
+function requireMode(mode: unknown) {
+  if (!SESSION_MODES.includes(mode as SessionMode)) throw new Error(`mode must be one of ${SESSION_MODES.join(", ")}`);
 }
 
 const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);

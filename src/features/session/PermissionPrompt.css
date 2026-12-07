@@ -83,6 +83,15 @@
   font-size: var(--text-xs);
 }
 
+.permission-plan {
+  max-height: min(360px, 45vh);
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  background: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
 .permission-preview {
   max-height: 200px;
   margin: 0;

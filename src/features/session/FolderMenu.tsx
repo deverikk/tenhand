@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { folderParent, hasFolder } from "./folders";
 import { baseName, samePath } from "./paths";
+import "../../ui/Menu.css";
 import "./FolderMenu.css";
 
 interface FolderMenuProps {
@@ -171,7 +172,7 @@ export function FolderMenu(props: FolderMenuProps) {
     <div class="folder-menu" ref={root}>
       <button
         type="button"
-        class="folder"
+        class="menu-trigger"
         ref={trigger}
         aria-haspopup="menu"
         aria-expanded={open()}
@@ -181,7 +182,7 @@ export function FolderMenu(props: FolderMenuProps) {
       >
         <FolderIcon />
         <span>{props.folder ? baseName(props.folder) : "No folder"}</span>
-        <svg class="folder-chevron" viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
         </svg>
       </button>
