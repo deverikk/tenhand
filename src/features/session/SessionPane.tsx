@@ -2,9 +2,11 @@ import { homeDir } from "@tauri-apps/api/path";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { events, executeCommand } from "../../core";
+import { SelectMenu } from "../../ui/SelectMenu";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
-import type { RespondPermission, SetMode, StartSession, StopSession } from "./feature";
+import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
+import type { RespondPermission, SetEffort, SetMode, SetModel, StartSession, StopSession } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
 import { baseName } from "./paths";
@@ -12,10 +14,11 @@ import { createFolderState } from "./folderState";
 import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
 import { ModeMenu } from "./ModeMenu";
+import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
-import type { PermissionMode, PermissionReply, PermissionRequest, SessionMode } from "./protocol";
+import type { ModelOption, PermissionMode, PermissionReply, PermissionRequest, SessionMode } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
@@ -39,6 +42,10 @@ export function SessionPane() {
   const [answering, setAnswering] = createSignal(false);
   const [mode, setMode] = createSignal<PermissionMode>("default");
   const [modeKnown, setModeKnown] = createSignal(false);
+  const [models, setModels] = createSignal<ModelOption[]>(loadSavedModels());
+  const [model, setModel] = createSignal<string | null>(null);
+  const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
+  const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => hasHistory() || running();
   const sessionPath = () => workingIn() || folders.folder();
@@ -82,8 +89,11 @@ export function SessionPane() {
     }
   }
 
+  const listModels = () => void executeCommand("session.listModels").catch(() => {});
+
   onMount(async () => {
     homeDir().then(setHome, () => {});
+    listModels();
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
     } catch {
@@ -94,14 +104,24 @@ export function SessionPane() {
   const sub = events.on("sidecar.event", ({ payload: event }) => {
     if (event.type === "sidecar.ready") {
       if (notice()?.source === "sidecar") setNotice(null);
+      listModels();
+    } else if (event.type === "models.listed") {
+      setModels(event.payload.models);
+      saveModels(event.payload.models);
     } else if (event.type === "sidecar.exited") {
       finish("failed", "The connection to Claude Code was lost");
       setNotice(event.payload.restarting ? reconnecting() : disconnected(event.payload.error));
     } else if (event.type === "error") {
       const { command, message } = event.payload;
-      if (typeof command !== "object" || command.sessionId !== sessionId) return;
+      if (typeof command !== "object" || !("sessionId" in command) || command.sessionId !== sessionId) return;
       if (command.type === "session.setMode") {
         return sessionFailed(`Couldn't switch to ${modeLabel(command.mode)}: ${message}`);
+      }
+      if (command.type === "session.setEffort") {
+        return sessionFailed(`Couldn't switch to ${effortLabel(command.effort ?? DEFAULT_EFFORT)}: ${message}`);
+      }
+      if (command.type === "session.setModel") {
+        return sessionFailed(`Couldn't switch to ${modelLabel(models(), command.model)}: ${message}`);
       }
       if (command.type !== "session.start") return;
       const text = message || "Claude Code could not start this reply.";
@@ -114,6 +134,7 @@ export function SessionPane() {
       if (message.type === "system" && message.subtype === "init") {
         setWorkingIn(message.cwd);
         followMode(message.permissionMode);
+        setModel((current) => matchModel(models(), current, message.model));
       } else if (message.type === "system" && message.subtype === "status" && message.permissionMode) {
         followMode(message.permissionMode);
       } else updateLast((turn) => applyMessage(turn, message, workingIn()));
@@ -145,6 +166,31 @@ export function SessionPane() {
       await executeCommand("session.setMode", { sessionId, mode: next } satisfies SetMode);
     } catch (error) {
       sessionFailed(`Couldn't switch to ${modeLabel(next)}: ${String(error)}`);
+    }
+  };
+
+  const selectModel = async (next: string) => {
+    setModel(next);
+    input?.focus();
+    if (!running()) return;
+    try {
+      await executeCommand("session.setModel", { sessionId, model: next } satisfies SetModel);
+    } catch (error) {
+      sessionFailed(`Couldn't switch to ${modelLabel(models(), next)}: ${String(error)}`);
+    }
+  };
+
+  const selectEffort = async (next: EffortChoice) => {
+    setEffort(next);
+    input?.focus();
+    if (!running()) return;
+    try {
+      await executeCommand("session.setEffort", {
+        sessionId,
+        effort: effortLevel(next),
+      } satisfies SetEffort);
+    } catch (error) {
+      sessionFailed(`Couldn't switch to ${effortLabel(next)}: ${String(error)}`);
     }
   };
 
@@ -191,6 +237,8 @@ export function SessionPane() {
         prompt,
         resume: hasHistory(),
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
+        model: model() ?? undefined,
+        effort: effortLevel(effort()) ?? undefined,
       } satisfies StartSession);
     } catch (error) {
       finish("failed", String(error));
@@ -294,6 +342,27 @@ export function SessionPane() {
                   onCopy={() => navigator.clipboard.writeText(sessionPath())}
                 />
                 <ModeMenu mode={mode()} onSelect={selectMode} />
+                <Show when={models().length > 0}>
+                  <SelectMenu
+                    label="Model"
+                    value={model() ?? "default"}
+                    text={modelLabel(models(), model() ?? "default")}
+                    options={modelMenuOptions(models())}
+                    changed={(model() ?? "default") !== "default"}
+                    moreLabel="More models"
+                    onSelect={selectModel}
+                  />
+                </Show>
+                <Show when={models().length > 0 && levels().length > 0}>
+                  <SelectMenu
+                    label="Effort"
+                    value={effort()}
+                    text={effortLabel(effort())}
+                    options={effortMenuOptions(levels())}
+                    changed={effort() !== DEFAULT_EFFORT}
+                    onSelect={selectEffort}
+                  />
+                </Show>
               </div>
             }
           />

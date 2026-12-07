@@ -19,7 +19,7 @@ use tauri_plugin_shell::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 5;
+const PROTOCOL_VERSION: u64 = 6;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -35,6 +35,10 @@ pub enum Command {
         resume: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         permission_mode: Option<SessionMode>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        effort: Option<EffortLevel>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
@@ -43,6 +47,15 @@ pub enum Command {
         session_id: String,
         mode: SessionMode,
     },
+    #[serde(rename = "session.setModel", rename_all = "camelCase")]
+    SessionSetModel { session_id: String, model: String },
+    #[serde(rename = "session.setEffort", rename_all = "camelCase")]
+    SessionSetEffort {
+        session_id: String,
+        effort: Option<EffortLevel>,
+    },
+    #[serde(rename = "models.list")]
+    ModelsList,
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
         session_id: String,
@@ -69,6 +82,28 @@ pub enum SessionMode {
     AcceptEdits,
     Plan,
     Auto,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EffortLevel {
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartRequest {
+    session_id: String,
+    cwd: Option<String>,
+    prompt: String,
+    resume: bool,
+    permission_mode: Option<SessionMode>,
+    model: Option<String>,
+    effort: Option<EffortLevel>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -242,14 +277,19 @@ fn exited_event(code: Option<i32>, error: Option<String>, restarting: bool) -> E
 
 #[tauri::command]
 pub fn start_session(
-    session_id: String,
-    cwd: Option<String>,
-    prompt: String,
-    resume: bool,
-    permission_mode: Option<SessionMode>,
+    request: StartRequest,
     app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
+    let StartRequest {
+        session_id,
+        cwd,
+        prompt,
+        resume,
+        permission_mode,
+        model,
+        effort,
+    } = request;
     let cwd = match cwd {
         Some(cwd) if !Path::new(&cwd).is_dir() => {
             return Err(format!("The folder {cwd} doesn't exist anymore."));
@@ -263,6 +303,8 @@ pub fn start_session(
         prompt,
         resume,
         permission_mode,
+        model,
+        effort,
     })
 }
 
@@ -278,6 +320,29 @@ pub fn set_permission_mode(
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     sidecar.send(&Command::SessionSetMode { session_id, mode })
+}
+
+#[tauri::command]
+pub fn set_model(
+    session_id: String,
+    model: String,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionSetModel { session_id, model })
+}
+
+#[tauri::command]
+pub fn set_effort(
+    session_id: String,
+    effort: Option<EffortLevel>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionSetEffort { session_id, effort })
+}
+
+#[tauri::command]
+pub fn list_models(sidecar: State<'_, Sidecar>) -> Result<(), String> {
+    sidecar.send(&Command::ModelsList)
 }
 
 #[tauri::command]
@@ -361,6 +426,8 @@ mod tests {
             prompt: "hi".into(),
             resume: false,
             permission_mode: None,
+            model: None,
+            effort: None,
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
@@ -373,10 +440,34 @@ mod tests {
             prompt: "hi".into(),
             resume: true,
             permission_mode: Some(SessionMode::AcceptEdits),
+            model: Some("sonnet".into()),
+            effort: Some(EffortLevel::XHigh),
+        };
+        let planned = serde_json::to_value(&planned).unwrap();
+        assert_eq!(planned["permissionMode"], json!("acceptEdits"));
+        assert_eq!(planned["model"], json!("sonnet"));
+        assert_eq!(planned["effort"], json!("xhigh"));
+
+        let back_to_default = Command::SessionSetEffort {
+            session_id: "s1".into(),
+            effort: None,
         };
         assert_eq!(
-            serde_json::to_value(&planned).unwrap()["permissionMode"],
-            json!("acceptEdits")
+            serde_json::to_value(&back_to_default).unwrap(),
+            json!({ "type": "session.setEffort", "sessionId": "s1", "effort": null })
+        );
+
+        let switch_model = Command::SessionSetModel {
+            session_id: "s1".into(),
+            model: "opus".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&switch_model).unwrap(),
+            json!({ "type": "session.setModel", "sessionId": "s1", "model": "opus" })
+        );
+        assert_eq!(
+            serde_json::to_value(&Command::ModelsList).unwrap(),
+            json!({ "type": "models.list" })
         );
 
         let switch = Command::SessionSetMode {
@@ -440,6 +531,24 @@ mod tests {
         let deny: PermissionDecision = serde_json::from_value(json!("deny")).unwrap();
         assert!(matches!(deny, PermissionDecision::Deny));
         assert!(serde_json::from_value::<PermissionDecision>(json!("Allow")).is_err());
+    }
+
+    #[test]
+    fn reads_the_start_request_the_frontend_sends() {
+        let request: StartRequest = serde_json::from_value(json!({
+            "sessionId": "s1", "cwd": null, "prompt": "hi", "resume": false,
+            "permissionMode": "plan", "model": "haiku", "effort": "max"
+        }))
+        .unwrap();
+        assert!(matches!(request.effort, Some(EffortLevel::Max)));
+        assert!(request.cwd.is_none());
+        assert!(matches!(request.permission_mode, Some(SessionMode::Plan)));
+        assert_eq!(request.model.as_deref(), Some("haiku"));
+
+        let plain: StartRequest =
+            serde_json::from_value(json!({ "sessionId": "s1", "prompt": "hi", "resume": true }))
+                .unwrap();
+        assert!(plain.permission_mode.is_none() && plain.model.is_none());
     }
 
     #[test]

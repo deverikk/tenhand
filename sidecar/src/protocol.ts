@@ -1,11 +1,19 @@
-import type { PermissionMode, PermissionUpdate, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  EffortLevel,
+  ModelInfo,
+  PermissionMode,
+  PermissionUpdate,
+  SDKMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 
-export type { PermissionMode, PermissionUpdate, SDKMessage };
+export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage };
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
+
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly EffortLevel[];
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -17,9 +25,14 @@ export type Command =
       prompt: string;
       resume?: boolean;
       permissionMode?: SessionMode;
+      model?: string;
+      effort?: EffortLevel;
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.setMode"; sessionId: string; mode: SessionMode }
+  | { type: "session.setModel"; sessionId: string; model: string }
+  | { type: "session.setEffort"; sessionId: string; effort: EffortLevel | null }
+  | { type: "models.list" }
   | {
       type: "permission.respond";
       sessionId: string;
@@ -50,6 +63,17 @@ export interface PermissionRequest {
   alwaysAllow?: PermissionUpdate[];
 }
 
+export type ModelOption = Pick<
+  ModelInfo,
+  | "value"
+  | "resolvedModel"
+  | "displayName"
+  | "description"
+  | "supportsAutoMode"
+  | "supportsEffort"
+  | "supportedEffortLevels"
+>;
+
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
@@ -57,6 +81,7 @@ export interface EventPayloads {
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
+  "models.listed": { models: ModelOption[] };
   error: { message: string; command?: Command | string };
 }
 
@@ -89,10 +114,22 @@ export function parseCommand(line: string): Command {
       requireString(command, "cwd");
       requireString(command, "prompt");
       if (command.permissionMode !== undefined) requireMode(command.permissionMode);
+      if (command.model !== undefined) requireString(command, "model");
+      if (command.effort !== undefined) requireEffort(command.effort);
       return command;
     case "session.setMode":
       requireString(command, "sessionId");
       requireMode(command.mode);
+      return command;
+    case "session.setModel":
+      requireString(command, "sessionId");
+      requireString(command, "model");
+      return command;
+    case "session.setEffort":
+      requireString(command, "sessionId");
+      if (command.effort !== null) requireEffort(command.effort);
+      return command;
+    case "models.list":
       return command;
     case "permission.respond":
       requireString(command, "sessionId");
@@ -114,6 +151,12 @@ export function parseCommand(line: string): Command {
 
 function requireMode(mode: unknown) {
   if (!SESSION_MODES.includes(mode as SessionMode)) throw new Error(`mode must be one of ${SESSION_MODES.join(", ")}`);
+}
+
+function requireEffort(effort: unknown) {
+  if (!EFFORT_LEVELS.includes(effort as EffortLevel)) {
+    throw new Error(`effort must be one of ${EFFORT_LEVELS.join(", ")}`);
+  }
 }
 
 const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);

@@ -2,6 +2,7 @@ import { createInterface } from "node:readline";
 import { query, type CanUseTool, type PermissionResult, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
+import { listModels } from "./models.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import {
   parseCommand,
@@ -87,6 +88,8 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       includePartialMessages: true,
       canUseTool: askPermission(sessionId, run),
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
+      ...(command.model && { model: command.model }),
+      ...(command.effort && { effort: command.effort }),
       ...(command.resume ? { resume: sessionId } : { sessionId }),
     };
     run.query = query({ prompt: command.prompt, options });
@@ -118,6 +121,23 @@ function handle(command: Command) {
         ?.setPermissionMode(command.mode)
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
+    case "session.setModel": {
+      const run = sessions.get(command.sessionId);
+      return void run?.query
+        ?.setModel(command.model)
+        .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "session.setEffort": {
+      const run = sessions.get(command.sessionId);
+      return void run?.query
+        ?.applyFlagSettings({ effortLevel: command.effort })
+        .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "models.list":
+      return void listModels().then(
+        (models) => emit("models.listed", { models }),
+        (error) => emit("error", { message: errorMessage(error), command }),
+      );
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
