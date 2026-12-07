@@ -19,7 +19,7 @@ use tauri_plugin_shell::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 3;
+const PROTOCOL_VERSION: u64 = 4;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -43,6 +43,8 @@ pub enum Command {
         decision: PermissionDecision,
         #[serde(skip_serializing_if = "Option::is_none")]
         input: Option<Map<String, Value>>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        always: bool,
     },
 }
 
@@ -257,6 +259,7 @@ pub fn respond_permission(
     request_id: String,
     decision: PermissionDecision,
     input: Option<Map<String, Value>>,
+    always: Option<bool>,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     sidecar.send(&Command::PermissionRespond {
@@ -264,6 +267,7 @@ pub fn respond_permission(
         request_id,
         decision,
         input,
+        always: always.unwrap_or(false),
     })
 }
 
@@ -348,6 +352,7 @@ mod tests {
             request_id: "t1".into(),
             decision: PermissionDecision::Allow,
             input: None,
+            always: false,
         };
         assert_eq!(
             serde_json::to_value(&allow).unwrap(),
@@ -361,10 +366,23 @@ mod tests {
             request_id: "t1".into(),
             decision: PermissionDecision::Allow,
             input: Some(input),
+            always: false,
         };
         assert_eq!(
             serde_json::to_value(&edited).unwrap()["input"],
             json!({ "command": "npm test" })
+        );
+
+        let always = Command::PermissionRespond {
+            session_id: "s1".into(),
+            request_id: "t1".into(),
+            decision: PermissionDecision::Allow,
+            input: None,
+            always: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&always).unwrap()["always"],
+            json!(true)
         );
     }
 

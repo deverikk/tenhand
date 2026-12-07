@@ -200,3 +200,36 @@
   color: var(--danger);
   font-size: var(--text-xs);
 }
+
+.permission-always {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.permission-always input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 3px 0 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.permission-always span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.permission-always code {
+  padding: 1px 5px;
+  margin-right: var(--space-1);
+  background: var(--surface-sunk);
+  border-radius: 4px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

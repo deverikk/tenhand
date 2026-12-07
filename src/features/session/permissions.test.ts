@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { permissionKind, permissionNote, permissionPreview, permissionTitle } from "./permissions";
+import { alwaysAllowLabels, permissionKind, permissionNote, permissionPreview, permissionTitle } from "./permissions";
 import type { PermissionRequest } from "./protocol";
 
 const cwd = "C:\\work\\app";
@@ -80,5 +80,24 @@ describe("permissionPreview", () => {
       language: "json",
     });
     expect(permissionPreview(request("mcp__x__y", {}))).toBeNull();
+  });
+});
+
+describe("alwaysAllowLabels", () => {
+  it("names each rule the way settings.local.json stores it", () => {
+    expect(
+      alwaysAllowLabels(
+        [
+          {
+            type: "addRules",
+            rules: [{ toolName: "Bash", ruleContent: "npm test:*" }, { toolName: "mcp__github__create_issue" }],
+            behavior: "allow",
+            destination: "localSettings",
+          },
+          { type: "addDirectories", directories: ["D:\\data"], destination: "localSettings" },
+        ],
+        cwd,
+      ),
+    ).toEqual(["Bash(npm test:*)", "mcp__github__create_issue", "access to D:\\data"]);
   });
 });

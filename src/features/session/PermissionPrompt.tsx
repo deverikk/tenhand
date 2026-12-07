@@ -1,10 +1,17 @@
-import { createMemo, createSignal, createUniqueId, Match, onMount, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, onMount, Show, Switch } from "solid-js";
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
 import { applyEditorText, editorText, inputEditor } from "./inputEditor";
-import { permissionKind, permissionNote, permissionPreview, permissionTitle, type PermissionKind } from "./permissions";
-import type { PermissionDecision, PermissionRequest } from "./protocol";
+import {
+  alwaysAllowLabels,
+  permissionKind,
+  permissionNote,
+  permissionPreview,
+  permissionTitle,
+  type PermissionKind,
+} from "./permissions";
+import type { PermissionReply, PermissionRequest } from "./protocol";
 import "./PermissionPrompt.css";
 
 function KindIcon(props: { kind: PermissionKind }) {
@@ -31,7 +38,7 @@ export function PermissionPrompt(props: {
   cwd: string;
   queued: number;
   answering: boolean;
-  onAnswer(decision: PermissionDecision, input?: Record<string, unknown>): void;
+  onAnswer(reply: PermissionReply): void;
 }) {
   const id = createUniqueId();
   let dialog: HTMLDivElement | undefined;
@@ -40,6 +47,7 @@ export function PermissionPrompt(props: {
   const [edited, setEdited] = createSignal<Record<string, unknown> | null>(null);
   const [draft, setDraft] = createSignal<string | null>(null);
   const [error, setError] = createSignal("");
+  const [always, setAlways] = createSignal(false);
 
   const input = () => edited() ?? props.request.input;
   const shown = () => ({ ...props.request, input: input() });
@@ -48,6 +56,8 @@ export function PermissionPrompt(props: {
   const note = () => permissionNote(props.request, title());
   const diff = createMemo(() => fileDiff(shown()));
   const preview = () => permissionPreview(shown());
+  const rules = () => alwaysAllowLabels(props.request.alwaysAllow ?? [], props.cwd);
+  const offerAlways = () => rules().length > 0 && !edited() && draft() === null;
 
   const startEditing = () => {
     setDraft(editorText(editor(), input()));
@@ -67,7 +77,12 @@ export function PermissionPrompt(props: {
     stopEditing();
   };
 
-  const allow = () => props.onAnswer("allow", edited() ?? undefined);
+  const allow = () => {
+    const current = edited();
+    if (current) props.onAnswer({ decision: "allow", input: current });
+    else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
+  };
+  const deny = () => props.onAnswer({ decision: "deny" });
   const previewHtml = () => {
     const current = preview();
     return current?.language ? highlight(current.text, current.language) : null;
@@ -91,7 +106,7 @@ export function PermissionPrompt(props: {
         if (e.key !== "Escape" || props.answering) return;
         e.preventDefault();
         if (draft() !== null) stopEditing();
-        else props.onAnswer("deny");
+        else deny();
       }}
     >
       <div class="permission-head">
@@ -149,6 +164,19 @@ export function PermissionPrompt(props: {
           </pre>
         )}
       </Show>
+      <Show when={offerAlways()}>
+        <label class="permission-always">
+          <input
+            type="checkbox"
+            checked={always()}
+            disabled={props.answering}
+            onChange={(e) => setAlways(e.currentTarget.checked)}
+          />
+          <span>
+            Don't ask again in this project for <For each={rules()}>{(rule) => <code>{rule}</code>}</For>
+          </span>
+        </label>
+      </Show>
       <div class="permission-actions">
         <Show
           when={draft() === null}
@@ -173,12 +201,7 @@ export function PermissionPrompt(props: {
               </button>
             </Show>
           </div>
-          <button
-            type="button"
-            class="permission-deny"
-            disabled={props.answering}
-            onClick={() => props.onAnswer("deny")}
-          >
+          <button type="button" class="permission-deny" disabled={props.answering} onClick={deny}>
             Deny
           </button>
           <button type="button" class="permission-allow" disabled={props.answering} onClick={allow}>
