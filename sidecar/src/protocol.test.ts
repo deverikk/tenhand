@@ -51,6 +51,19 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ ...answer, sessionId: undefined })), /sessionId must be/);
   });
 
+  it("accepts edited input only as an object that comes with allow", () => {
+    const answer = { type: "permission.respond", sessionId: "s1", requestId: "t1", decision: "allow" };
+    const edited = JSON.stringify({ ...answer, input: { command: "npm test" } });
+    assert.deepEqual(parseCommand(edited), JSON.parse(edited));
+    for (const input of [[], "npm test", null]) {
+      assert.throws(() => parseCommand(JSON.stringify({ ...answer, input })), /input must be an object/);
+    }
+    assert.throws(
+      () => parseCommand(JSON.stringify({ ...answer, decision: "deny", input: {} })),
+      /only comes with allow/,
+    );
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);
