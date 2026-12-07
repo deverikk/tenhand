@@ -16,6 +16,13 @@ use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
 };
 
+use rusqlite::Connection;
+
+use crate::{
+    db::{self, Database},
+    sessions::{self, Setting},
+};
+
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
@@ -222,6 +229,7 @@ fn run(app: &AppHandle) -> Outcome {
                         return Outcome::Incompatible(error);
                     }
                     forward(app, &event);
+                    record(app, &event);
                 }
                 Err(error) => eprintln!(
                     "[sidecar] unreadable event ({error}): {}",
@@ -280,6 +288,7 @@ pub fn start_session(
     request: StartRequest,
     app: AppHandle,
     sidecar: State<'_, Sidecar>,
+    database: State<'_, Database>,
 ) -> Result<(), String> {
     let StartRequest {
         session_id,
@@ -290,6 +299,7 @@ pub fn start_session(
         model,
         effort,
     } = request;
+    let folder = cwd.clone();
     let cwd = match cwd {
         Some(cwd) if !Path::new(&cwd).is_dir() => {
             return Err(format!("The folder {cwd} doesn't exist anymore."));
@@ -297,15 +307,31 @@ pub fn start_session(
         Some(cwd) => cwd,
         None => crate::folders::scratch_folder(&app, &session_id)?,
     };
+    let saved_model = model.clone();
+    let saved_effort = effort.map(wire_name);
     sidecar.send(&Command::SessionStart {
-        session_id,
+        session_id: session_id.clone(),
         cwd,
         prompt,
         resume,
         permission_mode,
         model,
         effort,
-    })
+    })?;
+    let settings = sessions::Settings {
+        model: saved_model.as_deref(),
+        effort: saved_effort.as_deref(),
+    };
+    remember(&database, &session_id, |connection| {
+        sessions::started(
+            connection,
+            &session_id,
+            folder.as_deref(),
+            &settings,
+            db::now(),
+        )
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -327,8 +353,16 @@ pub fn set_model(
     session_id: String,
     model: String,
     sidecar: State<'_, Sidecar>,
+    database: State<'_, Database>,
 ) -> Result<(), String> {
-    sidecar.send(&Command::SessionSetModel { session_id, model })
+    sidecar.send(&Command::SessionSetModel {
+        session_id: session_id.clone(),
+        model: model.clone(),
+    })?;
+    remember(&database, &session_id, |connection| {
+        sessions::changed(connection, &session_id, Setting::Model, Some(&model))
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -336,8 +370,42 @@ pub fn set_effort(
     session_id: String,
     effort: Option<EffortLevel>,
     sidecar: State<'_, Sidecar>,
+    database: State<'_, Database>,
 ) -> Result<(), String> {
-    sidecar.send(&Command::SessionSetEffort { session_id, effort })
+    sidecar.send(&Command::SessionSetEffort {
+        session_id: session_id.clone(),
+        effort,
+    })?;
+    let level = effort.map(wire_name);
+    remember(&database, &session_id, |connection| {
+        sessions::changed(connection, &session_id, Setting::Effort, level.as_deref())
+    });
+    Ok(())
+}
+
+// The command has reached Claude Code either way; a lost history entry isn't worth failing it for.
+fn remember(
+    database: &Database,
+    session_id: &str,
+    write: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+) {
+    if let Err(error) = write(&database.lock()) {
+        eprintln!("[sessions] could not save {session_id}: {error}");
+    }
+}
+
+fn record(app: &AppHandle, event: &Event) {
+    let database = app.state::<Database>();
+    if let Err(error) = sessions::record(&database.lock(), &event.kind, &event.payload, db::now()) {
+        eprintln!("[sessions] could not record {}: {error}", event.kind);
+    }
+}
+
+fn wire_name(value: impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(name)) => name,
+        other => unreachable!("settings serialize to strings, got {other:?}"),
+    }
 }
 
 #[tauri::command]
@@ -524,6 +592,11 @@ mod tests {
             serde_json::to_value(&always).unwrap()["always"],
             json!(true)
         );
+    }
+
+    #[test]
+    fn saves_settings_under_the_names_the_sidecar_uses() {
+        assert_eq!(wire_name(EffortLevel::XHigh), "xhigh");
     }
 
     #[test]
