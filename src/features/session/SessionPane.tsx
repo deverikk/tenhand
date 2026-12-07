@@ -18,6 +18,8 @@ import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels }
 import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
+import { UsageMeter } from "./UsageMeter";
+import { nextUsage, type SessionUsage } from "./usage";
 import type { ModelOption, PermissionMode, PermissionReply, PermissionRequest, SessionMode } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
@@ -45,6 +47,7 @@ export function SessionPane() {
   const [models, setModels] = createSignal<ModelOption[]>(loadSavedModels());
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
+  const [usage, setUsage] = createSignal<SessionUsage | null>(null);
   const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => hasHistory() || running();
@@ -137,7 +140,10 @@ export function SessionPane() {
         setModel((current) => matchModel(models(), current, message.model));
       } else if (message.type === "system" && message.subtype === "status" && message.permissionMode) {
         followMode(message.permissionMode);
-      } else updateLast((turn) => applyMessage(turn, message, workingIn()));
+      } else {
+        if (message.type === "result") setUsage((current) => nextUsage(current, message));
+        updateLast((turn) => applyMessage(turn, message, workingIn()));
+      }
     } else if (event.type === "permission.requested" && event.payload.sessionId === sessionId) {
       setPermissions((queue) => [...queue, event.payload]);
     } else if (event.type === "permission.settled" && event.payload.sessionId === sessionId) {
@@ -363,6 +369,7 @@ export function SessionPane() {
                     onSelect={selectEffort}
                   />
                 </Show>
+                <Show when={usage()}>{(current) => <UsageMeter usage={current()} models={models()} />}</Show>
               </div>
             }
           />
