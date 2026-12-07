@@ -168,7 +168,11 @@ export function SessionPane() {
     }
   };
 
-  const answerPermission = async (request: PermissionRequest, decision: PermissionDecision) => {
+  const answerPermission = async (
+    request: PermissionRequest,
+    decision: PermissionDecision,
+    input?: Record<string, unknown>,
+  ) => {
     if (answering()) return;
     setAnswering(true);
     try {
@@ -176,6 +180,7 @@ export function SessionPane() {
         sessionId,
         requestId: request.requestId,
         decision,
+        input,
       } satisfies RespondPermission);
     } catch (error) {
       setAnswering(false);
@@ -227,7 +232,7 @@ export function SessionPane() {
                 cwd={sessionPath()}
                 queued={permissions().length}
                 answering={answering()}
-                onAnswer={(decision) => answerPermission(request, decision)}
+                onAnswer={(decision, input) => answerPermission(request, decision, input)}
               />
             )}
           </Show>

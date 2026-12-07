@@ -1,7 +1,8 @@
-import { createMemo, createUniqueId, Match, onMount, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Match, onMount, Show, Switch } from "solid-js";
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
+import { applyEditorText, editorText, inputEditor } from "./inputEditor";
 import { permissionKind, permissionNote, permissionPreview, permissionTitle, type PermissionKind } from "./permissions";
 import type { PermissionDecision, PermissionRequest } from "./protocol";
 import "./PermissionPrompt.css";
@@ -30,15 +31,43 @@ export function PermissionPrompt(props: {
   cwd: string;
   queued: number;
   answering: boolean;
-  onAnswer(decision: PermissionDecision): void;
+  onAnswer(decision: PermissionDecision, input?: Record<string, unknown>): void;
 }) {
   const id = createUniqueId();
   let dialog: HTMLDivElement | undefined;
+  let field: HTMLTextAreaElement | undefined;
 
+  const [edited, setEdited] = createSignal<Record<string, unknown> | null>(null);
+  const [draft, setDraft] = createSignal<string | null>(null);
+  const [error, setError] = createSignal("");
+
+  const input = () => edited() ?? props.request.input;
+  const shown = () => ({ ...props.request, input: input() });
+  const editor = createMemo(() => inputEditor(props.request.toolName, props.request.input));
   const title = () => permissionTitle(props.request, props.cwd);
   const note = () => permissionNote(props.request, title());
-  const diff = createMemo(() => fileDiff(props.request));
-  const preview = () => permissionPreview(props.request);
+  const diff = createMemo(() => fileDiff(shown()));
+  const preview = () => permissionPreview(shown());
+
+  const startEditing = () => {
+    setDraft(editorText(editor(), input()));
+    setError("");
+    queueMicrotask(() => field?.focus());
+  };
+
+  const stopEditing = () => {
+    setDraft(null);
+    dialog?.focus();
+  };
+
+  const saveEdit = () => {
+    const result = applyEditorText(editor(), props.request.input, draft() ?? "");
+    if (result.error !== undefined) return setError(result.error);
+    setEdited(JSON.stringify(result.input) === JSON.stringify(props.request.input) ? null : result.input);
+    stopEditing();
+  };
+
+  const allow = () => props.onAnswer("allow", edited() ?? undefined);
   const previewHtml = () => {
     const current = preview();
     return current?.language ? highlight(current.text, current.language) : null;
@@ -59,10 +88,10 @@ export function PermissionPrompt(props: {
       aria-describedby={note() ? `${id}-note` : undefined}
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !props.answering) {
-          e.preventDefault();
-          props.onAnswer("deny");
-        }
+        if (e.key !== "Escape" || props.answering) return;
+        e.preventDefault();
+        if (draft() !== null) stopEditing();
+        else props.onAnswer("deny");
       }}
     >
       <div class="permission-head">
@@ -83,8 +112,35 @@ export function PermissionPrompt(props: {
           <span class="permission-count">1 of {props.queued}</span>
         </Show>
       </div>
-      <Show when={diff()}>{(current) => <DiffView diff={current()} />}</Show>
-      <Show when={!diff() && preview()}>
+      <Show when={draft() !== null}>
+        <label class="permission-edit">
+          <span class="permission-edit-label">{editor().label}</span>
+          <textarea
+            ref={field}
+            value={draft() ?? ""}
+            spellcheck={false}
+            aria-invalid={Boolean(error())}
+            aria-describedby={error() ? `${id}-error` : undefined}
+            onInput={(e) => {
+              setDraft(e.currentTarget.value);
+              setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                saveEdit();
+              }
+            }}
+          />
+        </label>
+        <Show when={error()}>
+          <p class="permission-error" id={`${id}-error`} role="alert">
+            {error()}
+          </p>
+        </Show>
+      </Show>
+      <Show when={draft() === null && diff()}>{(current) => <DiffView diff={current()} />}</Show>
+      <Show when={draft() === null && !diff() && preview()}>
         {(current) => (
           <pre class="permission-preview">
             <Show when={previewHtml()} fallback={<code>{current().text}</code>}>
@@ -94,17 +150,41 @@ export function PermissionPrompt(props: {
         )}
       </Show>
       <div class="permission-actions">
-        <button type="button" class="permission-deny" disabled={props.answering} onClick={() => props.onAnswer("deny")}>
-          Deny
-        </button>
-        <button
-          type="button"
-          class="permission-allow"
-          disabled={props.answering}
-          onClick={() => props.onAnswer("allow")}
+        <Show
+          when={draft() === null}
+          fallback={
+            <>
+              <button type="button" class="permission-deny" onClick={stopEditing}>
+                Cancel
+              </button>
+              <button type="button" class="permission-allow" onClick={saveEdit}>
+                Save changes
+              </button>
+            </>
+          }
         >
-          Allow
-        </button>
+          <div class="permission-tools">
+            <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
+              Edit
+            </button>
+            <Show when={edited()}>
+              <button type="button" class="permission-link" disabled={props.answering} onClick={() => setEdited(null)}>
+                Undo edit
+              </button>
+            </Show>
+          </div>
+          <button
+            type="button"
+            class="permission-deny"
+            disabled={props.answering}
+            onClick={() => props.onAnswer("deny")}
+          >
+            Deny
+          </button>
+          <button type="button" class="permission-allow" disabled={props.answering} onClick={allow}>
+            {edited() ? "Allow edited" : "Allow"}
+          </button>
+        </Show>
       </div>
     </div>
   );

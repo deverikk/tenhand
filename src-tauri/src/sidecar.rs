@@ -9,7 +9,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::{
     ShellExt,
@@ -19,7 +19,7 @@ use tauri_plugin_shell::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 2;
+const PROTOCOL_VERSION: u64 = 3;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -41,6 +41,8 @@ pub enum Command {
         session_id: String,
         request_id: String,
         decision: PermissionDecision,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        input: Option<Map<String, Value>>,
     },
 }
 
@@ -254,12 +256,14 @@ pub fn respond_permission(
     session_id: String,
     request_id: String,
     decision: PermissionDecision,
+    input: Option<Map<String, Value>>,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     sidecar.send(&Command::PermissionRespond {
         session_id,
         request_id,
         decision,
+        input,
     })
 }
 
@@ -343,10 +347,24 @@ mod tests {
             session_id: "s1".into(),
             request_id: "t1".into(),
             decision: PermissionDecision::Allow,
+            input: None,
         };
         assert_eq!(
             serde_json::to_value(&allow).unwrap(),
             json!({ "type": "permission.respond", "sessionId": "s1", "requestId": "t1", "decision": "allow" })
+        );
+
+        let mut input = Map::new();
+        input.insert("command".into(), json!("npm test"));
+        let edited = Command::PermissionRespond {
+            session_id: "s1".into(),
+            request_id: "t1".into(),
+            decision: PermissionDecision::Allow,
+            input: Some(input),
+        };
+        assert_eq!(
+            serde_json::to_value(&edited).unwrap()["input"],
+            json!({ "command": "npm test" })
         );
     }
 

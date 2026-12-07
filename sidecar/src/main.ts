@@ -15,7 +15,7 @@ interface Run {
   query?: Query;
   abortController: AbortController;
   stopping: boolean;
-  permissions: Map<string, (decision: PermissionDecision) => void>;
+  permissions: Map<string, (decision: PermissionDecision, edited?: Record<string, unknown>) => void>;
 }
 
 const sessions = new Map<string, Run>();
@@ -32,12 +32,14 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
     return new Promise<PermissionResult>((resolve) => {
       const requestId = options.toolUseID;
       const onAbort = () => answer("deny");
-      const answer = (decision: PermissionDecision) => {
+      const answer = (decision: PermissionDecision, edited?: Record<string, unknown>) => {
         if (!run.permissions.delete(requestId)) return;
         options.signal.removeEventListener("abort", onAbort);
         emit("permission.settled", { sessionId, requestId });
         resolve(
-          decision === "allow" ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: DENIED },
+          decision === "allow"
+            ? { behavior: "allow", updatedInput: edited ?? input }
+            : { behavior: "deny", message: DENIED },
         );
       };
 
@@ -103,7 +105,7 @@ function handle(command: Command) {
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
-      return answer(command.decision);
+      return answer(command.decision, command.input);
     }
   }
 }

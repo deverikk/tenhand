@@ -29,6 +29,7 @@ export interface RespondPermission {
   sessionId: string;
   requestId: string;
   decision: PermissionDecision;
+  input?: Record<string, unknown>;
 }
 
 export const sessionFeature: Feature = {

@@ -2,7 +2,7 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 export type { SDKMessage };
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -15,7 +15,13 @@ export type Command =
       resume?: boolean;
     }
   | { type: "session.stop"; sessionId: string }
-  | { type: "permission.respond"; sessionId: string; requestId: string; decision: PermissionDecision };
+  | {
+      type: "permission.respond";
+      sessionId: string;
+      requestId: string;
+      decision: PermissionDecision;
+      input?: Record<string, unknown>;
+    };
 
 export interface PermissionRequest {
   sessionId: string;
@@ -77,11 +83,16 @@ export function parseCommand(line: string): Command {
       if (command.decision !== "allow" && command.decision !== "deny") {
         throw new Error("decision must be allow or deny");
       }
+      if (command.input !== undefined && (command.decision !== "allow" || !isObject(command.input))) {
+        throw new Error("input must be an object, and only comes with allow");
+      }
       return command;
     default:
       throw new Error(`unknown command type: ${String((command as { type: unknown }).type)}`);
   }
 }
+
+const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function requireString(command: object, key: string) {
   const value = (command as Record<string, unknown>)[key];
