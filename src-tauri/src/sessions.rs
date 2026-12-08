@@ -119,30 +119,55 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
         .collect()
 }
 
-// Returns whether the event changed something the session list shows.
-pub fn record(
-    connection: &Connection,
-    kind: &str,
-    payload: &Value,
-    now: i64,
-) -> rusqlite::Result<bool> {
-    let Some(id) = payload["sessionId"].as_str() else {
-        return Ok(false);
-    };
+#[derive(Debug, PartialEq)]
+pub enum Update<'a> {
+    Spent {
+        id: &'a str,
+        result: &'a Value,
+    },
+    Ended {
+        id: &'a str,
+        outcome: Option<&'a str>,
+    },
+}
+
+pub fn update_for<'a>(kind: &str, payload: &'a Value) -> Option<Update<'a>> {
+    let id = payload["sessionId"].as_str()?;
     match kind {
-        "session.message" if payload["message"]["type"] == "result" => {
-            spent(connection, id, &payload["message"])?;
+        "session.message" if payload["message"]["type"] == "result" => Some(Update::Spent {
+            id,
+            result: &payload["message"],
+        }),
+        "session.ended" => Some(Update::Ended {
+            id,
+            outcome: payload["reason"].as_str(),
+        }),
+        _ => None,
+    }
+}
+
+// Returns whether the update changed something the session list shows.
+pub fn apply(connection: &Connection, update: &Update, now: i64) -> rusqlite::Result<bool> {
+    match *update {
+        Update::Spent { id, result } => {
+            spent(connection, id, result)?;
             Ok(false)
         }
-        "session.ended" => {
-            let updated = connection.execute(
-                "UPDATE sessions SET outcome = ?2, updated_at = ?3 WHERE id = ?1",
-                params![id, payload["reason"].as_str(), now],
-            )?;
-            Ok(updated > 0)
-        }
-        _ => Ok(false),
+        Update::Ended { id, outcome } => ended(connection, id, outcome, now),
     }
+}
+
+pub fn ended(
+    connection: &Connection,
+    id: &str,
+    outcome: Option<&str>,
+    now: i64,
+) -> rusqlite::Result<bool> {
+    let updated = connection.execute(
+        "UPDATE sessions SET outcome = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, outcome, now],
+    )?;
+    Ok(updated > 0)
 }
 
 // Each result carries the session's running totals, including turns before a resume.
@@ -182,6 +207,15 @@ mod tests {
 
     use super::*;
     use crate::db;
+
+    fn record(
+        connection: &Connection,
+        kind: &str,
+        payload: &Value,
+        now: i64,
+    ) -> rusqlite::Result<bool> {
+        update_for(kind, payload).map_or(Ok(false), |update| apply(connection, &update, now))
+    }
 
     #[derive(Debug, PartialEq)]
     struct Row {
@@ -383,6 +417,47 @@ mod tests {
         assert!(!record(&connection, "sidecar.ready", &json!({ "pid": 1 }), 120).unwrap());
         assert_eq!(row(&connection, "s1").updated_at, 100);
         assert_eq!(usage(&connection, "s1").0, 0.0);
+    }
+
+    #[test]
+    fn picks_out_only_the_events_it_saves() {
+        let text = json!({ "sessionId": "s1", "message": { "type": "assistant" } });
+        assert_eq!(update_for("session.message", &text), None);
+        assert_eq!(update_for("sidecar.ready", &json!({ "pid": 1 })), None);
+        assert_eq!(
+            update_for("session.ended", &json!({ "reason": "failed" })),
+            None
+        );
+
+        let spent = result(0.42, 20);
+        assert_eq!(
+            update_for("session.message", &spent),
+            Some(Update::Spent {
+                id: "s1",
+                result: &spent["message"]
+            })
+        );
+        let stopped = json!({ "sessionId": "s1", "reason": "stopped" });
+        assert_eq!(
+            update_for("session.ended", &stopped),
+            Some(Update::Ended {
+                id: "s1",
+                outcome: Some("stopped")
+            })
+        );
+    }
+
+    #[test]
+    fn a_resumed_run_that_never_started_is_marked_failed() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "Fix the login bug", &OPUS, 100).unwrap();
+        let ended_run = json!({ "sessionId": "s1", "reason": "completed" });
+        record(&connection, "session.ended", &ended_run, 150).unwrap();
+        started(&connection, "s1", None, "Now add a test", &OPUS, 200).unwrap();
+        assert!(ended(&connection, "s1", Some("failed"), 210).unwrap());
+        let saved = row(&connection, "s1");
+        assert_eq!(saved.outcome.as_deref(), Some("failed"));
+        assert_eq!(saved.updated_at, 210);
     }
 
     #[test]

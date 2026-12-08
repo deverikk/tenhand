@@ -318,19 +318,10 @@ pub fn start_session(
         Some(cwd) => cwd,
         None => crate::folders::scratch_folder(&app, &session_id)?,
     };
-    let saved_model = model.clone();
+    // Saved before sending, or a run that fails at once could end before its row exists.
     let saved_effort = effort.map(wire_name);
-    sidecar.send(&Command::SessionStart {
-        session_id: session_id.clone(),
-        cwd,
-        prompt: prompt.clone(),
-        resume,
-        permission_mode,
-        model,
-        effort,
-    })?;
     let settings = sessions::Settings {
-        model: saved_model.as_deref(),
+        model: model.as_deref(),
         effort: saved_effort.as_deref(),
     };
     let saved = remember(&database, &session_id, |connection| {
@@ -343,10 +334,24 @@ pub fn start_session(
             db::now(),
         )
     });
+    let sent = sidecar.send(&Command::SessionStart {
+        session_id: session_id.clone(),
+        cwd,
+        prompt,
+        resume,
+        permission_mode,
+        model,
+        effort,
+    });
+    if sent.is_err() && saved {
+        remember(&database, &session_id, |connection| {
+            sessions::ended(connection, &session_id, Some("failed"), db::now()).map(drop)
+        });
+    }
     if saved {
         sessions_changed(&app);
     }
-    Ok(())
+    sent
 }
 
 #[tauri::command]
@@ -412,8 +417,11 @@ fn remember(
 }
 
 fn record(app: &AppHandle, event: &Event) {
+    let Some(update) = sessions::update_for(&event.kind, &event.payload) else {
+        return;
+    };
     let database = app.state::<Database>();
-    match sessions::record(&database.lock(), &event.kind, &event.payload, db::now()) {
+    match sessions::apply(&database.lock(), &update, db::now()) {
         Ok(true) => sessions_changed(app),
         Ok(false) => {}
         Err(error) => eprintln!("[sessions] could not record {}: {error}", event.kind),
