@@ -13,6 +13,7 @@ import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { alwaysAllowRules } from "./rules.ts";
+import { transcriptText } from "./transcript.ts";
 import {
   parseCommand,
   PROTOCOL_VERSION,
@@ -156,6 +157,9 @@ function handle(command: Command) {
         return emit("error", { message: `session is running: ${command.sessionId}`, command });
       }
       return void changeTranscript(command, () => deleteSession(command.sessionId));
+    case "sessions.index":
+      indexing = indexing.then(() => indexSessions(command));
+      return;
     case "sessions.list":
       // Leaves out headless runs, like Claude Code's own /resume list does.
       return void listSessions({ includeProgrammatic: false }).then(
@@ -192,6 +196,20 @@ function changeTranscript(command: Command, change: () => Promise<void>) {
   return change().catch((error) => {
     if (!MISSING.test(errorMessage(error))) emit("error", { message: errorMessage(error), command });
   });
+}
+
+// One transcript at a time, so a long backlog doesn't hold every file in memory at once.
+let indexing = Promise.resolve();
+
+async function indexSessions(command: Extract<Command, { type: "sessions.index" }>) {
+  for (const { sessionId, cwd } of command.sessions) {
+    try {
+      const messages = await getSessionMessages(sessionId, { dir: cwd });
+      emit("session.text", { sessionId, text: transcriptText(messages) });
+    } catch (error) {
+      emit("error", { message: errorMessage(error), command });
+    }
+  }
 }
 
 function denyAll(run: Run) {

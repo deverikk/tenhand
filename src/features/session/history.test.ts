@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { deleteWarning, sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
+import {
+  deleteWarning,
+  hasMatch,
+  markedParts,
+  sessionPlace,
+  sessionTitle,
+  timeAgo,
+  type SessionSummary,
+} from "./history";
 
 const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   id: "s1",
@@ -68,5 +76,23 @@ describe("timeAgo", () => {
       new Date(sameYear).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
     );
     expect(timeAgo(lastYear, now)).toContain("2025");
+  });
+});
+
+describe("markedParts", () => {
+  it("splits a snippet around its matches", () => {
+    expect(markedParts("The \u0002cookie\u0003 and \u0002cookies\u0003")).toEqual([
+      { text: "The ", match: false },
+      { text: "cookie", match: true },
+      { text: " and ", match: false },
+      { text: "cookies", match: true },
+    ]);
+  });
+
+  it("keeps text without matches whole", () => {
+    expect(markedParts("Fix it")).toEqual([{ text: "Fix it", match: false }]);
+    expect(markedParts("")).toEqual([]);
+    expect(hasMatch("Fix it")).toBe(false);
+    expect(hasMatch("\u0002Fix\u0003 it")).toBe(true);
   });
 });

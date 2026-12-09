@@ -37,6 +37,22 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE sessions ADD COLUMN imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1));
     UPDATE sessions SET imported = 1 WHERE outcome IS NULL AND cost_usd = 0;
 ",
+    // indexed_at is when the transcript's text was last read into session_text.
+    "
+    ALTER TABLE sessions ADD COLUMN indexed_at INTEGER;
+    CREATE VIRTUAL TABLE session_text USING fts5(
+        session_id UNINDEXED,
+        title,
+        body,
+        tokenize = 'unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER session_text_title AFTER UPDATE OF title ON sessions BEGIN
+        UPDATE session_text SET title = new.title WHERE session_id = new.id;
+    END;
+    CREATE TRIGGER session_text_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM session_text WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
