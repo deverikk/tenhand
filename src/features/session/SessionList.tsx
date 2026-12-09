@@ -46,15 +46,24 @@ export function SessionList() {
           <ul>
             <For each={sessions.latest}>
               {(session) => (
-                <li class="session-row" aria-current={session.id === current.id() ? "true" : undefined}>
-                  <span class="session-title">{sessionTitle(session)}</span>
-                  <span class="session-meta">
-                    {sessionPlace(session)} · {timeAgo(session.updatedAt, now())}
-                    <Show when={session.outcome === "failed"}>
-                      {" · "}
-                      <span class="session-failed">Failed</span>
-                    </Show>
-                  </span>
+                <li>
+                  <button
+                    type="button"
+                    class="session-row"
+                    aria-current={session.id === current.id() ? "true" : undefined}
+                    disabled={current.busy() && session.id !== current.id()}
+                    title={current.busy() && session.id !== current.id() ? "Wait for the reply to finish" : undefined}
+                    onClick={() => current.open(session.id)}
+                  >
+                    <span class="session-title">{sessionTitle(session)}</span>
+                    <span class="session-meta">
+                      {sessionPlace(session)} · {timeAgo(session.updatedAt, now())}
+                      <Show when={session.outcome === "failed"}>
+                        {" · "}
+                        <span class="session-failed">Failed</span>
+                      </Show>
+                    </span>
+                  </button>
                 </li>
               )}
             </For>

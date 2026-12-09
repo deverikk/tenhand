@@ -62,13 +62,26 @@
 
 .session-row {
   display: grid;
+  width: 100%;
   padding: 6px var(--space-2);
+  border: 0;
   border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
   line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
 }
 
+.session-row:hover:not(:disabled),
 .session-row[aria-current="true"] {
   background: var(--surface-sunk);
+}
+
+.session-row:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .session-title,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyMessage, finishTurn, newTurn, type Turn } from "./messages";
-import type { SDKMessage } from "./protocol";
+import { applyMessage, finishTurn, newTurn, turnsFromHistory, type Turn } from "./messages";
+import type { SDKMessage, SessionMessage } from "./protocol";
 
 const cwd = "C:\\work\\app";
 
@@ -154,5 +154,81 @@ describe("finishTurn", () => {
     finishTurn(turn, "done", "First");
     finishTurn(turn, "failed", "Second");
     expect(turn).toMatchObject({ status: "done", detail: "First" });
+  });
+});
+
+describe("turnsFromHistory", () => {
+  const entry = (type: string, message: object, extra: object = {}) =>
+    ({
+      type,
+      uuid: "u",
+      session_id: "s1",
+      message,
+      parent_tool_use_id: null,
+      parent_agent_id: null,
+      ...extra,
+    }) as SessionMessage;
+  const prompt = (text: string, extra?: object) =>
+    entry("user", { role: "user", content: [{ type: "text", text }] }, extra);
+  const reply = (...content: object[]) => entry("assistant", { role: "assistant", content });
+  const result = (id: string, content: string) =>
+    entry("user", { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] });
+
+  it("starts a turn at each prompt and fills it with the replies", () => {
+    const turns = turnsFromHistory(
+      [
+        prompt("Fix the bug"),
+        reply({ type: "tool_use", id: "t1", name: "Read", input: { file_path: "C:\work\app\a.ts" } }),
+        result("t1", "file body"),
+        reply({ type: "text", text: "Fixed it." }),
+        entry("user", { role: "user", content: "Now add a test" }, { origin: { kind: "human" } }),
+        reply({ type: "text", text: "Added." }),
+      ],
+      cwd,
+      "completed",
+    );
+    expect(turns.map((turn) => [turn.prompt, turn.status])).toEqual([
+      ["Fix the bug", "done"],
+      ["Now add a test", "done"],
+    ]);
+    expect(turns[0].items).toMatchObject([
+      { kind: "tool", id: "t1", name: "Read", status: "done", output: "file body" },
+      { kind: "text", text: "Fixed it." },
+    ]);
+    expect(turns[1].items).toEqual([{ kind: "text", text: "Added." }]);
+  });
+
+  it("skips messages Claude Code wrote itself and subagent messages", () => {
+    const turns = turnsFromHistory(
+      [
+        prompt("Fix the bug"),
+        prompt("[Request interrupted by user]"),
+        prompt("<local-command-stdout>Compacted</local-command-stdout>"),
+        prompt("<task-notification>done</task-notification>", { origin: { kind: "task-notification" } }),
+        entry(
+          "assistant",
+          { role: "assistant", content: [{ type: "text", text: "inside" }] },
+          { parent_tool_use_id: "t9" },
+        ),
+        reply({ type: "thinking", thinking: "" }, { type: "text", text: "Done." }),
+      ],
+      cwd,
+      null,
+    );
+    expect(turns).toHaveLength(1);
+    expect(turns[0].items).toEqual([{ kind: "text", text: "Done." }]);
+  });
+
+  it("shows how the last run ended", () => {
+    const history = [prompt("One"), reply({ type: "text", text: "a" }), prompt("Two")];
+    expect(turnsFromHistory(history, cwd, "stopped").map((turn) => [turn.status, turn.detail])).toEqual([
+      ["done", ""],
+      ["stopped", "Stopped"],
+    ]);
+    expect(turnsFromHistory(history, cwd, "failed").at(-1)?.status).toBe("failed");
+  });
+
+  it("has no turns for a missing transcript", () => {
+    expect(turnsFromHistory([], cwd, "completed")).toEqual([]);
   });
 });

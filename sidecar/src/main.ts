@@ -1,5 +1,11 @@
 import { createInterface } from "node:readline";
-import { query, type CanUseTool, type PermissionResult, type Query } from "@anthropic-ai/claude-agent-sdk";
+import {
+  getSessionMessages,
+  query,
+  type CanUseTool,
+  type PermissionResult,
+  type Query,
+} from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
@@ -132,6 +138,13 @@ function handle(command: Command) {
       return void run?.query
         ?.applyFlagSettings({ effortLevel: command.effort })
         .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "session.history": {
+      const { sessionId, cwd } = command;
+      return void getSessionMessages(sessionId, { dir: cwd }).then(
+        (messages) => emit("session.history", { sessionId, messages }),
+        (error) => emit("error", { message: errorMessage(error), command }),
+      );
     }
     case "models.list":
       return void listModels().then(

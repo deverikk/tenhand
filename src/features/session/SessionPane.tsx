@@ -7,13 +7,22 @@ import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { current } from "./current";
 import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
-import type { RespondPermission, SetEffort, SetMode, SetModel, StartSession, StopSession } from "./feature";
+import type {
+  LoadHistory,
+  OpenedSession,
+  RespondPermission,
+  SetEffort,
+  SetMode,
+  SetModel,
+  StartSession,
+  StopSession,
+} from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
 import { baseName } from "./paths";
 import { createFolderState } from "./folderState";
 import { MessageList } from "./MessageList";
-import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
+import { applyMessage, finishTurn, newTurn, turnsFromHistory, type Turn, type TurnStatus } from "./messages";
 import { ModeMenu } from "./ModeMenu";
 import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, modeLabel } from "./modes";
@@ -21,20 +30,27 @@ import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
 import { UsageMeter } from "./UsageMeter";
 import { nextUsage, type SessionUsage } from "./usage";
-import type { ModelOption, PermissionMode, PermissionReply, PermissionRequest, SessionMode } from "./protocol";
+import type {
+  ModelOption,
+  PermissionMode,
+  PermissionReply,
+  PermissionRequest,
+  SessionMessage,
+  SessionMode,
+} from "./protocol";
 import { createFollowScroll } from "./scroll";
 import "./SessionPane.css";
 
 export function CurrentSession() {
   return (
-    <Show when={current.id()} keyed>
-      {(id) => <SessionPane sessionId={id} />}
+    <Show when={current.session()} keyed>
+      {(session) => <SessionPane sessionId={session.id} saved={session.saved} />}
     </Show>
   );
 }
 
-function SessionPane(props: { sessionId: string }) {
-  const { sessionId } = props;
+function SessionPane(props: { sessionId: string; saved: boolean }) {
+  const { sessionId, saved } = props;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
   let input: HTMLTextAreaElement | undefined;
@@ -57,10 +73,13 @@ function SessionPane(props: { sessionId: string }) {
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
   const [usage, setUsage] = createSignal<SessionUsage | null>(null);
+  const [opened, setOpened] = createSignal<OpenedSession | null>(null);
+  const [loading, setLoading] = createSignal(saved);
   const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => turns.at(-1)?.status === "running";
-  const locked = () => hasHistory() || running();
-  const sessionPath = () => workingIn() || folders.folder();
+  const locked = () => saved || hasHistory() || running();
+  const folder = () => (saved ? (opened()?.folder ?? "") : folders.folder());
+  const sessionPath = () => workingIn() || folder();
 
   createEffect(() => current.setBusy(running()));
   onCleanup(() => current.setBusy(false));
@@ -106,9 +125,39 @@ function SessionPane(props: { sessionId: string }) {
 
   const listModels = () => void executeCommand("session.listModels").catch(() => {});
 
+  async function openSaved() {
+    try {
+      const session = await executeCommand<OpenedSession>("session.open", { sessionId });
+      setOpened(session);
+      setWorkingIn(session.cwd);
+      setModel(session.model);
+      setEffort(session.effort ?? DEFAULT_EFFORT);
+      await executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory);
+    } catch (error) {
+      setLoading(false);
+      sessionFailed(String(error));
+    }
+  }
+
+  function showHistory(history: SessionMessage[]) {
+    const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null);
+    setTurns(restored);
+    setHasHistory(restored.length > 0);
+    setLoading(false);
+    scroll.jumpToEnd();
+    if (!restored.length) {
+      setNotice({
+        source: "session",
+        tone: "info",
+        message: "Couldn't find this session's messages, so your next prompt starts it over.",
+      });
+    }
+  }
+
   onMount(async () => {
     homeDir().then(setHome, () => {});
     listModels();
+    if (saved) void openSaved();
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
     } catch {
@@ -138,10 +187,16 @@ function SessionPane(props: { sessionId: string }) {
       if (command.type === "session.setModel") {
         return sessionFailed(`Couldn't switch to ${modelLabel(models(), command.model)}: ${message}`);
       }
+      if (command.type === "session.history") {
+        setLoading(false);
+        return sessionFailed(`Couldn't load this session's messages: ${message}`);
+      }
       if (command.type !== "session.start") return;
       const text = message || "Claude Code could not start this reply.";
       finish("failed", text);
       sessionFailed(text);
+    } else if (event.type === "session.history" && event.payload.sessionId === sessionId) {
+      showHistory(event.payload.messages);
     } else if (event.type === "session.message" && event.payload.sessionId === sessionId) {
       const { message } = event.payload;
       setHasHistory(true);
@@ -237,7 +292,7 @@ function SessionPane(props: { sessionId: string }) {
 
   const send = async () => {
     const prompt = draft().trim();
-    if (!prompt || running()) return;
+    if (!prompt || running() || loading()) return;
 
     const dockTop = dock?.getBoundingClientRect().top;
     fadeOutCopy(intro);
@@ -251,7 +306,7 @@ function SessionPane(props: { sessionId: string }) {
     try {
       await executeCommand("session.start", {
         sessionId,
-        cwd: folders.folder() || null,
+        cwd: folder() || null,
         prompt,
         resume: hasHistory(),
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
@@ -296,8 +351,8 @@ function SessionPane(props: { sessionId: string }) {
           <Show
             when={turns.length}
             fallback={
-              <h1 class="intro" ref={intro}>
-                What should Claude work on?
+              <h1 class="intro" classList={{ loading: loading() }} ref={intro}>
+                {loading() ? "Loading this session…" : "What should Claude work on?"}
               </h1>
             }
           >
@@ -340,7 +395,7 @@ function SessionPane(props: { sessionId: string }) {
             tools={
               <div class="composer-tools">
                 <FolderMenu
-                  folder={folders.folder()}
+                  folder={folder()}
                   pinned={folders.pinned()}
                   recent={folders.recent()}
                   home={home()}

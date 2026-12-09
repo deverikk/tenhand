@@ -26,7 +26,7 @@ use crate::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 6;
+const PROTOCOL_VERSION: u64 = 7;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -49,6 +49,8 @@ pub enum Command {
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
+    #[serde(rename = "session.history", rename_all = "camelCase")]
+    SessionHistory { session_id: String, cwd: String },
     #[serde(rename = "session.setMode", rename_all = "camelCase")]
     SessionSetMode {
         session_id: String,
@@ -354,6 +356,48 @@ pub fn start_session(
     sent
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedSession {
+    folder: Option<String>,
+    cwd: String,
+    model: Option<String>,
+    effort: Option<String>,
+    outcome: Option<String>,
+}
+
+#[tauri::command]
+pub fn open_session(
+    session_id: String,
+    app: AppHandle,
+    database: State<'_, Database>,
+) -> Result<OpenedSession, String> {
+    let saved = sessions::saved(&database.lock(), &session_id)
+        .map_err(|error| format!("Couldn't open this session: {error}"))?
+        .ok_or("This session isn't saved anymore.")?;
+    let cwd = match &saved.folder {
+        Some(folder) => folder.clone(),
+        None => crate::folders::scratch_folder(&app, &session_id)?,
+    };
+    Ok(OpenedSession {
+        folder: saved.folder,
+        cwd,
+        model: saved.model,
+        effort: saved.effort,
+        outcome: saved.outcome,
+    })
+}
+
+// The transcript can be large, so it comes back later as a session.history event.
+#[tauri::command]
+pub fn load_history(
+    session_id: String,
+    cwd: String,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionHistory { session_id, cwd })
+}
+
 #[tauri::command]
 pub fn stop_session(session_id: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::SessionStop { session_id })
@@ -618,6 +662,18 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&always).unwrap()["always"],
             json!(true)
+        );
+    }
+
+    #[test]
+    fn asks_for_a_history_in_the_shape_the_sidecar_parses() {
+        let history = Command::SessionHistory {
+            session_id: "s1".into(),
+            cwd: r"C:\work".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&history).unwrap(),
+            json!({ "type": "session.history", "sessionId": "s1", "cwd": r"C:\work" })
         );
     }
 

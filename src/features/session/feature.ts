@@ -6,7 +6,7 @@ import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { SessionList } from "./SessionList";
-import type { SessionSummary } from "./history";
+import type { Outcome, SessionSummary } from "./history";
 import { CurrentSession } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -25,6 +25,19 @@ export interface StartSession {
   permissionMode?: SessionMode;
   model?: string;
   effort?: EffortLevel;
+}
+
+export interface OpenedSession {
+  folder: string | null;
+  cwd: string;
+  model: string | null;
+  effort: EffortLevel | null;
+  outcome: Outcome | null;
+}
+
+export interface LoadHistory {
+  sessionId: string;
+  cwd: string;
 }
 
 export interface StopSession {
@@ -141,6 +154,24 @@ export const sessionFeature: Feature = {
       title: "New session",
       category: "Session",
       run: () => current.startNew(),
+    });
+    ctx.registerCommand({
+      id: "session.show",
+      title: "Show a saved session",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => current.open(sessionId),
+    });
+    ctx.registerCommand({
+      id: "session.open",
+      title: "Read how a saved session was set up",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => invoke<OpenedSession>("open_session", { sessionId }),
+    });
+    ctx.registerCommand({
+      id: "session.loadHistory",
+      title: "Load a saved session's messages",
+      category: "Session",
+      run: (args: LoadHistory) => invoke("load_history", { ...args }),
     });
     ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
