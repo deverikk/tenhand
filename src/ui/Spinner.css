@@ -1,10 +1,12 @@
 .spinner {
+  flex: none;
   width: 11px;
   height: 11px;
-  border: 1.5px solid var(--line-strong);
-  border-top-color: var(--text-2);
+  border: 1.6px solid var(--track);
+  border-top-color: var(--text);
+  border-right-color: var(--text);
   border-radius: 50%;
-  animation: spin 0.9s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
 @keyframes spin {

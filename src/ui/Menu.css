@@ -4,20 +4,21 @@
   gap: 6px;
   max-width: 100%;
   min-width: 0;
-  height: 28px;
-  padding: 0 6px 0 8px;
+  height: 26px;
+  padding: 0 7px 0 9px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .menu-trigger:hover,
 .menu-trigger[aria-expanded="true"] {
-  background: var(--surface-sunk);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -35,18 +36,23 @@
 
 .menu-trigger svg {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.4;
+  stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .menu-chevron {
-  color: var(--text-3);
   transition: transform 120ms ease-out;
+}
+
+.menu-trigger svg.menu-chevron {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2;
 }
 
 .menu-trigger[aria-expanded="true"] .menu-chevron {
@@ -62,11 +68,10 @@
   width: max-content;
   min-width: 260px;
   max-width: min(420px, calc(100vw - 48px));
-  padding: var(--space-1);
+  padding: 5px;
   background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
+  border-radius: var(--radius-md);
+  box-shadow: var(--pop);
   animation: menu-in 120ms ease-out;
 }
 
@@ -79,26 +84,27 @@
 
 .menu-label {
   margin: 0;
-  padding: 6px 8px 4px;
-  color: var(--text-3);
-  font-size: var(--text-xs);
+  padding: 6px 9px 3px;
+  color: var(--text-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
 }
 
 .menu-sep {
   height: 1px;
-  margin: var(--space-1) 0;
+  margin: 5px 8px;
   background: var(--line);
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   min-width: 0;
-  min-height: 32px;
-  padding: 4px 8px;
+  min-height: 30px;
+  padding: 4px 9px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: none;
   color: var(--text);
   font: inherit;
@@ -109,7 +115,7 @@
 
 .menu-item:hover,
 .menu-item:focus-visible {
-  background: var(--surface-sunk);
+  background: var(--sel);
 }
 
 @media (prefers-reduced-motion: reduce) {

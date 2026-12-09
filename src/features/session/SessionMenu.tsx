@@ -1,10 +1,12 @@
-import { For, onCleanup, onMount, Show } from "solid-js";
+import { For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Menu.css";
 import "./SessionMenu.css";
 
 export interface MenuAction {
   label: string;
+  icon?: JSX.Element;
+  shortcut?: string;
   danger?: boolean;
   disabledReason?: string;
   run(): void;
@@ -91,7 +93,13 @@ export function SessionMenu(props: {
                 title={action.disabledReason}
                 onClick={() => pick(action)}
               >
-                {action.label}
+                <span class="menu-icon" aria-hidden="true">
+                  {action.icon}
+                </span>
+                <span class="menu-text">{action.label}</span>
+                <Show when={action.shortcut}>
+                  <kbd class="menu-kbd">{action.shortcut}</kbd>
+                </Show>
               </button>
             </>
           )}

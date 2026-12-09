@@ -6,7 +6,6 @@
 .select-menu .menu {
   width: 300px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .menu-trigger.changed {
@@ -38,7 +37,7 @@
 }
 
 .select-detail {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: var(--text-xs);
 }
 
@@ -58,7 +57,7 @@
 }
 
 .select-more[aria-expanded="true"] {
-  background: var(--surface-sunk);
+  background: var(--sel);
 }
 
 .select-more > svg {

@@ -3,8 +3,8 @@ const trimSlashes = (path: string) => path.replace(/[\\/]+$/, "");
 export const splitPath = (path: string) => trimSlashes(path).split(/[\\/]/);
 
 // Windows paths are case-insensitive and may use either slash.
-const comparable = (path: string) => trimSlashes(path).replaceAll("/", "\\").toLowerCase();
-export const samePath = (a: string, b: string) => comparable(a) === comparable(b);
+export const comparablePath = (path: string) => trimSlashes(path).replaceAll("/", "\\").toLowerCase();
+export const samePath = (a: string, b: string) => comparablePath(a) === comparablePath(b);
 
 export const baseName = (path: string) => splitPath(path).at(-1) || path;
 

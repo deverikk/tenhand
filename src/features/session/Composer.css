@@ -3,19 +3,21 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  gap: 6px var(--space-3);
+  padding: 10px 10px 8px 16px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-}
-
-.composer:focus-within {
-  border-color: var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 4px 14px rgb(0 0 0 / 0.05);
+  corner-shape: var(--corner);
+  transition: box-shadow 120ms ease-out;
 }
 
 .composer.dropping {
-  border-color: var(--focus);
+  box-shadow:
+    0 0 0 2px var(--focus),
+    0 4px 14px rgb(0 0 0 / 0.05);
 }
 
 .drop-hint {
@@ -35,9 +37,9 @@
 .composer textarea {
   grid-column: 1 / -1;
   field-sizing: content;
-  min-height: 1.55em;
+  min-height: 1.6em;
   max-height: 40vh;
-  padding: 4px 0;
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -51,6 +53,7 @@
 
 .composer textarea::placeholder {
   color: var(--text-3);
+  opacity: 1;
 }
 
 .send {
@@ -60,7 +63,8 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
+  corner-shape: round;
   background: var(--primary);
   color: var(--on-primary);
   cursor: pointer;
@@ -75,6 +79,7 @@
 .composer-tools {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
+  margin-left: -8px;
 }

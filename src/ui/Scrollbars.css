@@ -1,0 +1,50 @@
+:root {
+  --sb: rgb(0 0 0 / 0.28);
+  --sb-hover: rgb(0 0 0 / 0.38);
+  --sb-drag: rgb(0 0 0 / 0.52);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sb: rgb(255 255 255 / 0.26);
+    --sb-hover: rgb(255 255 255 / 0.36);
+    --sb-drag: rgb(255 255 255 / 0.5);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-color: transparent;
+  background-clip: padding-box;
+}
+
+.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--sb);
+}
+
+:hover::-webkit-scrollbar-track {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: var(--hover);
+  background-clip: padding-box;
+}
+
+:hover::-webkit-scrollbar-thumb {
+  border-width: 2px;
+  background-color: var(--sb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--sb-drag);
+}

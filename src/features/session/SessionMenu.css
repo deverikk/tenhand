@@ -1,11 +1,60 @@
 .session-menu {
   position: fixed;
   bottom: auto;
-  min-width: 180px;
-  animation: none;
+  width: 232px;
+  min-width: 0;
+  transform-origin: top left;
+  animation: session-menu-in 120ms ease-out;
 }
 
-.session-menu .menu-item[aria-disabled="true"] {
+@keyframes session-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.session-menu .menu-item {
+  height: 30px;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.menu-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--text-2);
+}
+
+.menu-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-kbd {
+  flex: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.6875rem;
+}
+
+.session-menu .menu-item[aria-disabled="true"],
+.session-menu .menu-item[aria-disabled="true"] .menu-icon {
   color: var(--text-3);
   cursor: default;
 }
@@ -14,6 +63,19 @@
   background: none;
 }
 
-.session-menu .menu-item.danger:not([aria-disabled="true"]) {
+.session-menu .menu-item.danger:not([aria-disabled="true"]),
+.session-menu .menu-item.danger:not([aria-disabled="true"]) .menu-icon {
   color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-menu {
+    animation-name: menu-fade;
+  }
+
+  @keyframes menu-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }

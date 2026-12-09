@@ -3,9 +3,10 @@
   gap: var(--space-3);
   margin-bottom: var(--space-2);
   padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-md);
+  corner-shape: var(--corner);
   animation: permission-in 180ms ease-out;
 }
 
