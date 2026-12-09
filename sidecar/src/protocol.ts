@@ -9,7 +9,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -31,6 +31,8 @@ export type Command =
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.history"; sessionId: string; cwd: string }
+  | { type: "session.rename"; sessionId: string; title: string }
+  | { type: "session.delete"; sessionId: string }
   | { type: "session.setMode"; sessionId: string; mode: SessionMode }
   | { type: "session.setModel"; sessionId: string; model: string }
   | { type: "session.setEffort"; sessionId: string; effort: EffortLevel | null }
@@ -111,6 +113,13 @@ export function parseCommand(line: string): Command {
   const command = value as Command;
   switch (command.type) {
     case "session.stop":
+      requireString(command, "sessionId");
+      return command;
+    case "session.rename":
+      requireString(command, "sessionId");
+      requireString(command, "title");
+      return command;
+    case "session.delete":
       requireString(command, "sessionId");
       return command;
     case "session.history":

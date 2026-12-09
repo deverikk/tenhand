@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
+import { deleteWarning, sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
 
 const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   id: "s1",
   title: null,
   folder: null,
   outcome: null,
+  pinned: false,
   updatedAt: 0,
   ...change,
 });
@@ -28,6 +29,18 @@ describe("sessionPlace", () => {
 
   it("says when there is no folder", () => {
     expect(sessionPlace(session())).toBe("No folder");
+  });
+});
+
+describe("deleteWarning", () => {
+  it("says the transcript goes too", () => {
+    expect(deleteWarning(session({ title: "Fix it", folder: "C:\work" }))).toBe(
+      "“Fix it” will be deleted, along with Claude Code's transcript of it. This can't be undone.",
+    );
+  });
+
+  it("mentions the scratch folder of a session without a folder", () => {
+    expect(deleteWarning(session())).toContain("and its scratch folder");
   });
 });
 

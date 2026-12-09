@@ -20,6 +20,17 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ type: "session.history", sessionId: "s1" })), /cwd/);
   });
 
+  it("accepts a rename with a title and a delete", () => {
+    const rename = JSON.stringify({ type: "session.rename", sessionId: "s1", title: "Login bug" });
+    assert.deepEqual(parseCommand(rename), JSON.parse(rename));
+    assert.throws(() => parseCommand(JSON.stringify({ type: "session.rename", sessionId: "s1", title: "" })), /title/);
+    assert.deepEqual(parseCommand('{"type":"session.delete","sessionId":"s1"}'), {
+      type: "session.delete",
+      sessionId: "s1",
+    });
+    assert.throws(() => parseCommand('{"type":"session.delete"}'), /sessionId/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

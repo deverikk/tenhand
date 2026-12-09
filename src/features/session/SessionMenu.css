@@ -1,0 +1,19 @@
+.session-menu {
+  position: fixed;
+  bottom: auto;
+  min-width: 180px;
+  animation: none;
+}
+
+.session-menu .menu-item[aria-disabled="true"] {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.session-menu .menu-item[aria-disabled="true"]:hover {
+  background: none;
+}
+
+.session-menu .menu-item.danger:not([aria-disabled="true"]) {
+  color: var(--danger);
+}

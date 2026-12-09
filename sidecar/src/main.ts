@@ -1,7 +1,9 @@
 import { createInterface } from "node:readline";
 import {
+  deleteSession,
   getSessionMessages,
   query,
+  renameSession,
   type CanUseTool,
   type PermissionResult,
   type Query,
@@ -146,6 +148,13 @@ function handle(command: Command) {
         (error) => emit("error", { message: errorMessage(error), command }),
       );
     }
+    case "session.rename":
+      return void changeTranscript(command, () => renameSession(command.sessionId, command.title));
+    case "session.delete":
+      if (sessions.has(command.sessionId)) {
+        return emit("error", { message: `session is running: ${command.sessionId}`, command });
+      }
+      return void changeTranscript(command, () => deleteSession(command.sessionId));
     case "models.list":
       return void listModels().then(
         (models) => emit("models.listed", { models }),
@@ -157,6 +166,15 @@ function handle(command: Command) {
       return answer({ decision: command.decision, input: command.input, always: command.always });
     }
   }
+}
+
+// A session that failed before Claude Code wrote anything has no transcript to change.
+const MISSING = /not found in any project directory/;
+
+function changeTranscript(command: Command, change: () => Promise<void>) {
+  return change().catch((error) => {
+    if (!MISSING.test(errorMessage(error))) emit("error", { message: errorMessage(error), command });
+  });
 }
 
 function denyAll(run: Run) {

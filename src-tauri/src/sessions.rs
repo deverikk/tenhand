@@ -93,6 +93,7 @@ pub struct Summary {
     pub title: Option<String>,
     pub folder: Option<String>,
     pub outcome: Option<String>,
+    pub pinned: bool,
     pub updated_at: i64,
 }
 
@@ -104,8 +105,8 @@ pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, Stri
 pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
-            "SELECT id, title, folder, outcome, updated_at FROM sessions
-             ORDER BY updated_at DESC, created_at DESC",
+            "SELECT id, title, folder, outcome, pinned, updated_at FROM sessions
+             ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
         .query_map([], |row| {
             Ok(Summary {
@@ -113,10 +114,40 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 title: row.get(1)?,
                 folder: row.get(2)?,
                 outcome: row.get(3)?,
-                updated_at: row.get(4)?,
+                pinned: row.get(4)?,
+                updated_at: row.get(5)?,
             })
         })?
         .collect()
+}
+
+const NAME_LENGTH: usize = 120;
+
+pub fn name_from(input: &str) -> Option<String> {
+    let name = input.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!name.is_empty()).then(|| name.chars().take(NAME_LENGTH).collect())
+}
+
+// A rename or pin doesn't touch updated_at, so the session keeps its place in the list.
+pub fn rename(connection: &Connection, id: &str, title: &str) -> rusqlite::Result<bool> {
+    let updated = connection.execute(
+        "UPDATE sessions SET title = ?2 WHERE id = ?1",
+        params![id, title],
+    )?;
+    Ok(updated > 0)
+}
+
+pub fn pin(connection: &Connection, id: &str, pinned: bool) -> rusqlite::Result<bool> {
+    let updated = connection.execute(
+        "UPDATE sessions SET pinned = ?2 WHERE id = ?1",
+        params![id, pinned],
+    )?;
+    Ok(updated > 0)
+}
+
+pub fn delete(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let deleted = connection.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
+    Ok(deleted > 0)
 }
 
 #[derive(Debug, PartialEq)]
@@ -546,6 +577,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: Some(r"C:\work".into()),
                     outcome: Some("failed".into()),
+                    pinned: false,
                     updated_at: 300,
                 },
                 Summary {
@@ -553,6 +585,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     outcome: None,
+                    pinned: false,
                     updated_at: 250,
                 },
                 Summary {
@@ -560,9 +593,81 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     outcome: None,
+                    pinned: false,
                     updated_at: 200,
                 },
             ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod manage_tests {
+    use super::*;
+    use crate::db;
+
+    fn ids(connection: &Connection) -> Vec<String> {
+        list(connection)
+            .unwrap()
+            .into_iter()
+            .map(|summary| summary.id)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_name_stays_through_later_prompts_and_keeps_the_place_in_the_list() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "Fix it", &Settings::default(), 100).unwrap();
+        started(&connection, "s2", None, "Add it", &Settings::default(), 200).unwrap();
+        assert!(rename(&connection, "s1", "Login bug").unwrap());
+        assert_eq!(ids(&connection), ["s2", "s1"]);
+        started(
+            &connection,
+            "s1",
+            None,
+            "And more",
+            &Settings::default(),
+            300,
+        )
+        .unwrap();
+        assert_eq!(
+            list(&connection).unwrap()[0].title.as_deref(),
+            Some("Login bug")
+        );
+        assert!(!rename(&connection, "unknown", "Login bug").unwrap());
+    }
+
+    #[test]
+    fn pinned_sessions_come_first() {
+        let connection = db::in_memory();
+        for (id, at) in [("a", 100), ("b", 200), ("c", 300)] {
+            started(&connection, id, None, "Fix it", &Settings::default(), at).unwrap();
+        }
+        assert!(pin(&connection, "a", true).unwrap());
+        assert_eq!(ids(&connection), ["a", "c", "b"]);
+        assert!(list(&connection).unwrap()[0].pinned);
+        pin(&connection, "a", false).unwrap();
+        assert_eq!(ids(&connection), ["c", "b", "a"]);
+        assert!(!pin(&connection, "unknown", true).unwrap());
+    }
+
+    #[test]
+    fn deletes_a_session() {
+        let connection = db::in_memory();
+        started(&connection, "a", None, "Fix it", &Settings::default(), 100).unwrap();
+        started(&connection, "b", None, "Fix it", &Settings::default(), 200).unwrap();
+        assert!(delete(&connection, "a").unwrap());
+        assert!(!delete(&connection, "a").unwrap());
+        assert_eq!(ids(&connection), ["b"]);
+    }
+
+    #[test]
+    fn tidies_a_typed_name() {
+        assert_eq!(name_from("  Login \n bug "), Some("Login bug".into()));
+        assert_eq!(name_from(" \t"), None);
+        assert_eq!(
+            name_from(&"x".repeat(200)).unwrap().chars().count(),
+            NAME_LENGTH
         );
     }
 }
