@@ -32,6 +32,11 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX sessions_by_update ON sessions (updated_at DESC);
 ",
     "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));",
+    // Sessions imported before this column existed have never run in Navarch, so no outcome or cost.
+    "
+    ALTER TABLE sessions ADD COLUMN imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1));
+    UPDATE sessions SET imported = 1 WHERE outcome IS NULL AND cost_usd = 0;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
@@ -151,6 +156,28 @@ mod tests {
         migrate(&mut connection, &[NOTES, TAGS]).unwrap();
         let error = migrate(&mut connection, &[NOTES]).unwrap_err();
         assert!(error.to_string().contains("schema version 2"));
+    }
+
+    #[test]
+    fn marks_sessions_imported_before_the_flag_existed() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection, &MIGRATIONS[..2]).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO sessions (id, created_at, updated_at) VALUES ('found', 1, 1);
+                 INSERT INTO sessions (id, outcome, created_at, updated_at)
+                 VALUES ('ran', 'completed', 1, 1);",
+            )
+            .unwrap();
+        migrate(&mut connection, MIGRATIONS).unwrap();
+        let imported: Vec<String> = connection
+            .prepare("SELECT id FROM sessions WHERE imported = 1")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(imported, ["found"]);
     }
 
     #[test]
