@@ -3,9 +3,10 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  background: var(--surface-sunk);
+  background: var(--ground);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner);
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -23,17 +24,20 @@
 
 .read-only-continue {
   flex: none;
-  padding: 6px var(--space-3);
-  border: 1px solid var(--line-strong);
+  height: 30px;
+  padding: 0 var(--space-3);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
   font: inherit;
   cursor: pointer;
 }
 
 .read-only-continue:hover {
-  background: var(--surface-sunk);
+  background: color-mix(in srgb, var(--primary) 86%, var(--surface));
 }
 
 .read-only-continue:focus-visible {

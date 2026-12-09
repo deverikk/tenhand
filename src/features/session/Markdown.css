@@ -91,10 +91,11 @@
 .markdown pre {
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
-  background: var(--surface-sunk);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  line-height: 1.5;
+  background: var(--code);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 0.78125rem;
+  line-height: 1.6;
 }
 
 .markdown pre code {
@@ -104,14 +105,18 @@
 }
 
 .markdown .code-block {
-  background: var(--surface-sunk);
-  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--code);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  corner-shape: var(--corner);
 }
 
 .markdown .code-block pre {
-  padding-top: 0;
+  padding-top: var(--space-2);
   background: none;
   border-radius: 0;
+  box-shadow: none;
 }
 
 .code-header {
@@ -119,8 +124,10 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-  min-height: 28px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  min-height: 34px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
 }
 
 .code-lang {

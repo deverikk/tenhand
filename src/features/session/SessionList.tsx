@@ -1,9 +1,11 @@
-import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, Match, on, onCleanup, Show, Switch, untrack } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { current } from "./current";
 import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { groupProjects, loadOpenProjects, projectKey, saveOpenProjects, type Project } from "./projects";
 import { SearchResults } from "./SessionSearch";
+import { Spinner } from "../../ui/Spinner";
 import "./SessionList.css";
 
 interface OpenMenu {
@@ -22,7 +24,10 @@ export function SessionList() {
   const [editing, setEditing] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
+  const [searchOpen, setSearchOpen] = createSignal(false);
+  const [openKeys, setOpenKeys] = createSignal(loadOpenProjects());
   const searching = () => query().trim().length > 0;
+  let searchButton: HTMLButtonElement | undefined;
 
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -40,8 +45,36 @@ export function SessionList() {
 
   const pinned = () => sessions.latest?.filter((session) => session.pinned) ?? [];
   const recent = () => sessions.latest?.filter((session) => !session.pinned) ?? [];
+  const projects = () => groupProjects(recent());
+  const shownKeys = () =>
+    openKeys() ??
+    projects()
+      .slice(0, 1)
+      .map((project) => project.key);
+  const isOpen = (project: Project) => shownKeys().includes(project.key);
+  const setOpen = (key: string, open: boolean) => {
+    const keys = shownKeys().filter((item) => item !== key);
+    const next = open ? [...keys, key] : keys;
+    setOpenKeys(next);
+    saveOpenProjects(next);
+  };
+
+  createEffect(
+    on(current.id, (id) => {
+      const session = untrack(() => sessions.latest?.find((item) => item.id === id && !item.pinned));
+      if (session && !untrack(shownKeys).includes(projectKey(session.folder)))
+        setOpen(projectKey(session.folder), true);
+    }),
+  );
+
+  const closeSearch = () => {
+    setQuery("");
+    setSearchOpen(false);
+    searchButton?.focus();
+  };
   const running = (session: SessionSummary) => current.busy() && session.id === current.id();
   const blocked = (session: SessionSummary) => current.busy() && session.id !== current.id();
+  const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
 
   const failed = (error: unknown) => setProblem(String(error));
   const focusRow = (id: string) =>
@@ -69,11 +102,29 @@ export function SessionList() {
 
   const remove = (session: SessionSummary) => executeCommand("session.delete", { session }).catch(failed);
 
+  const icon = (path: string) => (
+    <svg viewBox="0 0 16 16">
+      <path d={path} />
+    </svg>
+  );
+
   const actions = (session: SessionSummary): MenuAction[] => [
-    { label: "Rename", disabledReason: running(session) ? WAIT : undefined, run: () => startRename(session) },
-    { label: session.pinned ? "Unpin" : "Pin to top", run: () => void togglePin(session) },
+    {
+      label: session.pinned ? "Unpin" : "Pin",
+      icon: icon("M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5"),
+      run: () => void togglePin(session),
+    },
+    {
+      label: "Rename",
+      icon: icon("M10.5 2.5l3 3-8 8h-3v-3z"),
+      shortcut: "F2",
+      disabledReason: running(session) ? WAIT : undefined,
+      run: () => startRename(session),
+    },
     {
       label: "Delete…",
+      icon: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"),
+      shortcut: "Del",
       danger: true,
       disabledReason: running(session) ? WAIT : undefined,
       run: () => void remove(session),
@@ -112,12 +163,12 @@ export function SessionList() {
     e.preventDefault();
   };
 
-  const Row = (props: { session: SessionSummary }) => {
+  const Row = (props: { session: SessionSummary; pin?: boolean }) => {
     const session = () => props.session;
     return (
       <li
         class="session-item"
-        classList={{ "menu-open": menu()?.session.id === session().id }}
+        classList={{ "menu-open": menu()?.session.id === session().id, pin: props.pin }}
         onContextMenu={(e) => onContextMenu(session(), e)}
       >
         <Show
@@ -129,19 +180,28 @@ export function SessionList() {
               data-session={session().id}
               aria-current={session().id === current.id() ? "true" : undefined}
               disabled={blocked(session())}
-              title={blocked(session()) ? WAIT : undefined}
+              title={blocked(session()) ? WAIT : `${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`}
               onClick={() => current.open(session().id)}
               onDblClick={() => startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}
             >
+              <Switch fallback={<span class="session-glyph" aria-hidden="true" />}>
+                <Match when={running(session())}>
+                  <Spinner />
+                </Match>
+                <Match when={didFail(session())}>
+                  <span class="session-glyph failed" aria-hidden="true" />
+                </Match>
+                <Match when={props.pin}>
+                  <svg class="session-pin" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5" />
+                  </svg>
+                </Match>
+              </Switch>
               <span class="session-title">{sessionTitle(session())}</span>
-              <span class="session-meta">
-                {sessionPlace(session())} · {timeAgo(session().updatedAt, now())}
-                <Show when={session().outcome === "failed"}>
-                  {" · "}
-                  <span class="session-failed">Failed</span>
-                </Show>
-              </span>
+              <Show when={didFail(session()) && !props.pin}>
+                <span class="session-failed">Failed</span>
+              </Show>
             </button>
           }
         >
@@ -165,7 +225,7 @@ export function SessionList() {
             onBlur={(e) => finishRename(session(), e.currentTarget.value)}
           />
         </Show>
-        <Show when={editing() !== session().id}>
+        <Show when={editing() !== session().id && !props.pin}>
           <button
             type="button"
             class="session-more"
@@ -185,14 +245,63 @@ export function SessionList() {
     );
   };
 
+  const ProjectCard = (props: { project: Project }) => {
+    const project = () => props.project;
+    const listId = () => `project-${project().key || "none"}`;
+    const count = () => `${project().sessions.length} ${project().sessions.length === 1 ? "session" : "sessions"}`;
+    return (
+      <section class="project" classList={{ open: isOpen(project()) }}>
+        <button
+          type="button"
+          class="project-head"
+          aria-expanded={isOpen(project())}
+          aria-controls={listId()}
+          title={project().key ? (project().sessions[0]?.folder ?? undefined) : undefined}
+          onClick={() => setOpen(project().key, !isOpen(project()))}
+        >
+          <span class="project-tile" data-tone={project().tone} aria-hidden="true">
+            {project().initials}
+          </span>
+          <span class="project-name">
+            <b>{project().name}</b>
+            <span>{project().parent ? `${project().parent} · ${count()}` : count()}</span>
+          </span>
+          <Show when={!isOpen(project()) && project().sessions.some(running)}>
+            <Spinner />
+          </Show>
+          <svg class="project-chevron" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6 4l4 4-4 4" />
+          </svg>
+        </button>
+        <Show when={isOpen(project())}>
+          <ul id={listId()} aria-label={project().name}>
+            <For each={project().sessions}>{(session) => <Row session={session} />}</For>
+          </ul>
+        </Show>
+      </section>
+    );
+  };
+
   return (
     <nav class="session-list" aria-label="Sessions">
       <div class="session-list-head">
         <h2>Sessions</h2>
         <button
           type="button"
+          class="session-icon-button"
+          aria-label="Search sessions"
+          aria-expanded={searchOpen() || !!query()}
+          title="Search sessions"
+          ref={searchButton}
+          onClick={() => (searchOpen() || query() ? closeSearch() : setSearchOpen(true))}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
           class="session-new"
-          aria-label="New session"
           title={current.busy() ? WAIT : "New session"}
           disabled={current.busy()}
           onClick={() => current.startNew()}
@@ -200,26 +309,34 @@ export function SessionList() {
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 3v10M3 8h10" />
           </svg>
+          New
         </button>
       </div>
-      <div class="session-search">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="7" cy="7" r="4.5" />
-          <path d="m10.5 10.5 3 3" />
-        </svg>
-        <input
-          type="search"
-          placeholder="Search sessions"
-          aria-label="Search sessions"
-          value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || !query()) return;
-            setQuery("");
-            e.preventDefault();
-          }}
-        />
-      </div>
+      <Show when={searchOpen() || query()}>
+        <div class="session-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="m10.5 10.5 3 3" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Search sessions"
+            aria-label="Search sessions"
+            value={query()}
+            ref={(input) => queueMicrotask(() => input.focus())}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            onBlur={() => {
+              if (!query()) setSearchOpen(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              if (query()) setQuery("");
+              else closeSearch();
+              e.preventDefault();
+            }}
+          />
+        </div>
+      </Show>
       <Show when={problem()}>
         {(message) => (
           <p class="session-list-note session-problem" role="alert">
@@ -242,17 +359,11 @@ export function SessionList() {
           >
             <div class="session-scroll">
               <Show when={pinned().length}>
-                <h3 class="session-group">Pinned</h3>
-                <ul>
-                  <For each={pinned()}>{(session) => <Row session={session} />}</For>
+                <ul class="session-pins" aria-label="Pinned">
+                  <For each={pinned()}>{(session) => <Row session={session} pin />}</For>
                 </ul>
-                <Show when={recent().length}>
-                  <h3 class="session-group">Recent</h3>
-                </Show>
               </Show>
-              <ul>
-                <For each={recent()}>{(session) => <Row session={session} />}</For>
-              </ul>
+              <For each={projects()}>{(project) => <ProjectCard project={project} />}</For>
             </div>
           </Show>
         </Show>

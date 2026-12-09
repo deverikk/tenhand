@@ -3,8 +3,10 @@
   max-width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 .tool.open {
@@ -16,7 +18,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 5px var(--space-2);
+  min-height: 34px;
+  padding: 4px var(--space-3);
   border: 0;
   border-radius: inherit;
   background: none;
@@ -26,8 +29,9 @@
   cursor: pointer;
 }
 
-.tool-head:hover {
-  background: var(--surface-sunk);
+.tool-head:hover,
+.tool.open .tool-head {
+  background: var(--ground);
 }
 
 .tool.open .tool-head {
@@ -41,7 +45,7 @@
   height: 14px;
   margin-left: auto;
   fill: none;
-  stroke: var(--text-3);
+  stroke: var(--text-2);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -87,8 +91,9 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   overflow: auto;
-  background: var(--surface-sunk);
+  background: var(--code);
   border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.55;
@@ -111,7 +116,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .tool-icon svg {

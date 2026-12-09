@@ -372,9 +372,9 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
         <Show when={turns.length && !scroll.pinned()}>
           <button type="button" class="jump" onClick={scroll.jumpToEnd}>
             <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+              <path d="M4 6l4 4 4-4" />
             </svg>
-            Latest
+            Jump to latest
           </button>
         </Show>
         <div class="column">
