@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { SessionList } from "./SessionList";
-import type { Outcome, SessionSummary } from "./history";
+import { deleteWarning, type Outcome, type SessionSummary } from "./history";
 import { CurrentSession } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -38,6 +38,16 @@ export interface OpenedSession {
 export interface LoadHistory {
   sessionId: string;
   cwd: string;
+}
+
+export interface RenameSession {
+  sessionId: string;
+  title: string;
+}
+
+export interface PinSession {
+  sessionId: string;
+  pinned: boolean;
 }
 
 export interface StopSession {
@@ -172,6 +182,36 @@ export const sessionFeature: Feature = {
       title: "Load a saved session's messages",
       category: "Session",
       run: (args: LoadHistory) => invoke("load_history", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.rename",
+      title: "Rename a session",
+      category: "Session",
+      run: (args: RenameSession) => invoke("rename_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.pin",
+      title: "Pin or unpin a session",
+      category: "Session",
+      run: (args: PinSession) => invoke("pin_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.delete",
+      title: "Delete a session",
+      category: "Session",
+      run: async ({ session }: { session: SessionSummary }) => {
+        if (current.busy() && session.id === current.id()) throw new Error("Wait for the reply to finish.");
+        const sure = await confirm(deleteWarning(session), {
+          title: "Delete this session?",
+          kind: "warning",
+          okLabel: "Delete",
+          cancelLabel: "Cancel",
+        });
+        if (!sure) return false;
+        if (session.id === current.id()) current.startNew();
+        await invoke("delete_session", { sessionId: session.id });
+        return true;
+      },
     });
     ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });

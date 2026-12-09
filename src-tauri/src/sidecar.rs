@@ -26,7 +26,7 @@ use crate::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 7;
+const PROTOCOL_VERSION: u64 = 8;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -51,6 +51,10 @@ pub enum Command {
     SessionStop { session_id: String },
     #[serde(rename = "session.history", rename_all = "camelCase")]
     SessionHistory { session_id: String, cwd: String },
+    #[serde(rename = "session.rename", rename_all = "camelCase")]
+    SessionRename { session_id: String, title: String },
+    #[serde(rename = "session.delete", rename_all = "camelCase")]
+    SessionDelete { session_id: String },
     #[serde(rename = "session.setMode", rename_all = "camelCase")]
     SessionSetMode {
         session_id: String,
@@ -398,6 +402,69 @@ pub fn load_history(
     sidecar.send(&Command::SessionHistory { session_id, cwd })
 }
 
+// Claude Code's transcript gets the name too, so its own session list matches.
+#[tauri::command]
+pub fn rename_session(
+    session_id: String,
+    title: String,
+    app: AppHandle,
+    sidecar: State<'_, Sidecar>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    let title = sessions::name_from(&title).ok_or("A session needs a name.")?;
+    let renamed = sessions::rename(&database.lock(), &session_id, &title)
+        .map_err(|error| format!("Couldn't rename this session: {error}"))?;
+    if !renamed {
+        return Err("This session isn't saved anymore.".into());
+    }
+    sessions_changed(&app);
+    sidecar.send(&Command::SessionRename { session_id, title })
+}
+
+#[tauri::command]
+pub fn pin_session(
+    session_id: String,
+    pinned: bool,
+    app: AppHandle,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    sessions::pin(&database.lock(), &session_id, pinned)
+        .map_err(|error| format!("Couldn't pin this session: {error}"))?;
+    sessions_changed(&app);
+    Ok(())
+}
+
+// Deletes Claude Code's transcript and the scratch folder too, so nothing brings it back.
+#[tauri::command]
+pub fn delete_session(
+    session_id: String,
+    app: AppHandle,
+    sidecar: State<'_, Sidecar>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    let saved = {
+        let connection = database.lock();
+        sessions::saved(&connection, &session_id)
+            .and_then(|saved| sessions::delete(&connection, &session_id).map(|_| saved))
+            .map_err(|error| format!("Couldn't delete this session: {error}"))?
+    };
+    if saved.is_some() {
+        sessions_changed(&app);
+    }
+    let transcript = sidecar.send(&Command::SessionDelete {
+        session_id: session_id.clone(),
+    });
+    let scratch = match saved {
+        Some(sessions::Saved { folder: None, .. }) => {
+            crate::folders::remove_scratch_folder(&app, &session_id)
+        }
+        _ => Ok(()),
+    };
+    transcript
+        .map_err(|error| format!("Couldn't delete Claude Code's transcript: {error}"))
+        .and(scratch)
+}
+
 #[tauri::command]
 pub fn stop_session(session_id: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::SessionStop { session_id })
@@ -674,6 +741,25 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&history).unwrap(),
             json!({ "type": "session.history", "sessionId": "s1", "cwd": r"C:\work" })
+        );
+    }
+
+    #[test]
+    fn asks_to_rename_and_delete_in_the_shape_the_sidecar_parses() {
+        let rename = Command::SessionRename {
+            session_id: "s1".into(),
+            title: "Login bug".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&rename).unwrap(),
+            json!({ "type": "session.rename", "sessionId": "s1", "title": "Login bug" })
+        );
+        let delete = Command::SessionDelete {
+            session_id: "s1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&delete).unwrap(),
+            json!({ "type": "session.delete", "sessionId": "s1" })
         );
     }
 

@@ -1,4 +1,8 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use tauri::{AppHandle, Manager};
 
@@ -12,18 +16,31 @@ fn is_valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-pub fn scratch_folder(app: &AppHandle, session_id: &str) -> Result<String, String> {
+fn scratch_path(app: &AppHandle, session_id: &str) -> Result<PathBuf, String> {
     if !is_valid_session_id(session_id) {
         return Err(format!("Invalid session id: {session_id}"));
     }
-    let dir = app
+    Ok(app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("scratch")
-        .join(session_id);
+        .join(session_id))
+}
+
+pub fn scratch_folder(app: &AppHandle, session_id: &str) -> Result<String, String> {
+    let dir = scratch_path(app, session_id)?;
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create a scratch folder: {e}"))?;
     Ok(dir.display().to_string())
+}
+
+pub fn remove_scratch_folder(app: &AppHandle, session_id: &str) -> Result<(), String> {
+    match fs::remove_dir_all(scratch_path(app, session_id)?) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(format!("Couldn't delete its scratch folder: {error}"))
+        }
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

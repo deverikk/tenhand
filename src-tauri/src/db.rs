@@ -12,7 +12,8 @@ use tauri::{AppHandle, Manager};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 // Append only: a released migration never changes, its index is the schema version.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE sessions (
         id TEXT PRIMARY KEY,
         title TEXT,
@@ -29,7 +30,9 @@ const MIGRATIONS: &[&str] = &["
         updated_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX sessions_by_update ON sessions (updated_at DESC);
-"];
+",
+    "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));",
+];
 
 pub struct Database(Mutex<Connection>);
 

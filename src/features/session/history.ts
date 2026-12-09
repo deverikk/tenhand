@@ -7,12 +7,20 @@ export interface SessionSummary {
   title: string | null;
   folder: string | null;
   outcome: Outcome | null;
+  pinned: boolean;
   updatedAt: number;
 }
 
 export const sessionTitle = (session: SessionSummary) => session.title?.trim() || "Untitled session";
 
 export const sessionPlace = (session: SessionSummary) => (session.folder ? baseName(session.folder) : "No folder");
+
+export function deleteWarning(session: SessionSummary) {
+  const also = session.folder
+    ? "Claude Code's transcript of it"
+    : "Claude Code's transcript of it and its scratch folder";
+  return `“${sessionTitle(session)}” will be deleted, along with ${also}. This can't be undone.`;
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
