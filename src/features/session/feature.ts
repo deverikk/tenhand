@@ -33,6 +33,7 @@ export interface OpenedSession {
   model: string | null;
   effort: EffortLevel | null;
   outcome: Outcome | null;
+  imported: boolean;
 }
 
 export interface LoadHistory {

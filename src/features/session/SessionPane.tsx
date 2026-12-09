@@ -28,6 +28,7 @@ import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels }
 import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
+import { ReadOnlyNote } from "./ReadOnlyNote";
 import { UsageMeter } from "./UsageMeter";
 import { nextUsage, type SessionUsage } from "./usage";
 import type {
@@ -75,6 +76,7 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
   const [usage, setUsage] = createSignal<SessionUsage | null>(null);
   const [opened, setOpened] = createSignal<OpenedSession | null>(null);
   const [loading, setLoading] = createSignal(saved);
+  const [readOnly, setReadOnly] = createSignal(false);
   const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => saved || hasHistory() || running();
@@ -129,6 +131,7 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
     try {
       const session = await executeCommand<OpenedSession>("session.open", { sessionId });
       setOpened(session);
+      setReadOnly(session.imported);
       setWorkingIn(session.cwd);
       setModel(session.model);
       setEffort(session.effort ?? DEFAULT_EFFORT);
@@ -334,6 +337,11 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
     }
   };
 
+  const continueHere = () => {
+    setReadOnly(false);
+    queueMicrotask(() => input?.focus());
+  };
+
   const stop = async () => {
     if (!running() || stopping()) return;
     setStopping(true);
@@ -382,64 +390,66 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
               />
             )}
           </Show>
-          <Composer
-            value={draft()}
-            busy={running()}
-            stopping={stopping()}
-            onInput={setDraft}
-            onSend={send}
-            onStop={stop}
-            textareaRef={(el) => (input = el)}
-            formRef={(el) => (composer = el)}
-            dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
-            tools={
-              <div class="composer-tools">
-                <FolderMenu
-                  folder={folder()}
-                  pinned={folders.pinned()}
-                  recent={folders.recent()}
-                  home={home()}
-                  locked={locked()}
-                  sessionPath={sessionPath()}
-                  checkFolders={checkFolders}
-                  onSelect={selectFolder}
-                  onClear={() => {
-                    folders.clear();
-                    input?.focus();
-                  }}
-                  onBrowse={chooseFolder}
-                  onForget={folders.forget}
-                  onTogglePin={folders.togglePin}
-                  onClearRecent={folders.clearRecent}
-                  onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
-                  onCopy={() => navigator.clipboard.writeText(sessionPath())}
-                />
-                <ModeMenu mode={mode()} onSelect={selectMode} />
-                <Show when={models().length > 0}>
-                  <SelectMenu
-                    label="Model"
-                    value={model() ?? "default"}
-                    text={modelLabel(models(), model() ?? "default")}
-                    options={modelMenuOptions(models())}
-                    changed={(model() ?? "default") !== "default"}
-                    moreLabel="More models"
-                    onSelect={selectModel}
+          <Show when={!readOnly()} fallback={<ReadOnlyNote onContinue={continueHere} />}>
+            <Composer
+              value={draft()}
+              busy={running()}
+              stopping={stopping()}
+              onInput={setDraft}
+              onSend={send}
+              onStop={stop}
+              textareaRef={(el) => (input = el)}
+              formRef={(el) => (composer = el)}
+              dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
+              tools={
+                <div class="composer-tools">
+                  <FolderMenu
+                    folder={folder()}
+                    pinned={folders.pinned()}
+                    recent={folders.recent()}
+                    home={home()}
+                    locked={locked()}
+                    sessionPath={sessionPath()}
+                    checkFolders={checkFolders}
+                    onSelect={selectFolder}
+                    onClear={() => {
+                      folders.clear();
+                      input?.focus();
+                    }}
+                    onBrowse={chooseFolder}
+                    onForget={folders.forget}
+                    onTogglePin={folders.togglePin}
+                    onClearRecent={folders.clearRecent}
+                    onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
+                    onCopy={() => navigator.clipboard.writeText(sessionPath())}
                   />
-                </Show>
-                <Show when={models().length > 0 && levels().length > 0}>
-                  <SelectMenu
-                    label="Effort"
-                    value={effort()}
-                    text={effortLabel(effort())}
-                    options={effortMenuOptions(levels())}
-                    changed={effort() !== DEFAULT_EFFORT}
-                    onSelect={selectEffort}
-                  />
-                </Show>
-                <Show when={usage()}>{(current) => <UsageMeter usage={current()} models={models()} />}</Show>
-              </div>
-            }
-          />
+                  <ModeMenu mode={mode()} onSelect={selectMode} />
+                  <Show when={models().length > 0}>
+                    <SelectMenu
+                      label="Model"
+                      value={model() ?? "default"}
+                      text={modelLabel(models(), model() ?? "default")}
+                      options={modelMenuOptions(models())}
+                      changed={(model() ?? "default") !== "default"}
+                      moreLabel="More models"
+                      onSelect={selectModel}
+                    />
+                  </Show>
+                  <Show when={models().length > 0 && levels().length > 0}>
+                    <SelectMenu
+                      label="Effort"
+                      value={effort()}
+                      text={effortLabel(effort())}
+                      options={effortMenuOptions(levels())}
+                      changed={effort() !== DEFAULT_EFFORT}
+                      onSelect={selectEffort}
+                    />
+                  </Show>
+                  <Show when={usage()}>{(current) => <UsageMeter usage={current()} models={models()} />}</Show>
+                </div>
+              }
+            />
+          </Show>
         </div>
       </div>
     </section>

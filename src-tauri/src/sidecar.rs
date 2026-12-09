@@ -371,6 +371,7 @@ pub struct OpenedSession {
     model: Option<String>,
     effort: Option<String>,
     outcome: Option<String>,
+    imported: bool,
 }
 
 #[tauri::command]
@@ -392,6 +393,7 @@ pub fn open_session(
         model: saved.model,
         effort: saved.effort,
         outcome: saved.outcome,
+        imported: saved.imported,
     })
 }
 

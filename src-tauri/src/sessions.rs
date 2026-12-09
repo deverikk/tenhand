@@ -19,9 +19,10 @@ pub enum Setting {
     Effort,
 }
 
-// Every prompt starts a run, resumed ones included: it brings the settings up to date and
-// clears the last outcome. The folder stays as first saved. The permission mode isn't kept:
-// a resumed session should start in the default mode rather than quietly come back in auto.
+// Every prompt starts a run, resumed ones included: it brings the settings up to date, clears
+// the last outcome, and makes an imported session one of Navarch's own. The folder stays as
+// first saved. The permission mode isn't kept: a resumed session should start in the default
+// mode rather than quietly come back in auto.
 pub fn started(
     connection: &Connection,
     id: &str,
@@ -38,6 +39,7 @@ pub fn started(
              model = excluded.model,
              effort = excluded.effort,
              outcome = NULL,
+             imported = 0,
              updated_at = excluded.updated_at",
         params![
             id,
@@ -174,8 +176,8 @@ pub fn import(
     let mut changed = false;
     {
         let mut upsert = transaction.prepare(
-            "INSERT INTO sessions (id, title, folder, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO sessions (id, title, folder, created_at, updated_at, imported)
+             VALUES (?1, ?2, ?3, ?4, ?5, 1)
              ON CONFLICT (id) DO UPDATE SET title = excluded.title
              WHERE ?6 AND sessions.title IS NOT excluded.title",
         )?;
@@ -205,12 +207,13 @@ pub struct Saved {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub outcome: Option<String>,
+    pub imported: bool,
 }
 
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
-            "SELECT folder, model, effort, outcome FROM sessions WHERE id = ?1",
+            "SELECT folder, model, effort, outcome, imported FROM sessions WHERE id = ?1",
             [id],
             |row| {
                 Ok(Saved {
@@ -218,6 +221,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     model: row.get(1)?,
                     effort: row.get(2)?,
                     outcome: row.get(3)?,
+                    imported: row.get(4)?,
                 })
             },
         )
@@ -545,6 +549,7 @@ mod tests {
                 model: Some("opus".into()),
                 effort: Some("high".into()),
                 outcome: Some("stopped".into()),
+                imported: false,
             })
         );
         assert_eq!(saved(&connection, "unknown").unwrap(), None);
@@ -813,6 +818,25 @@ mod import_tests {
         assert_eq!(summary.title.as_deref(), Some("Login"));
         assert_eq!(summary.folder.as_deref(), Some(r"C:\work"));
         assert_eq!(summary.updated_at, 200);
+    }
+
+    #[test]
+    fn an_imported_session_is_marked_until_it_runs_in_navarch() {
+        let mut connection = db::in_memory();
+        started(&connection, "own", None, "Hi", &Settings::default(), 100).unwrap();
+        import_all(
+            &mut connection,
+            &[
+                found("a", None, Some(r"C:\work")),
+                found("own", None, Some(r"C:\work")),
+            ],
+        );
+        let imported =
+            |connection: &Connection, id: &str| saved(connection, id).unwrap().unwrap().imported;
+        assert!(imported(&connection, "a"));
+        assert!(!imported(&connection, "own"));
+        started(&connection, "a", None, "Go on", &Settings::default(), 600).unwrap();
+        assert!(!imported(&connection, "a"));
     }
 
     #[test]
