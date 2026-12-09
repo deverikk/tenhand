@@ -35,6 +35,16 @@ describe("parseCommand", () => {
     assert.deepEqual(parseCommand('{"type":"sessions.list"}'), { type: "sessions.list" });
   });
 
+  it("accepts sessions to index, each with its folder", () => {
+    const line = JSON.stringify({ type: "sessions.index", sessions: [{ sessionId: "s1", cwd: "C:\\a" }] });
+    assert.deepEqual(parseCommand(line), JSON.parse(line));
+    assert.throws(
+      () => parseCommand(JSON.stringify({ type: "sessions.index", sessions: [{ sessionId: "s1" }] })),
+      /sessionId and cwd/,
+    );
+    assert.throws(() => parseCommand('{"type":"sessions.index"}'), /sessionId and cwd/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

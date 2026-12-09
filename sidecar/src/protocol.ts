@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -38,6 +38,7 @@ export type Command =
   | { type: "session.setModel"; sessionId: string; model: string }
   | { type: "session.setEffort"; sessionId: string; effort: EffortLevel | null }
   | { type: "sessions.list" }
+  | { type: "sessions.index"; sessions: { sessionId: string; cwd: string }[] }
   | { type: "models.list" }
   | {
       type: "permission.respond";
@@ -95,6 +96,7 @@ export interface EventPayloads {
   "permission.settled": { sessionId: string; requestId: string };
   "models.listed": { models: ModelOption[] };
   "sessions.listed": { sessions: FoundSession[] };
+  "session.text": { sessionId: string; text: string };
   error: { message: string; command?: Command | string };
 }
 
@@ -154,6 +156,14 @@ export function parseCommand(line: string): Command {
       requireString(command, "sessionId");
       if (command.effort !== null) requireEffort(command.effort);
       return command;
+    case "sessions.index":
+      if (
+        !Array.isArray(command.sessions) ||
+        !command.sessions.every((session) => isObject(session) && isText(session.sessionId) && isText(session.cwd))
+      ) {
+        throw new Error("sessions must be a list of sessionId and cwd");
+      }
+      return command;
     case "sessions.list":
     case "models.list":
       return command;
@@ -186,6 +196,8 @@ function requireEffort(effort: unknown) {
 }
 
 const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown) => typeof value === "string" && value.length > 0;
 
 function requireString(command: object, key: string) {
   const value = (command as Record<string, unknown>)[key];

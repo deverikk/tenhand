@@ -24,7 +24,7 @@ pub fn scratch_root(app: &AppHandle) -> Result<PathBuf, String> {
         .join("scratch"))
 }
 
-fn scratch_path(app: &AppHandle, session_id: &str) -> Result<PathBuf, String> {
+pub fn scratch_path(app: &AppHandle, session_id: &str) -> Result<PathBuf, String> {
     if !is_valid_session_id(session_id) {
         return Err(format!("Invalid session id: {session_id}"));
     }

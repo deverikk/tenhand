@@ -13,7 +13,8 @@ export interface SessionSummary {
 
 export const sessionTitle = (session: SessionSummary) => session.title?.trim() || "Untitled session";
 
-export const sessionPlace = (session: SessionSummary) => (session.folder ? baseName(session.folder) : "No folder");
+export const sessionPlace = (session: { folder: string | null }) =>
+  session.folder ? baseName(session.folder) : "No folder";
 
 export function deleteWarning(session: SessionSummary) {
   const also = session.folder
@@ -40,3 +41,27 @@ export function timeAgo(then: number, now: number) {
     ...(sameYear ? {} : { year: "numeric" }),
   });
 }
+
+export interface SearchHit {
+  id: string;
+  title: string;
+  snippet: string;
+  folder: string | null;
+  updatedAt: number;
+}
+
+export interface Marked {
+  text: string;
+  match: boolean;
+}
+
+// Search marks each match with \u0002 before it and \u0003 after it.
+export function markedParts(text: string): Marked[] {
+  const parts: Marked[] = [];
+  for (const [index, piece] of text.split(/[\u0002\u0003]/).entries()) {
+    if (piece) parts.push({ text: piece, match: index % 2 === 1 });
+  }
+  return parts;
+}
+
+export const hasMatch = (text: string) => text.includes("\u0002");

@@ -20,16 +20,24 @@ use rusqlite::Connection;
 
 use crate::{
     db::{self, Database},
+    search,
     sessions::{self, Setting},
 };
 
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 9;
+const PROTOCOL_VERSION: u64 = 10;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexTarget {
+    session_id: String,
+    cwd: String,
+}
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "type")]
@@ -69,6 +77,8 @@ pub enum Command {
     },
     #[serde(rename = "sessions.list")]
     SessionsList,
+    #[serde(rename = "sessions.index")]
+    SessionsIndex { sessions: Vec<IndexTarget> },
     #[serde(rename = "models.list")]
     ModelsList,
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
@@ -237,7 +247,10 @@ fn run(app: &AppHandle) -> Outcome {
                         }
                         return Outcome::Incompatible(error);
                     }
-                    forward(app, &event);
+                    // Transcript text only feeds the search index.
+                    if event.kind != "session.text" {
+                        forward(app, &event);
+                    }
                     record(app, &event);
                 }
                 Err(error) => eprintln!(
@@ -553,12 +566,72 @@ fn imported(app: &AppHandle, payload: &Value) {
         .and_then(|found| {
             let scratch = crate::folders::scratch_root(app)?;
             let database = app.state::<Database>();
-            sessions::import(&mut database.lock(), &found, &scratch).map_err(|e| e.to_string())
+            let mut connection = database.lock();
+            let changed = sessions::import(&mut connection, &found, &scratch)
+                .map_err(|error| error.to_string())?;
+            let stale = search::stale(&connection, &found).map_err(|error| error.to_string())?;
+            Ok((changed, stale))
         });
     match result {
-        Ok(true) => sessions_changed(app),
-        Ok(false) => {}
+        Ok((changed, stale)) => {
+            if changed {
+                sessions_changed(app);
+            }
+            index(app, stale);
+        }
         Err(error) => eprintln!("[sessions] could not import Claude Code's sessions: {error}"),
+    }
+}
+
+// A finished run added to the transcript, so its text is read again.
+fn reindex(app: &AppHandle, id: &str) {
+    let saved = sessions::saved(&app.state::<Database>().lock(), id);
+    if let Ok(Some(saved)) = saved {
+        index(
+            app,
+            vec![search::Stale {
+                id: id.into(),
+                folder: saved.folder,
+            }],
+        );
+    }
+}
+
+fn index(app: &AppHandle, stale: Vec<search::Stale>) {
+    let sessions: Vec<IndexTarget> = stale
+        .into_iter()
+        .filter_map(|session| {
+            let cwd = match session.folder {
+                Some(folder) => folder,
+                None => crate::folders::scratch_path(app, &session.id)
+                    .ok()?
+                    .display()
+                    .to_string(),
+            };
+            Some(IndexTarget {
+                session_id: session.id,
+                cwd,
+            })
+        })
+        .collect();
+    if sessions.is_empty() {
+        return;
+    }
+    if let Err(error) = app
+        .state::<Sidecar>()
+        .send(&Command::SessionsIndex { sessions })
+    {
+        eprintln!("[search] could not ask for transcripts: {error}");
+    }
+}
+
+fn stored(app: &AppHandle, payload: &Value) {
+    let (Some(id), Some(text)) = (payload["sessionId"].as_str(), payload["text"].as_str()) else {
+        return;
+    };
+    let database = app.state::<Database>();
+    if let Err(error) = search::store(&database.lock(), id, text, db::now()) {
+        eprintln!("[search] could not index {id}: {error}");
     }
 }
 
@@ -571,16 +644,21 @@ fn record(app: &AppHandle, event: &Event) {
             return import_sessions(app);
         }
         "sessions.listed" => return imported(app, &event.payload),
+        "session.text" => return stored(app, &event.payload),
         _ => {}
     }
     let Some(update) = sessions::update_for(&event.kind, &event.payload) else {
         return;
     };
     let database = app.state::<Database>();
-    match sessions::apply(&database.lock(), &update, db::now()) {
+    let applied = sessions::apply(&database.lock(), &update, db::now());
+    match applied {
         Ok(true) => sessions_changed(app),
         Ok(false) => {}
         Err(error) => eprintln!("[sessions] could not record {}: {error}", event.kind),
+    }
+    if let sessions::Update::Ended { id, .. } = update {
+        reindex(app, id);
     }
 }
 
@@ -805,6 +883,20 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&delete).unwrap(),
             json!({ "type": "session.delete", "sessionId": "s1" })
+        );
+    }
+
+    #[test]
+    fn asks_for_transcripts_in_the_shape_the_sidecar_parses() {
+        let index = Command::SessionsIndex {
+            sessions: vec![IndexTarget {
+                session_id: "s1".into(),
+                cwd: r"C:\work".into(),
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(&index).unwrap(),
+            json!({ "type": "sessions.index", "sessions": [{ "sessionId": "s1", "cwd": r"C:\work" }] })
         );
     }
 

@@ -6,7 +6,7 @@ import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { SessionList } from "./SessionList";
-import { deleteWarning, type Outcome, type SessionSummary } from "./history";
+import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
 import { CurrentSession } from "./SessionPane";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -159,6 +159,12 @@ export const sessionFeature: Feature = {
       title: "List saved sessions",
       category: "Session",
       run: () => invoke<SessionSummary[]>("list_sessions"),
+    });
+    ctx.registerCommand({
+      id: "session.search",
+      title: "Search sessions",
+      category: "Session",
+      run: ({ query }: { query: string }) => invoke<SearchHit[]>("search_sessions", { query }),
     });
     ctx.registerCommand({
       id: "session.new",

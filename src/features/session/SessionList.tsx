@@ -3,6 +3,7 @@ import { events, executeCommand } from "../../core";
 import { current } from "./current";
 import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { SearchResults } from "./SessionSearch";
 import "./SessionList.css";
 
 interface OpenMenu {
@@ -20,6 +21,8 @@ export function SessionList() {
   const [menu, setMenu] = createSignal<OpenMenu | null>(null);
   const [editing, setEditing] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
+  const [query, setQuery] = createSignal("");
+  const searching = () => query().trim().length > 0;
 
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -199,6 +202,24 @@ export function SessionList() {
           </svg>
         </button>
       </div>
+      <div class="session-search">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="m10.5 10.5 3 3" />
+        </svg>
+        <input
+          type="search"
+          placeholder="Search sessions"
+          aria-label="Search sessions"
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !query()) return;
+            setQuery("");
+            e.preventDefault();
+          }}
+        />
+      </div>
       <Show when={problem()}>
         {(message) => (
           <p class="session-list-note session-problem" role="alert">
@@ -209,29 +230,31 @@ export function SessionList() {
           </p>
         )}
       </Show>
-      <Show when={!sessions.error} fallback={<p class="session-list-note">{String(sessions.error)}</p>}>
-        <Show
-          when={sessions.latest?.length}
-          fallback={
-            <Show when={sessions.state === "ready"}>
-              <p class="session-list-note">Your sessions will show up here.</p>
-            </Show>
-          }
-        >
-          <div class="session-scroll">
-            <Show when={pinned().length}>
-              <h3 class="session-group">Pinned</h3>
-              <ul>
-                <For each={pinned()}>{(session) => <Row session={session} />}</For>
-              </ul>
-              <Show when={recent().length}>
-                <h3 class="session-group">Recent</h3>
+      <Show when={!searching()} fallback={<SearchResults query={query().trim()} now={now()} wait={WAIT} />}>
+        <Show when={!sessions.error} fallback={<p class="session-list-note">{String(sessions.error)}</p>}>
+          <Show
+            when={sessions.latest?.length}
+            fallback={
+              <Show when={sessions.state === "ready"}>
+                <p class="session-list-note">Your sessions will show up here.</p>
               </Show>
-            </Show>
-            <ul>
-              <For each={recent()}>{(session) => <Row session={session} />}</For>
-            </ul>
-          </div>
+            }
+          >
+            <div class="session-scroll">
+              <Show when={pinned().length}>
+                <h3 class="session-group">Pinned</h3>
+                <ul>
+                  <For each={pinned()}>{(session) => <Row session={session} />}</For>
+                </ul>
+                <Show when={recent().length}>
+                  <h3 class="session-group">Recent</h3>
+                </Show>
+              </Show>
+              <ul>
+                <For each={recent()}>{(session) => <Row session={session} />}</For>
+              </ul>
+            </div>
+          </Show>
         </Show>
       </Show>
       <Show when={menu()}>

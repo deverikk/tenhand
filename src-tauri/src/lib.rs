@@ -1,5 +1,6 @@
 mod db;
 mod folders;
+mod search;
 mod sessions;
 mod sidecar;
 
@@ -15,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
             sessions::list_sessions,
+            search::search_sessions,
             sidecar::start_session,
             sidecar::open_session,
             sidecar::load_history,
