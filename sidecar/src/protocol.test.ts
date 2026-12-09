@@ -14,6 +14,12 @@ describe("parseCommand", () => {
     assert.deepEqual(parseCommand(line), JSON.parse(line));
   });
 
+  it("accepts a history request and requires its folder", () => {
+    const line = JSON.stringify({ type: "session.history", sessionId: "s1", cwd: "C:\\a" });
+    assert.deepEqual(parseCommand(line), JSON.parse(line));
+    assert.throws(() => parseCommand(JSON.stringify({ type: "session.history", sessionId: "s1" })), /cwd/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

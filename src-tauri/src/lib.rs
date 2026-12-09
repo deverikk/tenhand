@@ -14,6 +14,8 @@ pub fn run() {
             folders::folders_exist,
             sessions::list_sessions,
             sidecar::start_session,
+            sidecar::open_session,
+            sidecar::load_history,
             sidecar::stop_session,
             sidecar::set_permission_mode,
             sidecar::set_model,

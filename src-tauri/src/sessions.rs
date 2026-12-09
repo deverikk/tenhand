@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
@@ -117,6 +117,31 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
             })
         })?
         .collect()
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Saved {
+    pub folder: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub outcome: Option<String>,
+}
+
+pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
+    connection
+        .query_row(
+            "SELECT folder, model, effort, outcome FROM sessions WHERE id = ?1",
+            [id],
+            |row| {
+                Ok(Saved {
+                    folder: row.get(0)?,
+                    model: row.get(1)?,
+                    effort: row.get(2)?,
+                    outcome: row.get(3)?,
+                })
+            },
+        )
+        .optional()
 }
 
 #[derive(Debug, PartialEq)]
@@ -417,6 +442,32 @@ mod tests {
         assert!(!record(&connection, "sidecar.ready", &json!({ "pid": 1 }), 120).unwrap());
         assert_eq!(row(&connection, "s1").updated_at, 100);
         assert_eq!(usage(&connection, "s1").0, 0.0);
+    }
+
+    #[test]
+    fn reads_back_what_a_session_was_saved_with() {
+        let connection = db::in_memory();
+        started(
+            &connection,
+            "s1",
+            Some(r"C:\work"),
+            "Fix the login bug",
+            &OPUS,
+            100,
+        )
+        .unwrap();
+        let ended_run = json!({ "sessionId": "s1", "reason": "stopped" });
+        record(&connection, "session.ended", &ended_run, 150).unwrap();
+        assert_eq!(
+            saved(&connection, "s1").unwrap(),
+            Some(Saved {
+                folder: Some(r"C:\work".into()),
+                model: Some("opus".into()),
+                effort: Some("high".into()),
+                outcome: Some("stopped".into()),
+            })
+        );
+        assert_eq!(saved(&connection, "unknown").unwrap(), None);
     }
 
     #[test]

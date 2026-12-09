@@ -4,11 +4,12 @@ import type {
   PermissionMode,
   PermissionUpdate,
   SDKMessage,
+  SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage };
+export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -29,6 +30,7 @@ export type Command =
       effort?: EffortLevel;
     }
   | { type: "session.stop"; sessionId: string }
+  | { type: "session.history"; sessionId: string; cwd: string }
   | { type: "session.setMode"; sessionId: string; mode: SessionMode }
   | { type: "session.setModel"; sessionId: string; model: string }
   | { type: "session.setEffort"; sessionId: string; effort: EffortLevel | null }
@@ -78,6 +80,7 @@ export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
   "session.message": { sessionId: string; message: SDKMessage };
+  "session.history": { sessionId: string; messages: SessionMessage[] };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
@@ -109,6 +112,10 @@ export function parseCommand(line: string): Command {
   switch (command.type) {
     case "session.stop":
       requireString(command, "sessionId");
+      return command;
+    case "session.history":
+      requireString(command, "sessionId");
+      requireString(command, "cwd");
       return command;
     case "session.start":
       requireString(command, "sessionId");

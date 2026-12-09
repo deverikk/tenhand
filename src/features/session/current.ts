@@ -1,17 +1,25 @@
 import { createRoot, createSignal } from "solid-js";
 
+export interface CurrentSession {
+  id: string;
+  saved: boolean;
+}
+
 export const current = createRoot(() => {
-  const [id, setId] = createSignal(crypto.randomUUID());
+  const [session, setSession] = createSignal<CurrentSession>({ id: crypto.randomUUID(), saved: false });
   const [busy, setBusy] = createSignal(false);
+  // Leaving a reply mid-run would strand its permission prompts, so switching waits for it.
+  const show = (next: CurrentSession) => {
+    if (busy()) return false;
+    setSession(next);
+    return true;
+  };
   return {
-    id,
+    session,
+    id: () => session().id,
     busy,
     setBusy,
-    // Leaving a reply mid-run would strand its permission prompts, so a new session waits for it.
-    startNew() {
-      if (busy()) return false;
-      setId(crypto.randomUUID());
-      return true;
-    },
+    startNew: () => show({ id: crypto.randomUUID(), saved: false }),
+    open: (id: string) => id === session().id || show({ id, saved: true }),
   };
 });

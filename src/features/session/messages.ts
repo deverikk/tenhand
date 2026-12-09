@@ -1,4 +1,5 @@
-import type { SDKMessage } from "./protocol";
+import type { Outcome } from "./history";
+import type { SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
@@ -132,6 +133,39 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }
+}
+
+// Claude Code also writes user messages it made itself: command output, interrupt markers, reports.
+const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
+
+function promptOf(entry: SessionMessage): string | null {
+  if (entry.type !== "user") return null;
+  const { origin } = entry as { origin?: { kind?: string } };
+  if (origin && origin.kind !== "human") return null;
+  const { content } = entry.message as UserMessage["message"];
+  if (typeof content !== "string" && content.some((block) => block.type === "tool_result")) return null;
+  const text = (
+    typeof content === "string" ? content : content.map((block) => (block.type === "text" ? block.text : "")).join("\n")
+  ).trim();
+  return text && !INJECTED.test(text) ? text : null;
+}
+
+export function turnsFromHistory(history: SessionMessage[], cwd: string, outcome: Outcome | null): Turn[] {
+  const turns: Turn[] = [];
+  for (const entry of history) {
+    if (entry.parent_tool_use_id) continue;
+    const prompt = promptOf(entry);
+    const turn = turns.at(-1);
+    if (prompt !== null) turns.push(newTurn(prompt));
+    else if (turn && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
+    else if (turn && entry.type === "user") applyToolResults(turn, entry as UserMessage);
+  }
+  turns.forEach((turn, index) => {
+    const last = index === turns.length - 1;
+    if (last && outcome === "stopped") finishTurn(turn, "stopped", "Stopped");
+    else finishTurn(turn, last && outcome === "failed" ? "failed" : "done");
+  });
+  return turns;
 }
 
 export function finishTurn(turn: Turn, status: TurnStatus, detail?: string) {
