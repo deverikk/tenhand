@@ -1,4 +1,4 @@
-import { baseName } from "./paths";
+import { baseName, projectFolder } from "./paths";
 
 export type Outcome = "completed" | "stopped" | "failed";
 
@@ -13,8 +13,10 @@ export interface SessionSummary {
 
 export const sessionTitle = (session: SessionSummary) => session.title?.trim() || "Untitled session";
 
-export const sessionPlace = (session: { folder: string | null }) =>
-  session.folder ? baseName(session.folder) : "No folder";
+export const sessionPlace = (session: { folder: string | null }) => {
+  const folder = projectFolder(session.folder);
+  return folder ? baseName(folder) : "No folder";
+};
 
 export function deleteWarning(session: SessionSummary) {
   const also = session.folder

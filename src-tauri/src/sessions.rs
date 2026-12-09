@@ -163,10 +163,13 @@ pub struct Found {
     pub cwd: Option<String>,
     pub created_at: Option<i64>,
     pub last_modified: i64,
+    #[serde(default)]
+    pub spawned: bool,
 }
 
 // Claude Code's sessions join the list. One already saved keeps its place and folder:
-// only a name given with /rename, or in Navarch, follows it.
+// only a name given with /rename, or in Navarch, follows it. Runs another session started
+// (test probes, `claude -p` from a tool call) stay out unless they were continued here.
 pub fn import(
     connection: &mut Connection,
     found: &[Found],
@@ -181,7 +184,13 @@ pub fn import(
              ON CONFLICT (id) DO UPDATE SET title = excluded.title
              WHERE ?6 AND sessions.title IS NOT excluded.title",
         )?;
+        let mut remove =
+            transaction.prepare("DELETE FROM sessions WHERE id = ?1 AND imported = 1")?;
         for session in found {
+            if session.spawned {
+                changed |= remove.execute([&session.session_id])? > 0;
+                continue;
+            }
             // Without a folder there's nowhere to read its messages from.
             let Some(cwd) = &session.cwd else { continue };
             let named = session.custom_title.as_deref().and_then(name_from);
@@ -741,6 +750,14 @@ mod import_tests {
             cwd: cwd.map(Into::into),
             created_at: Some(100),
             last_modified: 500,
+            spawned: false,
+        }
+    }
+
+    fn spawned(id: &str) -> Found {
+        Found {
+            spawned: true,
+            ..found(id, None, Some(r"C:\work"))
         }
     }
 
@@ -781,6 +798,38 @@ mod import_tests {
         let cwd = format!(r"{SCRATCH}\a");
         import_all(&mut connection, &[found("a", None, Some(&cwd))]);
         assert_eq!(list(&connection).unwrap()[0].folder, None);
+    }
+
+    #[test]
+    fn leaves_out_runs_another_session_started() {
+        let mut connection = db::in_memory();
+        assert!(!import_all(&mut connection, &[spawned("probe")]));
+        assert!(list(&connection).unwrap().is_empty());
+    }
+
+    #[test]
+    fn removes_an_imported_run_another_session_started() {
+        let mut connection = db::in_memory();
+        import_all(&mut connection, &[found("probe", None, Some(r"C:\work"))]);
+        assert!(import_all(&mut connection, &[spawned("probe")]));
+        assert!(list(&connection).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_a_started_run_once_it_was_continued_here() {
+        let mut connection = db::in_memory();
+        import_all(&mut connection, &[found("probe", None, Some(r"C:\work"))]);
+        started(
+            &connection,
+            "probe",
+            None,
+            "Go on",
+            &Settings::default(),
+            600,
+        )
+        .unwrap();
+        assert!(!import_all(&mut connection, &[spawned("probe")]));
+        assert_eq!(list(&connection).unwrap().len(), 1);
     }
 
     #[test]
@@ -847,6 +896,7 @@ mod import_tests {
         .unwrap();
         assert_eq!(found[0].created_at, None);
         assert_eq!(found[0].custom_title, None);
+        assert!(!found[0].spawned);
     }
 }
 
