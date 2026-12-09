@@ -31,6 +31,10 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand('{"type":"session.delete"}'), /sessionId/);
   });
 
+  it("accepts a request for Claude Code's sessions", () => {
+    assert.deepEqual(parseCommand('{"type":"sessions.list"}'), { type: "sessions.list" });
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

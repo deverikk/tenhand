@@ -2,6 +2,7 @@ import { createInterface } from "node:readline";
 import {
   deleteSession,
   getSessionMessages,
+  listSessions,
   query,
   renameSession,
   type CanUseTool,
@@ -155,6 +156,22 @@ function handle(command: Command) {
         return emit("error", { message: `session is running: ${command.sessionId}`, command });
       }
       return void changeTranscript(command, () => deleteSession(command.sessionId));
+    case "sessions.list":
+      // Leaves out headless runs, like Claude Code's own /resume list does.
+      return void listSessions({ includeProgrammatic: false }).then(
+        (found) =>
+          emit("sessions.listed", {
+            sessions: found.map(({ sessionId, summary, customTitle, cwd, createdAt, lastModified }) => ({
+              sessionId,
+              summary,
+              customTitle,
+              cwd,
+              createdAt,
+              lastModified,
+            })),
+          }),
+        (error) => emit("error", { message: errorMessage(error), command }),
+      );
     case "models.list":
       return void listModels().then(
         (models) => emit("models.listed", { models }),
