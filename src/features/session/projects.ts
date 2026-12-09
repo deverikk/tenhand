@@ -1,5 +1,5 @@
 import type { SessionSummary } from "./history";
-import { baseName, comparablePath, splitPath } from "./paths";
+import { baseName, comparablePath, projectFolder, splitPath } from "./paths";
 
 const OPEN_KEY = "navarch.session.openProjects";
 const TONES = 4;
@@ -13,7 +13,10 @@ export interface Project {
   sessions: SessionSummary[];
 }
 
-export const projectKey = (folder: string | null) => (folder ? comparablePath(folder) : "");
+export const projectKey = (folder: string | null) => {
+  const project = projectFolder(folder);
+  return project ? comparablePath(project) : "";
+};
 
 export function projectInitials(name: string) {
   const words = name.split(/[^\p{L}\p{N}]+|(?<=\p{Ll})(?=\p{Lu})/u).filter(Boolean);
@@ -35,7 +38,7 @@ export function groupProjects(sessions: SessionSummary[]): Project[] {
     const key = projectKey(session.folder);
     let project = byKey.get(key);
     if (!project) {
-      const folder = session.folder;
+      const folder = projectFolder(session.folder);
       const name = folder ? baseName(folder) : "No folder";
       const parts = folder ? splitPath(folder) : [];
       project = {

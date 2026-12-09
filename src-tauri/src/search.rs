@@ -144,6 +144,7 @@ mod tests {
             cwd: Some(r"C:\work".into()),
             created_at: None,
             last_modified,
+            spawned: false,
         }
     }
 

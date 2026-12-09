@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseName, isWithin, relativePath, samePath, splitPath } from "./paths";
+import { baseName, isAppScratch, isWithin, projectFolder, relativePath, samePath, splitPath } from "./paths";
 
 describe("samePath", () => {
   it("ignores case, trailing slashes and slash direction", () => {
@@ -52,5 +52,21 @@ describe("relativePath", () => {
   it("leaves paths outside the base untouched", () => {
     expect(relativePath("C:\\foobar\\x", "C:\\foo")).toBe("C:\\foobar\\x");
     expect(relativePath("D:\\a", "")).toBe("D:\\a");
+  });
+});
+
+describe("projectFolder", () => {
+  const appScratch =
+    "C:\\Users\\me\\AppData\\Local\\Claude-Data\\claude_x\\scratch-workspaces\\acct\\org\\scratch-2026-12-06-63b37b";
+
+  it("drops the Claude app's scratch workspaces", () => {
+    expect(isAppScratch(appScratch)).toBe(true);
+    expect(projectFolder(appScratch)).toBeNull();
+  });
+
+  it("keeps real folders", () => {
+    expect(isAppScratch("C:\\work\\scratch-workspaces-notes")).toBe(false);
+    expect(projectFolder("C:\\work\\app")).toBe("C:\\work\\app");
+    expect(projectFolder(null)).toBeNull();
   });
 });

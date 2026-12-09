@@ -18,3 +18,8 @@ export function relativePath(path: string, base: string) {
   if (!isWithin(path, base)) return path;
   return path.slice(trimSlashes(base).length).replace(/^[\\/]+/, "") || ".";
 }
+
+// The Claude app runs a chat with no folder in a scratch workspace of its own.
+export const isAppScratch = (path: string) => /[\\/]claude[^\\/]*[\\/](?:.+[\\/])?scratch-workspaces[\\/]/i.test(path);
+
+export const projectFolder = (folder: string | null) => (folder && !isAppScratch(folder) ? folder : null);

@@ -13,6 +13,7 @@ import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { alwaysAllowRules } from "./rules.ts";
+import { inspectSessions } from "./inspect.ts";
 import { transcriptText } from "./transcript.ts";
 import {
   parseCommand,
@@ -162,20 +163,22 @@ function handle(command: Command) {
       return;
     case "sessions.list":
       // Leaves out headless runs, like Claude Code's own /resume list does.
-      return void listSessions({ includeProgrammatic: false }).then(
-        (found) =>
+      return void listSessions({ includeProgrammatic: false })
+        .then(async (found) => {
+          const inspected = await inspectSessions(found);
           emit("sessions.listed", {
             sessions: found.map(({ sessionId, summary, customTitle, cwd, createdAt, lastModified }) => ({
               sessionId,
               summary,
               customTitle,
-              cwd,
+              cwd: inspected.get(sessionId)?.cwd ?? cwd,
               createdAt,
               lastModified,
+              spawned: inspected.get(sessionId)?.spawned ?? false,
             })),
-          }),
-        (error) => emit("error", { message: errorMessage(error), command }),
-      );
+          });
+        })
+        .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     case "models.list":
       return void listModels().then(
         (models) => emit("models.listed", { models }),

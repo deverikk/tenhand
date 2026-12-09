@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { inAgentScratch, inspectSessions, startedBySession, transcriptCwd, windowsPath } from "./inspect.ts";
+
+const derived = (via: string) =>
+  JSON.stringify({
+    type: "derived-from",
+    v: 1,
+    sessionId: "s",
+    sessions: [{ type: "claude_code_session", id: "p", via }],
+  });
+const owner = JSON.stringify({ type: "session-owner", sessionId: "s" });
+const user = (cwd: string) => JSON.stringify({ type: "user", cwd });
+
+describe("startedBySession", () => {
+  it("is true when another session started the run", () => {
+    assert.equal(startedBySession(`${owner}\n${derived("subprocess")}\n`), true);
+  });
+
+  it("is false for other origins and plain transcripts", () => {
+    assert.equal(startedBySession(`${owner}\n${derived("launch")}\n`), false);
+    assert.equal(startedBySession(`${owner}\n{"type":"user"}\n`), false);
+  });
+
+  it("ignores a line cut off at the end of the head", () => {
+    assert.equal(startedBySession(`${owner}\n${derived("subprocess").slice(0, 40)}`), false);
+  });
+});
+
+describe("windowsPath", () => {
+  it("turns a Git Bash path into a Windows one", () => {
+    assert.equal(windowsPath("/c/Users/me/Navarch", "win32"), "C:\\Users\\me\\Navarch");
+    assert.equal(windowsPath("/d", "win32"), "D:\\");
+  });
+
+  it("leaves Windows paths and other systems alone", () => {
+    assert.equal(windowsPath("C:\\work", "win32"), "C:\\work");
+    assert.equal(windowsPath("/c/work", "linux"), "/c/work");
+    assert.equal(windowsPath("/home/me", "win32"), "/home/me");
+  });
+});
+
+describe("transcriptCwd", () => {
+  let dir: string;
+  const transcript = async (name: string, text: string) => {
+    const path = join(dir, name);
+    await writeFile(path, text);
+    return path;
+  };
+
+  before(async () => {
+    dir = await mkdtemp(join(tmpdir(), "navarch-cwd-"));
+  });
+
+  after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("takes the first folder the transcript records, however far in", async () => {
+    const pasted = JSON.stringify({ type: "user", message: "x".repeat(200_000) });
+    const path = await transcript("far.jsonl", `${owner}\n${pasted}\n${user("/c/work")}\n${user("C:\\other")}\n`);
+    assert.equal(await transcriptCwd(path), windowsPath("/c/work"));
+  });
+
+  it("is undefined when none is recorded or the file is missing", async () => {
+    assert.equal(await transcriptCwd(await transcript("none.jsonl", `${owner}\n`)), undefined);
+    assert.equal(await transcriptCwd(join(dir, "missing.jsonl")), undefined);
+  });
+});
+
+describe("inspectSessions", () => {
+  let config: string;
+  const previous = process.env.CLAUDE_CONFIG_DIR;
+
+  before(async () => {
+    config = await mkdtemp(join(tmpdir(), "navarch-inspect-"));
+    const project = join(config, "projects", "C--work-app");
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, "probe.jsonl"), `${owner}\n${derived("subprocess")}\n`);
+    await writeFile(join(project, "chat.jsonl"), `${owner}\n${user("C:\\work\\app")}\n`);
+    process.env.CLAUDE_CONFIG_DIR = config;
+  });
+
+  after(async () => {
+    if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = previous;
+    await rm(config, { recursive: true, force: true });
+  });
+
+  it("finds runs other sessions started and folders the SDK left out", async () => {
+    const inspected = await inspectSessions([{ sessionId: "probe" }, { sessionId: "chat" }, { sessionId: "missing" }]);
+    assert.deepEqual(inspected.get("probe"), { spawned: true, cwd: undefined });
+    assert.deepEqual(inspected.get("chat"), { spawned: false, cwd: "C:\\work\\app" });
+    assert.deepEqual(inspected.get("missing"), { spawned: false, cwd: undefined });
+  });
+
+  it("counts a run in an agent's scratch folder", async () => {
+    const cwd = join(tmpdir(), "claude", "s", "1", "scratchpad", "probe");
+    assert.equal((await inspectSessions([{ sessionId: "chat", cwd }])).get("chat")?.spawned, true);
+  });
+});
+
+describe("inAgentScratch", () => {
+  const temp = "C:\\Users\\me\\AppData\\Local\\Temp";
+
+  it("matches folders under the temp claude folder, in any case or slash", () => {
+    assert.equal(inAgentScratch("c:/users/me/appdata/local/temp/Claude/s/1/scratchpad/x", temp), true);
+  });
+
+  it("leaves other folders alone", () => {
+    assert.equal(inAgentScratch("C:\\Users\\me\\AppData\\Local\\Temp\\claude-notes", temp), false);
+    assert.equal(inAgentScratch("C:\\Users\\me\\Documents\\claude", temp), false);
+    assert.equal(inAgentScratch(undefined, temp), false);
+  });
+});

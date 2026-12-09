@@ -73,7 +73,7 @@ export interface PermissionRequest {
 export type FoundSession = Pick<
   SDKSessionInfo,
   "sessionId" | "summary" | "customTitle" | "cwd" | "createdAt" | "lastModified"
->;
+> & { spawned: boolean };
 
 export type ModelOption = Pick<
   ModelInfo,
