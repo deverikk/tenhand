@@ -1,5 +1,7 @@
+use std::path::Path;
+
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
@@ -148,6 +150,53 @@ pub fn pin(connection: &Connection, id: &str, pinned: bool) -> rusqlite::Result<
 pub fn delete(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
     let deleted = connection.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
     Ok(deleted > 0)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub session_id: String,
+    pub summary: String,
+    pub custom_title: Option<String>,
+    pub cwd: Option<String>,
+    pub created_at: Option<i64>,
+    pub last_modified: i64,
+}
+
+// Claude Code's sessions join the list. One already saved keeps its place and folder:
+// only a name given with /rename, or in Navarch, follows it.
+pub fn import(
+    connection: &mut Connection,
+    found: &[Found],
+    scratch: &Path,
+) -> rusqlite::Result<bool> {
+    let transaction = connection.transaction()?;
+    let mut changed = false;
+    {
+        let mut upsert = transaction.prepare(
+            "INSERT INTO sessions (id, title, folder, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (id) DO UPDATE SET title = excluded.title
+             WHERE ?6 AND sessions.title IS NOT excluded.title",
+        )?;
+        for session in found {
+            // Without a folder there's nowhere to read its messages from.
+            let Some(cwd) = &session.cwd else { continue };
+            let named = session.custom_title.as_deref().and_then(name_from);
+            let title = named.clone().or_else(|| title_from(&session.summary));
+            let folder = (!Path::new(cwd).starts_with(scratch)).then_some(cwd);
+            changed |= upsert.execute(params![
+                session.session_id,
+                title,
+                folder,
+                session.created_at.unwrap_or(session.last_modified),
+                session.last_modified,
+                named.is_some(),
+            ])? > 0;
+        }
+    }
+    transaction.commit()?;
+    Ok(changed)
 }
 
 #[derive(Debug, PartialEq)]
@@ -669,6 +718,111 @@ mod manage_tests {
             name_from(&"x".repeat(200)).unwrap().chars().count(),
             NAME_LENGTH
         );
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    use crate::db;
+
+    const SCRATCH: &str = r"C:\Users\me\AppData\Local\dev.navarch.app\scratch";
+
+    fn found(id: &str, custom_title: Option<&str>, cwd: Option<&str>) -> Found {
+        Found {
+            session_id: id.into(),
+            summary: "Fix the login bug\nIt fails on Safari.".into(),
+            custom_title: custom_title.map(Into::into),
+            cwd: cwd.map(Into::into),
+            created_at: Some(100),
+            last_modified: 500,
+        }
+    }
+
+    fn import_all(connection: &mut Connection, sessions: &[Found]) -> bool {
+        import(connection, sessions, Path::new(SCRATCH)).unwrap()
+    }
+
+    #[test]
+    fn adds_claude_code_sessions_with_their_folder_and_times() {
+        let mut connection = db::in_memory();
+        assert!(import_all(
+            &mut connection,
+            &[found("a", None, Some(r"C:\work"))]
+        ));
+        let summary = list(&connection).unwrap().remove(0);
+        assert_eq!(summary.title.as_deref(), Some("Fix the login bug"));
+        assert_eq!(summary.folder.as_deref(), Some(r"C:\work"));
+        assert_eq!(summary.updated_at, 500);
+        assert_eq!(saved(&connection, "a").unwrap().unwrap().model, None);
+    }
+
+    #[test]
+    fn prefers_a_name_given_with_rename() {
+        let mut connection = db::in_memory();
+        import_all(
+            &mut connection,
+            &[found("a", Some("Login"), Some(r"C:\work"))],
+        );
+        assert_eq!(
+            list(&connection).unwrap()[0].title.as_deref(),
+            Some("Login")
+        );
+    }
+
+    #[test]
+    fn a_scratch_folder_is_saved_as_no_folder() {
+        let mut connection = db::in_memory();
+        let cwd = format!(r"{SCRATCH}\a");
+        import_all(&mut connection, &[found("a", None, Some(&cwd))]);
+        assert_eq!(list(&connection).unwrap()[0].folder, None);
+    }
+
+    #[test]
+    fn skips_a_session_without_a_folder() {
+        let mut connection = db::in_memory();
+        assert!(!import_all(&mut connection, &[found("a", None, None)]));
+        assert!(list(&connection).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_saved_session_keeps_its_place_and_follows_only_a_new_name() {
+        let mut connection = db::in_memory();
+        started(
+            &connection,
+            "a",
+            Some(r"C:\work"),
+            "Hi",
+            &Settings::default(),
+            200,
+        )
+        .unwrap();
+        assert!(!import_all(
+            &mut connection,
+            &[found("a", None, Some(r"C:\other"))]
+        ));
+        assert!(import_all(
+            &mut connection,
+            &[found("a", Some("Login"), Some(r"C:\other"))]
+        ));
+        assert!(!import_all(
+            &mut connection,
+            &[found("a", Some("Login"), Some(r"C:\other"))]
+        ));
+        let summary = list(&connection).unwrap().remove(0);
+        assert_eq!(summary.title.as_deref(), Some("Login"));
+        assert_eq!(summary.folder.as_deref(), Some(r"C:\work"));
+        assert_eq!(summary.updated_at, 200);
+    }
+
+    #[test]
+    fn reads_what_the_sidecar_sends() {
+        let found: Vec<Found> = serde_json::from_value(serde_json::json!([{
+            "sessionId": "a", "summary": "Fix it", "cwd": r"C:\work", "lastModified": 500
+        }]))
+        .unwrap();
+        assert_eq!(found[0].created_at, None);
+        assert_eq!(found[0].custom_title, None);
     }
 }
 

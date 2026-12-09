@@ -2,7 +2,7 @@ use std::{
     path::Path,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -26,7 +26,7 @@ use crate::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 8;
+const PROTOCOL_VERSION: u64 = 9;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -67,6 +67,8 @@ pub enum Command {
         session_id: String,
         effort: Option<EffortLevel>,
     },
+    #[serde(rename = "sessions.list")]
+    SessionsList,
     #[serde(rename = "models.list")]
     ModelsList,
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
@@ -133,6 +135,7 @@ pub struct Sidecar {
     child: Mutex<Option<CommandChild>>,
     supervised: AtomicBool,
     shutting_down: AtomicBool,
+    last_import: AtomicI64,
 }
 
 impl Sidecar {
@@ -527,7 +530,47 @@ fn remember(
     result.is_ok()
 }
 
+// Claude Code's sessions are imported when the bridge starts, and again when the window
+// comes back into focus, to pick up sessions started in a terminal meanwhile.
+const IMPORT_INTERVAL_MS: i64 = 60_000;
+
+pub fn import_sessions(app: &AppHandle) {
+    let last = &app.state::<Sidecar>().last_import;
+    let now = db::now();
+    if now - last.load(Ordering::SeqCst) < IMPORT_INTERVAL_MS {
+        return;
+    }
+    if app.state::<Sidecar>().send(&Command::SessionsList).is_ok() {
+        last.store(now, Ordering::SeqCst);
+    }
+}
+
+fn imported(app: &AppHandle, payload: &Value) {
+    let result = serde_json::from_value::<Vec<sessions::Found>>(payload["sessions"].clone())
+        .map_err(|error| error.to_string())
+        .and_then(|found| {
+            let scratch = crate::folders::scratch_root(app)?;
+            let database = app.state::<Database>();
+            sessions::import(&mut database.lock(), &found, &scratch).map_err(|e| e.to_string())
+        });
+    match result {
+        Ok(true) => sessions_changed(app),
+        Ok(false) => {}
+        Err(error) => eprintln!("[sessions] could not import Claude Code's sessions: {error}"),
+    }
+}
+
 fn record(app: &AppHandle, event: &Event) {
+    match event.kind.as_str() {
+        "sidecar.ready" => {
+            app.state::<Sidecar>()
+                .last_import
+                .store(0, Ordering::SeqCst);
+            return import_sessions(app);
+        }
+        "sessions.listed" => return imported(app, &event.payload),
+        _ => {}
+    }
     let Some(update) = sessions::update_for(&event.kind, &event.payload) else {
         return;
     };

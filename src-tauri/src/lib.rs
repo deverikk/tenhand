@@ -3,6 +3,8 @@ mod folders;
 mod sessions;
 mod sidecar;
 
+use tauri::Manager;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -28,6 +30,11 @@ pub fn run() {
             sidecar::restart_sidecar,
             sidecar::sidecar_status
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                sidecar::import_sessions(window.app_handle());
+            }
+        })
         .setup(|app| {
             db::init(app.handle())?;
             sidecar::start(app.handle());

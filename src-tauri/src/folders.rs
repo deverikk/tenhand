@@ -16,16 +16,19 @@ fn is_valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-fn scratch_path(app: &AppHandle, session_id: &str) -> Result<PathBuf, String> {
-    if !is_valid_session_id(session_id) {
-        return Err(format!("Invalid session id: {session_id}"));
-    }
+pub fn scratch_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
-        .join("scratch")
-        .join(session_id))
+        .join("scratch"))
+}
+
+fn scratch_path(app: &AppHandle, session_id: &str) -> Result<PathBuf, String> {
+    if !is_valid_session_id(session_id) {
+        return Err(format!("Invalid session id: {session_id}"));
+    }
+    Ok(scratch_root(app)?.join(session_id))
 }
 
 pub fn scratch_folder(app: &AppHandle, session_id: &str) -> Result<String, String> {
