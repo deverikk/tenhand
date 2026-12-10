@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { executeCommand, type Feature } from "../../core";
+import { listen } from "@tauri-apps/api/event";
+import { executeCommand, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
 import { finishedToast, newRun, permissionToast, track, type Run, type ToastText } from "./toasts";
 
@@ -16,10 +17,15 @@ export const notificationsFeature: Feature = {
       executeCommand<SessionSummary[]>("session.list")
         .then((sessions) => {
           const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
-          return invoke("show_toast", { toast: text(session) });
+          return invoke("show_toast", { toast: { sessionId, ...text(session) } });
         })
         .catch((error) => console.error("[notifications] could not show a toast", error));
     }
+
+    const opened = listen<string>("notifications://open", ({ payload: sessionId }) =>
+      executeCommand("session.show", { sessionId }),
+    );
+    ctx.track(toDisposable(() => void opened.then((stop) => stop())));
 
     ctx.track(
       ctx.events.on("sidecar.event", ({ payload: event }) => {
