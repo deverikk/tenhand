@@ -51,6 +51,15 @@ describe("in-app toasts", () => {
     expect(titles(toasts)).toEqual(["b finished"]);
   });
 
+  it("drops every permission toast when the connection is lost", () => {
+    const toasts = setup();
+    toasts.add(asking("a", "r1"));
+    toasts.add(finished("b"));
+    toasts.add(asking("c", "r2"));
+    toasts.dropPermissions();
+    expect(titles(toasts)).toEqual(["b finished"]);
+  });
+
   it("dismisses one toast", () => {
     const toasts = setup();
     toasts.add(finished("a"));

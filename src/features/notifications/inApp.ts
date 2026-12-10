@@ -31,6 +31,7 @@ export function createInAppToasts() {
     forSession: (sessionId: string) => drop((toast) => toast.sessionId === sessionId),
     answered: (requestId: string) => drop((toast) => toast.requestId === requestId),
     ended: (sessionId: string) => drop((toast) => toast.sessionId === sessionId && toast.kind === "permission"),
+    dropPermissions: () => drop((toast) => toast.kind === "permission"),
   };
 }
 

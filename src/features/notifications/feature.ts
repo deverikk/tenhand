@@ -13,6 +13,7 @@ export const notificationsFeature: Feature = {
   id: "notifications",
   activate(ctx) {
     const runs = new Map<string, Run>();
+    const waiting = new Map<string, string>();
     const inApp = createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
       return createInAppToasts();
@@ -29,6 +30,8 @@ export const notificationsFeature: Feature = {
       const place = toastPlace(sessionId, document.hasFocus(), viewing);
       if (place === "none") return;
       const sessions = await executeCommand<SessionSummary[]>("session.list");
+      // The request may have been answered, or its run ended, while the toast was being written.
+      if (requestId && !waiting.has(requestId)) return;
       const toast = text(sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null });
       if (place === "app") inApp.add({ ...toast, sessionId, kind, requestId });
       else await invoke("show_toast", { toast: { sessionId, ...toast } });
@@ -64,6 +67,7 @@ export const notificationsFeature: Feature = {
           }
           case "permission.requested": {
             const request = event.payload;
+            waiting.set(request.requestId, request.sessionId);
             report(
               notify(
                 request.sessionId,
@@ -75,18 +79,22 @@ export const notificationsFeature: Feature = {
             break;
           }
           case "permission.settled":
+            waiting.delete(event.payload.requestId);
             inApp.answered(event.payload.requestId);
             break;
           case "session.ended": {
             const { sessionId, reason } = event.payload;
             const run = runs.get(sessionId);
             runs.delete(sessionId);
+            for (const [requestId, owner] of waiting) if (owner === sessionId) waiting.delete(requestId);
             inApp.ended(sessionId);
             if (run && reason === "completed") report(notify(sessionId, "finished", (s) => finishedToast(s, run)));
             break;
           }
           case "sidecar.exited":
             runs.clear();
+            waiting.clear();
+            inApp.dropPermissions();
             break;
         }
       }),
