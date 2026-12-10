@@ -316,7 +316,7 @@ pub fn sessions_changed(app: &AppHandle) {
     forward(app, &host_event("sessions.changed", json!({})));
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_session(
     request: StartRequest,
     app: AppHandle,
@@ -390,7 +390,7 @@ pub struct OpenedSession {
     imported: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_session(
     session_id: String,
     app: AppHandle,
@@ -414,7 +414,7 @@ pub fn open_session(
 }
 
 // The transcript can be large, so it comes back later as a session.history event.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_history(
     session_id: String,
     cwd: String,
@@ -424,7 +424,7 @@ pub fn load_history(
 }
 
 // Claude Code's transcript gets the name too, so its own session list matches.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_session(
     session_id: String,
     title: String,
@@ -442,7 +442,7 @@ pub fn rename_session(
     sidecar.send(&Command::SessionRename { session_id, title })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pin_session(
     session_id: String,
     pinned: bool,
@@ -456,28 +456,31 @@ pub fn pin_session(
 }
 
 // Deletes Claude Code's transcript and the scratch folder too, so nothing brings it back.
+// A scratch folder can be large, so it is deleted on a blocking thread.
 #[tauri::command]
-pub fn delete_session(
-    session_id: String,
-    app: AppHandle,
-    sidecar: State<'_, Sidecar>,
-    database: State<'_, Database>,
-) -> Result<(), String> {
+pub async fn delete_session(session_id: String, app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remove_session(&app, &session_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn remove_session(app: &AppHandle, session_id: &str) -> Result<(), String> {
     let saved = {
+        let database = app.state::<Database>();
         let connection = database.lock();
-        sessions::saved(&connection, &session_id)
-            .and_then(|saved| sessions::delete(&connection, &session_id).map(|_| saved))
+        sessions::saved(&connection, session_id)
+            .and_then(|saved| sessions::delete(&connection, session_id).map(|_| saved))
             .map_err(|error| format!("Couldn't delete this session: {error}"))?
     };
     if saved.is_some() {
-        sessions_changed(&app);
+        sessions_changed(app);
     }
-    let transcript = sidecar.send(&Command::SessionDelete {
-        session_id: session_id.clone(),
+    let transcript = app.state::<Sidecar>().send(&Command::SessionDelete {
+        session_id: session_id.into(),
     });
     let scratch = match saved {
         Some(sessions::Saved { folder: None, .. }) => {
-            crate::folders::remove_scratch_folder(&app, &session_id)
+            crate::folders::remove_scratch_folder(app, session_id)
         }
         _ => Ok(()),
     };
@@ -486,12 +489,12 @@ pub fn delete_session(
         .and(scratch)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_session(session_id: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::SessionStop { session_id })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_permission_mode(
     session_id: String,
     mode: SessionMode,
@@ -500,7 +503,7 @@ pub fn set_permission_mode(
     sidecar.send(&Command::SessionSetMode { session_id, mode })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_model(
     session_id: String,
     model: String,
@@ -517,7 +520,7 @@ pub fn set_model(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_effort(
     session_id: String,
     effort: Option<EffortLevel>,
@@ -672,12 +675,12 @@ fn wire_name(value: impl Serialize) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_models(sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::ModelsList)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn respond_permission(
     session_id: String,
     request_id: String,
@@ -695,12 +698,12 @@ pub fn respond_permission(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restart_sidecar(app: AppHandle) {
     start(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sidecar_status(sidecar: State<'_, Sidecar>) -> &'static str {
     sidecar.status()
 }

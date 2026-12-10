@@ -119,7 +119,7 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_sessions(query: String, database: State<'_, Database>) -> Result<Vec<Hit>, String> {
     search(&database.lock(), &query)
         .map_err(|error| format!("Couldn't search your sessions: {error}"))
