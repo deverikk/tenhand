@@ -6,22 +6,16 @@
   padding: 4px 12px 6px 10px;
 }
 
-.session-list-head {
+.session-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 0 0 6px;
-}
-
-.session-list-head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  gap: 4px;
 }
 
 .session-new {
+  flex: 1;
   display: inline-flex;
+  justify-content: center;
   align-items: center;
   gap: 6px;
   height: 30px;
@@ -74,6 +68,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.session-list .session-project-list {
+  gap: 4px;
 }
 
 .session-item {
@@ -377,167 +375,156 @@
   stroke-linejoin: round;
 }
 
-.project {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 4px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  corner-shape: var(--corner);
+.session-icon-button:disabled {
+  color: var(--text-3);
+  cursor: default;
 }
 
-.project.open {
-  background: var(--surface);
-  box-shadow: var(--shadow);
+.session-icon-button[aria-pressed="true"] {
+  background: var(--sel);
 }
 
-.project-head {
+.session-group + .session-group {
+  margin-top: var(--space-2);
+}
+
+.session-group-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 8px;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
   text-align: left;
+  margin-bottom: 4px;
   cursor: pointer;
+  corner-shape: var(--corner);
 }
 
-.project-head:hover {
+.session-group-head:hover {
   background: var(--hover);
 }
 
-.project-head:focus-visible {
+.session-group-head:focus-visible,
+.session-group-more:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus);
 }
 
-.project-tile {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  background: var(--tone-0);
-  color: #ffffff;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  corner-shape: var(--corner);
+.session-group-head .project-tile {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 0.5625rem;
 }
 
-.project-tile[data-tone="1"] {
-  background: var(--tone-1);
-}
-
-.project-tile[data-tone="2"] {
-  background: var(--tone-2);
-}
-
-.project-tile[data-tone="3"] {
-  background: var(--tone-3);
-}
-
-.project-name {
-  flex: 1;
-  display: grid;
+.session-group-name {
   min-width: 0;
-}
-
-.project-name b,
-.project-name span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-name b {
+.session-group-count {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.session-group-head > svg {
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.session-group-head:hover > svg {
+  stroke: var(--text-2);
+}
+
+.session-group-more {
+  display: block;
+  height: 26px;
+  padding: 0 8px 0 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  corner-shape: var(--corner);
+}
+
+.session-group-more:hover {
+  text-decoration: underline;
+}
+
+.session-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  corner-shape: var(--corner);
+}
+
+.session-elsewhere:hover {
+  background: color-mix(in srgb, var(--surface) 92%, var(--text));
+}
+
+.session-elsewhere:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1.5px var(--focus);
+}
+
+.session-elsewhere-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.session-elsewhere-text b,
+.session-elsewhere-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-elsewhere-text b {
   font-weight: 600;
 }
 
-.project-name span {
+.session-elsewhere-text span {
   color: var(--text-2);
-  font-size: 0.6875rem;
+  font-size: var(--text-xs);
 }
 
-.project-chevron {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 160ms ease-out;
-}
-
-.project.open .project-chevron {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .project-chevron {
-    transition: none;
-  }
-}
-
-.project-top {
-  position: relative;
-}
-
-.project-head {
-  width: 100%;
-}
-
-.project-more {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: none;
-  color: var(--text-2);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(-50%);
-}
-
-.project-top:hover .project-more,
-.project.menu-open .project-more {
-  opacity: 1;
-}
-
-.project-top:hover .project-chevron,
-.project.menu-open .project-chevron {
-  opacity: 0;
-}
-
-.project-more:hover,
-.project.menu-open .project-more {
-  background: var(--sel);
-  color: var(--text);
-}
-
-.project-more:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--focus);
-}
-
-.project-more svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
+.session-elsewhere .project-tile {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 0.5625rem;
 }

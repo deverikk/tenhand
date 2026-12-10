@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { folderParent, hasFolder, loadRecentFolders, saveRecentFolders, without } from "./folders";
+import { folderParent, hasFolder, loadRecentFolders, saveRecentFolders, shortPath, without } from "./folders";
 
 const home = "C:\\Users\\me";
 
@@ -19,6 +19,18 @@ describe("folderParent", () => {
 
   it("is empty for a drive root itself", () => {
     expect(folderParent("D:\\", home)).toBe("");
+  });
+});
+
+describe("shortPath", () => {
+  it("writes folders under home with ~", () => {
+    expect(shortPath("C:\\Users\\me\\Documents\\Navarch", home)).toBe("~\\Documents\\Navarch");
+    expect(shortPath("C:\\Users\\me", home)).toBe("~");
+  });
+
+  it("leaves other folders whole", () => {
+    expect(shortPath("D:\\code\\Navarch", home)).toBe("D:\\code\\Navarch");
+    expect(shortPath("C:\\Users\\meg\\Navarch", home)).toBe("C:\\Users\\meg\\Navarch");
   });
 });
 

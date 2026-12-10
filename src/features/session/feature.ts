@@ -5,6 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
+import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
 import { CurrentSession } from "./SessionPane";
@@ -34,6 +35,13 @@ export interface OpenedSession {
   effort: EffortLevel | null;
   outcome: Outcome | null;
   imported: boolean;
+}
+
+export interface GitStatus {
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  changes: number;
 }
 
 export interface LoadHistory {
@@ -165,6 +173,22 @@ export const sessionFeature: Feature = {
       title: "Search sessions",
       category: "Session",
       run: ({ query }: { query: string }) => invoke<SearchHit[]>("search_sessions", { query }),
+    });
+    ctx.registerCommand({
+      id: "project.gitStatus",
+      title: "Read a project's git branch and changes",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke<GitStatus | null>("git_status", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.openHome",
+      title: "Open a project's home",
+      category: "Project",
+      run: ({ path }: { path: string }) => {
+        const shown = current.showHome(path);
+        if (shown) currentProject.set(path);
+        return shown;
+      },
     });
     ctx.registerCommand({
       id: "project.remove",

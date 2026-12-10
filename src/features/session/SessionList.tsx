@@ -1,12 +1,13 @@
-import { createEffect, createResource, createSignal, For, Match, on, onCleanup, Show, Switch, untrack } from "solid-js";
+import { createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { Spinner } from "../../ui/Spinner";
 import { current } from "./current";
 import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
+import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
+import { groupProjects, projectFor, projectKey, projectsByName, switcherProjects, type Project } from "./projects";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
-import { groupProjects, loadOpenProjects, projectKey, saveOpenProjects, type Project } from "./projects";
 import { SearchResults } from "./SessionSearch";
-import { Spinner } from "../../ui/Spinner";
 import "./SessionList.css";
 
 interface OpenMenu {
@@ -19,6 +20,7 @@ interface OpenMenu {
 }
 
 const WAIT = "Wait for the reply to finish";
+const GROUP_SIZE = 3;
 
 export function SessionList() {
   const [sessions, { refetch, mutate }] = createResource(() => executeCommand<SessionSummary[]>("session.list"));
@@ -28,7 +30,6 @@ export function SessionList() {
   const [problem, setProblem] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
   const [searchOpen, setSearchOpen] = createSignal(false);
-  const [openKeys, setOpenKeys] = createSignal(loadOpenProjects());
   const searching = () => query().trim().length > 0;
   let searchButton: HTMLButtonElement | undefined;
 
@@ -41,46 +42,75 @@ export function SessionList() {
       setProblem(`Couldn't update Claude Code's transcript: ${event.payload.message}`);
     }
   });
+
+  const all = () => sessions.latest ?? [];
+  const projects = () => switcherProjects(all(), currentProject.folder());
+  const selectedKey = () => projectKey(currentProject.folder());
+  const selected = (): Project =>
+    groupProjects(all()).find((project) => project.key === selectedKey()) ?? projectFor(currentProject.folder());
+  const inView = (session: SessionSummary) => currentProject.all() || projectKey(session.folder) === selectedKey();
+  const shown = () => all().filter(inView);
+  const pinned = () => shown().filter((session) => session.pinned);
+  const recent = () => shown().filter((session) => !session.pinned);
+  const loose = () => all().filter((session) => projectKey(session.folder) === "").length;
+
+  const projectOf = (session: SessionSummary) =>
+    groupProjects(all()).find((project) => project.key === projectKey(session.folder));
+  const runningSession = () => (current.busy() ? all().find((session) => session.id === current.id()) : undefined);
+  const groups = () =>
+    projectsByName(recent()).map((project) => {
+      const top = project.sessions.slice(0, GROUP_SIZE);
+      const live = project.sessions.find((session) => running(session));
+      if (live && !top.includes(live)) top.push(live);
+      return { project, top, more: project.sessions.length - top.length };
+    });
+  const listed = (session: SessionSummary) =>
+    inView(session) &&
+    (!currentProject.all() || session.pinned || groups().some((group) => group.top.includes(session)));
+  const runningElsewhere = () => {
+    const session = runningSession();
+    return session && !listed(session) ? session : undefined;
+  };
+
+  const choose = (choice: ProjectChoice) => {
+    if ("all" in choice) {
+      currentProject.setAll(true);
+      return;
+    }
+    currentProject.setAll(false);
+    currentProject.set(choice.path);
+    if (!current.home()) return;
+    if (choice.path) void executeCommand("project.openHome", { path: choice.path });
+    else current.startNew();
+  };
+
+  const openFolder = async () => {
+    const picked = await executeCommand<string | null>("session.chooseFolder", {
+      defaultPath: currentProject.folder() || undefined,
+    });
+    if (picked) choose({ path: picked });
+  };
+
+  const onShortcut = (e: KeyboardEvent) => {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    if (e.key === "p" || e.key === "P") {
+      document.querySelector<HTMLButtonElement>(".project-switch")?.click();
+    } else if (e.key === "0") {
+      choose({ all: true });
+    } else if (/^[1-9]$/.test(e.key)) {
+      const project = projects()[Number(e.key) - 1];
+      if (!project?.path) return;
+      choose({ path: project.path });
+    } else return;
+    e.preventDefault();
+  };
+  addEventListener("keydown", onShortcut);
+
   onCleanup(() => {
     clearInterval(clock);
     sub.dispose();
+    removeEventListener("keydown", onShortcut);
   });
-
-  const pinned = () => sessions.latest?.filter((session) => session.pinned) ?? [];
-  const recent = () => sessions.latest?.filter((session) => !session.pinned) ?? [];
-  const projects = () => groupProjects(recent());
-  const shownKeys = () =>
-    openKeys() ??
-    projects()
-      .slice(0, 1)
-      .map((project) => project.key);
-  const isOpen = (project: Project) => shownKeys().includes(project.key);
-  const setOpen = (key: string, open: boolean) => {
-    const keys = shownKeys().filter((item) => item !== key);
-    const next = open ? [...keys, key] : keys;
-    setOpenKeys(next);
-    saveOpenProjects(next);
-  };
-
-  let revealedLastProject = false;
-  createEffect(() => {
-    if (revealedLastProject || !sessions.latest) return;
-    revealedLastProject = true;
-    const key = projectKey(untrack(currentProject.folder));
-    if (!untrack(projects).some((project) => project.key === key)) return;
-    if (!untrack(shownKeys).includes(key)) setOpen(key, true);
-    requestAnimationFrame(() =>
-      document.querySelector(`.project[data-project="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }),
-    );
-  });
-
-  createEffect(
-    on(current.id, (id) => {
-      const session = untrack(() => sessions.latest?.find((item) => item.id === id && !item.pinned));
-      if (session && !untrack(shownKeys).includes(projectKey(session.folder)))
-        setOpen(projectKey(session.folder), true);
-    }),
-  );
 
   const closeSearch = () => {
     setQuery("");
@@ -146,14 +176,18 @@ export function SessionList() {
     },
   ];
 
-  const hasRunning = (project: Project) => project.sessions.some(running);
+  const openHome = (path: string) => void executeCommand("project.openHome", { path });
 
   const removeProject = async (project: Project) => {
-    if (!project.path || hasRunning(project)) return;
+    if (!project.path) return;
     try {
       await executeCommand("project.remove", { path: project.path });
-      if (project.sessions.some((session) => session.id === current.id())) current.startNew();
+      const showing = all().some(
+        (session) => session.id === current.id() && projectKey(session.folder) === project.key,
+      );
+      if (showing || projectKey(current.home()) === project.key) current.startNew();
       mutate((list) => list?.filter((session) => projectKey(session.folder) !== project.key));
+      currentProject.set("");
       await refetch();
     } catch (error) {
       failed(error);
@@ -162,10 +196,16 @@ export function SessionList() {
 
   const projectActions = (project: Project): MenuAction[] => [
     {
-      label: "Remove",
+      label: "Open project home",
+      icon: icon("M2.5 3.5h11v9h-11zM2.5 6h11"),
+      disabledReason: current.busy() ? WAIT : undefined,
+      run: () => openHome(project.path ?? ""),
+    },
+    {
+      label: "Remove from Navarch",
       icon: icon("M4 4l8 8M12 4l-8 8"),
       danger: true,
-      disabledReason: hasRunning(project) ? WAIT : undefined,
+      disabledReason: runningSession() && projectKey(runningSession()!.folder) === project.key ? WAIT : undefined,
       run: () => void removeProject(project),
     },
   ];
@@ -180,12 +220,6 @@ export function SessionList() {
     id: `session:${session.id}`,
     label: `Actions for ${sessionTitle(session)}`,
     actions: actions(session),
-  });
-
-  const projectMenu = (project: Project) => ({
-    id: `project:${project.key}`,
-    label: `Actions for ${project.name}`,
-    actions: projectActions(project),
   });
 
   const isMenuOpen = (id: string) => menu()?.id === id;
@@ -205,6 +239,16 @@ export function SessionList() {
       at: fromKeyboard ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY },
       returnTo: anchor,
     });
+  };
+
+  const onSwitcherMenu = (e: MouseEvent, trigger: HTMLElement) => {
+    const project = selected();
+    if (currentProject.all() || !project.path) return e.preventDefault();
+    openAt(
+      { id: `project:${project.key}`, label: `Actions for ${project.name}`, actions: projectActions(project) },
+      trigger,
+      e,
+    );
   };
 
   const onContextMenu = (session: SessionSummary, e: MouseEvent) => {
@@ -234,7 +278,7 @@ export function SessionList() {
               type="button"
               class="session-row"
               data-session={session().id}
-              aria-current={session().id === current.id() ? "true" : undefined}
+              aria-current={session().id === current.id() && !current.home() ? "true" : undefined}
               disabled={blocked(session())}
               title={blocked(session()) ? WAIT : `${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`}
               onClick={() => current.open(session().id)}
@@ -301,79 +345,34 @@ export function SessionList() {
     );
   };
 
-  const ProjectCard = (props: { project: Project }) => {
-    const project = () => props.project;
-    const listId = () => `project-${project().key || "none"}`;
-    const count = () => `${project().sessions.length} ${project().sessions.length === 1 ? "session" : "sessions"}`;
-    return (
-      <section
-        class="project"
-        data-project={project().key}
-        classList={{ open: isOpen(project()), "menu-open": isMenuOpen(`project:${project().key}`) }}
-      >
-        <div
-          class="project-top"
-          onContextMenu={(e) => {
-            if (!project().path) return;
-            const head = e.currentTarget.querySelector<HTMLElement>(".project-head");
-            if (head) openAt(projectMenu(project()), head, e);
-          }}
-        >
-          <button
-            type="button"
-            class="project-head"
-            aria-expanded={isOpen(project())}
-            aria-controls={listId()}
-            title={project().path ?? undefined}
-            onClick={() => {
-              if (!isOpen(project())) currentProject.set(project().path ?? "");
-              setOpen(project().key, !isOpen(project()));
-            }}
-          >
-            <span class="project-tile" data-tone={project().tone} aria-hidden="true">
-              {project().initials}
-            </span>
-            <span class="project-name">
-              <b>{project().name}</b>
-              <span>{project().parent ? `${project().parent} · ${count()}` : count()}</span>
-            </span>
-            <Show when={!isOpen(project()) && hasRunning(project())}>
-              <Spinner />
-            </Show>
-            <svg class="project-chevron" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M6 4l4 4-4 4" />
-            </svg>
-          </button>
-          <Show when={project().path}>
-            <button
-              type="button"
-              class="project-more"
-              tabindex="-1"
-              aria-label={`More actions for ${project().name}`}
-              aria-haspopup="menu"
-              aria-expanded={isMenuOpen(`project:${project().key}`)}
-              title="More actions"
-              onClick={(e) => openBelow(projectMenu(project()), e.currentTarget)}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
-              </svg>
-            </button>
-          </Show>
-        </div>
-        <Show when={isOpen(project())}>
-          <ul id={listId()} aria-label={project().name}>
-            <For each={project().sessions}>{(session) => <Row session={session} />}</For>
-          </ul>
-        </Show>
-      </section>
-    );
-  };
+  const homeDisabled = () => currentProject.all() || !selected().path;
 
   return (
     <nav class="session-list" aria-label="Sessions">
-      <div class="session-list-head">
-        <h2>Sessions</h2>
+      <ProjectSwitcher
+        projects={projects()}
+        selected={selected()}
+        all={currentProject.all()}
+        sessionCount={shown().length}
+        loose={loose()}
+        runningKey={runningSession() ? projectKey(runningSession()!.folder) : null}
+        onPick={choose}
+        onNewProject={() => void openFolder()}
+        onContextMenu={onSwitcherMenu}
+      />
+      <div class="session-actions">
+        <button
+          type="button"
+          class="session-new"
+          title={current.busy() ? WAIT : "New session"}
+          disabled={current.busy()}
+          onClick={() => current.startNew()}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+          New session
+        </button>
         <button
           type="button"
           class="session-icon-button"
@@ -389,15 +388,16 @@ export function SessionList() {
         </button>
         <button
           type="button"
-          class="session-new"
-          title={current.busy() ? WAIT : "New session"}
-          disabled={current.busy()}
-          onClick={() => current.startNew()}
+          class="session-icon-button"
+          aria-label="Project home"
+          aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
+          title={current.busy() ? WAIT : homeDisabled() ? "Pick a project to open its home" : "Project home"}
+          disabled={homeDisabled() || current.busy()}
+          onClick={() => openHome(selected().path ?? "")}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 3v10M3 8h10" />
+            <path d="M2.5 7 8 2.5 13.5 7M4 6v7.5h8V6" />
           </svg>
-          New
         </button>
       </div>
       <Show when={searchOpen() || query()}>
@@ -408,7 +408,7 @@ export function SessionList() {
           </svg>
           <input
             type="search"
-            placeholder="Search sessions"
+            placeholder="Search every project"
             aria-label="Search sessions"
             value={query()}
             ref={(input) => queueMicrotask(() => input.focus())}
@@ -435,13 +435,27 @@ export function SessionList() {
           </p>
         )}
       </Show>
+      <Show when={runningElsewhere()}>
+        {(session) => (
+          <button type="button" class="session-elsewhere" onClick={() => current.open(session().id)}>
+            <Spinner />
+            <span class="session-elsewhere-text">
+              <b>{sessionTitle(session())}</b>
+              <span>Running in {sessionPlace(session())}</span>
+            </span>
+            <Show when={projectOf(session())}>{(project) => <ProjectTile project={project()} />}</Show>
+          </button>
+        )}
+      </Show>
       <Show when={!searching()} fallback={<SearchResults query={query().trim()} now={now()} wait={WAIT} />}>
         <Show when={!sessions.error} fallback={<p class="session-list-note">{String(sessions.error)}</p>}>
           <Show
-            when={sessions.latest?.length}
+            when={shown().length}
             fallback={
               <Show when={sessions.state === "ready"}>
-                <p class="session-list-note">Your sessions will show up here.</p>
+                <p class="session-list-note">
+                  {all().length ? `No sessions in ${selected().name} yet.` : "Your sessions will show up here."}
+                </p>
               </Show>
             }
           >
@@ -451,7 +465,46 @@ export function SessionList() {
                   <For each={pinned()}>{(session) => <Row session={session} pin />}</For>
                 </ul>
               </Show>
-              <For each={projects()}>{(project) => <ProjectCard project={project} />}</For>
+              <Show
+                when={currentProject.all()}
+                fallback={
+                  <ul class="session-project-list" aria-label={`${selected().name} sessions`}>
+                    <For each={recent()}>{(session) => <Row session={session} />}</For>
+                  </ul>
+                }
+              >
+                <For each={groups()}>
+                  {(group) => (
+                    <section class="session-group" aria-label={group.project.name}>
+                      <button
+                        type="button"
+                        class="session-group-head"
+                        title={`Switch to ${group.project.name}`}
+                        onClick={() => choose({ path: group.project.path ?? "" })}
+                      >
+                        <ProjectTile project={group.project} />
+                        <span class="session-group-name">{group.project.name}</span>
+                        <span class="session-group-count">{group.project.sessions.length}</span>
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <path d="m6 3.5 4.5 4.5L6 12.5" />
+                        </svg>
+                      </button>
+                      <ul>
+                        <For each={group.top}>{(session) => <Row session={session} />}</For>
+                      </ul>
+                      <Show when={group.more > 0}>
+                        <button
+                          type="button"
+                          class="session-group-more"
+                          onClick={() => choose({ path: group.project.path ?? "" })}
+                        >
+                          {group.more} more
+                        </button>
+                      </Show>
+                    </section>
+                  )}
+                </For>
+              </Show>
             </div>
           </Show>
         </Show>

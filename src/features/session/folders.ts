@@ -8,15 +8,17 @@ export const MAX_RECENT = 6;
 export const hasFolder = (folders: string[], path: string) => folders.some((other) => samePath(other, path));
 export const without = (folders: string[], path: string) => folders.filter((other) => !samePath(other, path));
 
+export function shortPath(path: string, home: string) {
+  if (!isWithin(path, home)) return path;
+  const rest = relativePath(path, home);
+  return rest === "." ? "~" : `~\\${rest}`;
+}
+
 export function folderParent(path: string, home: string) {
   const parts = splitPath(path);
   if (parts.length < 2) return "";
   const parent = parts.slice(0, -1).join("\\");
-  if (isWithin(parent, home)) {
-    const rest = relativePath(parent, home);
-    return rest === "." ? "~" : `~\\${rest}`;
-  }
-  return parent.endsWith(":") ? `${parent}\\` : parent;
+  return parent.endsWith(":") ? `${parent}\\` : shortPath(parent, home);
 }
 
 function loadList(key: string): string[] {

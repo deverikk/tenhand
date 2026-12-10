@@ -5,7 +5,7 @@ import { events, executeCommand } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
-import { current } from "./current";
+import { current, type SessionStart } from "./current";
 import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
 import type {
   LoadHistory,
@@ -28,6 +28,7 @@ import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels }
 import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
+import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote } from "./ReadOnlyNote";
 import { UsageMeter } from "./UsageMeter";
 import { nextUsage, type SessionUsage } from "./usage";
@@ -44,13 +45,21 @@ import "./SessionPane.css";
 
 export function CurrentSession() {
   return (
-    <Show when={current.session()} keyed>
-      {(session) => <SessionPane sessionId={session.id} saved={session.saved} />}
+    <Show when={current.home()} keyed fallback={<SessionView />}>
+      {(path) => <ProjectHome path={path} />}
     </Show>
   );
 }
 
-function SessionPane(props: { sessionId: string; saved: boolean }) {
+function SessionView() {
+  return (
+    <Show when={current.session()} keyed>
+      {(session) => <SessionPane sessionId={session.id} saved={session.saved} start={session.start} />}
+    </Show>
+  );
+}
+
+function SessionPane(props: { sessionId: string; saved: boolean; start?: SessionStart }) {
   const { sessionId, saved } = props;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
@@ -163,6 +172,7 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
     homeDir().then(setHome, () => {});
     listModels();
     if (saved) void openSaved();
+    if (props.start) begin(props.start);
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
     } catch {
@@ -324,6 +334,14 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
       sessionFailed(String(error));
     }
   };
+
+  function begin(start: SessionStart) {
+    if (start.mode) followMode(start.mode);
+    if (start.model) setModel(start.model);
+    if (start.effort) setEffort(start.effort);
+    setDraft(start.prompt);
+    void send();
+  }
 
   const answerPermission = async (request: PermissionRequest, reply: PermissionReply) => {
     if (answering()) return;
