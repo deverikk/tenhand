@@ -12,6 +12,7 @@ interface ComposerProps {
   textareaRef?(el: HTMLTextAreaElement): void;
   formRef?(el: HTMLFormElement): void;
   dropHint?: string;
+  placeholder?: string;
 }
 
 export function Composer(props: ComposerProps) {
@@ -44,7 +45,7 @@ export function Composer(props: ComposerProps) {
         ref={textarea}
         rows={1}
         aria-label="Message Claude"
-        placeholder="Message Claude"
+        placeholder={props.placeholder ?? "Message Claude"}
         value={props.value}
         onInput={(e) => props.onInput(e.currentTarget.value)}
         onKeyDown={(e) => {

@@ -1,7 +1,7 @@
+import type { GitStatus } from "./feature";
 import type { SessionSummary } from "./history";
 import { baseName, comparablePath, projectFolder, splitPath } from "./paths";
 
-const OPEN_KEY = "navarch.session.openProjects";
 const TONES = 4;
 
 export interface Project {
@@ -26,10 +26,26 @@ export function projectInitials(name: string) {
   return (letters[0] ?? "?").toUpperCase() + letters.slice(1).toLowerCase();
 }
 
-function projectTone(key: string) {
+export function projectTone(key: string) {
   let hash = 0;
   for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return hash % TONES;
+}
+
+export function projectFor(folder: string | null): Project {
+  const path = projectFolder(folder);
+  const key = projectKey(path);
+  const name = path ? baseName(path) : "Without a project";
+  const parts = path ? splitPath(path) : [];
+  return {
+    key,
+    path,
+    name,
+    parent: parts.length > 1 ? (parts.at(-2) ?? null) : null,
+    initials: path ? projectInitials(name) : "",
+    tone: projectTone(key),
+    sessions: [],
+  };
 }
 
 export function groupProjects(sessions: SessionSummary[]): Project[] {
@@ -39,18 +55,7 @@ export function groupProjects(sessions: SessionSummary[]): Project[] {
     const key = projectKey(session.folder);
     let project = byKey.get(key);
     if (!project) {
-      const folder = projectFolder(session.folder);
-      const name = folder ? baseName(folder) : "No folder";
-      const parts = folder ? splitPath(folder) : [];
-      project = {
-        key,
-        path: folder,
-        name,
-        parent: parts.length > 1 ? (parts.at(-2) ?? null) : null,
-        initials: folder ? projectInitials(name) : "··",
-        tone: projectTone(key),
-        sessions: [],
-      };
+      project = projectFor(session.folder);
       byKey.set(key, project);
     }
     project.sessions.push(session);
@@ -58,13 +63,28 @@ export function groupProjects(sessions: SessionSummary[]): Project[] {
   return [...byKey.values()];
 }
 
-export function loadOpenProjects(): string[] | null {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null");
-    return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : null;
-  } catch {
-    return null;
-  }
+// Sorted by name so the list and its Ctrl 1–9 shortcuts stay put while sessions change.
+const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+
+export function switcherProjects(sessions: SessionSummary[], current: string): Project[] {
+  const projects = groupProjects(sessions).filter((project) => project.path);
+  const key = projectKey(current);
+  if (key && !projects.some((project) => project.key === key)) projects.push(projectFor(current));
+  return projects.sort(byName);
 }
 
-export const saveOpenProjects = (keys: string[]) => localStorage.setItem(OPEN_KEY, JSON.stringify(keys));
+export function projectsByName(sessions: SessionSummary[]): Project[] {
+  const projects = groupProjects(sessions);
+  return [...projects.filter((project) => project.path).sort(byName), ...projects.filter((project) => !project.path)];
+}
+
+export function branchLabel(status: GitStatus) {
+  const ahead = status.ahead ? ` ↑${status.ahead}` : "";
+  const behind = status.behind ? ` ↓${status.behind}` : "";
+  return `${status.branch ?? "Detached HEAD"}${ahead}${behind}`;
+}
+
+export function changesLabel(status: GitStatus) {
+  if (!status.changes) return "Clean";
+  return `${status.changes} uncommitted ${status.changes === 1 ? "file" : "files"}`;
+}

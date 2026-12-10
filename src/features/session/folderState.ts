@@ -11,10 +11,14 @@ import {
   without,
 } from "./folders";
 
+const ALL_KEY = "navarch.session.allProjects";
+
 export const currentProject = createRoot(() => {
   const [folder, setFolder] = createSignal(loadSelectedFolder(loadPinnedFolders()[0] ?? loadRecentFolders()[0] ?? ""));
+  const [all, setAll] = createSignal(localStorage.getItem(ALL_KEY) === "true");
   createEffect(() => saveSelectedFolder(folder()));
-  return { folder, set: setFolder };
+  createEffect(() => localStorage.setItem(ALL_KEY, String(all())));
+  return { folder, set: setFolder, all, setAll };
 });
 
 export function createFolderState() {
