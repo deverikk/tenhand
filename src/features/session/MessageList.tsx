@@ -2,6 +2,7 @@ import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createSignal, For, onMount, Show } from "solid-js";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
+import { perFrame } from "./perFrame";
 import { Thinking } from "./Thinking";
 import { ToolCard } from "./ToolCard";
 import "./MessageList.css";
@@ -25,6 +26,8 @@ interface TurnViewProps {
 }
 
 function TurnView(props: TurnViewProps) {
+  // Rendering markdown on every streamed token grows with the reply's length.
+  const streaming = perFrame(() => props.turn.streaming);
   return (
     <div class="turn" classList={{ enter: props.enter, first: props.first }}>
       <div class="message user">
@@ -44,8 +47,8 @@ function TurnView(props: TurnViewProps) {
             );
           }}
         </For>
-        <Show when={props.turn.streaming}>
-          <Markdown text={props.turn.streaming} />
+        <Show when={streaming()}>
+          <Markdown text={streaming()} />
         </Show>
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
           <p class="meta" role="status">
