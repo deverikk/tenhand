@@ -4,9 +4,9 @@ import { current } from "./current";
 describe("current view", () => {
   it("shows a project's home in place of the session", () => {
     const id = current.id();
-    expect(current.showHome("C:\\code\\Navarch")).toBe(true);
+    current.showHome("C:\\code\\Navarch");
     expect(current.home()).toBe("C:\\code\\Navarch");
-    expect(current.open(id)).toBe(true);
+    current.open(id);
     expect(current.home()).toBeNull();
     expect(current.id()).toBe(id);
   });
@@ -23,13 +23,12 @@ describe("current view", () => {
     });
   });
 
-  it("stays put while a reply runs", () => {
-    const id = current.id();
-    current.setBusy(true);
-    expect(current.showHome("C:\\code\\Navarch")).toBe(false);
-    expect(current.open("other")).toBe(false);
-    expect(current.open(id)).toBe(true);
+  it("keeps the session it is showing when opened again", () => {
+    current.startNew({ prompt: "Write the docs" });
+    const shown = current.session();
+    current.showHome("C:\\code\\Navarch");
+    current.open(shown.id);
+    expect(current.session()).toBe(shown);
     expect(current.home()).toBeNull();
-    current.setBusy(false);
   });
 });

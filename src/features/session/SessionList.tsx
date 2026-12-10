@@ -5,6 +5,7 @@ import { current } from "./current";
 import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
+import { runs } from "./runs";
 import { groupProjects, projectFor, projectKey, projectsByName, switcherProjects, type Project } from "./projects";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import { SearchResults } from "./SessionSearch";
@@ -20,6 +21,13 @@ interface OpenMenu {
 }
 
 const WAIT = "Wait for the reply to finish";
+
+const NeedsYouGlyph = () => (
+  <svg class="session-glyph needs" viewBox="0 0 14 14" aria-hidden="true">
+    <circle cx="7" cy="7" r="5.5" />
+    <path d="M7 4v3.3M7 9.8h.01" />
+  </svg>
+);
 const GROUP_SIZE = 3;
 
 export function SessionList() {
@@ -56,21 +64,19 @@ export function SessionList() {
 
   const projectOf = (session: SessionSummary) =>
     groupProjects(all()).find((project) => project.key === projectKey(session.folder));
-  const runningSession = () => (current.busy() ? all().find((session) => session.id === current.id()) : undefined);
+  const live = (session: SessionSummary) => runs.running(session.id) || runs.needsYou(session.id);
+  const liveSessions = () => all().filter(live);
+  const liveKeys = () => new Set(liveSessions().map((session) => projectKey(session.folder)));
   const groups = () =>
     projectsByName(recent()).map((project) => {
       const top = project.sessions.slice(0, GROUP_SIZE);
-      const live = project.sessions.find((session) => running(session));
-      if (live && !top.includes(live)) top.push(live);
+      for (const session of project.sessions) if (live(session) && !top.includes(session)) top.push(session);
       return { project, top, more: project.sessions.length - top.length };
     });
   const listed = (session: SessionSummary) =>
     inView(session) &&
     (!currentProject.all() || session.pinned || groups().some((group) => group.top.includes(session)));
-  const runningElsewhere = () => {
-    const session = runningSession();
-    return session && !listed(session) ? session : undefined;
-  };
+  const liveElsewhere = () => liveSessions().filter((session) => !listed(session));
 
   const choose = (choice: ProjectChoice) => {
     if ("all" in choice) {
@@ -117,8 +123,8 @@ export function SessionList() {
     setSearchOpen(false);
     searchButton?.focus();
   };
-  const running = (session: SessionSummary) => current.busy() && session.id === current.id();
-  const blocked = (session: SessionSummary) => current.busy() && session.id !== current.id();
+  const running = (session: SessionSummary) => runs.running(session.id);
+  const needsYou = (session: SessionSummary) => runs.needsYou(session.id);
   const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
 
   const failed = (error: unknown) => setProblem(String(error));
@@ -198,14 +204,15 @@ export function SessionList() {
     {
       label: "Open project home",
       icon: icon("M2.5 3.5h11v9h-11zM2.5 6h11"),
-      disabledReason: current.busy() ? WAIT : undefined,
       run: () => openHome(project.path ?? ""),
     },
     {
       label: "Remove from Navarch",
       icon: icon("M4 4l8 8M12 4l-8 8"),
       danger: true,
-      disabledReason: runningSession() && projectKey(runningSession()!.folder) === project.key ? WAIT : undefined,
+      disabledReason: liveSessions().some((session) => running(session) && projectKey(session.folder) === project.key)
+        ? WAIT
+        : undefined,
       run: () => void removeProject(project),
     },
   ];
@@ -279,19 +286,15 @@ export function SessionList() {
               class="session-row"
               data-session={session().id}
               aria-current={session().id === current.id() && !current.home() ? "true" : undefined}
-              aria-disabled={blocked(session()) || undefined}
-              title={
-                blocked(session())
-                  ? `${sessionTitle(session())} · ${WAIT}`
-                  : `${sessionTitle(session())} · ${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`
-              }
-              onClick={() => {
-                if (!blocked(session())) current.open(session().id);
-              }}
+              title={`${sessionTitle(session())} · ${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`}
+              onClick={() => current.open(session().id)}
               onDblClick={() => startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}
             >
               <Switch fallback={<span class="session-glyph" aria-hidden="true" />}>
+                <Match when={needsYou(session())}>
+                  <NeedsYouGlyph />
+                </Match>
                 <Match when={running(session())}>
                   <Spinner />
                 </Match>
@@ -305,6 +308,9 @@ export function SessionList() {
                 </Match>
               </Switch>
               <span class="session-title">{sessionTitle(session())}</span>
+              <Show when={needsYou(session())}>
+                <span class="session-needs">Needs you</span>
+              </Show>
               <Show when={didFail(session()) && !props.pin}>
                 <span class="session-failed">Failed</span>
               </Show>
@@ -361,21 +367,13 @@ export function SessionList() {
         all={currentProject.all()}
         sessionCount={shown().length}
         loose={loose()}
-        runningKey={runningSession() ? projectKey(runningSession()!.folder) : null}
+        liveKeys={liveKeys()}
         onPick={choose}
         onNewProject={() => void openFolder()}
         onContextMenu={onSwitcherMenu}
       />
       <div class="session-actions">
-        <button
-          type="button"
-          class="session-new"
-          title={current.busy() ? WAIT : "New session"}
-          aria-disabled={current.busy() || undefined}
-          onClick={() => {
-            if (!current.busy()) current.startNew();
-          }}
-        >
+        <button type="button" class="session-new" title="New session" onClick={() => current.startNew()}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 3v10M3 8h10" />
           </svg>
@@ -399,10 +397,10 @@ export function SessionList() {
           class="session-icon-button"
           aria-label="Project home"
           aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
-          title={current.busy() ? WAIT : homeDisabled() ? "Pick a project to open its home" : "Project home"}
-          aria-disabled={homeDisabled() || current.busy() || undefined}
+          title={homeDisabled() ? "Pick a project to open its home" : "Project home"}
+          aria-disabled={homeDisabled() || undefined}
           onClick={() => {
-            if (!homeDisabled() && !current.busy()) openHome(selected().path ?? "");
+            if (!homeDisabled()) openHome(selected().path ?? "");
           }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -445,24 +443,28 @@ export function SessionList() {
           </p>
         )}
       </Show>
-      <Show when={runningElsewhere()}>
+      <For each={liveElsewhere()}>
         {(session) => (
           <button
             type="button"
             class="session-elsewhere"
-            title={sessionTitle(session())}
-            onClick={() => current.open(session().id)}
+            title={sessionTitle(session)}
+            onClick={() => current.open(session.id)}
           >
-            <Spinner />
+            <Show when={needsYou(session)} fallback={<Spinner />}>
+              <NeedsYouGlyph />
+            </Show>
             <span class="session-elsewhere-text">
-              <b>{sessionTitle(session())}</b>
-              <span>Running in {sessionPlace(session())}</span>
+              <b>{sessionTitle(session)}</b>
+              <span>
+                {needsYou(session) ? "Needs you" : "Running"} in {sessionPlace(session)}
+              </span>
             </span>
-            <Show when={projectOf(session())}>{(project) => <ProjectTile project={project()} />}</Show>
+            <Show when={projectOf(session)}>{(project) => <ProjectTile project={project()} />}</Show>
           </button>
         )}
-      </Show>
-      <Show when={!searching()} fallback={<SearchResults query={query().trim()} now={now()} wait={WAIT} />}>
+      </For>
+      <Show when={!searching()} fallback={<SearchResults query={query().trim()} now={now()} />}>
         <Show when={!sessions.error} fallback={<p class="session-list-note">{String(sessions.error)}</p>}>
           <Show
             when={shown().length}

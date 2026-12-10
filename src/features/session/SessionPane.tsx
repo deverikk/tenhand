@@ -1,6 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Banner, type Notice } from "./Banner";
@@ -22,7 +21,7 @@ import { FolderMenu } from "./FolderMenu";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
-import { applyMessage, finishTurn, newTurn, turnsFromHistory, type Turn, type TurnStatus } from "./messages";
+import { turnsFromHistory } from "./messages";
 import { ModeMenu } from "./ModeMenu";
 import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, modeLabel } from "./modes";
@@ -31,7 +30,7 @@ import { PermissionPrompt } from "./PermissionPrompt";
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote } from "./ReadOnlyNote";
 import { UsageMeter } from "./UsageMeter";
-import { nextUsage, type SessionUsage } from "./usage";
+import { runs } from "./runs";
 import type {
   ModelOption,
   PermissionMode,
@@ -70,45 +69,49 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const folders = createFolderState();
   const [draft, setDraft] = createSignal("");
   const [home, setHome] = createSignal("");
-  const [hasHistory, setHasHistory] = createSignal(false);
-  const [workingIn, setWorkingIn] = createSignal("");
-  const [turns, setTurns] = createStore<Turn[]>([]);
-  const [stopping, setStopping] = createSignal(false);
-  const [notice, setNotice] = createSignal<Notice | null>(null);
-  const [permissions, setPermissions] = createSignal<PermissionRequest[]>([]);
-  const [answering, setAnswering] = createSignal(false);
+  const [savedCwd, setSavedCwd] = createSignal("");
+  const [sidecarNotice, setSidecarNotice] = createSignal<Notice | null>(null);
   const [mode, setMode] = createSignal<PermissionMode>("default");
   const [modeKnown, setModeKnown] = createSignal(false);
   const [models, setModels] = createSignal<ModelOption[]>(loadSavedModels());
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
-  const [usage, setUsage] = createSignal<SessionUsage | null>(null);
   const [opened, setOpened] = createSignal<OpenedSession | null>(null);
-  const [loading, setLoading] = createSignal(saved);
+  const live = !!runs.get(sessionId)?.turns.length;
+  const [loading, setLoading] = createSignal(saved && !live);
   const [readOnly, setReadOnly] = createSignal(false);
-  const [startedIn, setStartedIn] = createSignal<string | null>(null);
+  const run = () => runs.get(sessionId);
+  const turns = () => run()?.turns ?? [];
+  const hasHistory = () => run()?.hasHistory ?? false;
+  const workingIn = () => run()?.workingIn || savedCwd();
+  const stopping = () => run()?.stopping ?? false;
+  const permissions = (): PermissionRequest[] => run()?.permissions ?? [];
+  const answering = () => run()?.answering ?? false;
+  const usage = () => run()?.usage ?? null;
+  const notice = () => sidecarNotice() ?? run()?.notice ?? null;
   const levels = () => effortLevels(models(), model() ?? "default");
-  const running = () => turns.at(-1)?.status === "running";
+  const running = () => runs.running(sessionId);
   const locked = () => saved || hasHistory() || running();
-  const folder = () => (saved ? (opened()?.folder ?? "") : (startedIn() ?? folders.folder()));
+  const folder = () => run()?.folder ?? (saved ? (opened()?.folder ?? "") : folders.folder());
   const sessionPath = () => workingIn() || folder();
 
-  createEffect(() => current.setBusy(running()));
-  onCleanup(() => current.setBusy(false));
+  createEffect(
+    on(
+      () => run()?.mode,
+      (reported) => reported && followMode(reported),
+    ),
+  );
+  createEffect(
+    on(
+      () => run()?.model,
+      (reported) => reported && setModel((chosen) => matchModel(models(), chosen, reported)),
+    ),
+  );
 
-  const updateLast = (change: (turn: Turn) => void) =>
-    setTurns(
-      produce((all) => {
-        const last = all.at(-1);
-        if (last) change(last);
-      }),
-    );
-
-  const finish = (status: TurnStatus, detail?: string) => {
-    setStopping(false);
-    setPermissions([]);
-    setAnswering(false);
-    updateLast((turn) => finishTurn(turn, status, detail));
+  const setNotice = (next: Notice | null) => {
+    if (next?.source === "sidecar") return setSidecarNotice(next);
+    if (!next && sidecarNotice()) return setSidecarNotice(null);
+    runs.setNotice(sessionId, next);
   };
 
   const reconnecting = (): Notice => ({
@@ -124,7 +127,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     action: { label: "Retry", run: retry },
   });
 
-  const sessionFailed = (message: string) => setNotice({ source: "session", tone: "error", message });
+  const sessionFailed = (message: string) => runs.setNotice(sessionId, { source: "session", tone: "error", message });
 
   async function retry() {
     setNotice(reconnecting());
@@ -143,9 +146,10 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       setOpened(session);
       currentProject.set(projectFolder(session.folder) ?? "");
       setReadOnly(session.imported);
-      setWorkingIn(session.cwd);
+      setSavedCwd(session.cwd);
       setModel(session.model);
       setEffort(session.effort ?? DEFAULT_EFFORT);
+      if (live) return;
       await executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory);
     } catch (error) {
       setLoading(false);
@@ -155,12 +159,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   function showHistory(history: SessionMessage[]) {
     const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null);
-    setTurns(restored);
-    setHasHistory(restored.length > 0);
+    runs.restore(sessionId, restored);
     setLoading(false);
     scroll.jumpToEnd();
     if (!restored.length) {
-      setNotice({
+      runs.setNotice(sessionId, {
         source: "session",
         tone: "info",
         message: "Couldn't find this session's messages, so your next prompt starts it over.",
@@ -172,6 +175,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     homeDir().then(setHome, () => {});
     listModels();
     if (saved) void openSaved();
+    if (live) scroll.jumpToEnd();
     if (props.start) begin(props.start);
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
@@ -188,7 +192,6 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       setModels(event.payload.models);
       saveModels(event.payload.models);
     } else if (event.type === "sidecar.exited") {
-      finish("failed", "The connection to Claude Code was lost");
       setNotice(event.payload.restarting ? reconnecting() : disconnected(event.payload.error));
     } else if (event.type === "error") {
       const { command, message } = event.payload;
@@ -206,37 +209,8 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         setLoading(false);
         return sessionFailed(`Couldn't load this session's messages: ${message}`);
       }
-      if (command.type !== "session.start") return;
-      const text = message || "Claude Code could not start this reply.";
-      finish("failed", text);
-      sessionFailed(text);
     } else if (event.type === "session.history" && event.payload.sessionId === sessionId) {
       showHistory(event.payload.messages);
-    } else if (event.type === "session.message" && event.payload.sessionId === sessionId) {
-      const { message } = event.payload;
-      setHasHistory(true);
-      if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
-      if (message.type === "system" && message.subtype === "init") {
-        setWorkingIn(message.cwd);
-        followMode(message.permissionMode);
-        setModel((current) => matchModel(models(), current, message.model));
-      } else if (message.type === "system" && message.subtype === "status" && message.permissionMode) {
-        followMode(message.permissionMode);
-      } else {
-        if (message.type === "result") setUsage((current) => nextUsage(current, message));
-        updateLast((turn) => applyMessage(turn, message, workingIn()));
-      }
-    } else if (event.type === "permission.requested" && event.payload.sessionId === sessionId) {
-      setPermissions((queue) => [...queue, event.payload]);
-    } else if (event.type === "permission.settled" && event.payload.sessionId === sessionId) {
-      const { requestId } = event.payload;
-      if (permissions()[0]?.requestId === requestId) setAnswering(false);
-      setPermissions((queue) => queue.filter((request) => request.requestId !== requestId));
-    } else if (event.type === "session.ended" && event.payload.sessionId === sessionId) {
-      const { reason, error } = event.payload;
-      if (reason === "stopped") finish("stopped", "Stopped");
-      else finish(reason === "failed" ? "failed" : "done", error);
-      if (reason === "failed") sessionFailed(error ?? "Claude Code stopped with an error.");
     }
   });
   onCleanup(() => sub.dispose());
@@ -311,27 +285,25 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
     const dockTop = dock?.getBoundingClientRect().top;
     fadeOutCopy(intro);
-    setTurns(turns.length, newTurn(prompt));
+    const resume = hasHistory();
+    runs.begin(sessionId, prompt, folder());
     setDraft("");
-    if (notice()?.source === "session") setNotice(null);
     slideFrom(dock, dockTop);
     scroll.jumpToEnd();
 
     const current = mode();
-    if (startedIn() === null) setStartedIn(folders.folder());
     try {
       await executeCommand("session.start", {
         sessionId,
         cwd: folder() || null,
         prompt,
-        resume: hasHistory(),
+        resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
         model: model() ?? undefined,
         effort: effortLevel(effort()) ?? undefined,
       } satisfies StartSession);
     } catch (error) {
-      finish("failed", String(error));
-      sessionFailed(String(error));
+      runs.fail(sessionId, String(error));
     }
   };
 
@@ -345,7 +317,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const answerPermission = async (request: PermissionRequest, reply: PermissionReply) => {
     if (answering()) return;
-    setAnswering(true);
+    runs.setAnswering(sessionId, true);
     try {
       await executeCommand("session.respondPermission", {
         sessionId,
@@ -353,7 +325,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         ...reply,
       } satisfies RespondPermission);
     } catch (error) {
-      setAnswering(false);
+      runs.setAnswering(sessionId, false);
       sessionFailed(`Couldn't send your answer to Claude Code: ${String(error)}`);
     }
   };
@@ -365,32 +337,32 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const stop = async () => {
     if (!running() || stopping()) return;
-    setStopping(true);
+    runs.setStopping(sessionId, true);
     try {
       await executeCommand("session.stop", { sessionId } satisfies StopSession);
     } catch {
-      setStopping(false);
+      runs.setStopping(sessionId, false);
     }
   };
 
   return (
-    <section class="session" classList={{ empty: !turns.length }}>
+    <section class="session" classList={{ empty: !turns().length }}>
       <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
         <div class="column">
           <Show
-            when={turns.length}
+            when={turns().length}
             fallback={
               <h1 class="intro" classList={{ loading: loading() }} ref={intro}>
                 {loading() ? "Loading this session…" : "What should Claude work on?"}
               </h1>
             }
           >
-            <MessageList turns={turns} scroller={scroll.scroller} onLayout={scroll.followEnd} />
+            <MessageList turns={turns()} scroller={scroll.scroller} onLayout={scroll.followEnd} />
           </Show>
         </div>
       </div>
       <div class="dock" ref={dock}>
-        <Show when={turns.length && !scroll.pinned()}>
+        <Show when={turns().length && !scroll.pinned()}>
           <button type="button" class="jump" onClick={scroll.jumpToEnd}>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 6l4 4 4-4" />

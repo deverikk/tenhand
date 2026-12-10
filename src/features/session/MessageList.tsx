@@ -1,5 +1,5 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
 import { Thinking } from "./Thinking";
@@ -73,12 +73,16 @@ export function MessageList(props: MessageListProps) {
   const seen = new Set<string>();
   const [expanded, setExpanded] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const toggle = (id: string, open: boolean) => setExpanded((current) => new Map(current).set(id, open));
+  // A list created with turns already in it (returning to a live session) is built before the pane
+  // is on screen; measured then, the scroller is 0×0 and no rows would ever render.
+  const [mounted, setMounted] = createSignal(false);
+  onMount(() => setMounted(true));
 
   const virtualizer = createVirtualizer({
     get count() {
       return props.turns.length;
     },
-    getScrollElement: () => props.scroller() ?? null,
+    getScrollElement: () => (mounted() && props.scroller()) || null,
     getItemKey: (index) => props.turns[index]?.id ?? index,
     estimateSize: () => ESTIMATED_TURN_HEIGHT,
     overscan: 3,

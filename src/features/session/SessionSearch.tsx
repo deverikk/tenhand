@@ -9,7 +9,7 @@ function Marks(props: { text: string }) {
   return <For each={markedParts(props.text)}>{(part) => (part.match ? <mark>{part.text}</mark> : part.text)}</For>;
 }
 
-export function SearchResults(props: { query: string; now: number; wait: string }) {
+export function SearchResults(props: { query: string; now: number }) {
   const [settled, setSettled] = createSignal(props.query);
   let timer: number | undefined;
   createEffect(
@@ -25,7 +25,6 @@ export function SearchResults(props: { query: string; now: number; wait: string 
   onCleanup(() => clearTimeout(timer));
 
   const [hits] = createResource(settled, (query) => executeCommand<SearchHit[]>("session.search", { query }));
-  const blocked = (hit: SearchHit) => current.busy() && hit.id !== current.id();
 
   return (
     <div class="session-scroll">
@@ -47,8 +46,6 @@ export function SearchResults(props: { query: string; now: number; wait: string 
                     class="session-row session-hit"
                     data-session={hit.id}
                     aria-current={hit.id === current.id() ? "true" : undefined}
-                    disabled={blocked(hit)}
-                    title={blocked(hit) ? props.wait : undefined}
                     onClick={() => current.open(hit.id)}
                   >
                     <span class="session-title">

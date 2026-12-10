@@ -47,7 +47,7 @@ export function ProjectSwitcher(props: {
   all: boolean;
   sessionCount: number;
   loose: number;
-  runningKey: string | null;
+  liveKeys: Set<string>;
   onPick(choice: ProjectChoice): void;
   onNewProject(): void;
   onContextMenu(e: MouseEvent, trigger: HTMLElement): void;
@@ -216,7 +216,7 @@ export function ProjectSwitcher(props: {
                         <span class="switch-name" title={project().path ?? undefined}>
                           {project().name}
                         </span>
-                        <Show when={props.runningKey === project().key}>
+                        <Show when={props.liveKeys.has(project().key)}>
                           <Spinner />
                         </Show>
                         <Check on={selectedKey() === project().key} />

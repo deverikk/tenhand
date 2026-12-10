@@ -1,0 +1,101 @@
+import { createRoot } from "solid-js";
+import { describe, expect, it } from "vitest";
+import { current } from "./current";
+import type { ChannelEvent } from "./feature";
+import { createRuns } from "./runs";
+
+// Test events carry only the fields the store reads.
+const event = (type: string, payload: object) => ({ type, payload }) as ChannelEvent;
+const message = (sessionId: string, body: object) => event("session.message", { sessionId, message: body });
+const textDelta = (sessionId: string, text: string) =>
+  message(sessionId, {
+    type: "stream_event",
+    event: { type: "content_block_delta", delta: { type: "text_delta", text } },
+  });
+const asking = (sessionId: string, requestId: string) =>
+  event("permission.requested", { sessionId, requestId, toolName: "Bash", input: { command: "npm test" } });
+
+const setup = () => createRoot(createRuns);
+
+describe("session runs", () => {
+  it("keeps streaming a session that isn't shown", () => {
+    const runs = setup();
+    runs.begin("a", "Refactor the store", "C:\\code\\app");
+    current.startNew();
+
+    runs.handle(
+      message("a", { type: "system", subtype: "init", cwd: "C:\\code\\app", permissionMode: "plan", model: "opus" }),
+    );
+    runs.handle(textDelta("a", "Working"));
+    runs.handle(textDelta("a", " on it"));
+
+    const run = runs.get("a")!;
+    expect(runs.running("a")).toBe(true);
+    expect(run.turns[0].streaming).toBe("Working on it");
+    expect(run).toMatchObject({ workingIn: "C:\\code\\app", mode: "plan", model: "opus", hasHistory: true });
+  });
+
+  it("keeps a permission prompt waiting until it is answered", () => {
+    const runs = setup();
+    runs.begin("a", "Run the tests", null);
+    runs.handle(asking("a", "r1"));
+
+    current.startNew();
+    runs.begin("b", "Something else", null);
+    runs.handle(asking("b", "r2"));
+    current.open("a");
+
+    expect(runs.needsYou("a")).toBe(true);
+    expect(runs.get("a")!.permissions.map((request) => request.requestId)).toEqual(["r1"]);
+
+    runs.setAnswering("a", true);
+    runs.handle(event("permission.settled", { sessionId: "a", requestId: "r1" }));
+    expect(runs.needsYou("a")).toBe(false);
+    expect(runs.get("a")!.answering).toBe(false);
+    expect(runs.needsYou("b")).toBe(true);
+  });
+
+  it("finishes the run and clears its prompts when it ends", () => {
+    const runs = setup();
+    runs.begin("a", "Run the tests", null);
+    runs.handle(asking("a", "r1"));
+    runs.setStopping("a", true);
+    runs.handle(event("session.ended", { sessionId: "a", reason: "stopped" }));
+
+    const run = runs.get("a")!;
+    expect(runs.running("a")).toBe(false);
+    expect(run).toMatchObject({ stopping: false, permissions: [] });
+    expect(run.turns[0]).toMatchObject({ status: "stopped", detail: "Stopped" });
+  });
+
+  it("fails every live run when the connection drops", () => {
+    const runs = setup();
+    runs.begin("a", "One", null);
+    runs.begin("b", "Two", null);
+    runs.handle(event("sidecar.exited", { restarting: true }));
+
+    expect(runs.running("a")).toBe(false);
+    expect(runs.get("b")!.turns[0].status).toBe("failed");
+  });
+
+  it("reports a reply that couldn't start on its own session", () => {
+    const runs = setup();
+    runs.begin("a", "One", null);
+    runs.begin("b", "Two", null);
+    runs.handle(event("error", { message: "No such folder", command: { type: "session.start", sessionId: "b" } }));
+
+    expect(runs.running("a")).toBe(true);
+    expect(runs.get("b")!.turns[0].status).toBe("failed");
+    expect(runs.get("b")!.notice).toMatchObject({ tone: "error", message: "No such folder" });
+  });
+
+  it("keeps a running session when asked to forget it", () => {
+    const runs = setup();
+    runs.begin("a", "One", null);
+    runs.forget("a");
+    expect(runs.get("a")).toBeDefined();
+    runs.handle(event("session.ended", { sessionId: "a", reason: "done" }));
+    runs.forget("a");
+    expect(runs.get("a")).toBeUndefined();
+  });
+});
