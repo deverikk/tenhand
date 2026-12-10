@@ -98,18 +98,27 @@ async function readHead(path: string): Promise<string> {
   }
 }
 
+// Enough to keep the disk busy without running into the open-file limit on a long history.
+const OPEN_AT_ONCE = 16;
+
+export async function eachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
 export async function inspectSessions(
   sessions: { sessionId: string; cwd?: string }[],
 ): Promise<Map<string, Inspected>> {
   const paths = await transcriptPaths();
   const inspected = new Map<string, Inspected>();
-  await Promise.all(
-    sessions.map(async ({ sessionId, cwd }) => {
-      const path = paths.get(sessionId);
-      const head = path ? await readHead(path).catch(() => "") : "";
-      const folder = cwd || (path ? await transcriptCwd(path) : undefined);
-      inspected.set(sessionId, { spawned: startedBySession(head) || inAgentScratch(folder), cwd: folder });
-    }),
-  );
+  await eachLimited(sessions, OPEN_AT_ONCE, async ({ sessionId, cwd }) => {
+    const path = paths.get(sessionId);
+    const head = path ? await readHead(path).catch(() => "") : "";
+    const folder = cwd || (path ? await transcriptCwd(path) : undefined);
+    inspected.set(sessionId, { spawned: startedBySession(head) || inAgentScratch(folder), cwd: folder });
+  });
   return inspected;
 }

@@ -3,7 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { inAgentScratch, inspectSessions, startedBySession, transcriptCwd, windowsPath } from "./inspect.ts";
+import {
+  eachLimited,
+  inAgentScratch,
+  inspectSessions,
+  startedBySession,
+  transcriptCwd,
+  windowsPath,
+} from "./inspect.ts";
 
 const derived = (via: string) =>
   JSON.stringify({
@@ -114,5 +121,29 @@ describe("inAgentScratch", () => {
     assert.equal(inAgentScratch("C:\\Users\\me\\AppData\\Local\\Temp\\claude-notes", temp), false);
     assert.equal(inAgentScratch("C:\\Users\\me\\Documents\\claude", temp), false);
     assert.equal(inAgentScratch(undefined, temp), false);
+  });
+});
+
+describe("eachLimited", () => {
+  it("works through every item with no more than the limit at once", async () => {
+    let open = 0;
+    let most = 0;
+    const done: number[] = [];
+    await eachLimited([1, 2, 3, 4, 5, 6, 7], 3, async (item) => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, item % 3));
+      done.push(item);
+      open -= 1;
+    });
+    assert.equal(most, 3);
+    assert.deepEqual(
+      done.toSorted((a, b) => a - b),
+      [1, 2, 3, 4, 5, 6, 7],
+    );
+  });
+
+  it("does nothing for an empty list", async () => {
+    await eachLimited([], 3, async () => assert.fail("no work expected"));
   });
 });
