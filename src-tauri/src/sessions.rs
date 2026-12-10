@@ -110,6 +110,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
             "SELECT id, title, folder, outcome, pinned, updated_at FROM sessions
+             WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
         .query_map([], |row| {

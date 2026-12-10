@@ -103,6 +103,7 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
                     sessions.updated_at
              FROM session_text JOIN sessions ON sessions.id = session_text.session_id
              WHERE session_text MATCH ?1
+               AND NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(sessions.folder))
              ORDER BY bm25(session_text, 0, 5, 1)
              LIMIT ?4",
         )?

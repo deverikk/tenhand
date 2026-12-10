@@ -1,5 +1,6 @@
 mod db;
 mod folders;
+mod projects;
 mod search;
 mod sessions;
 mod sidecar;
@@ -15,6 +16,7 @@ pub fn run() {
         .manage(sidecar::Sidecar::default())
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
+            projects::remove_project,
             sessions::list_sessions,
             search::search_sessions,
             sidecar::start_session,

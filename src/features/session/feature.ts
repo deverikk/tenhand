@@ -167,6 +167,12 @@ export const sessionFeature: Feature = {
       run: ({ query }: { query: string }) => invoke<SearchHit[]>("search_sessions", { query }),
     });
     ctx.registerCommand({
+      id: "project.remove",
+      title: "Remove a project from Navarch",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke("remove_project", { path }),
+    });
+    ctx.registerCommand({
       id: "session.new",
       title: "New session",
       category: "Session",

@@ -9,7 +9,9 @@ import { Spinner } from "../../ui/Spinner";
 import "./SessionList.css";
 
 interface OpenMenu {
-  session: SessionSummary;
+  id: string;
+  label: string;
+  actions: MenuAction[];
   at: { x: number; y: number };
   returnTo: HTMLElement;
   trigger?: HTMLElement;
@@ -131,29 +133,70 @@ export function SessionList() {
     },
   ];
 
+  const hasRunning = (project: Project) => project.sessions.some(running);
+
+  const removeProject = async (project: Project) => {
+    if (!project.path || hasRunning(project)) return;
+    try {
+      await executeCommand("project.remove", { path: project.path });
+      if (project.sessions.some((session) => session.id === current.id())) current.startNew();
+      mutate((list) => list?.filter((session) => projectKey(session.folder) !== project.key));
+      await refetch();
+    } catch (error) {
+      failed(error);
+    }
+  };
+
+  const projectActions = (project: Project): MenuAction[] => [
+    {
+      label: "Remove",
+      icon: icon("M4 4l8 8M12 4l-8 8"),
+      danger: true,
+      disabledReason: hasRunning(project) ? WAIT : undefined,
+      run: () => void removeProject(project),
+    },
+  ];
+
   const closeMenu = (refocus: boolean) => {
     const open = menu();
     setMenu(null);
     if (refocus) open?.returnTo.focus();
   };
 
-  const openBelow = (session: SessionSummary, button: HTMLElement) => {
-    if (menu()?.session.id === session.id) return closeMenu(false);
+  const sessionMenu = (session: SessionSummary) => ({
+    id: `session:${session.id}`,
+    label: `Actions for ${sessionTitle(session)}`,
+    actions: actions(session),
+  });
+
+  const projectMenu = (project: Project) => ({
+    id: `project:${project.key}`,
+    label: `Actions for ${project.name}`,
+    actions: projectActions(project),
+  });
+
+  const isMenuOpen = (id: string) => menu()?.id === id;
+
+  const openBelow = (content: Omit<OpenMenu, "at" | "returnTo" | "trigger">, button: HTMLElement) => {
+    if (isMenuOpen(content.id)) return closeMenu(false);
     const box = button.getBoundingClientRect();
-    setMenu({ session, at: { x: box.left, y: box.bottom + 4 }, returnTo: button, trigger: button });
+    setMenu({ ...content, at: { x: box.left, y: box.bottom + 4 }, returnTo: button, trigger: button });
+  };
+
+  const openAt = (content: Omit<OpenMenu, "at" | "returnTo" | "trigger">, anchor: HTMLElement, e: MouseEvent) => {
+    e.preventDefault();
+    const fromKeyboard = e.clientX === 0 && e.clientY === 0;
+    const box = anchor.getBoundingClientRect();
+    setMenu({
+      ...content,
+      at: fromKeyboard ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY },
+      returnTo: anchor,
+    });
   };
 
   const onContextMenu = (session: SessionSummary, e: MouseEvent) => {
-    e.preventDefault();
     const row = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".session-row");
-    if (!row) return;
-    const fromKeyboard = e.clientX === 0 && e.clientY === 0;
-    const box = row.getBoundingClientRect();
-    setMenu({
-      session,
-      at: fromKeyboard ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY },
-      returnTo: row,
-    });
+    if (row) openAt(sessionMenu(session), row, e);
   };
 
   const onRowKeyDown = (session: SessionSummary, e: KeyboardEvent) => {
@@ -168,7 +211,7 @@ export function SessionList() {
     return (
       <li
         class="session-item"
-        classList={{ "menu-open": menu()?.session.id === session().id, pin: props.pin }}
+        classList={{ "menu-open": isMenuOpen(`session:${session().id}`), pin: props.pin }}
         onContextMenu={(e) => onContextMenu(session(), e)}
       >
         <Show
@@ -232,9 +275,9 @@ export function SessionList() {
             tabindex="-1"
             aria-label={`More actions for ${sessionTitle(session())}`}
             aria-haspopup="menu"
-            aria-expanded={menu()?.session.id === session().id}
+            aria-expanded={isMenuOpen(`session:${session().id}`)}
             title="More actions"
-            onClick={(e) => openBelow(session(), e.currentTarget)}
+            onClick={(e) => openBelow(sessionMenu(session()), e.currentTarget)}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
@@ -250,29 +293,58 @@ export function SessionList() {
     const listId = () => `project-${project().key || "none"}`;
     const count = () => `${project().sessions.length} ${project().sessions.length === 1 ? "session" : "sessions"}`;
     return (
-      <section class="project" classList={{ open: isOpen(project()) }}>
-        <button
-          type="button"
-          class="project-head"
-          aria-expanded={isOpen(project())}
-          aria-controls={listId()}
-          title={project().key ? (project().sessions[0]?.folder ?? undefined) : undefined}
-          onClick={() => setOpen(project().key, !isOpen(project()))}
+      <section
+        class="project"
+        data-project={project().key}
+        classList={{ open: isOpen(project()), "menu-open": isMenuOpen(`project:${project().key}`) }}
+      >
+        <div
+          class="project-top"
+          onContextMenu={(e) => {
+            if (!project().path) return;
+            const head = e.currentTarget.querySelector<HTMLElement>(".project-head");
+            if (head) openAt(projectMenu(project()), head, e);
+          }}
         >
-          <span class="project-tile" data-tone={project().tone} aria-hidden="true">
-            {project().initials}
-          </span>
-          <span class="project-name">
-            <b>{project().name}</b>
-            <span>{project().parent ? `${project().parent} · ${count()}` : count()}</span>
-          </span>
-          <Show when={!isOpen(project()) && project().sessions.some(running)}>
-            <Spinner />
+          <button
+            type="button"
+            class="project-head"
+            aria-expanded={isOpen(project())}
+            aria-controls={listId()}
+            title={project().path ?? undefined}
+            onClick={() => setOpen(project().key, !isOpen(project()))}
+          >
+            <span class="project-tile" data-tone={project().tone} aria-hidden="true">
+              {project().initials}
+            </span>
+            <span class="project-name">
+              <b>{project().name}</b>
+              <span>{project().parent ? `${project().parent} · ${count()}` : count()}</span>
+            </span>
+            <Show when={!isOpen(project()) && hasRunning(project())}>
+              <Spinner />
+            </Show>
+            <svg class="project-chevron" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M6 4l4 4-4 4" />
+            </svg>
+          </button>
+          <Show when={project().path}>
+            <button
+              type="button"
+              class="project-more"
+              tabindex="-1"
+              aria-label={`More actions for ${project().name}`}
+              aria-haspopup="menu"
+              aria-expanded={isMenuOpen(`project:${project().key}`)}
+              title="More actions"
+              onClick={(e) => openBelow(projectMenu(project()), e.currentTarget)}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
+              </svg>
+            </button>
           </Show>
-          <svg class="project-chevron" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M6 4l4 4-4 4" />
-          </svg>
-        </button>
+        </div>
         <Show when={isOpen(project())}>
           <ul id={listId()} aria-label={project().name}>
             <For each={project().sessions}>{(session) => <Row session={session} />}</For>
@@ -371,10 +443,10 @@ export function SessionList() {
       <Show when={menu()}>
         {(open) => (
           <SessionMenu
-            label={`Actions for ${sessionTitle(open().session)}`}
+            label={open().label}
             at={open().at}
             trigger={open().trigger}
-            actions={actions(open().session)}
+            actions={open().actions}
             onClose={closeMenu}
           />
         )}
