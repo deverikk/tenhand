@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { createRoot } from "solid-js";
 import { executeCommand, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
-import { finishedToast, newRun, permissionToast, track, type Run, type ToastText } from "./toasts";
+import { createInAppToasts, type InAppToast } from "./inApp";
+import { ToastStack } from "./ToastStack";
+import { finishedToast, newRun, permissionToast, toastPlace, track, type Run, type ToastText } from "./toasts";
 
 type Session = Pick<SessionSummary, "title" | "folder">;
 
@@ -10,22 +13,43 @@ export const notificationsFeature: Feature = {
   id: "notifications",
   activate(ctx) {
     const runs = new Map<string, Run>();
+    const inApp = createRoot((dispose) => {
+      ctx.track(toDisposable(dispose));
+      return createInAppToasts();
+    });
+    const open = (sessionId: string) => executeCommand("session.show", { sessionId });
 
-    function notify(sessionId: string, text: (session: Session) => ToastText) {
-      // While Navarch is in front the session's own view already shows what happened.
-      if (document.hasFocus()) return;
-      executeCommand<SessionSummary[]>("session.list")
-        .then((sessions) => {
-          const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
-          return invoke("show_toast", { toast: { sessionId, ...text(session) } });
-        })
-        .catch((error) => console.error("[notifications] could not show a toast", error));
+    async function notify(
+      sessionId: string,
+      kind: InAppToast["kind"],
+      text: (session: Session) => ToastText,
+      requestId?: string,
+    ) {
+      const viewing = await executeCommand<string | null>("session.viewing");
+      const place = toastPlace(sessionId, document.hasFocus(), viewing);
+      if (place === "none") return;
+      const sessions = await executeCommand<SessionSummary[]>("session.list");
+      const toast = text(sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null });
+      if (place === "app") inApp.add({ ...toast, sessionId, kind, requestId });
+      else await invoke("show_toast", { toast: { sessionId, ...toast } });
     }
 
-    const opened = listen<string>("notifications://open", ({ payload: sessionId }) =>
-      executeCommand("session.show", { sessionId }),
-    );
+    const report = (shown: Promise<void>) =>
+      shown.catch((error) => console.error("[notifications] could not show a toast", error));
+
+    ctx.registerOverlay({
+      id: "notifications.toasts",
+      component: () => ToastStack({ toasts: inApp, onOpen: (toast) => open(toast.sessionId) }),
+    });
+
+    const opened = listen<string>("notifications://open", ({ payload: sessionId }) => open(sessionId));
     ctx.track(toDisposable(() => void opened.then((stop) => stop())));
+
+    ctx.track(
+      ctx.events.on("session.viewed", ({ payload: { sessionId } }) => {
+        if (sessionId) inApp.forSession(sessionId);
+      }),
+    );
 
     ctx.track(
       ctx.events.on("sidecar.event", ({ payload: event }) => {
@@ -40,15 +64,25 @@ export const notificationsFeature: Feature = {
           }
           case "permission.requested": {
             const request = event.payload;
-            notify(request.sessionId, (session) => permissionToast(session, request));
+            report(
+              notify(
+                request.sessionId,
+                "permission",
+                (session) => permissionToast(session, request),
+                request.requestId,
+              ),
+            );
             break;
           }
+          case "permission.settled":
+            inApp.answered(event.payload.requestId);
+            break;
           case "session.ended": {
-            const run = runs.get(event.payload.sessionId);
-            runs.delete(event.payload.sessionId);
-            if (run && event.payload.reason === "completed") {
-              notify(event.payload.sessionId, (session) => finishedToast(session, run));
-            }
+            const { sessionId, reason } = event.payload;
+            const run = runs.get(sessionId);
+            runs.delete(sessionId);
+            inApp.ended(sessionId);
+            if (run && reason === "completed") report(notify(sessionId, "finished", (s) => finishedToast(s, run)));
             break;
           }
           case "sidecar.exited":
