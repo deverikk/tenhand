@@ -300,6 +300,16 @@ pub fn ended(
     Ok(updated > 0)
 }
 
+// For runs cut off before Claude Code said how they ended, because the bridge or Navarch went away.
+// Their last activity is unknown, so they keep their place in the list.
+pub fn interrupted(connection: &Connection, outcome: &str) -> rusqlite::Result<bool> {
+    let updated = connection.execute(
+        "UPDATE sessions SET outcome = ?1 WHERE outcome IS NULL AND imported = 0",
+        [outcome],
+    )?;
+    Ok(updated > 0)
+}
+
 // Each result carries the session's running totals, including turns before a resume.
 // A crashed run can report zeros, so a smaller total never replaces a larger one.
 fn spent(connection: &Connection, id: &str, result: &Value) -> rusqlite::Result<()> {
@@ -734,6 +744,56 @@ mod manage_tests {
         assert!(delete(&connection, "a").unwrap());
         assert!(!delete(&connection, "a").unwrap());
         assert_eq!(ids(&connection), ["b"]);
+    }
+
+    #[test]
+    fn marks_only_unfinished_runs_as_interrupted() {
+        let mut connection = db::in_memory();
+        started(
+            &connection,
+            "cut",
+            None,
+            "Fix it",
+            &Settings::default(),
+            100,
+        )
+        .unwrap();
+        started(
+            &connection,
+            "done",
+            None,
+            "Fix it",
+            &Settings::default(),
+            100,
+        )
+        .unwrap();
+        ended(&connection, "done", Some("completed"), 150).unwrap();
+        import(
+            &mut connection,
+            &[Found {
+                session_id: "found".into(),
+                summary: "From a terminal".into(),
+                custom_title: None,
+                cwd: Some(r"C:\work".into()),
+                created_at: None,
+                last_modified: 120,
+                spawned: false,
+            }],
+            Path::new(r"C:\scratch"),
+        )
+        .unwrap();
+
+        let outcome = |id: &str| saved(&connection, id).unwrap().unwrap().outcome;
+        assert!(interrupted(&connection, "failed").unwrap());
+        assert_eq!(outcome("cut").as_deref(), Some("failed"));
+        assert_eq!(outcome("done").as_deref(), Some("completed"));
+        assert_eq!(outcome("found"), None);
+        let cut = list(&connection)
+            .unwrap()
+            .into_iter()
+            .find(|s| s.id == "cut");
+        assert_eq!(cut.unwrap().updated_at, 100);
+        assert!(!interrupted(&connection, "failed").unwrap());
     }
 
     #[test]
