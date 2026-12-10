@@ -20,7 +20,7 @@ serde_json = "1"
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled", "functions"] }
 
 
 [profile.release]

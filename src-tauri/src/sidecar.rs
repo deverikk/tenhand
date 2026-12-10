@@ -312,7 +312,7 @@ fn host_event(kind: &str, payload: Value) -> Event {
     }
 }
 
-fn sessions_changed(app: &AppHandle) {
+pub fn sessions_changed(app: &AppHandle) {
     forward(app, &host_event("sessions.changed", json!({})));
 }
 
@@ -347,6 +347,9 @@ pub fn start_session(
         effort: saved_effort.as_deref(),
     };
     let saved = remember(&database, &session_id, |connection| {
+        if let Some(folder) = &folder {
+            crate::projects::restore(connection, folder)?;
+        }
         sessions::started(
             connection,
             &session_id,

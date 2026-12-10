@@ -53,6 +53,14 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM session_text WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE projects (
+        key TEXT PRIMARY KEY,
+        path TEXT NOT NULL,
+        added_at INTEGER NOT NULL
+    ) STRICT;
+",
+    "ALTER TABLE projects ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1));",
 ];
 
 pub struct Database(Mutex<Connection>);
@@ -73,6 +81,7 @@ pub fn now() -> i64 {
 #[cfg(test)]
 pub fn in_memory() -> Connection {
     let mut connection = Connection::open_in_memory().unwrap();
+    crate::projects::add_functions(&connection).unwrap();
     migrate(&mut connection, MIGRATIONS).unwrap();
     connection
 }
@@ -91,6 +100,7 @@ fn open(path: &Path, migrations: &[&str]) -> Result<Connection> {
         .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.busy_timeout(Duration::from_secs(5))?;
+    crate::projects::add_functions(&connection)?;
     migrate(&mut connection, migrations)?;
     Ok(connection)
 }

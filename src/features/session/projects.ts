@@ -6,6 +6,7 @@ const TONES = 4;
 
 export interface Project {
   key: string;
+  path: string | null;
   name: string;
   parent: string | null;
   initials: string;
@@ -43,6 +44,7 @@ export function groupProjects(sessions: SessionSummary[]): Project[] {
       const parts = folder ? splitPath(folder) : [];
       project = {
         key,
+        path: folder,
         name,
         parent: parts.length > 1 ? (parts.at(-2) ?? null) : null,
         initials: folder ? projectInitials(name) : "··",
