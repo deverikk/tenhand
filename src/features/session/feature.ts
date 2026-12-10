@@ -5,6 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
+import { runs } from "./runs";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
@@ -88,6 +89,7 @@ export const sessionFeature: Feature = {
   activate(ctx) {
     const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
+    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
 
     ctx.registerCommand({
       id: "session.start",
@@ -185,9 +187,8 @@ export const sessionFeature: Feature = {
       title: "Open a project's home",
       category: "Project",
       run: ({ path }: { path: string }) => {
-        const shown = current.showHome(path);
-        if (shown) currentProject.set(path);
-        return shown;
+        current.showHome(path);
+        currentProject.set(path);
       },
     });
     ctx.registerCommand({
@@ -237,7 +238,7 @@ export const sessionFeature: Feature = {
       title: "Delete a session",
       category: "Session",
       run: async ({ session }: { session: SessionSummary }) => {
-        if (current.busy() && session.id === current.id()) throw new Error("Wait for the reply to finish.");
+        if (runs.running(session.id)) throw new Error("Wait for the reply to finish.");
         const sure = await confirm(deleteWarning(session), {
           title: "Delete this session?",
           kind: "warning",
@@ -247,6 +248,7 @@ export const sessionFeature: Feature = {
         if (!sure) return false;
         if (session.id === current.id()) current.startNew();
         await invoke("delete_session", { sessionId: session.id });
+        runs.forget(session.id);
         return true;
       },
     });
