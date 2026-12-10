@@ -11,7 +11,7 @@ export interface SessionSummary {
   updatedAt: number;
 }
 
-export const sessionTitle = (session: SessionSummary) => session.title?.trim() || "Untitled session";
+export const sessionTitle = (session: Pick<SessionSummary, "title">) => session.title?.trim() || "Untitled session";
 
 export const sessionPlace = (session: { folder: string | null }) => {
   const folder = projectFolder(session.folder);

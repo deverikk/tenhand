@@ -1,6 +1,7 @@
 mod db;
 mod folders;
 mod git;
+mod notify;
 mod projects;
 mod search;
 mod sessions;
@@ -18,6 +19,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
             git::git_status,
+            notify::show_toast,
             projects::remove_project,
             sessions::list_sessions,
             search::search_sessions,
