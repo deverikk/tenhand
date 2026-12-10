@@ -1,0 +1,71 @@
+import type { PermissionRequest, SDKMessage } from "../session/protocol";
+import { type SessionSummary, sessionTitle } from "../session/history";
+import { baseName, comparablePath, projectFolder } from "../session/paths";
+import { permissionKind, permissionTitle } from "../session/permissions";
+
+type Session = Pick<SessionSummary, "title" | "folder">;
+
+// Urgent toasts play a sound and stay up longer: they wait on you.
+export interface ToastText {
+  title: string;
+  body: string;
+  urgent: boolean;
+}
+
+const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+const MAX_LINE = 120;
+
+export interface Run {
+  changed: Set<string>;
+  reply: string;
+}
+
+export const newRun = (): Run => ({ changed: new Set(), reply: "" });
+
+export function track(run: Run, message: SDKMessage) {
+  if (message.type === "assistant") {
+    for (const block of message.message.content) {
+      if (block.type !== "tool_use" || !FILE_TOOLS.has(block.name)) continue;
+      const input = block.input as Record<string, unknown>;
+      const path = input.file_path ?? input.notebook_path;
+      if (typeof path === "string" && path) run.changed.add(comparablePath(path));
+    }
+  } else if (message.type === "result" && message.subtype === "success") {
+    run.reply = message.result;
+  }
+}
+
+function firstLine(text: string) {
+  const line =
+    text
+      .split("\n")
+      .find((l) => l.trim())
+      ?.trim() ?? "";
+  return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1).trimEnd()}…` : line;
+}
+
+const place = (session: Session) => {
+  const folder = projectFolder(session.folder);
+  return folder ? baseName(folder) : "";
+};
+
+const join = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+
+export function finishedToast(session: Session, run: Run): ToastText {
+  const files = run.changed.size;
+  const detail = files ? `${files} ${files === 1 ? "file" : "files"} changed` : firstLine(run.reply);
+  return {
+    title: `${sessionTitle(session)} finished`,
+    body: join(place(session), detail) || "Claude is done.",
+    urgent: false,
+  };
+}
+
+export function permissionToast(session: Session, request: PermissionRequest): ToastText {
+  const command = request.input.command;
+  const action =
+    permissionKind(request.toolName) === "command" && typeof command === "string" && command.trim()
+      ? `Run ${firstLine(command)}`
+      : permissionTitle(request, session.folder ?? "");
+  return { title: `${sessionTitle(session)} needs your OK`, body: join(place(session), action), urgent: true };
+}
