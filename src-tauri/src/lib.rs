@@ -16,6 +16,8 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .manage(sidecar::Sidecar::default())
+        // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
+        // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
             git::git_status,

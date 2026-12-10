@@ -101,7 +101,7 @@ pub struct Summary {
     pub updated_at: i64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, String> {
     list(&database.lock()).map_err(|error| format!("Couldn't load your sessions: {error}"))
 }

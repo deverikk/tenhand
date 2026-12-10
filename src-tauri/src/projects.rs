@@ -24,7 +24,7 @@ pub fn add_functions(connection: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_project(
     app: AppHandle,
     database: State<'_, Database>,
