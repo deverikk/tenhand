@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
@@ -16,6 +17,8 @@ export type ChannelEvent = SidecarEvent | HostEvent;
 declare module "../../core/events" {
   interface EventMap {
     "sidecar.event": ChannelEvent;
+    // The session on screen; null while a project's home is shown instead.
+    "session.viewed": { sessionId: string | null };
   }
 }
 
@@ -90,6 +93,12 @@ export const sessionFeature: Feature = {
     const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
+
+    const viewing = () => (current.home() ? null : current.id());
+    createRoot((dispose) => {
+      createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
+      ctx.track(toDisposable(dispose));
+    });
 
     ctx.registerCommand({
       id: "session.start",
@@ -202,6 +211,12 @@ export const sessionFeature: Feature = {
       title: "New session",
       category: "Session",
       run: () => current.startNew(),
+    });
+    ctx.registerCommand({
+      id: "session.viewing",
+      title: "Which session is on screen",
+      category: "Session",
+      run: () => viewing(),
     });
     ctx.registerCommand({
       id: "session.show",

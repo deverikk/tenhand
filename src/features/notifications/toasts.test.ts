@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PermissionRequest, SDKMessage } from "../session/protocol";
-import { finishedToast, newRun, permissionToast, track } from "./toasts";
+import { finishedToast, newRun, permissionToast, toastPlace, track } from "./toasts";
 
 const toolUse = (name: string, input: Record<string, unknown>) =>
   ({
@@ -77,5 +77,21 @@ describe("permissionToast", () => {
       body: "Claude wants to fetch example.com",
       urgent: true,
     });
+  });
+});
+
+describe("toastPlace", () => {
+  it("sends a Windows toast while Navarch is behind another app", () => {
+    expect(toastPlace("a", false, "a")).toBe("windows");
+    expect(toastPlace("a", false, null)).toBe("windows");
+  });
+
+  it("stays quiet when that session is already on screen", () => {
+    expect(toastPlace("a", true, "a")).toBe("none");
+  });
+
+  it("shows an in-app toast for another session or a project home", () => {
+    expect(toastPlace("a", true, "b")).toBe("app");
+    expect(toastPlace("a", true, null)).toBe("app");
   });
 });

@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { panes, sidebar } from "./core";
+import { overlays, panes, sidebar } from "./core";
 import "./App.css";
 
 function App() {
@@ -18,6 +18,7 @@ function App() {
           {(pane) => <Dynamic component={pane().component} />}
         </Show>
       </main>
+      <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>
     </div>
   );
 }
