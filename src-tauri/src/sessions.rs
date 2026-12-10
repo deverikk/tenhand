@@ -150,8 +150,15 @@ pub fn pin(connection: &Connection, id: &str, pinned: bool) -> rusqlite::Result<
     Ok(updated > 0)
 }
 
+// Claude Code's transcript is deleted later and can survive, so the id is kept for the import to skip.
 pub fn delete(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
-    let deleted = connection.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
+    let transaction = connection.unchecked_transaction()?;
+    let deleted = transaction.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
+    transaction.execute(
+        "INSERT INTO deleted_sessions (id) VALUES (?1) ON CONFLICT (id) DO NOTHING",
+        [id],
+    )?;
+    transaction.commit()?;
     Ok(deleted > 0)
 }
 
@@ -187,7 +194,11 @@ pub fn import(
         )?;
         let mut remove =
             transaction.prepare("DELETE FROM sessions WHERE id = ?1 AND imported = 1")?;
+        let mut deleted = transaction.prepare("SELECT 1 FROM deleted_sessions WHERE id = ?1")?;
         for session in found {
+            if deleted.exists([&session.session_id])? {
+                continue;
+            }
             if session.spawned {
                 changed |= remove.execute([&session.session_id])? > 0;
                 continue;
@@ -805,6 +816,18 @@ mod import_tests {
     fn leaves_out_runs_another_session_started() {
         let mut connection = db::in_memory();
         assert!(!import_all(&mut connection, &[spawned("probe")]));
+        assert!(list(&connection).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deleted_session_stays_deleted_while_its_transcript_remains() {
+        let mut connection = db::in_memory();
+        import_all(&mut connection, &[found("a", None, Some(r"C:\work"))]);
+        assert!(delete(&connection, "a").unwrap());
+        assert!(!import_all(
+            &mut connection,
+            &[found("a", None, Some(r"C:\work"))]
+        ));
         assert!(list(&connection).unwrap().is_empty());
     }
 
