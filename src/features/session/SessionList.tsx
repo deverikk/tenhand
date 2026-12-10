@@ -279,9 +279,15 @@ export function SessionList() {
               class="session-row"
               data-session={session().id}
               aria-current={session().id === current.id() && !current.home() ? "true" : undefined}
-              disabled={blocked(session())}
-              title={blocked(session()) ? WAIT : `${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`}
-              onClick={() => current.open(session().id)}
+              aria-disabled={blocked(session()) || undefined}
+              title={
+                blocked(session())
+                  ? `${sessionTitle(session())} · ${WAIT}`
+                  : `${sessionTitle(session())} · ${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`
+              }
+              onClick={() => {
+                if (!blocked(session())) current.open(session().id);
+              }}
               onDblClick={() => startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}
             >
@@ -365,8 +371,10 @@ export function SessionList() {
           type="button"
           class="session-new"
           title={current.busy() ? WAIT : "New session"}
-          disabled={current.busy()}
-          onClick={() => current.startNew()}
+          aria-disabled={current.busy() || undefined}
+          onClick={() => {
+            if (!current.busy()) current.startNew();
+          }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 3v10M3 8h10" />
@@ -392,8 +400,10 @@ export function SessionList() {
           aria-label="Project home"
           aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
           title={current.busy() ? WAIT : homeDisabled() ? "Pick a project to open its home" : "Project home"}
-          disabled={homeDisabled() || current.busy()}
-          onClick={() => openHome(selected().path ?? "")}
+          aria-disabled={homeDisabled() || current.busy() || undefined}
+          onClick={() => {
+            if (!homeDisabled() && !current.busy()) openHome(selected().path ?? "");
+          }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M2.5 7 8 2.5 13.5 7M4 6v7.5h8V6" />
@@ -437,7 +447,12 @@ export function SessionList() {
       </Show>
       <Show when={runningElsewhere()}>
         {(session) => (
-          <button type="button" class="session-elsewhere" onClick={() => current.open(session().id)}>
+          <button
+            type="button"
+            class="session-elsewhere"
+            title={sessionTitle(session())}
+            onClick={() => current.open(session().id)}
+          >
             <Spinner />
             <span class="session-elsewhere-text">
               <b>{sessionTitle(session())}</b>
@@ -496,6 +511,7 @@ export function SessionList() {
                         <button
                           type="button"
                           class="session-group-more"
+                          aria-label={`Show all ${group.project.sessions.length} ${group.project.name} sessions`}
                           onClick={() => choose({ path: group.project.path ?? "" })}
                         >
                           {group.more} more
