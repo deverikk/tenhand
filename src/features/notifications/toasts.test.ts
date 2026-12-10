@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SDKMessage } from "../session/protocol";
-import { finishedToast, newRun, track } from "./finished";
+import type { PermissionRequest, SDKMessage } from "../session/protocol";
+import { finishedToast, newRun, permissionToast, track } from "./toasts";
 
 const toolUse = (name: string, input: Record<string, unknown>) =>
   ({
@@ -22,6 +22,7 @@ describe("finishedToast", () => {
     expect(finishedToast(project, run)).toEqual({
       title: "Invoice export finished",
       body: "client-portal · 2 files changed",
+      urgent: false,
     });
   });
 
@@ -43,10 +44,38 @@ describe("finishedToast", () => {
     expect(finishedToast({ title: null, folder: null }, run)).toEqual({
       title: "Untitled session finished",
       body: "1 file changed",
+      urgent: false,
     });
   });
 
   it("still says something when there is nothing to report", () => {
     expect(finishedToast({ title: "Quiet", folder: null }, newRun()).body).toBe("Claude is done.");
+  });
+});
+
+const request = (toolName: string, input: Record<string, unknown>, extra: Partial<PermissionRequest> = {}) =>
+  ({ sessionId: "s1", requestId: "r1", toolName, input, ...extra }) as PermissionRequest;
+
+describe("permissionToast", () => {
+  it("shows the command it wants to run", () => {
+    expect(permissionToast(project, request("Bash", { command: "npm install\nnpm test" }))).toEqual({
+      title: "Invoice export needs your OK",
+      body: "client-portal · Run npm install",
+      urgent: true,
+    });
+  });
+
+  it("names the file relative to the project", () => {
+    const edit = request("Edit", { file_path: "C:\\work\\client-portal\\src\\a.ts" });
+    expect(permissionToast(project, edit).body).toBe("client-portal · Claude wants to edit src\\a.ts");
+  });
+
+  it("uses Claude Code's own wording for other tools", () => {
+    const fetch = request("WebFetch", { url: "https://example.com" }, { title: "Claude wants to fetch example.com" });
+    expect(permissionToast({ title: null, folder: null }, fetch)).toEqual({
+      title: "Untitled session needs your OK",
+      body: "Claude wants to fetch example.com",
+      urgent: true,
+    });
   });
 });

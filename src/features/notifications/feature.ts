@@ -1,19 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { executeCommand, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
-import { finishedToast, newRun, track, type Run } from "./finished";
+import { finishedToast, newRun, permissionToast, track, type Run, type ToastText } from "./toasts";
+
+type Session = Pick<SessionSummary, "title" | "folder">;
 
 export const notificationsFeature: Feature = {
   id: "notifications",
   activate(ctx) {
     const runs = new Map<string, Run>();
 
-    async function finished(sessionId: string, run: Run) {
-      // While Navarch is in front the session's own view already shows the reply.
+    function notify(sessionId: string, text: (session: Session) => ToastText) {
+      // While Navarch is in front the session's own view already shows what happened.
       if (document.hasFocus()) return;
-      const sessions = await executeCommand<SessionSummary[]>("session.list");
-      const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
-      await invoke("show_toast", finishedToast(session, run));
+      executeCommand<SessionSummary[]>("session.list")
+        .then((sessions) => {
+          const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
+          return invoke("show_toast", { toast: text(session) });
+        })
+        .catch((error) => console.error("[notifications] could not show a toast", error));
     }
 
     ctx.track(
@@ -27,13 +32,16 @@ export const notificationsFeature: Feature = {
             if (run) track(run, event.payload.message);
             break;
           }
+          case "permission.requested": {
+            const request = event.payload;
+            notify(request.sessionId, (session) => permissionToast(session, request));
+            break;
+          }
           case "session.ended": {
             const run = runs.get(event.payload.sessionId);
             runs.delete(event.payload.sessionId);
             if (run && event.payload.reason === "completed") {
-              finished(event.payload.sessionId, run).catch((error) =>
-                console.error("[notifications] could not show the finished toast", error),
-              );
+              notify(event.payload.sessionId, (session) => finishedToast(session, run));
             }
             break;
           }
