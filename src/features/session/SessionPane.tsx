@@ -19,8 +19,8 @@ import type {
 } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
-import { baseName } from "./paths";
-import { createFolderState } from "./folderState";
+import { baseName, projectFolder } from "./paths";
+import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
 import { applyMessage, finishTurn, newTurn, turnsFromHistory, type Turn, type TurnStatus } from "./messages";
 import { ModeMenu } from "./ModeMenu";
@@ -77,10 +77,11 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
   const [opened, setOpened] = createSignal<OpenedSession | null>(null);
   const [loading, setLoading] = createSignal(saved);
   const [readOnly, setReadOnly] = createSignal(false);
+  const [startedIn, setStartedIn] = createSignal<string | null>(null);
   const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => turns.at(-1)?.status === "running";
   const locked = () => saved || hasHistory() || running();
-  const folder = () => (saved ? (opened()?.folder ?? "") : folders.folder());
+  const folder = () => (saved ? (opened()?.folder ?? "") : (startedIn() ?? folders.folder()));
   const sessionPath = () => workingIn() || folder();
 
   createEffect(() => current.setBusy(running()));
@@ -131,6 +132,7 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
     try {
       const session = await executeCommand<OpenedSession>("session.open", { sessionId });
       setOpened(session);
+      currentProject.set(projectFolder(session.folder) ?? "");
       setReadOnly(session.imported);
       setWorkingIn(session.cwd);
       setModel(session.model);
@@ -306,6 +308,7 @@ function SessionPane(props: { sessionId: string; saved: boolean }) {
     scroll.jumpToEnd();
 
     const current = mode();
+    if (startedIn() === null) setStartedIn(folders.folder());
     try {
       await executeCommand("session.start", {
         sessionId,

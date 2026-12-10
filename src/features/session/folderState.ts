@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal } from "solid-js";
 import {
   hasFolder,
   loadPinnedFolders,
@@ -11,11 +11,16 @@ import {
   without,
 } from "./folders";
 
+export const currentProject = createRoot(() => {
+  const [folder, setFolder] = createSignal(loadSelectedFolder(loadPinnedFolders()[0] ?? loadRecentFolders()[0] ?? ""));
+  createEffect(() => saveSelectedFolder(folder()));
+  return { folder, set: setFolder };
+});
+
 export function createFolderState() {
   const [pinned, setPinned] = createSignal(loadPinnedFolders());
   const [recent, setRecent] = createSignal(loadRecentFolders());
-  const [folder, setFolder] = createSignal(loadSelectedFolder(pinned()[0] ?? recent()[0] ?? ""));
-  createEffect(() => saveSelectedFolder(folder()));
+  const { folder, set: setFolder } = currentProject;
   createEffect(() => savePinnedFolders(pinned()));
   createEffect(() => saveRecentFolders(recent()));
 

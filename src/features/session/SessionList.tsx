@@ -1,6 +1,7 @@
 import { createEffect, createResource, createSignal, For, Match, on, onCleanup, Show, Switch, untrack } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { current } from "./current";
+import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import { groupProjects, loadOpenProjects, projectKey, saveOpenProjects, type Project } from "./projects";
@@ -60,6 +61,18 @@ export function SessionList() {
     setOpenKeys(next);
     saveOpenProjects(next);
   };
+
+  let revealedLastProject = false;
+  createEffect(() => {
+    if (revealedLastProject || !sessions.latest) return;
+    revealedLastProject = true;
+    const key = projectKey(untrack(currentProject.folder));
+    if (!untrack(projects).some((project) => project.key === key)) return;
+    if (!untrack(shownKeys).includes(key)) setOpen(key, true);
+    requestAnimationFrame(() =>
+      document.querySelector(`.project[data-project="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }),
+    );
+  });
 
   createEffect(
     on(current.id, (id) => {
@@ -312,7 +325,10 @@ export function SessionList() {
             aria-expanded={isOpen(project())}
             aria-controls={listId()}
             title={project().path ?? undefined}
-            onClick={() => setOpen(project().key, !isOpen(project()))}
+            onClick={() => {
+              if (!isOpen(project())) currentProject.set(project().path ?? "");
+              setOpen(project().key, !isOpen(project()));
+            }}
           >
             <span class="project-tile" data-tone={project().tone} aria-hidden="true">
               {project().initials}
