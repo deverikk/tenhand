@@ -45,6 +45,8 @@ pub fn run() {
         })
         .setup(|app| {
             db::init(app.handle())?;
+            // Runs still open from a previous launch ended when Navarch was killed.
+            sidecar::interrupt_runs(app.handle(), "failed");
             sidecar::start(app.handle());
             Ok(())
         })

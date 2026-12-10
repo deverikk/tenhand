@@ -195,6 +195,7 @@ fn supervise(app: &AppHandle) {
         if app.state::<Sidecar>().shutting_down.load(Ordering::SeqCst) {
             return;
         }
+        interrupt_runs(app, "failed");
         failures = if started.elapsed() >= STABLE_RUN {
             1
         } else {
@@ -710,6 +711,15 @@ pub fn kill(app: &AppHandle) {
     sidecar.shutting_down.store(true, Ordering::SeqCst);
     if let Some(child) = sidecar.child.lock().unwrap().take() {
         let _ = child.kill();
+    }
+    interrupt_runs(app, "stopped");
+}
+
+pub fn interrupt_runs(app: &AppHandle, outcome: &str) {
+    match sessions::interrupted(&app.state::<Database>().lock(), outcome) {
+        Ok(true) => sessions_changed(app),
+        Ok(false) => {}
+        Err(error) => eprintln!("[sessions] could not mark interrupted runs {outcome}: {error}"),
     }
 }
 
