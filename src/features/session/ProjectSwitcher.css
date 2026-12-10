@@ -118,8 +118,21 @@
   min-height: 34px;
 }
 
-.switch-item[aria-checked="true"] {
+.switch-item.active {
   background: var(--sel);
+}
+
+.switch-item.current .switch-name {
+  font-weight: 600;
+}
+
+.switch-list {
+  display: grid;
+  gap: inherit;
+}
+
+.switch-item:hover:not(.active) {
+  background: none;
 }
 
 .switch-item .project-tile,

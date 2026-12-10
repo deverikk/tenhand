@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import type { Project } from "./projects";
 import "../../ui/Menu.css";
@@ -39,6 +39,8 @@ export function ProjectTile(props: { project: Project }) {
   );
 }
 
+type Entry = { kind: "all" } | { kind: "project"; project: Project } | { kind: "loose" } | { kind: "folder" };
+
 export function ProjectSwitcher(props: {
   projects: Project[];
   selected: Project;
@@ -50,12 +52,13 @@ export function ProjectSwitcher(props: {
   onNewProject(): void;
   onContextMenu(e: MouseEvent, trigger: HTMLElement): void;
 }) {
+  const id = createUniqueId();
   let root!: HTMLDivElement;
   let trigger!: HTMLButtonElement;
-  let menu: HTMLDivElement | undefined;
   let filterInput: HTMLInputElement | undefined;
   const [open, setOpen] = createSignal(false);
   const [filter, setFilter] = createSignal("");
+  const [active, setActive] = createSignal(0);
 
   const matches = (name: string) => name.toLowerCase().includes(filter().trim().toLowerCase());
   const shown = () => props.projects.filter((project) => matches(project.name));
@@ -63,7 +66,16 @@ export function ProjectSwitcher(props: {
     const index = props.projects.findIndex((other) => other.key === project.key);
     return index < SHORTCUTS ? `Ctrl ${index + 1}` : undefined;
   };
-  const items = () => [...(menu?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+  const selectedKey = () => (props.all ? null : props.selected.key);
+
+  const entries = createMemo((): Entry[] => [
+    ...(matches("All projects") ? [{ kind: "all" } as const] : []),
+    ...shown().map((project) => ({ kind: "project", project }) as const),
+    ...(props.loose > 0 ? [{ kind: "loose" } as const] : []),
+    { kind: "folder" },
+  ]);
+  const optionId = (index: number) => `${id}-option-${index}`;
+  const indexOf = (entry: Entry) => entries().indexOf(entry);
 
   const onOutside = (e: PointerEvent) => {
     if (!root.contains(e.target as Node)) close();
@@ -71,6 +83,7 @@ export function ProjectSwitcher(props: {
 
   const show = () => {
     setFilter("");
+    setActive(0);
     setOpen(true);
     addEventListener("pointerdown", onOutside, true);
     queueMicrotask(() => filterInput?.focus());
@@ -83,25 +96,54 @@ export function ProjectSwitcher(props: {
   }
   onCleanup(() => removeEventListener("pointerdown", onOutside, true));
 
-  const pick = (choice: ProjectChoice) => {
+  const run = (entry: Entry | undefined) => {
+    if (!entry) return;
+    if (entry.kind === "folder") {
+      close();
+      props.onNewProject();
+      return;
+    }
     close(true);
-    props.onPick(choice);
+    if (entry.kind === "all") props.onPick({ all: true });
+    else if (entry.kind === "loose") props.onPick({ path: "" });
+    else props.onPick({ path: entry.project.path ?? "" });
+  };
+
+  const move = (to: number) => {
+    const count = entries().length;
+    const next = (to + count) % count;
+    setActive(next);
+    document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const list = items();
-    const index = list.indexOf(document.activeElement as HTMLElement);
-    const focusAt = (i: number) => list[(i + list.length) % list.length]?.focus();
-    if (e.key === "ArrowDown") focusAt(index + 1);
-    else if (e.key === "ArrowUp") focusAt(index < 0 ? -1 : index - 1);
+    if (e.key === "ArrowDown") move(active() + 1);
+    else if (e.key === "ArrowUp") move(active() - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(-1);
+    else if (e.key === "Enter") run(entries()[active()]);
     else if (e.key === "Escape") close(true);
     else if (e.key === "Tab") return close();
-    else if (e.key === "Enter" && document.activeElement === filterInput) list[0]?.click();
     else return;
     e.preventDefault();
   };
 
-  const selectedKey = () => (props.all ? null : props.selected.key);
+  const Option = (props: { entry: Entry; current?: boolean; children: JSX.Element }) => {
+    const index = () => indexOf(props.entry);
+    return (
+      <div
+        id={optionId(index())}
+        role="option"
+        class="menu-item switch-item"
+        classList={{ active: active() === index(), current: props.current }}
+        aria-selected={active() === index()}
+        onPointerMove={() => setActive(index())}
+        onClick={() => run(props.entry)}
+      >
+        {props.children}
+      </div>
+    );
+  };
 
   return (
     <div class="project-switcher" ref={root}>
@@ -109,7 +151,7 @@ export function ProjectSwitcher(props: {
         type="button"
         class="project-switch"
         ref={trigger}
-        aria-haspopup="menu"
+        aria-haspopup="listbox"
         aria-expanded={open()}
         aria-label={`Project: ${props.all ? "All projects" : props.selected.name}`}
         title="Switch project (Ctrl P)"
@@ -135,87 +177,94 @@ export function ProjectSwitcher(props: {
         </svg>
       </button>
       <Show when={open()}>
-        <div class="menu switch-menu" role="menu" aria-label="Projects" ref={menu} onKeyDown={onKeyDown}>
+        <div class="menu switch-menu">
           <input
             class="switch-filter"
             type="search"
+            role="combobox"
             placeholder="Find a project"
             aria-label="Find a project"
+            aria-expanded="true"
+            aria-controls={`${id}-list`}
+            aria-activedescendant={optionId(active())}
+            aria-autocomplete="list"
             ref={filterInput}
             value={filter()}
-            onInput={(e) => setFilter(e.currentTarget.value)}
-          />
-          <Show when={matches("All projects")}>
-            <button
-              type="button"
-              role="menuitemradio"
-              class="menu-item switch-item"
-              aria-checked={props.all}
-              onClick={() => pick({ all: true })}
-            >
-              <AllProjectsIcon />
-              <span class="switch-name">All projects</span>
-              <kbd class="menu-kbd">Ctrl 0</kbd>
-            </button>
-            <div class="menu-sep" role="separator" />
-          </Show>
-          <For each={shown()}>
-            {(project) => (
-              <button
-                type="button"
-                role="menuitemradio"
-                class="menu-item switch-item"
-                aria-checked={selectedKey() === project.key}
-                title={project.path ?? undefined}
-                onClick={() => pick({ path: project.path ?? "" })}
-              >
-                <ProjectTile project={project} />
-                <span class="switch-name">{project.name}</span>
-                <Show when={props.runningKey === project.key}>
-                  <Spinner />
-                </Show>
-                <Show when={selectedKey() === project.key}>
-                  <svg class="switch-check" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M3.5 8.5l3 3 6-7" />
-                  </svg>
-                </Show>
-                <Show when={shortcut(project)}>{(keys) => <kbd class="menu-kbd">{keys()}</kbd>}</Show>
-              </button>
-            )}
-          </For>
-          <Show when={!shown().length && filter().trim()}>
-            <p class="switch-empty">No project matches.</p>
-          </Show>
-          <div class="menu-sep" role="separator" />
-          <Show when={props.loose > 0}>
-            <button
-              type="button"
-              role="menuitemradio"
-              class="menu-item switch-item"
-              aria-checked={selectedKey() === ""}
-              onClick={() => pick({ path: "" })}
-            >
-              <LooseTile />
-              <span class="switch-name">Without a project</span>
-              <span class="switch-count">{props.loose}</span>
-            </button>
-          </Show>
-          <button
-            type="button"
-            role="menuitem"
-            class="menu-item switch-item"
-            onClick={() => {
-              close();
-              props.onNewProject();
+            onInput={(e) => {
+              setFilter(e.currentTarget.value);
+              setActive(0);
             }}
-          >
-            <svg class="switch-plus" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 3v10M3 8h10" />
-            </svg>
-            <span class="switch-name">Open a folder…</span>
-          </button>
+            onKeyDown={onKeyDown}
+          />
+          <div id={`${id}-list`} role="listbox" aria-label="Projects" class="switch-list">
+            <For each={entries()}>
+              {(entry) => (
+                <Switch>
+                  <Match when={entry.kind === "all"}>
+                    <Option entry={entry} current={props.all}>
+                      <AllProjectsIcon />
+                      <span class="switch-name">All projects</span>
+                      <Check on={props.all} />
+                      <kbd class="menu-kbd">Ctrl 0</kbd>
+                    </Option>
+                    <div class="menu-sep" role="presentation" />
+                  </Match>
+                  <Match when={entry.kind === "project" && entry.project}>
+                    {(project) => (
+                      <Option entry={entry} current={selectedKey() === project().key}>
+                        <ProjectTile project={project()} />
+                        <span class="switch-name" title={project().path ?? undefined}>
+                          {project().name}
+                        </span>
+                        <Show when={props.runningKey === project().key}>
+                          <Spinner />
+                        </Show>
+                        <Check on={selectedKey() === project().key} />
+                        <Show when={shortcut(project())}>{(keys) => <kbd class="menu-kbd">{keys()}</kbd>}</Show>
+                      </Option>
+                    )}
+                  </Match>
+                  <Match when={entry.kind === "loose"}>
+                    <div class="menu-sep" role="presentation" />
+                    <Option entry={entry} current={selectedKey() === ""}>
+                      <LooseTile />
+                      <span class="switch-name">Without a project</span>
+                      <Check on={selectedKey() === ""} />
+                      <span class="switch-count">{props.loose}</span>
+                    </Option>
+                  </Match>
+                  <Match when={entry.kind === "folder"}>
+                    <Show when={!props.loose}>
+                      <div class="menu-sep" role="presentation" />
+                    </Show>
+                    <Option entry={entry}>
+                      <svg class="switch-plus" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8 3v10M3 8h10" />
+                      </svg>
+                      <span class="switch-name">Open a folder…</span>
+                    </Option>
+                  </Match>
+                </Switch>
+              )}
+            </For>
+          </div>
+          <Show when={!shown().length && filter().trim()}>
+            <p class="switch-empty" role="status">
+              No project matches.
+            </p>
+          </Show>
         </div>
       </Show>
     </div>
+  );
+}
+
+function Check(props: { on: boolean }) {
+  return (
+    <Show when={props.on}>
+      <svg class="switch-check" viewBox="0 0 16 16" role="img" aria-label="current">
+        <path d="M3.5 8.5l3 3 6-7" />
+      </svg>
+    </Show>
   );
 }
