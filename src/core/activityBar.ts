@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import { Registry } from "./registry";
 
-export interface RailItem {
+export interface ActivityBarItem {
   id: string;
   title: string;
   icon: Component;
@@ -12,4 +12,4 @@ export interface RailItem {
   run(): void;
 }
 
-export const rail = new Registry<RailItem>("rail item");
+export const activityBar = new Registry<ActivityBarItem>("activity bar item");

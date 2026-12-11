@@ -1,4 +1,4 @@
-.rail {
+.activity-bar {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -8,11 +8,11 @@
   padding: 6px 0 10px;
 }
 
-.rail-gap {
+.activity-bar-gap {
   flex: 1;
 }
 
-.rail-item {
+.activity-bar-item {
   position: relative;
   display: grid;
   place-items: center;
@@ -26,17 +26,17 @@
   cursor: pointer;
 }
 
-.rail-item:hover {
+.activity-bar-item:hover {
   background: var(--hover);
   color: var(--text);
 }
 
-.rail-item.on {
+.activity-bar-item.on {
   background: var(--sel);
   color: var(--text);
 }
 
-.rail-item svg {
+.activity-bar-item svg {
   width: 18px;
   height: 18px;
   fill: none;
@@ -46,7 +46,7 @@
   stroke-linejoin: round;
 }
 
-.rail-badge {
+.activity-bar-badge {
   position: absolute;
   top: 7px;
   right: 7px;

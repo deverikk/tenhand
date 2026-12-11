@@ -270,7 +270,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
-    ctx.registerRailItem({
+    ctx.registerActivityBarItem({
       id: "sessions",
       title: "Sessions",
       icon: SessionsIcon,

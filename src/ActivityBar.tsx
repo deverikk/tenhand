@@ -1,7 +1,7 @@
 import { For, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { rail, type RailItem } from "./core";
-import "./Rail.css";
+import { activityBar, type ActivityBarItem } from "./core";
+import "./ActivityBar.css";
 
 const matches = (binding: string, e: KeyboardEvent) => {
   const parts = binding.split("+");
@@ -15,11 +15,12 @@ const matches = (binding: string, e: KeyboardEvent) => {
   );
 };
 
-export function Rail() {
-  const at = (placement: RailItem["placement"]) => rail.all().filter((item) => (item.placement ?? "top") === placement);
+export function ActivityBar() {
+  const at = (placement: ActivityBarItem["placement"]) =>
+    activityBar.all().filter((item) => (item.placement ?? "top") === placement);
 
   const onShortcut = (e: KeyboardEvent) => {
-    const item = rail.all().find((i) => i.keybinding && matches(i.keybinding, e));
+    const item = activityBar.all().find((i) => i.keybinding && matches(i.keybinding, e));
     if (!item) return;
     e.preventDefault();
     item.run();
@@ -28,22 +29,22 @@ export function Rail() {
   onCleanup(() => removeEventListener("keydown", onShortcut));
 
   return (
-    <nav class="rail" aria-label="Destinations">
-      <For each={at("top")}>{(item) => <RailButton item={item} />}</For>
-      <div class="rail-gap" />
-      <For each={at("bottom")}>{(item) => <RailButton item={item} />}</For>
+    <nav class="activity-bar" aria-label="Destinations">
+      <For each={at("top")}>{(item) => <ActivityButton item={item} />}</For>
+      <div class="activity-bar-gap" />
+      <For each={at("bottom")}>{(item) => <ActivityButton item={item} />}</For>
     </nav>
   );
 }
 
-function RailButton(props: { item: RailItem }) {
+function ActivityButton(props: { item: ActivityBarItem }) {
   const badge = () => props.item.badge?.() ?? null;
   const title = () => (props.item.keybinding ? `${props.item.title} (${props.item.keybinding})` : props.item.title);
 
   return (
     <button
       type="button"
-      class="rail-item"
+      class="activity-bar-item"
       classList={{ on: props.item.active?.() ?? false }}
       aria-label={badge() ? `${props.item.title}, ${badge()}` : props.item.title}
       aria-pressed={props.item.active ? props.item.active() : undefined}
@@ -52,7 +53,7 @@ function RailButton(props: { item: RailItem }) {
     >
       <Dynamic component={props.item.icon} />
       <Show when={badge()}>
-        <span class="rail-badge" aria-hidden="true" />
+        <span class="activity-bar-badge" aria-hidden="true" />
       </Show>
     </button>
   );
