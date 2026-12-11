@@ -34,7 +34,7 @@ export const notificationsFeature: Feature = {
       if (requestId && !waiting.has(requestId)) return;
       const toast = text(sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null });
       if (place === "app") inApp.add({ ...toast, sessionId, kind, requestId });
-      else await invoke("show_toast", { toast: { sessionId, ...toast } });
+      else await invoke("show_toast", { toast: { sessionId, requestId, ...toast } });
     }
 
     const report = (shown: Promise<void>) =>

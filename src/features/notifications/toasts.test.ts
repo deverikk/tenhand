@@ -62,7 +62,16 @@ describe("permissionToast", () => {
       title: "Invoice export needs your OK",
       body: "client-portal · Run npm install",
       urgent: true,
+      approvable: false,
     });
+  });
+
+  it("lets you approve only a command shown in full", () => {
+    expect(permissionToast(project, request("Bash", { command: "  npm test  " })).approvable).toBe(true);
+    expect(permissionToast(project, request("Bash", { command: "npm ci\nnpm test" })).approvable).toBe(false);
+    expect(permissionToast(project, request("Bash", { command: `echo ${"x".repeat(200)}` })).approvable).toBe(false);
+    const edit = request("Edit", { file_path: "C:\\work\\client-portal\\a.ts" });
+    expect(permissionToast(project, edit).approvable).toBe(false);
   });
 
   it("names the file relative to the project", () => {
@@ -76,6 +85,7 @@ describe("permissionToast", () => {
       title: "Untitled session needs your OK",
       body: "Claude wants to fetch example.com",
       urgent: true,
+      approvable: false,
     });
   });
 });
