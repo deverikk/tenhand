@@ -1,0 +1,272 @@
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.bell:hover,
+.bell[aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.bell svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bell-count {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--focus);
+  box-shadow: 0 0 0 2px var(--chrome);
+  color: var(--on-primary);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.inbox {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 380px;
+  max-height: calc(100vh - 60px);
+  padding: 8px;
+  border-radius: 14px;
+  corner-shape: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--pop);
+  outline: none;
+}
+
+.inbox-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 8px;
+}
+
+.inbox-head b {
+  flex: 1;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.inbox-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.inbox-link:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.inbox-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.inbox-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px 6px;
+}
+
+.inbox-tab {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.inbox-tab:hover {
+  background: var(--hover);
+}
+
+.inbox-tab[aria-selected="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.inbox-label {
+  padding: 8px 8px 4px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inbox-item {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  corner-shape: var(--corner);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+button.inbox-item {
+  cursor: pointer;
+}
+
+button.inbox-item:hover {
+  background: var(--hover);
+}
+
+.inbox-item.unread {
+  background: var(--ground);
+}
+
+.inbox-item.needs {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.inbox-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.inbox-item.unread .inbox-dot {
+  background: var(--text-2);
+}
+
+.inbox-item.unread.failed .inbox-dot {
+  background: var(--bad);
+}
+
+.inbox-item.needs .inbox-dot {
+  background: var(--focus);
+}
+
+.inbox-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.inbox-text b,
+.inbox-text > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inbox-text b {
+  font-weight: 600;
+}
+
+.inbox-text > span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.inbox-item.needs .inbox-text > span {
+  color: var(--accent-text);
+}
+
+.inbox-text > .inbox-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  overflow: visible;
+}
+
+.inbox-button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.inbox-button:hover {
+  background: var(--hover);
+}
+
+.inbox-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.inbox-button.primary:hover {
+  opacity: 0.9;
+}
+
+.inbox-button.ghost {
+  background: none;
+}
+
+.inbox-when {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.inbox-empty {
+  margin: 0;
+  padding: 20px 8px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.inbox-foot {
+  padding: 8px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}

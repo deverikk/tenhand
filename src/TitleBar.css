@@ -1,0 +1,62 @@
+.titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  padding-left: 14px;
+  user-select: none;
+}
+
+.titlebar-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.titlebar-drag {
+  flex: 1;
+  align-self: stretch;
+}
+
+.titlebar-items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.titlebar-window {
+  display: flex;
+  align-self: stretch;
+}
+
+.titlebar-window button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  cursor: default;
+}
+
+.titlebar-window button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.titlebar-window .titlebar-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.titlebar-window svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}

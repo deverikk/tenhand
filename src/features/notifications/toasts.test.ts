@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PermissionRequest, SDKMessage } from "../session/protocol";
-import { finishedToast, newRun, permissionToast, toastPlace, track } from "./toasts";
+import { failedToast, finishedToast, newRun, permissionToast, toastPlace, track } from "./toasts";
 
 const toolUse = (name: string, input: Record<string, unknown>) =>
   ({
@@ -55,6 +55,20 @@ describe("finishedToast", () => {
 
 const request = (toolName: string, input: Record<string, unknown>, extra: Partial<PermissionRequest> = {}) =>
   ({ sessionId: "s1", requestId: "r1", toolName, input, ...extra }) as PermissionRequest;
+
+describe("failedToast", () => {
+  it("shows the first line of the error", () => {
+    expect(failedToast(project, "Claude Code exited with code 1\n  at spawn")).toEqual({
+      title: "Invoice export failed",
+      body: "client-portal · Claude Code exited with code 1",
+      urgent: true,
+    });
+  });
+
+  it("still says something without an error or a folder", () => {
+    expect(failedToast({ title: null, folder: null }).body).toBe("The run stopped with an error.");
+  });
+});
 
 describe("permissionToast", () => {
   it("shows the command it wants to run", () => {

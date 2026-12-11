@@ -61,6 +61,14 @@ export function finishedToast(session: Session, run: Run): ToastText {
   };
 }
 
+export function failedToast(session: Session, error?: string): ToastText {
+  return {
+    title: `${sessionTitle(session)} failed`,
+    body: join(place(session), error ? firstLine(error) : "") || "The run stopped with an error.",
+    urgent: true,
+  };
+}
+
 export interface PermissionToastText extends ToastText {
   approvable: boolean;
 }

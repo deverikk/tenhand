@@ -3,9 +3,22 @@ import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
 import { executeCommand, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
+import type { RespondPermission } from "../session/feature";
 import { createInAppToasts, type InAppToast } from "./inApp";
+import { Bell } from "./InboxPanel";
+import { createInbox, type Entry, type NewEntry } from "./inbox";
 import { ToastStack } from "./ToastStack";
-import { finishedToast, newRun, permissionToast, toastPlace, track, type Run, type ToastText } from "./toasts";
+import {
+  failedToast,
+  finishedToast,
+  newRun,
+  permissionToast,
+  toastPlace,
+  track,
+  type Run,
+  type ToastPlace,
+  type ToastText,
+} from "./toasts";
 
 type Session = Pick<SessionSummary, "title" | "folder">;
 
@@ -14,35 +27,87 @@ export const notificationsFeature: Feature = {
   activate(ctx) {
     const runs = new Map<string, Run>();
     const waiting = new Map<string, string>();
-    const inApp = createRoot((dispose) => {
+    const { inApp, inbox } = createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
-      return createInAppToasts();
+      return {
+        inApp: createInAppToasts(),
+        inbox: createInbox({
+          list: () => invoke<Entry[]>("list_notifications"),
+          add: (notification: NewEntry) => invoke<Entry>("add_notification", { notification }),
+          read: (ids: number[]) => invoke("read_notifications", { ids }),
+        }),
+      };
     });
     const open = (sessionId: string) => executeCommand("session.show", { sessionId });
+    const report = (done: Promise<unknown>) =>
+      done.catch((error) => console.error("[notifications] could not record or show a notification", error));
 
-    async function notify(
-      sessionId: string,
-      kind: InAppToast["kind"],
-      text: (session: Session) => ToastText,
-      requestId?: string,
-    ) {
-      const viewing = await executeCommand<string | null>("session.viewing");
-      const place = toastPlace(sessionId, document.hasFocus(), viewing);
-      if (place === "none") return;
-      const sessions = await executeCommand<SessionSummary[]>("session.list");
-      // The request may have been answered, or its run ended, while the toast was being written.
-      if (requestId && !waiting.has(requestId)) return;
-      const toast = text(sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null });
-      if (place === "app") inApp.add({ ...toast, sessionId, kind, requestId });
-      else await invoke("show_toast", { toast: { sessionId, requestId, ...toast } });
+    async function lookUp(sessionId: string): Promise<[ToastPlace, Session]> {
+      const [viewing, sessions] = await Promise.all([
+        executeCommand<string | null>("session.viewing"),
+        executeCommand<SessionSummary[]>("session.list"),
+      ]);
+      const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
+      return [toastPlace(sessionId, document.hasFocus(), viewing), session];
     }
 
-    const report = (shown: Promise<void>) =>
-      shown.catch((error) => console.error("[notifications] could not show a toast", error));
+    async function toast(
+      place: ToastPlace,
+      sessionId: string,
+      kind: InAppToast["kind"],
+      text: ToastText,
+      requestId?: string,
+    ) {
+      if (place === "app") inApp.add({ ...text, sessionId, kind, requestId });
+      else if (place === "windows") await invoke("show_toast", { toast: { sessionId, requestId, ...text } });
+    }
+
+    async function asked(request: Parameters<typeof permissionToast>[1]) {
+      const [place, session] = await lookUp(request.sessionId);
+      // The request may have been answered, or its run ended, while the session was looked up.
+      if (!waiting.has(request.requestId)) return;
+      const text = permissionToast(session, request);
+      inbox.ask({ ...text, requestId: request.requestId, sessionId: request.sessionId, at: Date.now() });
+      await toast(place, request.sessionId, "permission", text, request.requestId);
+    }
+
+    async function finished(sessionId: string, run: Run) {
+      const [place, session] = await lookUp(sessionId);
+      const text = finishedToast(session, run);
+      await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
+      await toast(place, sessionId, "finished", text);
+    }
+
+    async function failed(sessionId: string, error?: string) {
+      const [place, session] = await lookUp(sessionId);
+      const text = failedToast(session, error);
+      await inbox.add({ sessionId, kind: "failed", title: text.title, body: text.body, read: place === "none" });
+    }
+
+    report(inbox.load());
 
     ctx.registerOverlay({
       id: "notifications.toasts",
       component: () => ToastStack({ toasts: inApp, onOpen: (toast) => open(toast.sessionId) }),
+    });
+
+    ctx.registerTitleBarItem({
+      id: "notifications.bell",
+      component: () =>
+        Bell({
+          inbox,
+          actions: {
+            open: (sessionId) => void open(sessionId),
+            respond: (request, decision) =>
+              void report(
+                executeCommand("session.respondPermission", {
+                  sessionId: request.sessionId,
+                  requestId: request.requestId,
+                  decision,
+                } satisfies RespondPermission),
+              ),
+          },
+        }),
     });
 
     const opened = listen<string>("notifications://open", ({ payload: sessionId }) => open(sessionId));
@@ -50,7 +115,9 @@ export const notificationsFeature: Feature = {
 
     ctx.track(
       ctx.events.on("session.viewed", ({ payload: { sessionId } }) => {
-        if (sessionId) inApp.forSession(sessionId);
+        if (!sessionId) return;
+        inApp.forSession(sessionId);
+        report(inbox.readSession(sessionId));
       }),
     );
 
@@ -65,36 +132,32 @@ export const notificationsFeature: Feature = {
             if (run) track(run, event.payload.message);
             break;
           }
-          case "permission.requested": {
-            const request = event.payload;
-            waiting.set(request.requestId, request.sessionId);
-            report(
-              notify(
-                request.sessionId,
-                "permission",
-                (session) => permissionToast(session, request),
-                request.requestId,
-              ),
-            );
+          case "permission.requested":
+            waiting.set(event.payload.requestId, event.payload.sessionId);
+            report(asked(event.payload));
             break;
-          }
           case "permission.settled":
             waiting.delete(event.payload.requestId);
             inApp.answered(event.payload.requestId);
+            inbox.settled(event.payload.requestId);
             break;
           case "session.ended": {
-            const { sessionId, reason } = event.payload;
+            const { sessionId, reason, error } = event.payload;
             const run = runs.get(sessionId);
             runs.delete(sessionId);
             for (const [requestId, owner] of waiting) if (owner === sessionId) waiting.delete(requestId);
             inApp.ended(sessionId);
-            if (run && reason === "completed") report(notify(sessionId, "finished", (s) => finishedToast(s, run)));
+            inbox.ended(sessionId);
+            if (!run) break;
+            if (reason === "completed") report(finished(sessionId, run));
+            else if (reason === "failed") report(failed(sessionId, error));
             break;
           }
           case "sidecar.exited":
             runs.clear();
             waiting.clear();
             inApp.dropPermissions();
+            inbox.dropAsking();
             break;
         }
       }),

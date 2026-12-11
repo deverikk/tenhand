@@ -61,6 +61,21 @@ const MIGRATIONS: &[&str] = &[
 ",
     "ALTER TABLE projects ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1));",
     "CREATE TABLE deleted_sessions (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;",
+    "
+    CREATE TABLE notifications (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('finished', 'failed')),
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1))
+    ) STRICT;
+    CREATE INDEX notifications_by_time ON notifications (created_at DESC);
+    CREATE TRIGGER notifications_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM notifications WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
