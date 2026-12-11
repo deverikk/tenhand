@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { overlays, panes, sidebar } from "./core";
+import { overlays, panes, sidebar, sidebarShown } from "./core";
+import { Rail } from "./Rail";
 import { TitleBar } from "./TitleBar";
 import "./App.css";
 
@@ -11,7 +12,8 @@ function App() {
     <div class="frame">
       <TitleBar />
       <div class="shell">
-        <Show when={sidebar.all().length}>
+        <Rail />
+        <Show when={sidebarShown.get() && sidebar.all().length}>
           <aside class="sidebar">
             <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
           </aside>

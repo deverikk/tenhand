@@ -3,12 +3,13 @@ import { listen } from "@tauri-apps/api/event";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { toDisposable, type Feature } from "../../core";
+import { sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
+import { SessionsIcon } from "./SessionsIcon";
 import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
 import { CurrentSession } from "./SessionPane";
 
@@ -269,5 +270,17 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
+    ctx.registerRailItem({
+      id: "sessions",
+      title: "Sessions",
+      icon: SessionsIcon,
+      keybinding: "Ctrl+B",
+      active: sidebarShown.get,
+      badge: () => {
+        const waiting = runs.waiting();
+        return waiting ? `${waiting} waiting on you` : null;
+      },
+      run: sidebarShown.toggle,
+    });
   },
 };

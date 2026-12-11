@@ -4,6 +4,7 @@ export * from "./events";
 export * from "./commands";
 export * from "./panes";
 export * from "./sidebar";
+export * from "./rail";
 export * from "./overlays";
 export * from "./titleBar";
 export * from "./feature";

@@ -111,6 +111,7 @@ export function createRuns() {
     get: (id: string): SessionRun | undefined => all[id],
     running: isRunning,
     needsYou: (id: string) => (all[id]?.permissions.length ?? 0) > 0,
+    waiting: () => Object.values(all).filter((run) => run.permissions.length > 0).length,
     handle,
     begin(id: string, prompt: string, folder: string | null) {
       change(id, (run) => {
