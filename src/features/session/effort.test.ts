@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effortLabel, effortLevel, effortLevels, effortMenuOptions } from "./effort";
+import { defaultEffort, effortLabel, effortLevel, effortLevels, effortMenuOptions } from "./effort";
 
 const models = [
   {
@@ -8,6 +8,7 @@ const models = [
     description: "",
     supportsEffort: true,
     supportedEffortLevels: ["low" as const, "high" as const, "max" as const],
+    defaultEffort: "high" as const,
   },
   { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "", supportsEffort: false },
 ];
@@ -27,12 +28,27 @@ describe("effortLevels", () => {
 });
 
 describe("effortMenuOptions", () => {
-  it("puts the default first, then the levels", () => {
+  it("marks the level Claude Code would apply and keeps it on the default", () => {
+    expect(effortMenuOptions(["low", "high", "max"], "high").map((o) => [o.value, o.level, o.isDefault])).toEqual([
+      ["low", "low", false],
+      ["default", "high", true],
+      ["max", "max", false],
+    ]);
+  });
+
+  it("offers Default as its own choice when the default level is unknown", () => {
     expect(effortMenuOptions(["low", "xhigh"]).map((option) => [option.value, option.label])).toEqual([
       ["default", "Default"],
       ["low", "Low"],
       ["xhigh", "Extra high"],
     ]);
+  });
+});
+
+describe("defaultEffort", () => {
+  it("reads the level the sidecar reported for the model", () => {
+    expect(defaultEffort(models, "opus")).toBe("high");
+    expect(defaultEffort(models, "claude-haiku-4-5")).toBeUndefined();
   });
 });
 

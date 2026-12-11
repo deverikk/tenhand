@@ -1,0 +1,333 @@
+.session-options {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.options-trigger,
+.permission-trigger,
+.options-item,
+.options-segments button,
+.options-link {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.options-trigger {
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.options-trigger:hover,
+.permission-trigger:not(.changed):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.options-trigger[aria-expanded="true"],
+.permission-trigger:not(.changed)[aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.permission-trigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+}
+
+.permission-trigger svg,
+.options-check svg,
+.options-chevron {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.permission-trigger svg {
+  stroke-width: 1.5;
+}
+
+.permission-trigger.changed {
+  display: inline-flex;
+  gap: 5px;
+  width: auto;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.permission-trigger.changed:hover,
+.permission-trigger.changed[aria-expanded="true"] {
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.options-trigger:focus-visible,
+.permission-trigger:focus-visible,
+.options-item:focus-visible,
+.options-segments button:focus-visible,
+.options-link:focus-visible,
+.options-usage summary:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.session-options .options-panel {
+  bottom: calc(100% + 10px);
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: 14px;
+}
+
+.session-options .model-panel {
+  right: 0;
+  left: auto;
+  width: 288px;
+  transform-origin: bottom right;
+}
+
+.session-options .permission-panel {
+  left: 0;
+  width: 300px;
+  transform-origin: bottom left;
+}
+
+.session-options .options-panel.below {
+  top: calc(100% + 10px);
+  bottom: auto;
+}
+
+.session-options .model-panel.below {
+  transform-origin: top right;
+}
+
+.session-options .permission-panel.below {
+  transform-origin: top left;
+}
+
+.options-panel .menu-label {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+}
+
+.options-label-row span {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.options-group {
+  display: grid;
+  gap: 2px;
+}
+
+.options-group + .options-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.options-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.options-item:hover {
+  background: var(--hover);
+}
+
+.options-item[aria-pressed="true"] {
+  background: var(--sel);
+}
+
+.options-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--text);
+}
+
+.options-check svg {
+  stroke-width: 1.8;
+}
+
+.options-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.options-tag {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.options-chevron {
+  margin-left: auto;
+  color: var(--text-2);
+  stroke-width: 1.8;
+}
+
+.options-stack {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+}
+
+.options-stack small {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.options-segments {
+  display: flex;
+  gap: 2px;
+  margin: 0 6px 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+}
+
+.options-segments button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.options-segments button:hover {
+  color: var(--text);
+}
+
+.options-segments button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgb(0 0 0 / 0.06);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.options-segments i {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.options-link {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.options-link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.options-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.options-path {
+  flex: 1;
+  min-width: 0;
+  padding-left: 10px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.options-usage summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 30px;
+  padding: 0 10px 0 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  cursor: pointer;
+}
+
+.options-usage summary::-webkit-details-marker {
+  display: none;
+}
+
+.options-usage summary:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.options-usage summary .options-chevron {
+  transition: transform var(--dur-fold) var(--ease-out);
+}
+
+.options-usage[open] summary .options-chevron {
+  transform: rotate(90deg);
+}
+
+.options-usage[open] > :not(summary) {
+  margin-inline: 10px;
+}

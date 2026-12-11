@@ -7,13 +7,14 @@ import "./App.css";
 
 function App() {
   const active = () => panes.get("session") ?? panes.all()[0];
+  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0;
 
   return (
     <div class="frame">
       <TitleBar />
       <div class="shell">
-        <ActivityBar />
-        <Show when={sidebarShown.get() && sidebar.all().length}>
+        <ActivityBar edge={sidebarOpen()} />
+        <Show when={sidebarOpen()}>
           <aside class="sidebar">
             <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
           </aside>

@@ -1,11 +1,10 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
-import { SelectMenu } from "../../ui/SelectMenu";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { current, type SessionStart } from "./current";
-import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
+import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, type EffortChoice } from "./effort";
 import type {
   LoadHistory,
   OpenedSession,
@@ -22,14 +21,13 @@ import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
 import { turnsFromHistory } from "./messages";
-import { ModeMenu } from "./ModeMenu";
-import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
+import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, saveModels } from "./models";
 import { isSessionMode, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote } from "./ReadOnlyNote";
-import { UsageMeter } from "./UsageMeter";
+import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { runs } from "./runs";
 import type {
   ModelOption,
@@ -189,8 +187,9 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       if (notice()?.source === "sidecar") setNotice(null);
       listModels();
     } else if (event.type === "models.listed") {
-      setModels(event.payload.models);
-      saveModels(event.payload.models);
+      const next = keepDefaultEfforts(models(), event.payload.models);
+      setModels(next);
+      saveModels(next);
     } else if (event.type === "sidecar.exited") {
       setNotice(event.payload.restarting ? reconnecting() : disconnected(event.payload.error));
     } else if (event.type === "error") {
@@ -222,7 +221,6 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const selectMode = async (next: SessionMode) => {
     followMode(next);
-    input?.focus();
     if (!running()) return;
     try {
       await executeCommand("session.setMode", { sessionId, mode: next } satisfies SetMode);
@@ -233,7 +231,6 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const selectModel = async (next: string) => {
     setModel(next);
-    input?.focus();
     if (!running()) return;
     try {
       await executeCommand("session.setModel", { sessionId, model: next } satisfies SetModel);
@@ -244,7 +241,6 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const selectEffort = async (next: EffortChoice) => {
     setEffort(next);
-    input?.focus();
     if (!running()) return;
     try {
       await executeCommand("session.setEffort", {
@@ -255,6 +251,9 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       sessionFailed(`Couldn't switch to ${effortLabel(next)}: ${String(error)}`);
     }
   };
+
+  const revealFolder = () => void executeCommand("session.revealFolder", { path: sessionPath() });
+  const copyFolder = () => navigator.clipboard.writeText(sessionPath());
 
   const selectFolder = (path: string) => {
     if (locked()) return;
@@ -394,51 +393,50 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               textareaRef={(el) => (input = el)}
               formRef={(el) => (composer = el)}
               dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
+              hint={turns().length ? undefined : "Enter sends · Shift Enter new line"}
+              lead={
+                <>
+                  <PermissionMenu mode={mode()} onMode={selectMode} />
+                  <Show when={!locked()}>
+                    <FolderMenu
+                      folder={folder()}
+                      pinned={folders.pinned()}
+                      recent={folders.recent()}
+                      home={home()}
+                      locked={locked()}
+                      sessionPath={sessionPath()}
+                      checkFolders={checkFolders}
+                      onSelect={selectFolder}
+                      onClear={() => {
+                        folders.clear();
+                        input?.focus();
+                      }}
+                      onBrowse={chooseFolder}
+                      onForget={folders.forget}
+                      onTogglePin={folders.togglePin}
+                      onClearRecent={folders.clearRecent}
+                      onReveal={revealFolder}
+                      onCopy={copyFolder}
+                    />
+                  </Show>
+                </>
+              }
               tools={
                 <div class="composer-tools">
-                  <FolderMenu
-                    folder={folder()}
-                    pinned={folders.pinned()}
-                    recent={folders.recent()}
-                    home={home()}
-                    locked={locked()}
-                    sessionPath={sessionPath()}
-                    checkFolders={checkFolders}
-                    onSelect={selectFolder}
-                    onClear={() => {
-                      folders.clear();
-                      input?.focus();
-                    }}
-                    onBrowse={chooseFolder}
-                    onForget={folders.forget}
-                    onTogglePin={folders.togglePin}
-                    onClearRecent={folders.clearRecent}
-                    onReveal={() => void executeCommand("session.revealFolder", { path: sessionPath() })}
-                    onCopy={() => navigator.clipboard.writeText(sessionPath())}
+                  <SessionOptions
+                    models={models()}
+                    model={model() ?? "default"}
+                    effort={effort()}
+                    levels={models().length ? levels() : []}
+                    folder={
+                      locked() && sessionPath()
+                        ? { path: sessionPath(), onReveal: revealFolder, onCopy: copyFolder }
+                        : undefined
+                    }
+                    usage={usage()}
+                    onModel={selectModel}
+                    onEffort={selectEffort}
                   />
-                  <ModeMenu mode={mode()} onSelect={selectMode} />
-                  <Show when={models().length > 0}>
-                    <SelectMenu
-                      label="Model"
-                      value={model() ?? "default"}
-                      text={modelLabel(models(), model() ?? "default")}
-                      options={modelMenuOptions(models())}
-                      changed={(model() ?? "default") !== "default"}
-                      moreLabel="More models"
-                      onSelect={selectModel}
-                    />
-                  </Show>
-                  <Show when={models().length > 0 && levels().length > 0}>
-                    <SelectMenu
-                      label="Effort"
-                      value={effort()}
-                      text={effortLabel(effort())}
-                      options={effortMenuOptions(levels())}
-                      changed={effort() !== DEFAULT_EFFORT}
-                      onSelect={selectEffort}
-                    />
-                  </Show>
-                  <Show when={usage()}>{(current) => <UsageMeter usage={current()} models={models()} />}</Show>
                 </div>
               }
             />
