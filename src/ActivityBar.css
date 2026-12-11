@@ -56,3 +56,9 @@
   background: var(--focus);
   box-shadow: 0 0 0 2px var(--chrome);
 }
+
+.activity-bar-item {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}

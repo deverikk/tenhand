@@ -535,3 +535,21 @@
   border-radius: 5px;
   font-size: 0.5625rem;
 }
+
+.session-new,
+.session-row,
+.session-icon-button,
+.session-group-head,
+.session-group-more,
+.session-elsewhere {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.session-more {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}

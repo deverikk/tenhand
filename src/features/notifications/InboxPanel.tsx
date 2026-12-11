@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { byDay, shortAgo, type Asking, type Entry, type Inbox } from "./inbox";
+import { exitOnClose } from "../../ui/motion";
 import "./InboxPanel.css";
 
 type Tab = "all" | "needs" | "unread";
@@ -125,7 +126,16 @@ function InboxPanel(props: {
   };
 
   return (
-    <div class="inbox" role="dialog" aria-label="Notifications" tabIndex={-1} ref={panel}>
+    <div
+      class="inbox"
+      role="dialog"
+      aria-label="Notifications"
+      tabIndex={-1}
+      ref={(el) => {
+        panel = el;
+        exitOnClose(el, document.body);
+      }}
+    >
       <div class="inbox-head">
         <b>Notifications</b>
         <button

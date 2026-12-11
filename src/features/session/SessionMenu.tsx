@@ -1,5 +1,6 @@
 import { For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
+import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./SessionMenu.css";
 
@@ -74,7 +75,10 @@ export function SessionMenu(props: {
         class="menu session-menu"
         role="menu"
         aria-label={props.label}
-        ref={menu}
+        ref={(el) => {
+          menu = el;
+          exitOnClose(el, document.body);
+        }}
         onKeyDown={onKeyDown}
         onContextMenu={(e) => e.preventDefault()}
       >

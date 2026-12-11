@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { folderParent, hasFolder } from "./folders";
 import { baseName, samePath } from "./paths";
+import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./FolderMenu.css";
 
@@ -187,7 +188,16 @@ export function FolderMenu(props: FolderMenuProps) {
         </svg>
       </button>
       <Show when={open()}>
-        <div class="menu" role="menu" aria-label="Working folder" ref={menu} onKeyDown={onMenuKeyDown}>
+        <div
+          class="menu"
+          role="menu"
+          aria-label="Working folder"
+          ref={(el) => {
+            menu = el;
+            exitOnClose(el);
+          }}
+          onKeyDown={onMenuKeyDown}
+        >
           <Show
             when={!props.locked}
             fallback={

@@ -4,14 +4,6 @@
   width: 232px;
   min-width: 0;
   transform-origin: top left;
-  animation: session-menu-in 120ms ease-out;
-}
-
-@keyframes session-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
 }
 
 .session-menu .menu-item {
@@ -66,16 +58,4 @@
 .session-menu .menu-item.danger:not([aria-disabled="true"]),
 .session-menu .menu-item.danger:not([aria-disabled="true"]) .menu-icon {
   color: var(--danger);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .session-menu {
-    animation-name: menu-fade;
-  }
-
-  @keyframes menu-fade {
-    from {
-      opacity: 0;
-    }
-  }
 }

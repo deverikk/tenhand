@@ -18,7 +18,7 @@
 }
 
 .turn.enter {
-  animation: turn-in 280ms ease-out both;
+  animation: turn-in var(--dur-settle) var(--ease-out) both;
 }
 
 .turn.enter.first {

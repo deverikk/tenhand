@@ -1,4 +1,4 @@
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { reducedMotion } from "../../ui/motion";
 
 // The element unmounts right after, so a fixed copy fades out in its place.
 export function fadeOutCopy(el: HTMLElement | undefined) {

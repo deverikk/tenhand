@@ -60,3 +60,9 @@
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
+
+.titlebar-window button {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
