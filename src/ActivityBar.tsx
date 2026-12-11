@@ -15,7 +15,7 @@ const matches = (binding: string, e: KeyboardEvent) => {
   );
 };
 
-export function ActivityBar() {
+export function ActivityBar(props: { edge: boolean }) {
   const at = (placement: ActivityBarItem["placement"]) =>
     activityBar.all().filter((item) => (item.placement ?? "top") === placement);
 
@@ -29,7 +29,7 @@ export function ActivityBar() {
   onCleanup(() => removeEventListener("keydown", onShortcut));
 
   return (
-    <nav class="activity-bar" aria-label="Destinations">
+    <nav class="activity-bar" classList={{ edge: props.edge }} aria-label="Destinations">
       <For each={at("top")}>{(item) => <ActivityButton item={item} />}</For>
       <div class="activity-bar-gap" />
       <For each={at("bottom")}>{(item) => <ActivityButton item={item} />}</For>

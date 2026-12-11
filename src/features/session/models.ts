@@ -20,16 +20,40 @@ export function loadSavedModels(): ModelOption[] {
   }
 }
 
+// The sidecar lists models before it has found their default efforts, so the ones already known carry over.
+export const keepDefaultEfforts = (previous: ModelOption[], next: ModelOption[]): ModelOption[] =>
+  next.map((model) => {
+    if (model.defaultEffort) return model;
+    const known = previous.find((old) => old.value === model.value)?.defaultEffort;
+    return known ? { ...model, defaultEffort: known } : model;
+  });
+
 export const saveModels = (models: ModelOption[]) => localStorage.setItem(SAVED_KEY, JSON.stringify(models));
 
 // Aliases such as "sonnet" follow the newest version; rows naming one exact version resolve to themselves.
 const isAlias = (model: ModelOption) => !model.resolvedModel || model.value !== model.resolvedModel;
 
-export function modelMenuOptions(models: ModelOption[]): SelectOption<string>[] {
+export interface ModelMenuOption extends SelectOption<string> {
+  // The row standing in for the default also matches a session that chose its alias outright.
+  alias?: string;
+  isDefault?: boolean;
+}
+
+// The default row is folded into the model it resolves to, which keeps the value "default" so Claude Code's
+// own choice still applies until the user picks something else.
+export function modelMenuOptions(models: ModelOption[]): ModelMenuOption[] {
+  const fallback = models.find((model) => model.value === DEFAULT);
+  const standIn =
+    fallback &&
+    models.find((model) => model.value !== DEFAULT && isAlias(model) && model.resolvedModel === fallback.resolvedModel);
   return [
     ...models
-      .filter(isAlias)
-      .map((model) => ({ value: model.value, label: model.displayName, detail: model.description })),
+      .filter((model) => isAlias(model) && !(standIn && model.value === DEFAULT))
+      .map((model) =>
+        model === standIn
+          ? { value: DEFAULT, alias: model.value, label: model.displayName, detail: model.description, isDefault: true }
+          : { value: model.value, label: model.displayName, detail: model.description },
+      ),
     ...models
       .filter((model) => !isAlias(model))
       .map((model) => ({ value: model.value, label: model.displayName, extra: true })),

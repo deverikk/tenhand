@@ -1,19 +1,18 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
-import { SelectMenu } from "../../ui/SelectMenu";
 import { Composer } from "./Composer";
 import { current } from "./current";
-import { DEFAULT_EFFORT, effortLabel, effortLevels, effortMenuOptions, type EffortChoice } from "./effort";
+import { DEFAULT_EFFORT, effortLevels, type EffortChoice } from "./effort";
 import type { GitStatus } from "./feature";
 import { currentProject } from "./folderState";
 import { shortPath } from "./folders";
 import { sessionTitle, timeAgo, type SessionSummary } from "./history";
-import { ModeMenu } from "./ModeMenu";
-import { loadSavedModels, modelLabel, modelMenuOptions } from "./models";
+import { keepDefaultEfforts, loadSavedModels } from "./models";
 import { baseName } from "./paths";
 import { branchLabel, changesLabel, projectInitials, projectKey, projectTone } from "./projects";
 import type { SessionMode } from "./protocol";
+import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import "./ProjectHome.css";
 
 const RECENT = 8;
@@ -30,13 +29,12 @@ export function ProjectHome(props: { path: string }) {
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
   const [now, setNow] = createSignal(Date.now());
-  let input: HTMLTextAreaElement | undefined;
 
   const levels = () => effortLevels(models(), model() ?? "default");
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
     if (event.type === "sessions.changed") void refetch();
-    if (event.type === "models.listed") setModels(event.payload.models);
+    if (event.type === "models.listed") setModels((known) => keepDefaultEfforts(known, event.payload.models));
   });
   void executeCommand("session.listModels").catch(() => {});
   onCleanup(() => {
@@ -56,16 +54,6 @@ export function ProjectHome(props: { path: string }) {
     const when = timeAgo(last.updatedAt, now());
     return `${sessionsText} · last change ${when === "Just now" ? "just now" : when}`;
   };
-
-  const pick =
-    <T,>(set: (value: T) => void) =>
-    (value: T) => {
-      set(value);
-      input?.focus();
-    };
-  const selectMode = pick((next: SessionMode) => setMode(next));
-  const selectModel = pick((next: string) => setModel(next));
-  const selectEffort = pick((next: EffortChoice) => setEffort(next));
 
   const start = () => {
     const text = prompt().trim();
@@ -135,31 +123,18 @@ export function ProjectHome(props: { path: string }) {
           onInput={setPrompt}
           onSend={start}
           onStop={() => {}}
-          textareaRef={(el) => (input = el)}
+          hint="Enter sends · Shift Enter new line"
+          lead={<PermissionMenu mode={mode()} onMode={setMode} />}
           tools={
             <div class="composer-tools">
-              <ModeMenu mode={mode()} onSelect={selectMode} />
-              <Show when={models().length > 0}>
-                <SelectMenu
-                  label="Model"
-                  value={model() ?? "default"}
-                  text={modelLabel(models(), model() ?? "default")}
-                  options={modelMenuOptions(models())}
-                  changed={(model() ?? "default") !== "default"}
-                  moreLabel="More models"
-                  onSelect={selectModel}
-                />
-              </Show>
-              <Show when={models().length > 0 && levels().length > 0}>
-                <SelectMenu
-                  label="Effort"
-                  value={effort()}
-                  text={effortLabel(effort())}
-                  options={effortMenuOptions(levels())}
-                  changed={effort() !== DEFAULT_EFFORT}
-                  onSelect={selectEffort}
-                />
-              </Show>
+              <SessionOptions
+                models={models()}
+                model={model() ?? "default"}
+                effort={effort()}
+                levels={models().length ? levels() : []}
+                onModel={setModel}
+                onEffort={setEffort}
+              />
             </div>
           }
         />

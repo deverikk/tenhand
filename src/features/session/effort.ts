@@ -1,7 +1,6 @@
-import type { SelectOption } from "../../ui/SelectMenu";
 import type { EffortLevel, ModelOption } from "./protocol";
 
-export const DEFAULT_EFFORT = "default";
+export const DEFAULT_EFFORT = "default" as const;
 export type EffortChoice = EffortLevel | typeof DEFAULT_EFFORT;
 
 const LEVELS: Record<EffortLevel, { label: string; detail: string }> = {
@@ -18,11 +17,28 @@ export function effortLevels(models: ModelOption[], model: string): EffortLevel[
   return row.supportsEffort ? (row.supportedEffortLevels ?? []) : [];
 }
 
-export function effortMenuOptions(levels: EffortLevel[]): SelectOption<EffortChoice>[] {
-  return [
-    { value: DEFAULT_EFFORT, label: "Default", detail: "What Claude Code's settings or the model pick" },
-    ...levels.map((level) => ({ value: level, ...LEVELS[level] })),
-  ];
+export interface EffortMenuOption {
+  value: EffortChoice;
+  level: EffortLevel;
+  label: string;
+  detail: string;
+  isDefault: boolean;
+}
+
+export const defaultEffort = (models: ModelOption[], model: string): EffortLevel | undefined =>
+  models.find((candidate) => candidate.value === model)?.defaultEffort;
+
+// The level Claude Code would apply anyway keeps the value "default", so its settings still decide later on.
+// Until the sidecar reports a model's own default, High stands in for it, as it is Claude Code's usual default.
+export function effortMenuOptions(levels: EffortLevel[], fallback?: EffortLevel): EffortMenuOption[] {
+  const standIn =
+    fallback && levels.includes(fallback) ? fallback : levels.includes("high") ? "high" : levels[levels.length >> 1];
+  return levels.map((level) => ({
+    value: level === standIn ? DEFAULT_EFFORT : level,
+    level,
+    ...LEVELS[level],
+    isDefault: level === standIn,
+  }));
 }
 
 export const effortLevel = (effort: EffortChoice): EffortLevel | null => (effort === DEFAULT_EFFORT ? null : effort);

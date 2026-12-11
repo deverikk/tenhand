@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
+import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 
 const models = [
   { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)", description: "Opus 5.5" },
@@ -9,13 +9,21 @@ const models = [
 ];
 
 describe("modelMenuOptions", () => {
-  it("lists the current models first and keeps older versions for a second step", () => {
+  it("folds the default into the model it stands for and keeps older versions for a second step", () => {
     expect(modelMenuOptions(models)).toEqual([
-      { value: "default", label: "Default (recommended)", detail: "Opus 5.5" },
-      { value: "opus", label: "Opus 5.5", detail: "Everyday work" },
+      { value: "default", alias: "opus", label: "Opus 5.5", detail: "Everyday work", isDefault: true },
       { value: "haiku", label: "Haiku 5.5", detail: "Quick answers" },
       { value: "claude-opus-4-8", label: "Opus 4.8", extra: true },
     ]);
+  });
+
+  it("keeps the default row when no current model matches it", () => {
+    const pinnedOld = [{ ...models[0], resolvedModel: "claude-opus-4-8" }, ...models.slice(1)];
+    expect(modelMenuOptions(pinnedOld)[0]).toEqual({
+      value: "default",
+      label: "Default (recommended)",
+      detail: "Opus 5.5",
+    });
   });
 });
 
@@ -41,6 +49,16 @@ describe("matchModel", () => {
     expect(matchModel(models, null, "claude-haiku-5-5")).toBe("haiku");
     expect(matchModel(models, "haiku", "claude-opus-4-8")).toBe("claude-opus-4-8");
     expect(matchModel(models, "haiku", "claude-custom-1")).toBe("claude-custom-1");
+  });
+});
+
+describe("keepDefaultEfforts", () => {
+  it("carries known default efforts over to a list that doesn't have them yet", () => {
+    const known = [{ ...models[1], defaultEffort: "high" as const }];
+    const next = keepDefaultEfforts(known, models);
+    expect(next[1].defaultEffort).toBe("high");
+    expect(next[2].defaultEffort).toBeUndefined();
+    expect(keepDefaultEfforts(known, [{ ...models[1], defaultEffort: "low" }])[0].defaultEffort).toBe("low");
   });
 });
 

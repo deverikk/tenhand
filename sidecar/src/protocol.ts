@@ -84,7 +84,7 @@ export type ModelOption = Pick<
   | "supportsAutoMode"
   | "supportsEffort"
   | "supportedEffortLevels"
->;
+> & { defaultEffort?: EffortLevel };
 
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };

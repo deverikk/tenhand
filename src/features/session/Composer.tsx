@@ -8,7 +8,9 @@ interface ComposerProps {
   onInput(value: string): void;
   onSend(): void;
   onStop(): void;
+  lead?: JSX.Element;
   tools?: JSX.Element;
+  hint?: string;
   textareaRef?(el: HTMLTextAreaElement): void;
   formRef?(el: HTMLFormElement): void;
   dropHint?: string;
@@ -32,7 +34,7 @@ export function Composer(props: ComposerProps) {
   return (
     <form
       class="composer"
-      classList={{ dropping: !!props.dropHint }}
+      classList={{ dropping: !!props.dropHint, busy: props.busy }}
       ref={(el) => props.formRef?.(el)}
       onSubmit={submit}
     >
@@ -40,6 +42,11 @@ export function Composer(props: ComposerProps) {
         <div class="drop-hint" aria-live="polite">
           {props.dropHint}
         </div>
+      </Show>
+      <Show when={props.busy}>
+        <span class="composer-progress" aria-hidden="true">
+          <span />
+        </span>
       </Show>
       <textarea
         ref={textarea}
@@ -54,30 +61,36 @@ export function Composer(props: ComposerProps) {
           e.currentTarget.form?.requestSubmit();
         }}
       />
-      {props.tools}
-      <Show
-        when={props.busy}
-        fallback={
-          <button type="submit" class="send" disabled={!canSend()} aria-label="Send">
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+      <div class="composer-bar">
+        <Show when={props.lead}>
+          <div class="composer-lead">{props.lead}</div>
+        </Show>
+        <span class="composer-hint">{props.value && props.hint}</span>
+        {props.tools}
+        <Show
+          when={props.busy}
+          fallback={
+            <button type="submit" class="send" disabled={!canSend()} aria-label="Send">
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                <path
+                  d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          }
+        >
+          <button type="button" class="send" disabled={props.stopping} aria-label="Stop" onClick={() => props.onStop()}>
+            <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+              <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />
             </svg>
           </button>
-        }
-      >
-        <button type="button" class="send" disabled={props.stopping} aria-label="Stop" onClick={() => props.onStop()}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" />
-          </svg>
-        </button>
-      </Show>
+        </Show>
+      </div>
     </form>
   );
 }

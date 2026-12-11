@@ -179,11 +179,15 @@ function handle(command: Command) {
           });
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
-    case "models.list":
-      return void listModels().then(
-        (models) => emit("models.listed", { models }),
-        (error) => emit("error", { message: errorMessage(error), command }),
-      );
+    case "models.list": {
+      const { models, withEfforts } = listModels();
+      return void models
+        .then(async (list) => {
+          emit("models.listed", { models: list });
+          emit("models.listed", { models: await withEfforts });
+        })
+        .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
+    }
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
