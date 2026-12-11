@@ -97,20 +97,20 @@ impl Activity {
     }
 
     fn status(&self) -> String {
-        let waiting = self.waiting();
-        let parts: Vec<String> = [
-            (self.sessions().len() - waiting, "running"),
-            (waiting, "needs you"),
-        ]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, label)| format!("{count} {label}"))
-        .collect();
+        let parts: Vec<String> = [(self.running(), "running"), (self.waiting(), "needs you")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, label)| format!("{count} {label}"))
+            .collect();
         if parts.is_empty() {
             "Idle".into()
         } else {
             parts.join(" · ")
         }
+    }
+
+    fn running(&self) -> usize {
+        self.sessions().len() - self.waiting()
     }
 
     fn waiting(&self) -> usize {
@@ -217,7 +217,7 @@ fn draw(app: &AppHandle) {
     if let Err(error) = drawn {
         eprintln!("[tray] could not draw: {error}");
     }
-    taskbar::show_waiting(app, activity.waiting());
+    taskbar::show(app, activity.running(), activity.waiting());
 }
 
 fn menu(

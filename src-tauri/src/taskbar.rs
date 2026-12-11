@@ -1,22 +1,39 @@
-use tauri::{AppHandle, Manager};
+use tauri::{
+    AppHandle, Manager,
+    window::{ProgressBarState, ProgressBarStatus},
+};
 
 pub const BRASS: [u8; 3] = [0xC8, 0xA9, 0x7A];
 const INK: [u8; 3] = [0x1D, 0x1D, 0x1F];
+const WAITING_PROGRESS: u64 = 50;
 
-pub fn show_waiting(app: &AppHandle, count: usize) {
+pub fn show(app: &AppHandle, running: usize, waiting: usize) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    if let Err(error) = window.set_progress_bar(progress(running, waiting)) {
+        eprintln!("[taskbar] could not show progress: {error}");
+    }
     #[cfg(windows)]
     if let Err(error) = window
         .hwnd()
         .map_err(|e| e.to_string())
-        .and_then(|hwnd| overlay::set(hwnd, count).map_err(|e| e.to_string()))
+        .and_then(|hwnd| overlay::set(hwnd, waiting).map_err(|e| e.to_string()))
     {
         eprintln!("[taskbar] could not show the waiting count: {error}");
     }
-    #[cfg(not(windows))]
-    let _ = (window, count);
+}
+
+fn progress(running: usize, waiting: usize) -> ProgressBarState {
+    let (status, progress) = match (running, waiting) {
+        (_, 1..) => (ProgressBarStatus::Paused, Some(WAITING_PROGRESS)),
+        (1.., 0) => (ProgressBarStatus::Indeterminate, None),
+        _ => (ProgressBarStatus::None, None),
+    };
+    ProgressBarState {
+        status: Some(status),
+        progress,
+    }
 }
 
 fn label(count: usize) -> String {
@@ -228,6 +245,38 @@ mod overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shows_activity_while_running_and_pauses_while_waiting() {
+        assert!(matches!(
+            progress(0, 0),
+            ProgressBarState {
+                status: Some(ProgressBarStatus::None),
+                progress: None
+            }
+        ));
+        assert!(matches!(
+            progress(2, 0),
+            ProgressBarState {
+                status: Some(ProgressBarStatus::Indeterminate),
+                progress: None
+            }
+        ));
+        assert!(matches!(
+            progress(2, 1),
+            ProgressBarState {
+                status: Some(ProgressBarStatus::Paused),
+                progress: Some(WAITING_PROGRESS)
+            }
+        ));
+        assert!(matches!(
+            progress(0, 1),
+            ProgressBarState {
+                status: Some(ProgressBarStatus::Paused),
+                progress: Some(WAITING_PROGRESS)
+            }
+        ));
+    }
 
     #[test]
     fn caps_the_count_at_nine() {
