@@ -98,10 +98,11 @@
 
 .session-options .options-panel {
   bottom: calc(100% + 10px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
   padding: 6px;
-  overflow-y: auto;
+  overflow: hidden auto;
   border-radius: 14px;
 }
 
@@ -131,6 +132,21 @@
   transform-origin: top left;
 }
 
+.session-options .options-flyout {
+  right: auto;
+  bottom: auto;
+  max-height: min(360px, calc(100vh - 16px));
+  transform-origin: top right;
+}
+
+.session-options .options-flyout.right {
+  transform-origin: top left;
+}
+
+.options-item.active {
+  background: var(--hover);
+}
+
 .options-panel .menu-label {
   display: flex;
   align-items: center;
@@ -146,7 +162,9 @@
 
 .options-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
+  min-width: 0;
 }
 
 .options-group + .options-group {
@@ -230,15 +248,14 @@
 }
 
 .options-segments button {
-  position: relative;
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
   height: 30px;
-  padding: 0 4px;
+  padding: 0 6px;
   border-radius: var(--radius-xs);
   background: none;
   color: var(--text-2);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .options-segments button:hover {
@@ -252,17 +269,6 @@
     0 1px 2px rgb(0 0 0 / 0.06);
   color: var(--text);
   font-weight: 600;
-}
-
-.options-segments i {
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: var(--text-2);
 }
 
 .options-link {

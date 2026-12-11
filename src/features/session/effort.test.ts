@@ -36,12 +36,16 @@ describe("effortMenuOptions", () => {
     ]);
   });
 
-  it("offers Default as its own choice when the default level is unknown", () => {
-    expect(effortMenuOptions(["low", "xhigh"]).map((option) => [option.value, option.label])).toEqual([
-      ["default", "Default"],
-      ["low", "Low"],
-      ["xhigh", "Extra high"],
+  it("lets High stand in for the default while the model's own is unknown", () => {
+    expect(effortMenuOptions(["low", "high", "max"]).map((o) => [o.value, o.isDefault])).toEqual([
+      ["low", false],
+      ["default", true],
+      ["max", false],
     ]);
+  });
+
+  it("falls back to the middle level when the model has no High", () => {
+    expect(effortMenuOptions(["low", "medium", "xhigh"]).map((o) => o.value)).toEqual(["low", "default", "xhigh"]);
   });
 });
 

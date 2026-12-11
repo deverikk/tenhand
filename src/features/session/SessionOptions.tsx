@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { defaultEffort, effortMenuOptions, type EffortChoice } from "./effort";
 import { MODE_OPTIONS, modeLabel } from "./modes";
 import { modelLabel, modelMenuOptions, type ModelMenuOption } from "./models";
@@ -17,6 +17,9 @@ const SHORT_EFFORT: Record<EffortLevel, string> = {
   xhigh: "Extra",
   max: "Max",
 };
+
+const FLYOUT_WIDTH = 220;
+const FLYOUT_GAP = 6;
 
 function createPopover() {
   let root!: HTMLDivElement;
@@ -176,7 +179,10 @@ export function SessionOptions(props: {
   onEffort(effort: EffortChoice): void;
 }) {
   const popover = createPopover();
-  const [moreModels, setMoreModels] = createSignal(false);
+  let root!: HTMLDivElement;
+  let moreRow: HTMLButtonElement | undefined;
+  let flyoutEl: HTMLDivElement | undefined;
+  const [flyout, setFlyout] = createSignal<{ top: number; left: number; side: "left" | "right" } | null>(null);
   const [copied, setCopied] = createSignal(false);
 
   const options = () => modelMenuOptions(props.models);
@@ -191,9 +197,78 @@ export function SessionOptions(props: {
     return props.effort === "default" ? name : `${name} · ${SHORT_EFFORT[props.effort]}`;
   };
 
+  const pickedExtra = () => extraModels().find(pickedModel);
+
   const show = () => {
-    setMoreModels(extraModels().some((option) => option.value === props.model));
+    setFlyout(null);
     popover.show();
+  };
+
+  const flyoutItems = () => [...(flyoutEl?.querySelectorAll<HTMLElement>("button") ?? [])];
+
+  // Sits beside the popover, level with the row, on whichever side has room.
+  const openFlyout = (focus: boolean) => {
+    if (!moreRow) return;
+    const row = moreRow.getBoundingClientRect();
+    const box = root.getBoundingClientRect();
+    const panel = moreRow.closest(".options-panel")!.getBoundingClientRect();
+    const left = panel.left - FLYOUT_WIDTH - FLYOUT_GAP >= 8;
+    setFlyout({
+      top: row.top - box.top - 6,
+      left: left ? panel.left - box.left - FLYOUT_WIDTH - FLYOUT_GAP : panel.right - box.left + FLYOUT_GAP,
+      side: left ? "left" : "right",
+    });
+    if (focus)
+      queueMicrotask(() => (flyoutEl?.querySelector<HTMLElement>("[aria-pressed=true]") ?? flyoutItems()[0])?.focus());
+  };
+
+  createEffect(
+    on(
+      () => props.levels.length,
+      () => flyout() && requestAnimationFrame(() => flyout() && openFlyout(false)),
+      { defer: true },
+    ),
+  );
+
+  let closing: ReturnType<typeof setTimeout> | undefined;
+  const cancelClose = () => {
+    clearTimeout(closing);
+    closing = undefined;
+  };
+
+  const closeFlyout = (refocus: boolean) => {
+    cancelClose();
+    setFlyout(null);
+    if (refocus) moreRow?.focus();
+  };
+
+  // A short grace period lets the pointer cut across other rows on its way into the flyout.
+  const onPointerOver = (e: PointerEvent) => {
+    if (!flyout()) return;
+    const target = e.target as Node;
+    if (moreRow?.contains(target) || flyoutEl?.contains(target)) cancelClose();
+    else closing ??= setTimeout(() => closeFlyout(false), 300);
+  };
+  onCleanup(cancelClose);
+
+  const onFlyoutKeyDown = (e: KeyboardEvent) => {
+    const list = flyoutItems();
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape" || e.key === "ArrowLeft") closeFlyout(true);
+    else if (e.key === "ArrowDown") list[(index + 1) % list.length]?.focus();
+    else if (e.key === "ArrowUp") list[(index - 1 + list.length) % list.length]?.focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const keepInView = (el: HTMLDivElement) => {
+    flyoutEl = el;
+    exitOnClose(el);
+    queueMicrotask(() => {
+      const over = el.getBoundingClientRect().bottom - (innerHeight - 8);
+      if (over > 0) el.style.top = `${el.offsetTop - over}px`;
+    });
   };
 
   const copy = async () => {
@@ -221,7 +296,14 @@ export function SessionOptions(props: {
   );
 
   return (
-    <div class="session-options" ref={popover.root}>
+    <div
+      class="session-options"
+      ref={(el) => {
+        root = el;
+        popover.root(el);
+      }}
+      onPointerOver={onPointerOver}
+    >
       <button
         type="button"
         class="options-trigger"
@@ -239,18 +321,29 @@ export function SessionOptions(props: {
             <p class="menu-label">Model</p>
             <For each={mainModels()}>{(option) => <ModelRow option={option} />}</For>
             <Show when={extraModels().length}>
-              <Show
-                when={moreModels()}
-                fallback={
-                  <button type="button" class="options-item" onClick={() => setMoreModels(true)}>
-                    <span class="options-check" />
-                    <span class="options-name">More models</span>
-                    <Chevron />
-                  </button>
-                }
+              <button
+                type="button"
+                class="options-item"
+                classList={{ active: !!flyout() }}
+                ref={moreRow}
+                aria-haspopup="true"
+                aria-expanded={!!flyout()}
+                onPointerEnter={() => !flyout() && openFlyout(false)}
+                onClick={() => (flyout() ? closeFlyout(false) : openFlyout(true))}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight") return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openFlyout(true);
+                }}
               >
-                <For each={extraModels()}>{(option) => <ModelRow option={option} />}</For>
-              </Show>
+                <Show when={pickedExtra()} fallback={<span class="options-check" />}>
+                  <Check />
+                </Show>
+                <span class="options-name">More models</span>
+                <Show when={pickedExtra()}>{(picked) => <span class="options-tag">{picked().label}</span>}</Show>
+                <Chevron />
+              </button>
             </Show>
           </div>
         </Show>
@@ -259,23 +352,18 @@ export function SessionOptions(props: {
           <div class="options-group" role="group" aria-label="Effort">
             <p class="menu-label options-label-row">
               Effort
-              <span>
-                {pickedEffort()?.level ? SHORT_EFFORT[pickedEffort()!.level!] : (pickedEffort()?.label ?? "")}
-              </span>
+              <Show when={pickedEffort()}>{(picked) => <span>{SHORT_EFFORT[picked().level]}</span>}</Show>
             </p>
             <div class="options-segments">
               <For each={efforts()}>
                 {(option) => (
                   <button
                     type="button"
-                    aria-pressed={option === pickedEffort()}
-                    title={option.level && option.isDefault ? `${option.detail} · Default` : option.detail}
+                    aria-pressed={option.level === pickedEffort()?.level}
+                    title={option.isDefault ? `${option.detail} · Default` : option.detail}
                     onClick={() => props.onEffort(option.value)}
                   >
-                    {option.level ? SHORT_EFFORT[option.level] : "Default"}
-                    <Show when={option.level && option.isDefault}>
-                      <i aria-hidden="true" />
-                    </Show>
+                    {SHORT_EFFORT[option.level]}
                   </button>
                 )}
               </For>
@@ -311,6 +399,21 @@ export function SessionOptions(props: {
           )}
         </Show>
       </popover.Panel>
+      <Show when={popover.open() && flyout()}>
+        {(place) => (
+          <div
+            class="menu options-panel options-flyout"
+            classList={{ right: place().side === "right" }}
+            style={{ top: `${place().top}px`, left: `${place().left}px`, width: `${FLYOUT_WIDTH}px` }}
+            role="group"
+            aria-label="More models"
+            ref={keepInView}
+            onKeyDown={onFlyoutKeyDown}
+          >
+            <For each={extraModels()}>{(option) => <ModelRow option={option} />}</For>
+          </div>
+        )}
+      </Show>
     </div>
   );
 }
