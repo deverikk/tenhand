@@ -122,10 +122,17 @@ textarea,
   outline-offset: 2px;
 }
 
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 .shell {
   display: flex;
-  height: 100%;
-  padding: 6px 6px 6px 0;
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 6px 0;
 }
 
 .sidebar {

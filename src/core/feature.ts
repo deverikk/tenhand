@@ -3,6 +3,7 @@ import { commands, type Command } from "./commands";
 import { panes, type PaneType } from "./panes";
 import { sidebar, type SidebarSection } from "./sidebar";
 import { overlays, type Overlay } from "./overlays";
+import { titleBar, type TitleBarItem } from "./titleBar";
 import { events } from "./events";
 
 export interface FeatureContext {
@@ -11,6 +12,7 @@ export interface FeatureContext {
   registerPane(pane: PaneType): void;
   registerSidebarSection(section: SidebarSection): void;
   registerOverlay(overlay: Overlay): void;
+  registerTitleBarItem(item: TitleBarItem): void;
   track(d: Disposable): void;
   readonly events: typeof events;
 }
@@ -28,6 +30,7 @@ export function activateFeature(feature: Feature): Disposable {
     registerPane: (p) => void owned.push(panes.register(p)),
     registerSidebarSection: (s) => void owned.push(sidebar.register(s)),
     registerOverlay: (o) => void owned.push(overlays.register(o)),
+    registerTitleBarItem: (i) => void owned.push(titleBar.register(i)),
     track: (d) => void owned.push(d),
     events,
   };

@@ -1,23 +1,27 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { overlays, panes, sidebar } from "./core";
+import { TitleBar } from "./TitleBar";
 import "./App.css";
 
 function App() {
   const active = () => panes.get("session") ?? panes.all()[0];
 
   return (
-    <div class="shell">
-      <Show when={sidebar.all().length}>
-        <aside class="sidebar">
-          <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
-        </aside>
-      </Show>
-      <main class="main">
-        <Show when={active()} fallback={<p class="muted">No panes registered.</p>}>
-          {(pane) => <Dynamic component={pane().component} />}
+    <div class="frame">
+      <TitleBar />
+      <div class="shell">
+        <Show when={sidebar.all().length}>
+          <aside class="sidebar">
+            <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
+          </aside>
         </Show>
-      </main>
+        <main class="main">
+          <Show when={active()} fallback={<p class="muted">No panes registered.</p>}>
+            {(pane) => <Dynamic component={pane().component} />}
+          </Show>
+        </main>
+      </div>
       <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>
     </div>
   );
