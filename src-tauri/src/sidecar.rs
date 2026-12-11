@@ -22,6 +22,7 @@ use crate::{
     db::{self, Database},
     search,
     sessions::{self, Setting},
+    tray,
 };
 
 const SIDECAR: &str = "navarch-sidecar";
@@ -289,6 +290,7 @@ fn check_ready(event: &Event) -> Result<(), String> {
 }
 
 fn forward(app: &AppHandle, event: &Event) {
+    tray::observe(app, &event.kind, &event.payload);
     if let Err(error) = app.emit(EVENT_CHANNEL, event) {
         eprintln!("[sidecar] could not forward {}: {error}", event.kind);
     }

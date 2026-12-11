@@ -37,7 +37,6 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE sessions ADD COLUMN imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1));
     UPDATE sessions SET imported = 1 WHERE outcome IS NULL AND cost_usd = 0;
 ",
-    // indexed_at is when the transcript's text was last read into session_text.
     "
     ALTER TABLE sessions ADD COLUMN indexed_at INTEGER;
     CREATE VIRTUAL TABLE session_text USING fts5(
