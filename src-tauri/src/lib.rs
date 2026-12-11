@@ -6,6 +6,7 @@ mod projects;
 mod search;
 mod sessions;
 mod sidecar;
+mod taskbar;
 mod tray;
 
 use tauri::Manager;

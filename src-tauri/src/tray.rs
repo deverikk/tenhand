@@ -8,7 +8,11 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{db::Database, notify, sessions};
+use crate::{
+    db::Database,
+    notify, sessions,
+    taskbar::{self, BRASS},
+};
 
 const TRAY: &str = "main";
 const OPEN: &str = "tray.open";
@@ -16,7 +20,6 @@ const QUIT: &str = "tray.quit";
 const SESSION: &str = "tray.session:";
 const MAX_LISTED: usize = 8;
 const MAX_TITLE: usize = 48;
-const BRASS: [u8; 3] = [0xC8, 0xA9, 0x7A];
 
 struct Waiting {
     request_id: String,
@@ -94,11 +97,10 @@ impl Activity {
     }
 
     fn status(&self) -> String {
-        let sessions = self.sessions();
-        let count = |state: State| sessions.iter().filter(|(_, s)| *s == state).count();
+        let waiting = self.waiting();
         let parts: Vec<String> = [
-            (count(State::Running), "running"),
-            (count(State::NeedsYou), "needs you"),
+            (self.sessions().len() - waiting, "running"),
+            (waiting, "needs you"),
         ]
         .into_iter()
         .filter(|(count, _)| *count > 0)
@@ -111,8 +113,11 @@ impl Activity {
         }
     }
 
-    fn needs_you(&self) -> bool {
-        !self.waiting.is_empty()
+    fn waiting(&self) -> usize {
+        self.sessions()
+            .iter()
+            .filter(|(_, state)| *state == State::NeedsYou)
+            .count()
     }
 }
 
@@ -203,7 +208,7 @@ fn draw(app: &AppHandle) {
     let drawn = menu(app, &activity, &titles).and_then(|menu| {
         icon.set_menu(Some(menu))?;
         icon.set_tooltip(Some(tooltip(&status)))?;
-        icon.set_icon(Some(if activity.needs_you() {
+        icon.set_icon(Some(if activity.waiting() > 0 {
             with_dot(&plain_icon(), BRASS)
         } else {
             plain_icon()
@@ -212,6 +217,7 @@ fn draw(app: &AppHandle) {
     if let Err(error) = drawn {
         eprintln!("[tray] could not draw: {error}");
     }
+    taskbar::show_waiting(app, activity.waiting());
 }
 
 fn menu(
@@ -329,7 +335,7 @@ mod tests {
     fn is_idle_with_nothing_running() {
         let activity = Activity::default();
         assert_eq!(activity.status(), "Idle");
-        assert!(!activity.needs_you());
+        assert_eq!(activity.waiting(), 0);
     }
 
     #[test]
@@ -342,7 +348,7 @@ mod tests {
             asked("b", "r2"),
         ]);
         assert_eq!(activity.status(), "2 running · 1 needs you");
-        assert!(activity.needs_you());
+        assert_eq!(activity.waiting(), 1);
         assert_eq!(
             activity.sessions(),
             vec![
@@ -376,7 +382,7 @@ mod tests {
             &json!({ "sessionId": "a", "reason": "stopped" })
         ));
         assert_eq!(activity.status(), "1 running");
-        assert!(!activity.needs_you());
+        assert_eq!(activity.waiting(), 0);
     }
 
     #[test]
