@@ -1,6 +1,7 @@
 import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import type { Project } from "./projects";
+import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./ProjectSwitcher.css";
 
@@ -177,7 +178,7 @@ export function ProjectSwitcher(props: {
         </svg>
       </button>
       <Show when={open()}>
-        <div class="menu switch-menu">
+        <div class="menu switch-menu" ref={(el) => exitOnClose(el)}>
           <input
             class="switch-filter"
             type="search"

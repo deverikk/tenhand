@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { ModelOption } from "./protocol";
 import { formatCost, formatTokens, modelName, modelTokens, totalTokens, type SessionUsage } from "./usage";
+import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./UsageMeter.css";
 
@@ -48,7 +49,10 @@ export function UsageMeter(props: { usage: SessionUsage; models: ModelOption[] }
           role="dialog"
           aria-label="Session usage"
           tabIndex={-1}
-          ref={panel}
+          ref={(el) => {
+            panel = el;
+            exitOnClose(el);
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
             e.preventDefault();

@@ -59,6 +59,8 @@
   background: var(--surface);
   box-shadow: var(--pop);
   outline: none;
+  transform-origin: top right;
+  animation: pop-in var(--dur-base) var(--ease-out);
 }
 
 .inbox-head {
@@ -269,4 +271,14 @@ button.inbox-item:hover {
   padding: 8px;
   color: var(--text-2);
   font-size: var(--text-xs);
+}
+
+.bell,
+.inbox-link,
+.inbox-tab,
+button.inbox-item,
+.inbox-button {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }

@@ -68,7 +68,7 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 120ms ease-out;
+  transition: transform var(--dur-fold) var(--ease-out);
 }
 
 .project-switch[aria-expanded="true"] .menu-chevron {
@@ -83,14 +83,7 @@
   min-width: 0;
   max-height: min(480px, 70vh);
   overflow-y: auto;
-  animation-name: switch-in;
-}
-
-@keyframes switch-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
+  transform-origin: top right;
 }
 
 .switch-filter {

@@ -14,6 +14,7 @@
   left: auto;
   right: 0;
   width: 260px;
+  transform-origin: bottom right;
   min-width: 0;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2) var(--space-2);

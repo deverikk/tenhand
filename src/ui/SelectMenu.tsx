@@ -1,4 +1,5 @@
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import { exitOnClose } from "./motion";
 import "./Menu.css";
 import "./SelectMenu.css";
 
@@ -171,7 +172,10 @@ export function SelectMenu<T extends string>(props: {
           class="menu"
           role="menu"
           aria-label={props.label}
-          ref={menu}
+          ref={(el) => {
+            menu = el;
+            exitOnClose(el);
+          }}
           style={{ "max-height": `${room()}px` }}
           onKeyDown={(e) => navigate(e, false)}
           onPointerOver={onMainPointerOver}

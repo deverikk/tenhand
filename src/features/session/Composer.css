@@ -11,7 +11,7 @@
     0 0 0 1px var(--line-strong),
     0 4px 14px rgb(0 0 0 / 0.05);
   corner-shape: var(--corner);
-  transition: box-shadow 120ms ease-out;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .composer.dropping {
