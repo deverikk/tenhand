@@ -20,7 +20,7 @@ use rusqlite::Connection;
 
 use crate::{
     db::{self, Database},
-    search,
+    notify, search,
     sessions::{self, Setting},
     tray,
 };
@@ -291,6 +291,7 @@ fn check_ready(event: &Event) -> Result<(), String> {
 
 fn forward(app: &AppHandle, event: &Event) {
     tray::observe(app, &event.kind, &event.payload);
+    notify::observe(app, &event.kind, &event.payload);
     if let Err(error) = app.emit(EVENT_CHANNEL, event) {
         eprintln!("[sidecar] could not forward {}: {error}", event.kind);
     }

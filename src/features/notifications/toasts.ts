@@ -61,13 +61,19 @@ export function finishedToast(session: Session, run: Run): ToastText {
   };
 }
 
-export function permissionToast(session: Session, request: PermissionRequest): ToastText {
-  const command = request.input.command;
-  const action =
-    permissionKind(request.toolName) === "command" && typeof command === "string" && command.trim()
-      ? `Run ${firstLine(command)}`
-      : permissionTitle(request, session.folder ?? "");
-  return { title: `${sessionTitle(session)} needs your OK`, body: join(place(session), action), urgent: true };
+export interface PermissionToastText extends ToastText {
+  approvable: boolean;
+}
+
+export function permissionToast(session: Session, request: PermissionRequest): PermissionToastText {
+  const input = request.input.command;
+  const command = permissionKind(request.toolName) === "command" && typeof input === "string" && input.trim();
+  return {
+    title: `${sessionTitle(session)} needs your OK`,
+    body: join(place(session), command ? `Run ${firstLine(command)}` : permissionTitle(request, session.folder ?? "")),
+    urgent: true,
+    approvable: command ? firstLine(command) === command : false,
+  };
 }
 
 export type ToastPlace = "none" | "app" | "windows";
