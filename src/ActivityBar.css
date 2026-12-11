@@ -1,0 +1,58 @@
+.activity-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 52px;
+  padding: 6px 0 10px;
+}
+
+.activity-bar-gap {
+  flex: 1;
+}
+
+.activity-bar-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.activity-bar-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.activity-bar-item.on {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.activity-bar-item svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.activity-bar-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 2px var(--chrome);
+}
