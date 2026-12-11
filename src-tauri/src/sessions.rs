@@ -203,7 +203,6 @@ pub fn import(
                 changed |= remove.execute([&session.session_id])? > 0;
                 continue;
             }
-            // Without a folder there's nowhere to read its messages from.
             let Some(cwd) = &session.cwd else { continue };
             let named = session.custom_title.as_deref().and_then(name_from);
             let title = named.clone().or_else(|| title_from(&session.summary));

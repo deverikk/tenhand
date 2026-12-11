@@ -9,7 +9,6 @@ pub struct ToastText {
     session_id: String,
     title: String,
     body: String,
-    // Waits on the user: plays a sound and stays up longer.
     urgent: bool,
 }
 

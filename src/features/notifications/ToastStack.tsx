@@ -36,7 +36,6 @@ function Toast(props: ToastProps) {
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>
       </button>
-      {/* Waiting permissions stay until handled; finished toasts leave when the timer runs out. */}
       <Show when={finished()}>
         <span class="toast-timer" aria-hidden="true">
           <i onAnimationEnd={() => props.onDismiss()} />
