@@ -1,6 +1,7 @@
 mod db;
 mod folders;
 mod git;
+mod notifications;
 mod notify;
 mod projects;
 mod search;
@@ -26,6 +27,9 @@ pub fn run() {
             folders::folders_exist,
             git::git_status,
             notify::show_toast,
+            notifications::list_notifications,
+            notifications::add_notification,
+            notifications::read_notifications,
             projects::remove_project,
             sessions::list_sessions,
             search::search_sessions,
