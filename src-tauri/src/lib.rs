@@ -6,6 +6,7 @@ mod projects;
 mod search;
 mod sessions;
 mod sidecar;
+mod tray;
 
 use tauri::Manager;
 
@@ -16,6 +17,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .manage(sidecar::Sidecar::default())
+        .manage(tray::Tray::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
@@ -47,6 +49,7 @@ pub fn run() {
         })
         .setup(|app| {
             db::init(app.handle())?;
+            tray::create(app.handle())?;
             // Runs still open from a previous launch ended when Navarch was killed.
             sidecar::interrupt_runs(app.handle(), "failed");
             sidecar::start(app.handle());

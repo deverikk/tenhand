@@ -17,13 +17,16 @@ pub fn show_toast(toast: ToastText, app: AppHandle) -> Result<(), String> {
     show(&app, toast)
 }
 
-#[cfg(windows)]
-fn open_session(app: &AppHandle, session_id: &str) {
+pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+pub fn open_session(app: &AppHandle, session_id: &str) {
+    show_window(app);
     if let Err(error) = app.emit(OPEN_CHANNEL, session_id) {
         eprintln!("[notify] could not open session {session_id}: {error}");
     }

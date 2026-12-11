@@ -248,6 +248,15 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
         .optional()
 }
 
+pub fn title(connection: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
+    connection
+        .query_row("SELECT title FROM sessions WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map(Option::flatten)
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Update<'a> {
     Spent {
