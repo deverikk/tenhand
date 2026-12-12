@@ -7,4 +7,5 @@ export * from "./sidebar";
 export * from "./activityBar";
 export * from "./overlays";
 export * from "./titleBar";
+export * from "./settings";
 export * from "./feature";

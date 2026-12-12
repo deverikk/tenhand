@@ -21,10 +21,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .permission {
-    animation: none;
-  }
+:root[data-motion="reduce"] .permission {
+  animation: none;
 }
 
 .permission-head {

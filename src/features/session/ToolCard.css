@@ -56,10 +56,8 @@
   transform: rotate(90deg);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tool-chevron {
-    transition: none;
-  }
+:root[data-motion="reduce"] .tool-chevron {
+  transition: none;
 }
 
 .tool-body {

@@ -65,8 +65,6 @@
   font-size: var(--text-sm);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .thinking-chevron {
-    transition: none;
-  }
+:root[data-motion="reduce"] .thinking-chevron {
+  transition: none;
 }

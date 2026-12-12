@@ -162,15 +162,13 @@
   --syn-comment: var(--text-3);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --syn-keyword: #e39275;
-    --syn-string: #a3c98f;
-    --syn-number: #dcb877;
-    --syn-title: #8fbbdc;
-    --syn-type: #82c7bf;
-    --syn-attr: #d6b98a;
-  }
+:root[data-theme="dark"] {
+  --syn-keyword: #e39275;
+  --syn-string: #a3c98f;
+  --syn-number: #dcb877;
+  --syn-title: #8fbbdc;
+  --syn-type: #82c7bf;
+  --syn-attr: #d6b98a;
 }
 
 .hljs-keyword,

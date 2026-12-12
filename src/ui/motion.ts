@@ -1,6 +1,6 @@
 import { onCleanup } from "solid-js";
 
-export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = () => document.documentElement.dataset.motion === "reduce";
 
 // Solid drops a closed popup at once, so a copy plays its exit; portaled popups pass document.body.
 export function exitOnClose(el: HTMLElement, host?: HTMLElement) {

@@ -1,0 +1,103 @@
+import { createSignal, For, Show } from "solid-js";
+import type { SettingsSectionProps } from "../../core";
+import { SelectMenu } from "../../ui/SelectMenu";
+import { appearance, CODE_FONTS, ZOOM_LEVELS, THEMES, type Theme } from "./appearance";
+import { matchesQuery, SettingRow, Switch } from "./SettingRow";
+
+const THEME_LABELS: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
+
+export function AppearanceSection(props: SettingsSectionProps) {
+  const value = appearance.value;
+  // Zoom scales the slider too, so it applies on release; zooming mid-drag moves the thumb under the pointer.
+  const [draft, setDraft] = createSignal<number | null>(null);
+  const zoomIndex = () => draft() ?? ZOOM_LEVELS.indexOf(value().zoom);
+  const percent = () => `${Math.round(ZOOM_LEVELS[zoomIndex()] * 100)}%`;
+
+  return (
+    <>
+      <Show when={matchesQuery(props.query, "Theme", "light", "dark", "system")}>
+        <h2 class="settings-cap" id="settings-theme">
+          Theme
+        </h2>
+        <div class="theme-cards" role="radiogroup" aria-labelledby="settings-theme">
+          <For each={THEMES}>
+            {(theme) => (
+              <button
+                type="button"
+                role="radio"
+                class="theme-card"
+                aria-checked={value().theme === theme}
+                onClick={() => appearance.update({ theme })}
+              >
+                <span class={`theme-preview ${theme}`} aria-hidden="true">
+                  <span class="theme-preview-side" />
+                  <span class="theme-preview-main">
+                    <span class="theme-preview-line" />
+                    <span class="theme-preview-line long" />
+                    <span class="theme-preview-dot" />
+                  </span>
+                </span>
+                <span class="theme-name">{THEME_LABELS[theme]}</span>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <SettingRow query={props.query} label="Zoom" description="Scales the whole window">
+        <span class="zoom-slider">
+          <span aria-hidden="true">A</span>
+          <input
+            type="range"
+            min="0"
+            max={ZOOM_LEVELS.length - 1}
+            step="1"
+            value={zoomIndex()}
+            aria-label="Zoom"
+            aria-valuetext={percent()}
+            style={{ "--fill": `${(zoomIndex() / (ZOOM_LEVELS.length - 1)) * 100}%` }}
+            onInput={(e) => setDraft(e.currentTarget.valueAsNumber)}
+            onChange={(e) => {
+              appearance.update({ zoom: ZOOM_LEVELS[e.currentTarget.valueAsNumber] });
+              setDraft(null);
+            }}
+          />
+          <span class="zoom-slider-large" aria-hidden="true">
+            A
+          </span>
+          <span class="zoom-slider-value" aria-hidden="true">
+            {percent()}
+          </span>
+        </span>
+      </SettingRow>
+      <SettingRow
+        query={props.query}
+        label="Reduce motion"
+        description="Replaces movement with fades; spinners become still"
+      >
+        <Switch
+          label="Reduce motion"
+          checked={value().reduceMotion}
+          onChange={(reduceMotion) => appearance.update({ reduceMotion })}
+        />
+      </SettingRow>
+      <SettingRow query={props.query} label="Code font" description="Used for code, diffs and tool output">
+        <span class="settings-select">
+          <SelectMenu
+            label="Code font"
+            value={value().codeFont}
+            text={value().codeFont}
+            below
+            options={CODE_FONTS.map((font) => ({ value: font, label: font }))}
+            onSelect={(codeFont) => appearance.update({ codeFont })}
+          />
+        </span>
+      </SettingRow>
+      <SettingRow query={props.query} label="Accent" description="Brass marks only what needs you and keyboard focus">
+        <span class="accent-swatch">
+          <span class="accent-dot" aria-hidden="true" />
+          Brass
+        </span>
+      </SettingRow>
+    </>
+  );
+}

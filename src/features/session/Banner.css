@@ -23,10 +23,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .banner {
-    animation: none;
-  }
+:root[data-motion="reduce"] .banner {
+  animation: none;
 }
 
 .banner-icon {

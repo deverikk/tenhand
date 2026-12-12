@@ -24,6 +24,7 @@ export function SelectMenu<T extends string>(props: {
   options: SelectOption<T>[];
   changed?: boolean;
   moreLabel?: string;
+  below?: boolean;
   icon?(value: string): JSX.Element;
   onSelect(value: T): void;
 }) {
@@ -60,7 +61,7 @@ export function SelectMenu<T extends string>(props: {
 
   const show = () => {
     const box = trigger.getBoundingClientRect();
-    setRoom(Math.min(MAX_HEIGHT, box.top - EDGE));
+    setRoom(Math.min(MAX_HEIGHT, props.below ? innerHeight - box.bottom - EDGE : box.top - EDGE));
     setSubOnLeft(box.left + MENU_WIDTH + GAP + SUBMENU_WIDTH > innerWidth - EDGE);
     setSubOpen(false);
     setOpen(true);
@@ -170,6 +171,7 @@ export function SelectMenu<T extends string>(props: {
       <Show when={open()}>
         <div
           class="menu"
+          classList={{ below: props.below }}
           role="menu"
           aria-label={props.label}
           ref={(el) => {
