@@ -243,8 +243,6 @@
   background: var(--tone-3);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .project-switch .menu-chevron {
-    transition: none;
-  }
+:root[data-motion="reduce"] .project-switch .menu-chevron {
+  transition: none;
 }

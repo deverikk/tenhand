@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { sidebarShown, toDisposable, type Feature } from "../../core";
+import { activePane, sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
@@ -95,6 +95,7 @@ export const sessionFeature: Feature = {
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
 
+    const showPane = () => activePane.set("session");
     const viewing = () => (current.home() ? null : current.id());
     createRoot((dispose) => {
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
@@ -199,6 +200,7 @@ export const sessionFeature: Feature = {
       run: ({ path }: { path: string }) => {
         current.showHome(path);
         currentProject.set(path);
+        showPane();
       },
     });
     ctx.registerCommand({
@@ -211,7 +213,10 @@ export const sessionFeature: Feature = {
       id: "session.new",
       title: "New session",
       category: "Session",
-      run: () => current.startNew(),
+      run: () => {
+        current.startNew();
+        showPane();
+      },
     });
     ctx.registerCommand({
       id: "session.viewing",
@@ -223,7 +228,10 @@ export const sessionFeature: Feature = {
       id: "session.show",
       title: "Show a saved session",
       category: "Session",
-      run: ({ sessionId }: { sessionId: string }) => current.open(sessionId),
+      run: ({ sessionId }: { sessionId: string }) => {
+        current.open(sessionId);
+        showPane();
+      },
     });
     ctx.registerCommand({
       id: "session.open",
@@ -275,12 +283,16 @@ export const sessionFeature: Feature = {
       title: "Sessions",
       icon: SessionsIcon,
       keybinding: "Ctrl+B",
-      active: sidebarShown.get,
+      active: () => sidebarShown.get() && activePane.get() === "session",
       badge: () => {
         const waiting = runs.waiting();
         return waiting ? `${waiting} waiting on you` : null;
       },
-      run: sidebarShown.toggle,
+      run: () => {
+        if (activePane.get() === "session") return sidebarShown.toggle();
+        showPane();
+        sidebarShown.set(true);
+      },
     });
   },
 };

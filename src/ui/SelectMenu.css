@@ -8,6 +8,12 @@
   overflow-y: auto;
 }
 
+.select-menu .menu.below {
+  top: calc(100% + 6px);
+  bottom: auto;
+  transform-origin: top left;
+}
+
 .menu-trigger.changed {
   color: var(--text);
 }

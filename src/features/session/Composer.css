@@ -80,12 +80,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .composer-progress span {
-    width: 100%;
-    opacity: 0.35;
-    animation: none;
-  }
+:root[data-motion="reduce"] .composer-progress span {
+  width: 100%;
+  opacity: 0.35;
+  animation: none;
 }
 
 .composer.dropping {

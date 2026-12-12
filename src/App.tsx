@@ -1,13 +1,13 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { overlays, panes, sidebar, sidebarShown } from "./core";
+import { activePane, overlays, panes, sidebar, sidebarShown } from "./core";
 import { ActivityBar } from "./ActivityBar";
 import { TitleBar } from "./TitleBar";
 import "./App.css";
 
 function App() {
-  const active = () => panes.get("session") ?? panes.all()[0];
-  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0;
+  const active = () => panes.get(activePane.get()) ?? panes.get("session") ?? panes.all()[0];
+  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0 && !active()?.hidesSidebar;
 
   return (
     <div class="frame">

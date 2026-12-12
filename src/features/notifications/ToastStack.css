@@ -32,10 +32,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
+:root[data-motion="reduce"] .toast {
+  animation: none;
 }
 
 .toast-icon {

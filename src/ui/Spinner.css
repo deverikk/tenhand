@@ -15,8 +15,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
+:root[data-motion="reduce"] .spinner {
+  animation: none;
 }

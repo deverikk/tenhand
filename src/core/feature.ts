@@ -5,6 +5,7 @@ import { sidebar, type SidebarSection } from "./sidebar";
 import { activityBar, type ActivityBarItem } from "./activityBar";
 import { overlays, type Overlay } from "./overlays";
 import { titleBar, type TitleBarItem } from "./titleBar";
+import { settingsSections, type SettingsSection } from "./settings";
 import { events } from "./events";
 
 export interface FeatureContext {
@@ -15,6 +16,7 @@ export interface FeatureContext {
   registerActivityBarItem(item: ActivityBarItem): void;
   registerOverlay(overlay: Overlay): void;
   registerTitleBarItem(item: TitleBarItem): void;
+  registerSettingsSection(section: SettingsSection): void;
   track(d: Disposable): void;
   readonly events: typeof events;
 }
@@ -34,6 +36,7 @@ export function activateFeature(feature: Feature): Disposable {
     registerActivityBarItem: (i) => void owned.push(activityBar.register(i)),
     registerOverlay: (o) => void owned.push(overlays.register(o)),
     registerTitleBarItem: (i) => void owned.push(titleBar.register(i)),
+    registerSettingsSection: (s) => void owned.push(settingsSections.register(s)),
     track: (d) => void owned.push(d),
     events,
   };
