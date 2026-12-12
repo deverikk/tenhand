@@ -9,6 +9,15 @@ type Tab = "all" | "needs" | "unread";
 export interface InboxActions {
   open(sessionId: string): void;
   respond(request: Asking, decision: "allow" | "deny"): void;
+  settings(): void;
+}
+
+export function BellIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3" />
+    </svg>
+  );
 }
 
 export function Bell(props: { inbox: Inbox; actions: InboxActions }) {
@@ -29,9 +38,7 @@ export function Bell(props: { inbox: Inbox; actions: InboxActions }) {
         ref={button}
         onClick={() => setOpen(!open())}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14h3" />
-        </svg>
+        <BellIcon />
         <Show when={count()}>
           <span class="bell-count" aria-hidden="true">
             {count() > 9 ? "9+" : count()}
@@ -226,7 +233,19 @@ function InboxPanel(props: {
           </For>
         </Show>
       </div>
-      <div class="inbox-foot">Kept for 30 days</div>
+      <div class="inbox-foot">
+        <span>Kept for 30 days</span>
+        <button
+          type="button"
+          class="inbox-link"
+          onClick={() => {
+            props.actions.settings();
+            props.onClose(false);
+          }}
+        >
+          Notification settings
+        </button>
+      </div>
     </div>
   );
 }

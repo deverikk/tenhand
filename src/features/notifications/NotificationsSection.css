@@ -1,0 +1,58 @@
+.notify-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notify-sound {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  corner-shape: var(--corner);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.notify-sound:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.notify-sound[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.notify-sound:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notify-sound:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.notify-sound svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notify-note {
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+}

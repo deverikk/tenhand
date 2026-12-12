@@ -2,7 +2,7 @@ import { activePane, toDisposable, type Feature } from "../../core";
 import { applyAppearance, zoomShortcuts } from "./appearance";
 import { AppearanceSection } from "./AppearanceSection";
 import { GearIcon, PaletteIcon } from "./icons";
-import { SettingsPane } from "./SettingsPane";
+import { selectSection, SettingsPane } from "./SettingsPane";
 
 export const settingsFeature: Feature = {
   id: "settings",
@@ -21,7 +21,15 @@ export const settingsFeature: Feature = {
       if (shown()) activePane.set(returnTo);
     };
 
-    ctx.registerCommand({ id: "settings.open", title: "Open settings", category: "Settings", run: open });
+    ctx.registerCommand({
+      id: "settings.open",
+      title: "Open settings",
+      category: "Settings",
+      run: (args?: { section?: string }) => {
+        if (args?.section) selectSection(args.section);
+        open();
+      },
+    });
     ctx.registerCommand({ id: "settings.close", title: "Close settings", category: "Settings", run: close });
     ctx.registerPane({ id: "settings", title: "Settings", component: SettingsPane, hidesSidebar: true });
     ctx.registerActivityBarItem({

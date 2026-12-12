@@ -5,8 +5,10 @@ import { executeCommand, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
 import type { RespondPermission } from "../session/feature";
 import { createInAppToasts, type InAppToast } from "./inApp";
-import { Bell } from "./InboxPanel";
+import { Bell, BellIcon } from "./InboxPanel";
 import { createInbox, type Entry, type NewEntry } from "./inbox";
+import { NotificationsSection } from "./NotificationsSection";
+import { deliver, preferences } from "./preferences";
 import { ToastStack } from "./ToastStack";
 import {
   failedToast,
@@ -52,14 +54,22 @@ export const notificationsFeature: Feature = {
     }
 
     async function toast(
-      place: ToastPlace,
+      where: ToastPlace,
       sessionId: string,
       kind: InAppToast["kind"],
-      text: ToastText,
+      text: ToastText & { approvable?: boolean },
       requestId?: string,
     ) {
-      if (place === "app") inApp.add({ ...text, sessionId, kind, requestId });
-      else if (place === "windows") await invoke("show_toast", { toast: { sessionId, requestId, ...text } });
+      const preference = preferences.value().events[kind];
+      const place = deliver(where, preference.delivery);
+      if (place === "none") return;
+      if (place === "app") {
+        inApp.add({ ...text, sessionId, kind, requestId });
+        if (preference.sound) await invoke("play_sound");
+      } else {
+        const approvable = Boolean(text.approvable) && preferences.value().approveFromToast;
+        await invoke("show_toast", { toast: { ...text, sessionId, requestId, approvable, sound: preference.sound } });
+      }
     }
 
     async function asked(request: Parameters<typeof permissionToast>[1]) {
@@ -82,6 +92,7 @@ export const notificationsFeature: Feature = {
       const [place, session] = await lookUp(sessionId);
       const text = failedToast(session, error);
       await inbox.add({ sessionId, kind: "failed", title: text.title, body: text.body, read: place === "none" });
+      await toast(place, sessionId, "failed", text);
     }
 
     report(inbox.load());
@@ -98,6 +109,10 @@ export const notificationsFeature: Feature = {
           inbox,
           actions: {
             open: (sessionId) => void open(sessionId),
+            settings: () =>
+              void executeCommand("settings.open", { section: "notifications" }).catch((error) =>
+                console.error("[notifications] could not open settings", error),
+              ),
             respond: (request, decision) =>
               void report(
                 executeCommand("session.respondPermission", {
@@ -108,6 +123,16 @@ export const notificationsFeature: Feature = {
               ),
           },
         }),
+    });
+
+    ctx.registerSettingsSection({
+      id: "notifications",
+      title: "Notifications",
+      description: "Toast: a Windows toast when Navarch isn’t in front, a small in-app one when it is.",
+      icon: BellIcon,
+      order: 60,
+      keywords: ["toast", "sound", "alert", "permission", "approve", "finished", "failed", "in app"],
+      component: NotificationsSection,
     });
 
     const opened = listen<string>("notifications://open", ({ payload: sessionId }) => open(sessionId));

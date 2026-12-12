@@ -1,5 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
+import { storedSettings } from "../../core";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -48,16 +49,11 @@ export function stepZoom(zoom: number, direction: 1 | -1) {
   return ZOOM_LEVELS[Math.min(ZOOM_LEVELS.length - 1, Math.max(0, from + direction))];
 }
 
-export const appearance = createRoot(() => {
-  const [value, setValue] = createSignal(parseAppearance(localStorage.getItem(KEY)));
-  const update = (patch: Partial<Appearance>) => {
-    const next = { ...value(), ...patch };
-    setValue(next);
-    localStorage.setItem(KEY, JSON.stringify(next));
-  };
+export const appearance = (() => {
+  const { value, update } = storedSettings(KEY, parseAppearance);
   const zoomBy = (direction: 1 | -1) => update({ zoom: stepZoom(value().zoom, direction) });
   return { value, update, zoomIn: () => zoomBy(1), zoomOut: () => zoomBy(-1), resetZoom: () => update({ zoom: 1 }) };
-});
+})();
 
 const WHEEL_STEP = 50;
 
