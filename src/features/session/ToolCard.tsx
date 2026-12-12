@@ -1,4 +1,5 @@
-import { Match, Show, Switch } from "solid-js";
+import { createEffect, Match, Show, Switch } from "solid-js";
+import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { highlight } from "./highlight";
 import { toolLabel } from "./tools";
@@ -18,7 +19,14 @@ export interface ToolCall {
 
 const STATUS_LABEL: Record<ToolStatus, string> = { running: "Running", done: "Done", failed: "Failed" };
 
-function StatusIcon(props: { status: ToolStatus }) {
+const seenRunning = new Set<string>();
+const checks = createEntrances();
+
+// The check draws itself only for a tool seen running, not for history loading in.
+function StatusIcon(props: { id: string; status: ToolStatus }) {
+  createEffect(() => {
+    if (props.status === "running") seenRunning.add(props.id);
+  });
   return (
     <span class="tool-icon" role="img" aria-label={STATUS_LABEL[props.status]}>
       <Switch>
@@ -26,8 +34,12 @@ function StatusIcon(props: { status: ToolStatus }) {
           <Spinner />
         </Match>
         <Match when={props.status === "done"}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3.5 8.5l3 3 6-7" />
+          <svg
+            viewBox="0 0 16 16"
+            classList={{ draw: seenRunning.has(props.id) && checks.fresh(props.id) }}
+            aria-hidden="true"
+          >
+            <path d="M3.5 8.5l3 3 6-7" pathLength="1" />
           </svg>
         </Match>
         <Match when={props.status === "failed"}>
@@ -75,7 +87,7 @@ export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): voi
   return (
     <div class="tool" classList={{ open: props.open }} data-status={props.tool.status}>
       <button type="button" class="tool-head" aria-expanded={props.open} onClick={() => props.onToggle()}>
-        <StatusIcon status={props.tool.status} />
+        <StatusIcon id={props.tool.id} status={props.tool.status} />
         <span class="tool-name">{toolLabel(props.tool.name)}</span>
         <span class="tool-summary" title={props.tool.summary}>
           {props.tool.summary}

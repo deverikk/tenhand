@@ -2,6 +2,24 @@ import { onCleanup } from "solid-js";
 
 export const reducedMotion = () => document.documentElement.dataset.motion === "reduce";
 
+const ENTRANCE_MS = 600;
+
+// Rows remount whenever their data refreshes, so an entrance plays only for a key's first moments on screen.
+export function createEntrances() {
+  const seen = new Map<string, number>();
+  return {
+    fresh(key: string) {
+      const now = performance.now();
+      const at = seen.get(key);
+      if (at === undefined) seen.set(key, now);
+      return now - (at ?? now) < ENTRANCE_MS;
+    },
+    seed(keys: Iterable<string>) {
+      for (const key of keys) if (!seen.has(key)) seen.set(key, -Infinity);
+    },
+  };
+}
+
 // Solid drops a closed popup at once, so a copy plays its exit; portaled popups pass document.body.
 export function exitOnClose(el: HTMLElement, host?: HTMLElement) {
   onCleanup(() => {

@@ -66,3 +66,8 @@
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
+
+/* Window caption buttons don't move when pressed. */
+.titlebar-window button {
+  --press-scale: 1;
+}

@@ -80,7 +80,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    var(--press);
 }
 
 .settings-nav-item:hover {
@@ -359,4 +361,8 @@
   box-shadow:
     0 0 0 2px var(--surface),
     0 0 0 3.5px var(--text);
+}
+
+.settings-nav-item {
+  --press-scale: var(--press-scale-wide);
 }

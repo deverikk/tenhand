@@ -119,5 +119,10 @@
 .menu-trigger {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    var(--press);
+}
+
+.menu-item {
+  --press-scale: var(--press-scale-wide);
 }

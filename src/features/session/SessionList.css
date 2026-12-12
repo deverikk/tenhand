@@ -544,12 +544,34 @@
 .session-elsewhere {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    var(--press);
 }
 
 .session-more {
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+    opacity var(--dur-fast) var(--ease-out),
+    var(--press);
+}
+
+.session-row,
+.session-group-head,
+.session-elsewhere {
+  --press-scale: var(--press-scale-wide);
+}
+
+.session-item.arrive {
+  animation: arrive var(--dur-settle) var(--ease-out) both;
+}
+
+.session-glyph.needs.ring {
+  border-radius: 50%;
+  animation: ring calc(var(--dur-slow) * 2) var(--ease-out);
+}
+
+:root[data-motion="reduce"] .session-item,
+:root[data-motion="reduce"] .session-glyph.needs {
+  animation: none;
 }

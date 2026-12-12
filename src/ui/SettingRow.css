@@ -33,7 +33,9 @@
   border-radius: 999px;
   background: var(--track);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    var(--press);
 }
 
 .switch::after {

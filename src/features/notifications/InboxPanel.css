@@ -282,5 +282,18 @@ button.inbox-item,
 .inbox-button {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    var(--press);
+}
+
+button.inbox-item {
+  --press-scale: var(--press-scale-wide);
+}
+
+.bell-count {
+  animation: badge-pop var(--dur-settle) var(--ease-settle) both;
+}
+
+:root[data-motion="reduce"] .bell-count {
+  animation: none;
 }

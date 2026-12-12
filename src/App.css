@@ -62,11 +62,56 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --pop-in-scale: 0.96;
   --pop-out-scale: 0.98;
+  --press-scale: 0.95;
+  --press-scale-wide: 0.98;
+  --press: scale var(--dur-press) var(--ease-out);
 }
 
 :root[data-motion="reduce"] {
   --pop-in-scale: 1;
   --pop-out-scale: 1;
+  --press-scale: 1;
+  --press-scale-wide: 1;
+}
+
+/* Components that set their own transition list add var(--press) to it. */
+:where(button:not(:disabled, [aria-disabled="true"]), [role="button"]:not([aria-disabled="true"])) {
+  transition: var(--press);
+}
+
+:where(button:not(:disabled, [aria-disabled="true"]), [role="button"]:not([aria-disabled="true"])):active {
+  scale: var(--press-scale);
+}
+
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--focus) 0%, transparent);
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    transform: scale(0);
+  }
+  55% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
 @keyframes pop-in {
