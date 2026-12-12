@@ -119,7 +119,7 @@ function InboxPanel(props: {
   };
   const openEntry = (entry: Entry) => {
     void props.inbox.markRead([entry.id]);
-    open(entry.sessionId);
+    if (entry.sessionId) open(entry.sessionId);
   };
 
   const tabs = (): { id: Tab; label: string }[] => {
@@ -216,7 +216,12 @@ function InboxPanel(props: {
                     <button
                       type="button"
                       class="inbox-item"
-                      classList={{ unread: !entry.read, failed: entry.kind === "failed" }}
+                      classList={{
+                        unread: !entry.read,
+                        failed: entry.kind === "failed" || entry.kind === "limitReached",
+                        limit: entry.kind === "limitReached",
+                        reset: entry.kind === "limitReset",
+                      }}
                       onClick={() => openEntry(entry)}
                     >
                       <span class="inbox-dot" aria-hidden="true" />

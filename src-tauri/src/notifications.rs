@@ -11,6 +11,8 @@ const KEPT_FOR_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 pub enum Kind {
     Finished,
     Failed,
+    LimitReached,
+    LimitReset,
 }
 
 impl Kind {
@@ -18,14 +20,17 @@ impl Kind {
         match self {
             Kind::Finished => "finished",
             Kind::Failed => "failed",
+            Kind::LimitReached => "limitReached",
+            Kind::LimitReset => "limitReset",
         }
     }
 
     fn parse(value: &str) -> Kind {
-        if value == "failed" {
-            Kind::Failed
-        } else {
-            Kind::Finished
+        match value {
+            "failed" => Kind::Failed,
+            "limitReached" => Kind::LimitReached,
+            "limitReset" => Kind::LimitReset,
+            _ => Kind::Finished,
         }
     }
 }
@@ -33,7 +38,7 @@ impl Kind {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct New {
-    session_id: String,
+    session_id: Option<String>,
     kind: Kind,
     title: String,
     body: String,
@@ -44,7 +49,7 @@ pub struct New {
 #[serde(rename_all = "camelCase")]
 pub struct Notification {
     id: i64,
-    session_id: String,
+    session_id: Option<String>,
     kind: Kind,
     title: String,
     body: String,
@@ -138,7 +143,7 @@ mod tests {
 
     fn new(session_id: &str, kind: Kind, title: &str) -> New {
         New {
-            session_id: session_id.into(),
+            session_id: Some(session_id.into()),
             kind,
             title: title.into(),
             body: String::new(),
@@ -201,6 +206,21 @@ mod tests {
     }
 
     #[test]
+    fn keeps_plan_limit_entries_that_belong_to_no_session() {
+        let connection = db::in_memory();
+        let reached = New {
+            session_id: None,
+            ..new("", Kind::LimitReached, "5-hour limit reached")
+        };
+        let saved = add(&connection, reached, 1_000).unwrap();
+        assert_eq!(list(&connection, 2_000).unwrap(), [saved]);
+        assert_eq!(
+            list(&connection, 2_000).unwrap()[0].kind,
+            Kind::LimitReached
+        );
+    }
+
+    #[test]
     fn reads_what_the_frontend_sends() {
         let new: New = serde_json::from_value(serde_json::json!({
             "sessionId": "a", "kind": "failed", "title": "t", "body": "b", "read": true
@@ -208,5 +228,11 @@ mod tests {
         .unwrap();
         assert_eq!(new.kind, Kind::Failed);
         assert!(new.read);
+
+        let reset: New = serde_json::from_value(serde_json::json!({
+            "sessionId": null, "kind": "limitReset", "title": "t", "body": "b", "read": false
+        }))
+        .unwrap();
+        assert_eq!((reset.session_id, reset.kind), (None, Kind::LimitReset));
     }
 }

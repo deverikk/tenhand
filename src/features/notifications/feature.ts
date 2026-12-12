@@ -139,6 +139,12 @@ export const notificationsFeature: Feature = {
     ctx.track(toDisposable(() => void opened.then((stop) => stop())));
 
     ctx.track(
+      ctx.events.on("plan.limit", ({ payload: notice }) =>
+        report(inbox.add({ sessionId: null, kind: notice.kind, title: notice.title, body: notice.body, read: false })),
+      ),
+    );
+
+    ctx.track(
       ctx.events.on("session.viewed", ({ payload: { sessionId } }) => {
         if (!sessionId) return;
         inApp.forSession(sessionId);
