@@ -123,7 +123,6 @@ export function ProjectHome(props: { path: string }) {
           onInput={setPrompt}
           onSend={start}
           onStop={() => {}}
-          hint="Enter sends · Shift Enter new line"
           lead={<PermissionMenu mode={mode()} onMode={setMode} />}
           tools={
             <div class="composer-tools">

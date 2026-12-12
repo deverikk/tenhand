@@ -10,7 +10,6 @@ interface ComposerProps {
   onStop(): void;
   lead?: JSX.Element;
   tools?: JSX.Element;
-  hint?: string;
   textareaRef?(el: HTMLTextAreaElement): void;
   formRef?(el: HTMLFormElement): void;
   dropHint?: string;
@@ -65,7 +64,7 @@ export function Composer(props: ComposerProps) {
         <Show when={props.lead}>
           <div class="composer-lead">{props.lead}</div>
         </Show>
-        <span class="composer-hint">{props.value && props.hint}</span>
+        <span class="composer-gap" />
         {props.tools}
         <Show
           when={props.busy}
