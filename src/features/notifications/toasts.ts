@@ -5,7 +5,7 @@ import { permissionKind, permissionTitle } from "../session/permissions";
 
 type Session = Pick<SessionSummary, "title" | "folder">;
 
-// Urgent toasts play a sound and stay up longer: they wait on you.
+// Urgent toasts stay up longer: they wait on you.
 export interface ToastText {
   title: string;
   body: string;

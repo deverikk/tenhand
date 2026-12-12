@@ -2,10 +2,12 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { settingsSections, type SettingsSection } from "../../core";
 import { SearchIcon } from "./icons";
-import { matchesQuery } from "./SettingRow";
+import { matchesQuery } from "../../ui/SettingRow";
 import "./Settings.css";
 
 const [selectedId, setSelectedId] = createSignal<string | null>(null);
+
+export const selectSection = (id: string) => setSelectedId(id);
 
 export function SettingsPane() {
   const [query, setQuery] = createSignal("");

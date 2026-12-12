@@ -18,6 +18,7 @@ pub struct ToastText {
     title: String,
     body: String,
     urgent: bool,
+    sound: bool,
     request_id: Option<String>,
     #[serde(default)]
     approvable: bool,
@@ -76,6 +77,12 @@ pub fn show_toast(toast: ToastText, app: AppHandle) -> Result<(), String> {
             .insert(request_id.clone(), toast.session_id.clone());
     }
     show(&app, toast)
+}
+
+#[tauri::command]
+pub fn play_sound() {
+    #[cfg(windows)]
+    sound::play();
 }
 
 pub fn observe(app: &AppHandle, kind: &str, payload: &Value) {
@@ -206,7 +213,7 @@ mod toast {
         toast.AppendChild(&visual)?;
 
         let audio = xml.CreateElement(h!("audio"))?;
-        if text.urgent {
+        if text.sound {
             audio.SetAttribute(h!("src"), h!("ms-winsoundevent:Notification.Default"))?;
         } else {
             audio.SetAttribute(h!("silent"), h!("true"))?;
@@ -256,6 +263,25 @@ mod toast {
             &HSTRING::from(GROUP),
             &HSTRING::from(app_id),
         )
+    }
+}
+
+#[cfg(windows)]
+mod sound {
+    use windows::{
+        Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT},
+        core::w,
+    };
+
+    // The same sound Windows plays for a toast, so in-app ones sound alike.
+    pub fn play() {
+        unsafe {
+            let _ = PlaySoundW(
+                w!("Notification.Default"),
+                None,
+                SND_ALIAS | SND_ASYNC | SND_NODEFAULT,
+            );
+        }
     }
 }
 
@@ -314,6 +340,7 @@ mod tests {
             title: String::new(),
             body: String::new(),
             urgent: true,
+            sound: true,
             request_id: request_id.map(Into::into),
             approvable,
         };
@@ -332,14 +359,16 @@ mod tests {
             "title": "Login bug needs your OK",
             "body": "Run npm test",
             "urgent": true,
+            "sound": true,
             "requestId": "r1",
             "approvable": true
         }))
         .unwrap();
         assert_eq!(toast.request_id.as_deref(), Some("r1"));
         assert!(toast.approvable);
+        assert!(toast.sound);
         let finished: ToastText = serde_json::from_value(json!({
-            "sessionId": "a", "title": "Done", "body": "", "urgent": false
+            "sessionId": "a", "title": "Done", "body": "", "urgent": false, "sound": false
         }))
         .unwrap();
         assert_eq!(finished.request_id, None);
