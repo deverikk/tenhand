@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import type { Options, SettingSource } from "@anthropic-ai/claude-agent-sdk";
+import { homedir } from "node:os";
+import { query, type Options, type Query, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
 
 export const settingSources: SettingSource[] = ["user", "project", "local"];
 
@@ -26,4 +27,13 @@ export function baseOptions(cwd: string): Options {
     // Thinking text is omitted by default; this keeps the model's own thinking mode and only asks for summaries.
     extraArgs: { "thinking-display": "summarized" },
   };
+}
+
+// Answers account-wide questions (models, plan limits) without a session; close it when done.
+export function idleQuery(): Query {
+  return query({ prompt: never(), options: { ...baseOptions(homedir()), persistSession: false } });
+}
+
+async function* never(): AsyncGenerator<never> {
+  await new Promise(() => {});
 }

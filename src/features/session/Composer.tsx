@@ -5,6 +5,8 @@ interface ComposerProps {
   value: string;
   busy: boolean;
   stopping: boolean;
+  // Writing still works while a plan limit holds Send back.
+  held?: boolean;
   onInput(value: string): void;
   onSend(): void;
   onStop(): void;
@@ -18,7 +20,7 @@ interface ComposerProps {
 
 export function Composer(props: ComposerProps) {
   let textarea!: HTMLTextAreaElement;
-  const canSend = () => !props.busy && props.value.trim().length > 0;
+  const canSend = () => !props.busy && !props.held && props.value.trim().length > 0;
 
   onMount(() => {
     props.textareaRef?.(textarea);

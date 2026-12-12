@@ -145,6 +145,10 @@ describe("parseCommand", () => {
     assert.deepEqual(parseCommand('{"type":"models.list"}'), { type: "models.list" });
   });
 
+  it("accepts a request for the plan's usage", () => {
+    assert.deepEqual(parseCommand('{"type":"plan.usage"}'), { type: "plan.usage" });
+  });
+
   it("accepts an effort level to start with, to switch to, or null to go back to the default", () => {
     const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", effort: "xhigh" };
     assert.deepEqual(parseCommand(JSON.stringify(start)), start);

@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -40,6 +40,7 @@ export type Command =
   | { type: "sessions.list" }
   | { type: "sessions.index"; sessions: { sessionId: string; cwd: string }[] }
   | { type: "models.list" }
+  | { type: "plan.usage" }
   | {
       type: "permission.respond";
       sessionId: string;
@@ -86,6 +87,20 @@ export type ModelOption = Pick<
   | "supportedEffortLevels"
 > & { defaultEffort?: EffortLevel };
 
+export interface PlanLimit {
+  id: string;
+  label: string;
+  percent: number;
+  // ISO 8601, or null when the window has no reset time yet.
+  resetsAt: string | null;
+}
+
+// Null where plan limits don't apply: API keys, Bedrock, Vertex.
+export interface PlanUsage {
+  plan: string | null;
+  limits: PlanLimit[];
+}
+
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
@@ -95,6 +110,7 @@ export interface EventPayloads {
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
   "models.listed": { models: ModelOption[] };
+  "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
   error: { message: string; command?: Command | string };
@@ -166,6 +182,7 @@ export function parseCommand(line: string): Command {
       return command;
     case "sessions.list":
     case "models.list":
+    case "plan.usage":
       return command;
     case "permission.respond":
       requireString(command, "sessionId");

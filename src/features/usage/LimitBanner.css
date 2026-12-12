@@ -1,0 +1,41 @@
+.limit-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-2);
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: var(--text-sm);
+  animation: arrive var(--dur-settle) var(--ease-settle);
+}
+
+:root[data-motion="reduce"] .limit-banner {
+  animation: none;
+}
+
+.limit-banner-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.limit-banner p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.limit-banner b {
+  font-weight: 600;
+}
+
+.limit-banner span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}

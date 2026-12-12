@@ -1,6 +1,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { LimitBanner, plan } from "../usage";
 import { Composer } from "./Composer";
 import { current } from "./current";
 import { DEFAULT_EFFORT, effortLevels, type EffortChoice } from "./effort";
@@ -115,10 +116,12 @@ export function ProjectHome(props: { path: string }) {
           </Show>
         </div>
 
+        <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
         <Composer
           value={prompt()}
           busy={false}
           stopping={false}
+          held={Boolean(plan.blocking())}
           placeholder={`What should Claude work on in ${name}?`}
           onInput={setPrompt}
           onSend={start}
