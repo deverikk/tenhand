@@ -3,7 +3,6 @@ import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 // User messages Claude Code wrote itself: command output, interrupt markers, reports.
 const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
 
-// The prompts and replies of a session, as plain text for the search index.
 export function transcriptText(messages: SessionMessage[]): string {
   const parts: string[] = [];
   for (const entry of messages) {

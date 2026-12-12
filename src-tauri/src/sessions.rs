@@ -55,7 +55,6 @@ pub fn started(
 
 const TITLE_LENGTH: usize = 60;
 
-// The first line of the first prompt, cut at a word when it runs long.
 fn title_from(prompt: &str) -> Option<String> {
     let line = prompt
         .lines()

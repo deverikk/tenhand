@@ -10,8 +10,8 @@ export interface SettingsSection {
   title: string;
   icon: Component;
   order: number;
-  // Words beyond the visible labels that should find this section in search.
   description?: string;
+  // Words beyond the visible labels that should find this section in search.
   keywords?: string[];
   component: Component<SettingsSectionProps>;
 }
