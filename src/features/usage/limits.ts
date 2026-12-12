@@ -29,6 +29,15 @@ export function alert(usage: PlanUsage | null | undefined, now: number): string 
   return closest ? `nearly at the ${closest.label}` : null;
 }
 
+// The limit closest to running out, for the activity bar's tooltip.
+export function summary(usage: PlanUsage | null | undefined, now: number): string | null {
+  const top = [...(usage?.limits ?? [])].sort((a, b) => b.percent - a.percent)[0];
+  if (!top) return null;
+  return top.resetsAt
+    ? `${top.label} ${top.percent}% · resets ${resetText(top.resetsAt, now)}`
+    : `${top.label} ${top.percent}%`;
+}
+
 export function resetText(iso: string, now: number): string {
   const at = new Date(iso);
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -77,6 +86,7 @@ export function createPlanUsage(read: () => Promise<unknown>) {
     },
     blocking: () => blockingLimit(usage(), now()),
     alert: () => alert(usage(), now()),
+    summary: () => summary(usage(), now()),
     dispose: () => clearTimeout(timer),
   };
 }

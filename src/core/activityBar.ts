@@ -18,6 +18,8 @@ export interface ActivityBarItem {
   visible?: () => boolean;
   active?: () => boolean;
   badge?: () => string | null;
+  // Added to the hover tooltip after the title.
+  hint?: () => string | null;
   run?(): void;
   popup?: Component<ActivityBarPopupProps>;
 }

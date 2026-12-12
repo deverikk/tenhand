@@ -44,7 +44,11 @@ function ActivityButton(props: { item: ActivityBarItem }) {
   const [open, setOpen] = createSignal(false);
   let button!: HTMLButtonElement;
   const badge = () => props.item.badge?.() ?? null;
-  const title = () => (props.item.keybinding ? `${props.item.title} (${props.item.keybinding})` : props.item.title);
+  const title = () => {
+    const name = props.item.keybinding ? `${props.item.title} (${props.item.keybinding})` : props.item.title;
+    const hint = props.item.hint?.();
+    return hint ? `${name} · ${hint}` : name;
+  };
   const pressed = () => (props.item.popup ? undefined : props.item.active?.());
 
   return (

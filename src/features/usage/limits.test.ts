@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
-import { alert, blockingLimit, createPlanUsage, nextReset, resetText } from "./limits";
+import { alert, blockingLimit, createPlanUsage, nextReset, resetText, summary } from "./limits";
 
 const now = Date.parse("2026-12-12T13:00:00");
 const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -38,6 +38,17 @@ describe("alert", () => {
     expect(alert(usage(limit("5-hour limit", 100, at(2)), limit("Weekly", 92, at(48))), now)).toBe(
       "5-hour limit reached",
     );
+  });
+});
+
+describe("summary", () => {
+  it("names the fullest limit and when it resets", () => {
+    const time = new Date(at(2)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    expect(summary(usage(limit("Weekly", 27, at(48)), limit("5-hour limit", 58, at(2))), now)).toBe(
+      `5-hour limit 58% · resets ${time}`,
+    );
+    expect(summary(usage(limit("Weekly", 27, null)), now)).toBe("Weekly 27%");
+    expect(summary(usage(), now)).toBeNull();
   });
 });
 

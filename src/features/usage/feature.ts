@@ -15,6 +15,7 @@ export const usageFeature: Feature = {
       placement: "bottom",
       visible: () => Boolean(plan.usage()),
       badge: plan.alert,
+      hint: plan.summary,
       popup: (props) => PlanUsagePanel({ ...props, plan }),
     });
 
