@@ -145,3 +145,12 @@
   font-size: var(--text-xs);
   color: var(--text-2);
 }
+
+.tool-icon svg.draw path {
+  stroke-dasharray: 1;
+  animation: draw var(--dur-settle) var(--ease-out) both;
+}
+
+:root[data-motion="reduce"] .tool-icon svg.draw path {
+  animation: none;
+}

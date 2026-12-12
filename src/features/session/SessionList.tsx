@@ -1,5 +1,6 @@
-import { createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { current } from "./current";
 import { currentProject } from "./folderState";
@@ -22,8 +23,17 @@ interface OpenMenu {
 
 const WAIT = "Wait for the reply to finish";
 
-const NeedsYouGlyph = () => (
-  <svg class="session-glyph needs" viewBox="0 0 14 14" aria-hidden="true">
+const rings = createEntrances();
+const arrivals = createEntrances();
+
+// Keyed by the waiting request, so each new question rings once.
+const NeedsYouGlyph = (props: { session: SessionSummary }) => (
+  <svg
+    class="session-glyph needs"
+    classList={{ ring: rings.fresh(`${props.session.id}:${runs.get(props.session.id)?.permissions[0]?.requestId}`) }}
+    viewBox="0 0 14 14"
+    aria-hidden="true"
+  >
     <circle cx="7" cy="7" r="5.5" />
     <path d="M7 4v3.3M7 9.8h.01" />
   </svg>
@@ -52,6 +62,13 @@ export function SessionList() {
   });
 
   const all = () => sessions.latest ?? [];
+
+  // Rows already listed when the sidebar loads, or in projects not on screen, don't play an entrance later.
+  let primed = false;
+  createEffect(() => {
+    arrivals.seed(all().map((session) => session.id));
+    if (sessions.state === "ready") primed = true;
+  });
   const projects = () => switcherProjects(all(), currentProject.folder());
   const selectedKey = () => projectKey(currentProject.folder());
   const selected = (): Project =>
@@ -275,7 +292,11 @@ export function SessionList() {
     return (
       <li
         class="session-item"
-        classList={{ "menu-open": isMenuOpen(`session:${session().id}`), pin: props.pin }}
+        classList={{
+          "menu-open": isMenuOpen(`session:${session().id}`),
+          pin: props.pin,
+          arrive: primed && arrivals.fresh(session().id),
+        }}
         onContextMenu={(e) => onContextMenu(session(), e)}
       >
         <Show
@@ -293,7 +314,7 @@ export function SessionList() {
             >
               <Switch fallback={<span class="session-glyph" aria-hidden="true" />}>
                 <Match when={needsYou(session())}>
-                  <NeedsYouGlyph />
+                  <NeedsYouGlyph session={session()} />
                 </Match>
                 <Match when={running(session())}>
                   <Spinner />
@@ -452,7 +473,7 @@ export function SessionList() {
             onClick={() => current.open(session.id)}
           >
             <Show when={needsYou(session)} fallback={<Spinner />}>
-              <NeedsYouGlyph />
+              <NeedsYouGlyph session={session} />
             </Show>
             <span class="session-elsewhere-text">
               <b>{sessionTitle(session)}</b>

@@ -16,7 +16,8 @@
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+    box-shadow var(--dur-fast) var(--ease-out),
+    var(--press);
 }
 
 .options-trigger {
@@ -336,4 +337,8 @@
 
 .options-usage[open] > :not(summary) {
   margin-inline: 10px;
+}
+
+.options-item {
+  --press-scale: var(--press-scale-wide);
 }

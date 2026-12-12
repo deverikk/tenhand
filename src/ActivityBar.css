@@ -71,5 +71,14 @@
 .activity-bar-item {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    var(--press);
+}
+
+.activity-bar-badge {
+  animation: badge-pop var(--dur-settle) var(--ease-settle) both;
+}
+
+:root[data-motion="reduce"] .activity-bar-badge {
+  animation: none;
 }
