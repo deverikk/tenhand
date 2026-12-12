@@ -53,9 +53,15 @@ export function nextReset(usage: PlanUsage | null | undefined, now: number): num
 
 export type PlanState = ReturnType<typeof createPlanUsage>;
 
-// undefined until the first reading arrives; null where plan limits don't apply.
-export function createPlanUsage(read: () => Promise<unknown>) {
-  const [usage, setUsage] = createSignal<PlanUsage | null | undefined>(undefined);
+export interface UsageCache {
+  load(): PlanUsage | null | undefined;
+  save(usage: PlanUsage | null): void;
+}
+
+// undefined until the first reading arrives; null where plan limits don't apply. The last reading is shown
+// from the cache at launch, so the item doesn't pop in a few seconds later.
+export function createPlanUsage(read: () => Promise<unknown>, cache?: UsageCache) {
+  const [usage, setUsage] = createSignal<PlanUsage | null | undefined>(cache?.load());
   const [now, setNow] = createSignal(Date.now());
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -75,11 +81,14 @@ export function createPlanUsage(read: () => Promise<unknown>) {
     );
   }
 
+  wakeAtReset(usage() ?? null);
+
   return {
     usage,
     now,
     refresh,
     set(next: PlanUsage | null) {
+      cache?.save(next);
       setUsage(next);
       setNow(Date.now());
       wakeAtReset(next);

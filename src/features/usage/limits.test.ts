@@ -80,6 +80,19 @@ describe("createPlanUsage", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("starts from the last reading and saves each new one", () => {
+    const saved: (PlanUsage | null)[] = [];
+    const cached = usage(limit("5-hour limit", 58, at(2)));
+    createRoot((dispose) => {
+      const plan = createPlanUsage(async () => {}, { load: () => cached, save: (next) => void saved.push(next) });
+      expect(plan.usage()).toBe(cached);
+      plan.set(null);
+      expect(saved).toEqual([null]);
+      plan.dispose();
+      dispose();
+    });
+  });
+
   it("asks again once the soonest window resets, which lifts the block", () => {
     const read = vi.fn(async () => {});
     createRoot((dispose) => {
