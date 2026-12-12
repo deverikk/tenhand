@@ -1,0 +1,88 @@
+.plan-usage {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  padding: 5px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  box-shadow: var(--pop);
+  outline: none;
+  transform-origin: bottom left;
+  animation: pop-in var(--dur-base) var(--ease-out);
+}
+
+.plan-usage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 9px 2px;
+}
+
+.plan-usage-head b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.plan-usage-head span,
+.plan-limit-reset,
+.plan-usage-empty {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.plan-usage-empty {
+  margin: 0;
+  padding: 8px 9px;
+}
+
+.plan-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+}
+
+.plan-limit-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+}
+
+.plan-limit-top b {
+  font-weight: 600;
+}
+
+.plan-limit-top span {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.plan-limit.warn .plan-limit-top span {
+  color: var(--accent-text);
+}
+
+.plan-limit-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-sunk);
+}
+
+.plan-limit-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--text);
+  transition: width var(--dur-settle) var(--ease-settle);
+}
+
+.plan-limit.warn .plan-limit-bar span {
+  background: var(--focus);
+}
+
+:root[data-motion="reduce"] .plan-limit-bar span {
+  transition: none;
+}

@@ -1,6 +1,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { current, type SessionStart } from "./current";
@@ -371,6 +372,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         </Show>
         <div class="column">
           <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
+          <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
           <Show when={permissions()[0]} keyed>
             {(request) => (
               <PermissionPrompt
@@ -387,6 +389,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               value={draft()}
               busy={running()}
               stopping={stopping()}
+              held={Boolean(plan.blocking())}
               onInput={setDraft}
               onSend={send}
               onStop={stop}

@@ -1,6 +1,5 @@
-import { homedir } from "node:os";
-import { query, type ModelInfo, type Query } from "@anthropic-ai/claude-agent-sdk";
-import { baseOptions } from "./claude.ts";
+import type { ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
+import { idleQuery } from "./claude.ts";
 import { EFFORT_LEVELS, type EffortLevel, type ModelOption } from "./protocol.ts";
 
 interface Listing {
@@ -14,7 +13,7 @@ let listing: Listing | undefined;
 // The models depend on the account, not the folder, so one idle Claude Code process answers for all sessions.
 export function listModels(): Listing {
   if (listing) return listing;
-  const idle = query({ prompt: never(), options: { ...baseOptions(homedir()), persistSession: false } });
+  const idle = idleQuery();
   const models = idle.supportedModels().then(modelOptions);
   const withEfforts = models
     .then(async (list) => {
@@ -28,10 +27,6 @@ export function listModels(): Listing {
     if (listing === current) listing = undefined;
   });
   return (listing = current);
-}
-
-async function* never(): AsyncGenerator<never> {
-  await new Promise(() => {});
 }
 
 // Not in the SDK's typings: get_settings is the only answer that includes a model's own default effort.

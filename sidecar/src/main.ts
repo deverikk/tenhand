@@ -12,6 +12,7 @@ import {
 import { baseOptions } from "./claude.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
+import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import { inspectSessions } from "./inspect.ts";
 import { transcriptText } from "./transcript.ts";
@@ -186,6 +187,12 @@ function handle(command: Command) {
           emit("models.listed", { models: list });
           emit("models.listed", { models: await withEfforts });
         })
+        .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "plan.usage": {
+      const live = [...sessions.values()].find((run) => run.query)?.query;
+      return void readPlanUsage(live)
+        .then((usage) => emit("plan.usage", { usage }))
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
     case "permission.respond": {

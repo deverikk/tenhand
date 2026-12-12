@@ -45,6 +45,7 @@ pub fn run() {
             sidecar::set_model,
             sidecar::set_effort,
             sidecar::list_models,
+            sidecar::read_plan_usage,
             sidecar::respond_permission,
             sidecar::restart_sidecar,
             sidecar::sidecar_status

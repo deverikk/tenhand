@@ -37,6 +37,7 @@ export const settingsFeature: Feature = {
       title: "Settings",
       icon: GearIcon,
       placement: "bottom",
+      order: 100,
       keybinding: "Ctrl+,",
       active: shown,
       run: () => (shown() ? close() : open()),

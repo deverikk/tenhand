@@ -28,7 +28,7 @@ use crate::{
 const SIDECAR: &str = "navarch-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 10;
+const PROTOCOL_VERSION: u64 = 11;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -82,6 +82,8 @@ pub enum Command {
     SessionsIndex { sessions: Vec<IndexTarget> },
     #[serde(rename = "models.list")]
     ModelsList,
+    #[serde(rename = "plan.usage")]
+    PlanUsage,
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
         session_id: String,
@@ -685,6 +687,11 @@ pub fn list_models(sidecar: State<'_, Sidecar>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn read_plan_usage(sidecar: State<'_, Sidecar>) -> Result<(), String> {
+    sidecar.send(&Command::PlanUsage)
+}
+
+#[tauri::command(async)]
 pub fn respond_permission(
     session_id: String,
     request_id: String,
@@ -816,6 +823,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&Command::ModelsList).unwrap(),
             json!({ "type": "models.list" })
+        );
+        assert_eq!(
+            serde_json::to_value(&Command::PlanUsage).unwrap(),
+            json!({ "type": "plan.usage" })
         );
 
         let switch = Command::SessionSetMode {
