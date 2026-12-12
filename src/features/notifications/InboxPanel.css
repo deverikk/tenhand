@@ -187,6 +187,15 @@ button.inbox-item:hover {
   background: var(--bad);
 }
 
+.inbox-item.limit .inbox-dot {
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+}
+
+.inbox-item.unread.reset .inbox-dot {
+  background: var(--added);
+}
+
 .inbox-item.needs .inbox-dot {
   background: var(--focus);
 }

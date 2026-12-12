@@ -76,6 +76,26 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM notifications WHERE session_id = old.id;
     END;
 ",
+    // Plan limit entries belong to the account, not to a session. SQLite can't change a CHECK in place.
+    "
+    DROP TRIGGER notifications_delete;
+    CREATE TABLE notifications_new (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('finished', 'failed', 'limitReached', 'limitReset')),
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1))
+    ) STRICT;
+    INSERT INTO notifications_new SELECT id, session_id, kind, title, body, created_at, read FROM notifications;
+    DROP TABLE notifications;
+    ALTER TABLE notifications_new RENAME TO notifications;
+    CREATE INDEX notifications_by_time ON notifications (created_at DESC);
+    CREATE TRIGGER notifications_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM notifications WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
@@ -189,6 +209,35 @@ mod tests {
         assert!(migrate(&mut connection, &[NOTES, broken]).is_err());
         assert_eq!(version(&connection), 1);
         assert!(!has_table(&connection, "tags"));
+    }
+
+    #[test]
+    fn keeps_notifications_when_their_table_is_rebuilt() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        crate::projects::add_functions(&connection).unwrap();
+        let rebuild = MIGRATIONS.len() - 1;
+        migrate(&mut connection, &MIGRATIONS[..rebuild]).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO sessions (id, created_at, updated_at) VALUES ('a', 0, 0);
+                 INSERT INTO notifications (session_id, kind, title, body, created_at)
+                 VALUES ('a', 'failed', 'a failed', '', 1);",
+            )
+            .unwrap();
+        migrate(&mut connection, MIGRATIONS).unwrap();
+        let kept: (String, String) = connection
+            .query_row("SELECT session_id, kind FROM notifications", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(kept, ("a".into(), "failed".into()));
+        connection
+            .execute("DELETE FROM sessions WHERE id = 'a'", [])
+            .unwrap();
+        let left: i64 = connection
+            .query_row("SELECT count(*) FROM notifications", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]

@@ -2,8 +2,9 @@ import { createMemo, createSignal } from "solid-js";
 
 export interface Entry {
   id: number;
-  sessionId: string;
-  kind: "finished" | "failed";
+  // Null for plan limit entries, which belong to the account.
+  sessionId: string | null;
+  kind: "finished" | "failed" | "limitReached" | "limitReset";
   title: string;
   body: string;
   createdAt: number;

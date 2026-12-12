@@ -1,12 +1,37 @@
+import { createEffect, createRoot, untrack } from "solid-js";
 import { toDisposable, type Feature } from "../../core";
+import { limitNotice, type LimitNotice } from "./limits";
 import { plan } from "./plan";
 import { GaugeIcon, PlanUsagePanel } from "./PlanUsagePanel";
+
+declare module "../../core/events" {
+  interface EventMap {
+    "plan.limit": LimitNotice;
+  }
+}
+
+const ANNOUNCED_KEY = "navarch.planLimitAnnounced";
 
 export const usageFeature: Feature = {
   id: "usage",
   activate(ctx) {
     ctx.track(toDisposable(plan.dispose));
     plan.refresh();
+
+    createRoot((dispose) => {
+      ctx.track(toDisposable(dispose));
+      // Runs on every reading, not only when the block changes: a reset can pass while the app is closed.
+      createEffect(() => {
+        if (plan.usage() === undefined) return;
+        const blocking = plan.blocking();
+        untrack(() => {
+          const [notice, announced] = limitNotice(blocking, localStorage.getItem(ANNOUNCED_KEY), plan.now());
+          if (announced) localStorage.setItem(ANNOUNCED_KEY, announced);
+          else localStorage.removeItem(ANNOUNCED_KEY);
+          if (notice) ctx.events.emit("plan.limit", notice);
+        });
+      });
+    });
 
     ctx.registerActivityBarItem({
       id: "usage",

@@ -51,6 +51,26 @@ export function nextReset(usage: PlanUsage | null | undefined, now: number): num
   return times.length ? Math.min(...times) : null;
 }
 
+export interface LimitNotice {
+  kind: "limitReached" | "limitReset";
+  title: string;
+  body: string;
+}
+
+// Each window is announced once, keyed so a restart while blocked doesn't repeat it, and its reset once after.
+export function limitNotice(
+  blocking: PlanLimit | null,
+  announced: string | null,
+  now: number,
+): [LimitNotice | null, string | null] {
+  if (!blocking)
+    return announced ? [{ kind: "limitReset", title: "Limit reset", body: "You can continue" }, null] : [null, null];
+  const key = `${blocking.id}@${blocking.resetsAt}`;
+  if (key === announced) return [null, announced];
+  const body = blocking.resetsAt ? `Resets at ${resetText(blocking.resetsAt, now)}` : "";
+  return [{ kind: "limitReached", title: `${blocking.label} reached`, body }, key];
+}
+
 export type PlanState = ReturnType<typeof createPlanUsage>;
 
 export interface UsageCache {

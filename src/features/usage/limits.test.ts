@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
-import { alert, blockingLimit, createPlanUsage, nextReset, resetText, summary } from "./limits";
+import { alert, blockingLimit, createPlanUsage, limitNotice, nextReset, resetText, summary } from "./limits";
 
 const now = Date.parse("2026-12-12T13:00:00");
 const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -70,6 +70,27 @@ describe("nextReset", () => {
       Date.parse(at(2)),
     );
     expect(nextReset(usage(limit("a", 10, null)), now)).toBeNull();
+  });
+});
+
+describe("limitNotice", () => {
+  const hour = limit("5-hour limit", 100, at(2));
+
+  it("announces a reached limit once, then its reset once", () => {
+    const [reached, key] = limitNotice(hour, null, now);
+    expect(reached).toMatchObject({ kind: "limitReached", title: "5-hour limit reached" });
+    expect(reached?.body).toMatch(/^Resets at /);
+    expect(limitNotice(hour, key, now)).toEqual([null, key]);
+    expect(limitNotice(null, key, now)).toEqual([
+      { kind: "limitReset", title: "Limit reset", body: "You can continue" },
+      null,
+    ]);
+    expect(limitNotice(null, null, now)).toEqual([null, null]);
+  });
+
+  it("announces the next window of the same limit again", () => {
+    const [, key] = limitNotice(hour, null, now);
+    expect(limitNotice(limit("5-hour limit", 100, at(7)), key, now)[0]?.kind).toBe("limitReached");
   });
 });
 
