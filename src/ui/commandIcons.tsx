@@ -1,0 +1,18 @@
+const icon = (d: string) => () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+export const PlusIcon = icon("M8 3v10M3 8h10");
+export const StopIcon = icon("M4.5 4.5h7v7h-7z");
+export const RestartIcon = icon("M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5");
+export const FolderIcon = icon("M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z");
+export const ShieldIcon = icon("M8 2.5 3 4.5v3.5c0 3 2.2 4.8 5 5.5 2.8-.7 5-2.5 5-5.5V4.5z");
+export const ModelIcon = icon("M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M5 5l6 6M11 5l-6 6");
+export const EffortIcon = icon("M3 12.5a5.5 5.5 0 1 1 10 0M8 9.5l2.5-3");
+export const ThemeIcon = icon("M8 2.5a5.5 5.5 0 1 0 0 11zM8 2.5a5.5 5.5 0 0 1 0 11");
+export const ZoomInIcon = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5M5 7h4M7 5v4");
+export const ZoomOutIcon = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5M5 7h4");
+export const ResetIcon = icon("M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.5h2.5");
+export const ProjectIcon = icon("M2.5 3.5h4.5v4.5H2.5zM9 3.5h4.5v4.5H9zM2.5 10h4.5v2.5H2.5zM9 10h4.5v2.5H9z");

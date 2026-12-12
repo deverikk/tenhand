@@ -1,7 +1,8 @@
 import { activePane, toDisposable, type Feature } from "../../core";
-import { applyAppearance, zoomShortcuts } from "./appearance";
+import { appearance, applyAppearance, THEME_LABELS, THEMES, zoomShortcuts, type Theme } from "./appearance";
 import { AppearanceSection } from "./AppearanceSection";
 import { GearIcon, PaletteIcon } from "./icons";
+import { ResetIcon, ThemeIcon, ZoomInIcon, ZoomOutIcon } from "../../ui/commandIcons";
 import { selectSection, SettingsPane } from "./SettingsPane";
 
 export const settingsFeature: Feature = {
@@ -25,12 +26,56 @@ export const settingsFeature: Feature = {
       id: "settings.open",
       title: "Open settings",
       category: "Settings",
+      keybinding: "Ctrl+,",
+      palette: true,
+      icon: GearIcon,
       run: (args?: { section?: string }) => {
         if (args?.section) selectSection(args.section);
         open();
       },
     });
     ctx.registerCommand({ id: "settings.close", title: "Close settings", category: "Settings", run: close });
+    ctx.registerCommand({
+      id: "appearance.theme",
+      title: "Change theme",
+      category: "Appearance",
+      palette: true,
+      icon: ThemeIcon,
+      options: () =>
+        THEMES.map((theme) => ({
+          label: THEME_LABELS[theme],
+          current: appearance.value().theme === theme,
+          args: theme,
+        })),
+      run: (theme: Theme) => appearance.update({ theme }),
+    });
+    ctx.registerCommand({
+      id: "appearance.zoomIn",
+      title: "Zoom in",
+      category: "Appearance",
+      keybinding: "Ctrl+=",
+      palette: true,
+      icon: ZoomInIcon,
+      run: appearance.zoomIn,
+    });
+    ctx.registerCommand({
+      id: "appearance.zoomOut",
+      title: "Zoom out",
+      category: "Appearance",
+      keybinding: "Ctrl+-",
+      palette: true,
+      icon: ZoomOutIcon,
+      run: appearance.zoomOut,
+    });
+    ctx.registerCommand({
+      id: "appearance.resetZoom",
+      title: "Reset zoom",
+      category: "Appearance",
+      palette: true,
+      icon: ResetIcon,
+      enabled: () => appearance.value().zoom !== 1,
+      run: appearance.resetZoom,
+    });
     ctx.registerPane({ id: "settings", title: "Settings", component: SettingsPane, hidesSidebar: true });
     ctx.registerActivityBarItem({
       id: "settings",
