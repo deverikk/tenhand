@@ -1,10 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SettingsSectionProps } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
-import { appearance, CODE_FONTS, ZOOM_LEVELS, THEMES, type Theme } from "./appearance";
+import { appearance, CODE_FONTS, ZOOM_LEVELS, THEMES, THEME_LABELS } from "./appearance";
 import { matchesQuery, SettingRow, Switch } from "../../ui/SettingRow";
-
-const THEME_LABELS: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
 
 export function AppearanceSection(props: SettingsSectionProps) {
   const value = appearance.value;

@@ -95,17 +95,7 @@ export function SessionList() {
     (!currentProject.all() || session.pinned || groups().some((group) => group.top.includes(session)));
   const liveElsewhere = () => liveSessions().filter((session) => !listed(session));
 
-  const choose = (choice: ProjectChoice) => {
-    if ("all" in choice) {
-      currentProject.setAll(true);
-      return;
-    }
-    currentProject.setAll(false);
-    currentProject.set(choice.path);
-    if (!current.home()) return;
-    if (choice.path) void executeCommand("project.openHome", { path: choice.path });
-    else current.startNew();
-  };
+  const choose = (choice: ProjectChoice) => void executeCommand("project.switch", choice);
 
   const openFolder = async () => {
     const picked = await executeCommand<string | null>("session.chooseFolder", {

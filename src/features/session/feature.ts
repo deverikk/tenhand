@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { activePane, sidebarShown, toDisposable, type Feature } from "../../core";
+import { activePane, executeCommand, sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
@@ -11,7 +11,10 @@ import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
 import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
+import { projectKey, switcherProjects } from "./projects";
+import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
+import { PlusIcon, ProjectIcon, RestartIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -167,6 +170,8 @@ export const sessionFeature: Feature = {
       id: "sidecar.restart",
       title: "Restart the Claude Code connection",
       category: "Session",
+      palette: true,
+      icon: RestartIcon,
       run: () => invoke("restart_sidecar"),
     });
     ctx.registerCommand({
@@ -204,6 +209,31 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "project.switch",
+      title: "Switch project",
+      category: "Project",
+      palette: true,
+      icon: ProjectIcon,
+      options: async () => {
+        const sessions = await executeCommand<SessionSummary[]>("session.list");
+        const selected = currentProject.all() ? null : projectKey(currentProject.folder());
+        return switcherProjects(sessions, currentProject.folder()).map((project) => ({
+          label: project.name,
+          detail: project.parent ?? undefined,
+          current: project.key === selected,
+          args: { path: project.path ?? "" } satisfies ProjectChoice,
+        }));
+      },
+      run: (choice: ProjectChoice) => {
+        if ("all" in choice) return currentProject.setAll(true);
+        currentProject.setAll(false);
+        currentProject.set(choice.path);
+        if (!current.home()) return;
+        if (choice.path) return executeCommand("project.openHome", { path: choice.path });
+        current.startNew();
+      },
+    });
+    ctx.registerCommand({
       id: "project.remove",
       title: "Remove a project from Navarch",
       category: "Project",
@@ -213,6 +243,8 @@ export const sessionFeature: Feature = {
       id: "session.new",
       title: "New session",
       category: "Session",
+      palette: true,
+      icon: PlusIcon,
       run: () => {
         current.startNew();
         showPane();

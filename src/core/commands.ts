@@ -1,13 +1,26 @@
+import type { Component } from "solid-js";
 import { Registry } from "./registry";
 
 export type Capability = "fs.write" | "shell" | "network" | "git.push" | "secrets";
+
+export interface CommandOption {
+  label: string;
+  detail?: string;
+  current?: boolean;
+  args: unknown;
+}
 
 export interface Command<Args = any, Result = unknown> {
   id: string;
   title: string;
   category?: string;
   keybinding?: string;
+  icon?: Component;
   capabilities?: Capability[];
+  // Shown in the command palette. It runs without arguments, or with the args of the option picked.
+  palette?: boolean;
+  enabled?(): boolean;
+  options?(): CommandOption[] | Promise<CommandOption[]>;
   run(args: Args): Result | Promise<Result>;
 }
 

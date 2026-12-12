@@ -11,6 +11,7 @@ export function TitleBar() {
   sync();
   const resized = window.onResized(sync);
   onCleanup(() => void resized.then((stop) => stop()));
+  const at = (placement: "center" | "end") => titleBar.all().filter((item) => (item.placement ?? "end") === placement);
 
   return (
     <header class="titlebar">
@@ -21,8 +22,11 @@ export function TitleBar() {
         <path d="M27.5 32 L36.5 32 L32 52 Z" fill="#8E8E93" />
       </svg>
       <div class="titlebar-drag" data-tauri-drag-region />
+      <div class="titlebar-center">
+        <For each={at("center")}>{(item) => <Dynamic component={item.component} />}</For>
+      </div>
       <div class="titlebar-items">
-        <For each={titleBar.all()}>{(item) => <Dynamic component={item.component} />}</For>
+        <For each={at("end")}>{(item) => <Dynamic component={item.component} />}</For>
       </div>
       <div class="titlebar-window">
         <button type="button" aria-label="Minimize" onClick={() => void window.minimize()}>

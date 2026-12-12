@@ -1,0 +1,1 @@
+export { paletteFeature } from "./feature";

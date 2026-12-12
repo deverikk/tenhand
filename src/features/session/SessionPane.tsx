@@ -1,11 +1,19 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { events, executeCommand } from "../../core";
+import { commands, events, executeCommand, type Command } from "../../core";
 import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { current, type SessionStart } from "./current";
-import { DEFAULT_EFFORT, effortLabel, effortLevel, effortLevels, type EffortChoice } from "./effort";
+import {
+  DEFAULT_EFFORT,
+  defaultEffort,
+  effortLabel,
+  effortLevel,
+  effortLevels,
+  effortMenuOptions,
+  type EffortChoice,
+} from "./effort";
 import type {
   LoadHistory,
   OpenedSession,
@@ -22,8 +30,8 @@ import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
 import { turnsFromHistory } from "./messages";
-import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, saveModels } from "./models";
-import { isSessionMode, modeLabel } from "./modes";
+import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
+import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt } from "./PermissionPrompt";
 import { ProjectHome } from "./ProjectHome";
@@ -39,6 +47,7 @@ import type {
   SessionMode,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
+import { EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
 import "./SessionPane.css";
 
 export function CurrentSession() {
@@ -344,6 +353,78 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       runs.setStopping(sessionId, false);
     }
   };
+
+  const paletteCommands: Command[] = [
+    {
+      id: "session.current.stop",
+      title: "Stop the running reply",
+      category: "Session",
+      palette: true,
+      icon: StopIcon,
+      enabled: () => running() && !stopping(),
+      run: stop,
+    },
+    {
+      id: "session.current.mode",
+      title: "Change permission mode",
+      category: "Session",
+      palette: true,
+      icon: ShieldIcon,
+      options: () =>
+        MODE_OPTIONS.map((option) => ({
+          label: option.label,
+          detail: option.detail,
+          current: option.mode === mode(),
+          args: option.mode,
+        })),
+      run: selectMode,
+    },
+    {
+      id: "session.current.model",
+      title: "Change model",
+      category: "Session",
+      palette: true,
+      icon: ModelIcon,
+      enabled: () => models().length > 0,
+      options: () => {
+        const chosen = model() ?? "default";
+        return modelMenuOptions(models()).map((option) => ({
+          label: option.label,
+          detail: option.detail,
+          current: option.value === chosen || option.alias === chosen,
+          args: option.value,
+        }));
+      },
+      run: selectModel,
+    },
+    {
+      id: "session.current.effort",
+      title: "Change effort",
+      category: "Session",
+      palette: true,
+      icon: EffortIcon,
+      enabled: () => models().length > 0 && levels().length > 0,
+      options: () =>
+        effortMenuOptions(levels(), defaultEffort(models(), model() ?? "default")).map((option) => ({
+          label: option.label,
+          detail: option.detail,
+          current: option.value === effort() || option.level === effort(),
+          args: option.value,
+        })),
+      run: selectEffort,
+    },
+    {
+      id: "session.current.revealFolder",
+      title: "Show the working folder in File Explorer",
+      category: "Session",
+      palette: true,
+      icon: FolderIcon,
+      enabled: () => !!sessionPath(),
+      run: revealFolder,
+    },
+  ];
+  const registered = paletteCommands.map((command) => commands.register(command));
+  onCleanup(() => registered.forEach((command) => command.dispose()));
 
   return (
     <section class="session" classList={{ empty: !turns().length }}>

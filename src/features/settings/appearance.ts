@@ -5,6 +5,7 @@ import { storedSettings } from "../../core";
 export type Theme = "light" | "dark" | "system";
 
 export const THEMES: Theme[] = ["light", "dark", "system"];
+export const THEME_LABELS: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
 export const ZOOM_LEVELS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 export const CODE_FONTS = ["Cascadia Mono", "Cascadia Code", "Consolas", "Courier New"];
 
