@@ -6,7 +6,7 @@ const MAX_SHOWN = 3;
 export interface InAppToast extends ToastText {
   id: string;
   sessionId: string;
-  kind: "finished" | "permission";
+  kind: "finished" | "failed" | "permission";
   requestId?: string;
 }
 

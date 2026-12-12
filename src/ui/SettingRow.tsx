@@ -1,4 +1,5 @@
 import { Show, type JSX } from "solid-js";
+import "./SettingRow.css";
 
 export const matchesQuery = (query: string, ...texts: (string | undefined)[]) => {
   const q = query.trim().toLowerCase();

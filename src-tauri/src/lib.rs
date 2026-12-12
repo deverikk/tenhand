@@ -27,6 +27,7 @@ pub fn run() {
             folders::folders_exist,
             git::git_status,
             notify::show_toast,
+            notify::play_sound,
             notifications::list_notifications,
             notifications::add_notification,
             notifications::read_notifications,
