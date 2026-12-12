@@ -393,7 +393,6 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               textareaRef={(el) => (input = el)}
               formRef={(el) => (composer = el)}
               dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
-              hint={turns().length ? undefined : "Enter sends · Shift Enter new line"}
               lead={
                 <>
                   <PermissionMenu mode={mode()} onMode={selectMode} />
