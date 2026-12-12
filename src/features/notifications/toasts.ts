@@ -86,7 +86,6 @@ export function permissionToast(session: Session, request: PermissionRequest): P
 
 export type ToastPlace = "none" | "app" | "windows";
 
-// Behind another app: a Windows toast. In Navarch: nothing if that session is on screen, else an in-app toast.
 export function toastPlace(sessionId: string, focused: boolean, viewing: string | null): ToastPlace {
   if (!focused) return "windows";
   return viewing === sessionId ? "none" : "app";

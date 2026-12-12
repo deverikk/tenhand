@@ -6,7 +6,6 @@ export interface ActivityBarPopupProps {
   onClose(refocus: boolean): void;
 }
 
-// An item either runs on click or opens a popup beside the bar.
 export interface ActivityBarItem {
   id: string;
   title: string;

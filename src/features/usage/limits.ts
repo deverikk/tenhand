@@ -29,7 +29,6 @@ export function alert(usage: PlanUsage | null | undefined, now: number): string 
   return closest ? `nearly at the ${closest.label}` : null;
 }
 
-// The limit closest to running out, for the activity bar's tooltip.
 export function summary(usage: PlanUsage | null | undefined, now: number): string | null {
   const top = [...(usage?.limits ?? [])].sort((a, b) => b.percent - a.percent)[0];
   if (!top) return null;
