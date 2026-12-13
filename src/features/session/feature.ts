@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { activePane, executeCommand, sidebarShown, toDisposable, type Feature } from "../../core";
+import { activePane, executeCommand, fixedShortcuts, sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
@@ -265,6 +265,7 @@ export const sessionFeature: Feature = {
     ctx.registerCommand({
       id: "session.switch",
       title: "Switch session",
+      description: "Hold Ctrl to keep the list open",
       category: "Session",
       keybinding: "Ctrl+Tab",
       holdToPick: true,
@@ -340,21 +341,46 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
+    const toggleList = () => {
+      if (activePane.get() === "session") return sidebarShown.toggle();
+      showPane();
+      sidebarShown.set(true);
+    };
+    ctx.registerCommand({
+      id: "session.toggleList",
+      title: "Show or hide sessions",
+      category: "General",
+      keybinding: "Ctrl+B",
+      palette: true,
+      icon: SessionsIcon,
+      run: toggleList,
+    });
     ctx.registerActivityBarItem({
       id: "sessions",
       title: "Sessions",
       icon: SessionsIcon,
-      keybinding: "Ctrl+B",
+      command: "session.toggleList",
       active: () => sidebarShown.get() && activePane.get() === "session",
       badge: () => {
         const waiting = runs.waiting();
         return waiting ? `${waiting} waiting on you` : null;
       },
-      run: () => {
-        if (activePane.get() === "session") return sidebarShown.toggle();
-        showPane();
-        sidebarShown.set(true);
-      },
+      run: toggleList,
     });
+    const fixed = [
+      { id: "composer.send", title: "Send the message", category: "Message box", bindings: ["Enter"] },
+      { id: "composer.newLine", title: "New line", category: "Message box", bindings: ["Shift+Enter"] },
+      { id: "project.switcher", title: "Open the project switcher", category: "Project", bindings: ["Ctrl+P"] },
+      { id: "project.all", title: "Show all projects", category: "Project", bindings: ["Ctrl+0"] },
+      {
+        id: "project.byNumber",
+        title: "Go to a project by number",
+        category: "Project",
+        bindings: Array.from({ length: 9 }, (_, i) => `Ctrl+${i + 1}`),
+      },
+    ];
+    for (const shortcut of fixed) {
+      ctx.track(fixedShortcuts.register({ ...shortcut, unlisted: shortcut.category === "Project" }));
+    }
   },
 };

@@ -363,6 +363,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     {
       id: "session.current.stop",
       title: "Stop the running reply",
+      description: "Works while a reply is streaming",
       category: "Session",
       keybinding: "Ctrl+.",
       palette: true,

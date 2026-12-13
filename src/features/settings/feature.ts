@@ -26,7 +26,6 @@ export const settingsFeature: Feature = {
       id: "settings.open",
       title: "Open settings",
       category: "Settings",
-      keybinding: "Ctrl+,",
       palette: true,
       icon: GearIcon,
       run: (args?: { section?: string }) => {
@@ -35,6 +34,14 @@ export const settingsFeature: Feature = {
       },
     });
     ctx.registerCommand({ id: "settings.close", title: "Close settings", category: "Settings", run: close });
+    const toggle = () => (shown() ? close() : open());
+    ctx.registerCommand({
+      id: "settings.toggle",
+      title: "Open settings",
+      category: "General",
+      keybinding: "Ctrl+,",
+      run: toggle,
+    });
     ctx.registerCommand({
       id: "appearance.theme",
       title: "Change theme",
@@ -83,14 +90,14 @@ export const settingsFeature: Feature = {
       icon: GearIcon,
       placement: "bottom",
       order: 100,
-      keybinding: "Ctrl+,",
+      command: "settings.toggle",
       active: shown,
-      run: () => (shown() ? close() : open()),
+      run: toggle,
     });
     ctx.registerSettingsSection({
       id: "appearance",
       title: "Appearance",
-      description: "Changes apply instantly. Ctrl+, opens settings from anywhere.",
+      description: "Changes apply instantly.",
       icon: PaletteIcon,
       order: 20,
       keywords: ["theme", "dark", "light", "zoom", "scale", "text size", "motion", "animation", "font", "accent"],

@@ -13,7 +13,7 @@ export interface ActivityBarItem {
   placement?: "top" | "bottom";
   // Lower comes first within its placement; items without one keep the order they registered in.
   order?: number;
-  keybinding?: string;
+  command?: string;
   visible?: () => boolean;
   active?: () => boolean;
   badge?: () => string | null;
