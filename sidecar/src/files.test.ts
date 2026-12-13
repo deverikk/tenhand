@@ -8,7 +8,7 @@ import { currentContent } from "./files.ts";
 describe("currentContent", () => {
   let dir = "";
   before(async () => {
-    dir = await mkdtemp(join(tmpdir(), "navarch-files-"));
+    dir = await mkdtemp(join(tmpdir(), "tenhand-files-"));
     await writeFile(join(dir, "a.txt"), "hello\n");
     await writeFile(join(dir, "big.txt"), "x".repeat(1024 * 1024 + 1));
   });

@@ -17,7 +17,7 @@ export interface Preferences {
   approveFromToast: boolean;
 }
 
-const KEY = "navarch.notifications";
+const KEY = "tenhand.notifications";
 
 export const DEFAULTS: Preferences = {
   events: {
@@ -53,7 +53,7 @@ export function parsePreferences(raw: string | null): Preferences {
   };
 }
 
-// "In app" never reaches past Navarch's window: away from it, the inbox still keeps the event.
+// "In app" never reaches past Tenhand's window: away from it, the inbox still keeps the event.
 export function deliver(place: ToastPlace, delivery: Delivery): ToastPlace {
   if (delivery === "off") return "none";
   if (delivery === "app" && place === "windows") return "none";

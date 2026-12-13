@@ -15,11 +15,13 @@ export function TitleBar() {
 
   return (
     <header class="titlebar">
-      <svg class="titlebar-mark" viewBox="0 0 64 64" aria-hidden="true">
-        <rect width="64" height="64" rx="15" fill="#1D1D1F" />
-        <rect x=".5" y=".5" width="63" height="63" rx="14.5" fill="none" stroke="rgb(255 255 255 / 0.12)" />
-        <path d="M32 12 L36.5 32 L27.5 32 Z" fill="#C8A97A" />
-        <path d="M27.5 32 L36.5 32 L32 52 Z" fill="#8E8E93" />
+      <svg class="titlebar-mark" viewBox="0 0 256 256" aria-hidden="true">
+        <rect width="256" height="256" rx="60" fill="#1D1D1F" />
+        <rect x="2" y="2" width="252" height="252" rx="58" fill="none" stroke="rgb(255 255 255 / 0.12)" stroke-width="4" />
+        <g transform="translate(128 130) scale(0.8) translate(-128 -130)">
+          <path d="M56 36 H200 A32 32 0 0 1 200 100 H160 L96 36 V100 H56 A32 32 0 0 1 56 36 Z" fill="#C8A97A" />
+          <path d="M96 36 L160 100 V192 A32 32 0 0 1 96 192 Z" fill="#F5F5F7" />
+        </g>
       </svg>
       <div class="titlebar-drag" data-tauri-drag-region />
       <div class="titlebar-center">

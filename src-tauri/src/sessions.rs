@@ -20,7 +20,7 @@ pub enum Setting {
 }
 
 // Every prompt starts a run, resumed ones included: it brings the settings up to date, clears
-// the last outcome, and makes an imported session one of Navarch's own. The folder stays as
+// the last outcome, and makes an imported session one of Tenhand's own. The folder stays as
 // first saved. The permission mode isn't kept: a resumed session should start in the default
 // mode rather than quietly come back in auto.
 pub fn started(
@@ -175,7 +175,7 @@ pub struct Found {
 }
 
 // Claude Code's sessions join the list. One already saved keeps its place and folder:
-// only a name given with /rename, or in Navarch, follows it. Runs another session started
+// only a name given with /rename, or in Tenhand, follows it. Runs another session started
 // (test probes, `claude -p` from a tool call) stay out unless they were continued here.
 pub fn import(
     connection: &mut Connection,
@@ -307,7 +307,7 @@ pub fn ended(
     Ok(updated > 0)
 }
 
-// For runs cut off before Claude Code said how they ended, because the bridge or Navarch went away.
+// For runs cut off before Claude Code said how they ended, because the bridge or Tenhand went away.
 // Their last activity is unknown, so they keep their place in the list.
 pub fn interrupted(connection: &Connection, outcome: &str) -> rusqlite::Result<bool> {
     let updated = connection.execute(
@@ -819,7 +819,7 @@ mod import_tests {
     use super::*;
     use crate::db;
 
-    const SCRATCH: &str = r"C:\Users\me\AppData\Local\dev.navarch.app\scratch";
+    const SCRATCH: &str = r"C:\Users\me\AppData\Local\dev.tenhand.app\scratch";
 
     fn found(id: &str, custom_title: Option<&str>, cwd: Option<&str>) -> Found {
         Found {
@@ -961,7 +961,7 @@ mod import_tests {
     }
 
     #[test]
-    fn an_imported_session_is_marked_until_it_runs_in_navarch() {
+    fn an_imported_session_is_marked_until_it_runs_in_tenhand() {
         let mut connection = db::in_memory();
         started(&connection, "own", None, "Hi", &Settings::default(), 100).unwrap();
         import_all(

@@ -2,7 +2,7 @@ import type { SelectOption } from "../../ui/SelectMenu";
 import type { ModelOption } from "./protocol";
 
 const DEFAULT = "default";
-const SAVED_KEY = "navarch.session.models";
+const SAVED_KEY = "tenhand.session.models";
 
 const isModel = (value: unknown): value is ModelOption =>
   typeof value === "object" &&

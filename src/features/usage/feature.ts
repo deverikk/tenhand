@@ -10,7 +10,7 @@ declare module "../../core/events" {
   }
 }
 
-const ANNOUNCED_KEY = "navarch.planLimitAnnounced";
+const ANNOUNCED_KEY = "tenhand.planLimitAnnounced";
 
 export const usageFeature: Feature = {
   id: "usage",

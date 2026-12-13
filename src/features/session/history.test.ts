@@ -32,7 +32,7 @@ describe("sessionTitle", () => {
 
 describe("sessionPlace", () => {
   it("names the folder", () => {
-    expect(sessionPlace(session({ folder: "C:\\Users\\me\\Navarch\\" }))).toBe("Navarch");
+    expect(sessionPlace(session({ folder: "C:\\Users\\me\\Tenhand\\" }))).toBe("Tenhand");
   });
 
   it("says when there is no folder", () => {

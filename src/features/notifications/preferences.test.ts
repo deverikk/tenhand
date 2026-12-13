@@ -41,7 +41,7 @@ describe("deliver", () => {
     expect(deliver("none", "toast")).toBe("none");
   });
 
-  it("keeps in-app ones inside Navarch", () => {
+  it("keeps in-app ones inside Tenhand", () => {
     expect(deliver("windows", "app")).toBe("none");
     expect(deliver("app", "app")).toBe("app");
   });

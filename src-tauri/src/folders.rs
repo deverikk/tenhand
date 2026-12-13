@@ -66,7 +66,7 @@ mod tests {
     fn reports_which_folders_exist() {
         let here = std::env::temp_dir().display().to_string();
         let missing = std::env::temp_dir()
-            .join("navarch-does-not-exist")
+            .join("tenhand-does-not-exist")
             .display()
             .to_string();
         assert_eq!(folders_exist(vec![here, missing]), vec![true, false]);

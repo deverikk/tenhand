@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Navarch",
+  "productName": "Tenhand",
   "version": "0.1.0",
-  "identifier": "dev.navarch.app",
+  "identifier": "dev.tenhand.app",
   "build": {
     "beforeDevCommand": "npm run build:sidecar && npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Navarch",
+        "title": "Tenhand",
         "decorations": false,
         "visible": false,
         "width": 1280,
@@ -39,7 +39,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/navarch-sidecar"],
+    "externalBin": ["binaries/tenhand-sidecar"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

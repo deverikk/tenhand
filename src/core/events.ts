@@ -6,14 +6,14 @@ export interface EventMap {
 }
 
 export type EventType = keyof EventMap;
-export interface NavarchEvent<K extends EventType = EventType> {
+export interface TenhandEvent<K extends EventType = EventType> {
   type: K;
   v: number;
   ts: number;
   payload: EventMap[K];
 }
 
-type Handler<K extends EventType> = (event: NavarchEvent<K>) => void;
+type Handler<K extends EventType> = (event: TenhandEvent<K>) => void;
 
 class EventBus {
   private readonly handlers = new Map<EventType, Set<Handler<any>>>();
@@ -32,7 +32,7 @@ class EventBus {
   }
 
   emit<K extends EventType>(type: K, payload: EventMap[K], v = 1): void {
-    const event: NavarchEvent<K> = { type, v, ts: Date.now(), payload };
+    const event: TenhandEvent<K> = { type, v, ts: Date.now(), payload };
     for (const h of [...(this.handlers.get(type) ?? []), ...this.anyHandlers]) {
       try {
         h(event);

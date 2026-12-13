@@ -9,7 +9,7 @@ export const THEME_LABELS: Record<Theme, string> = { light: "Light", dark: "Dark
 export const ZOOM_LEVELS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 export const CODE_FONTS = ["Cascadia Mono", "Cascadia Code", "Consolas", "Courier New"];
 
-const KEY = "navarch.appearance";
+const KEY = "tenhand.appearance";
 
 export interface Appearance {
   theme: Theme;

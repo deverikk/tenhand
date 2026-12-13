@@ -214,7 +214,7 @@ export function SessionList() {
       run: () => openHome(project.path ?? ""),
     },
     {
-      label: "Remove from Navarch",
+      label: "Remove from Tenhand",
       icon: icon("M4 4l8 8M12 4l-8 8"),
       danger: true,
       disabledReason: liveSessions().some((session) => running(session) && projectKey(session.folder) === project.key)

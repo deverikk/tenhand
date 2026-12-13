@@ -246,7 +246,7 @@ fn menu(
     menu.append(&MenuItem::with_id(
         app,
         OPEN,
-        "Open Navarch",
+        "Open Tenhand",
         true,
         None::<&str>,
     )?)?;
@@ -255,7 +255,7 @@ fn menu(
 }
 
 fn tooltip(status: &str) -> String {
-    format!("Navarch · {status}")
+    format!("Tenhand · {status}")
 }
 
 // Windows reads `&` as a keyboard shortcut marker and `\t` as the start of the right column.

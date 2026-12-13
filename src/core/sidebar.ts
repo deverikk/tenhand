@@ -9,7 +9,7 @@ export interface SidebarSection {
 
 export const sidebar = new Registry<SidebarSection>("sidebar section");
 
-const SHOWN_KEY = "navarch.sidebarShown";
+const SHOWN_KEY = "tenhand.sidebarShown";
 
 export const sidebarShown = createRoot(() => {
   const [shown, setShown] = createSignal(localStorage.getItem(SHOWN_KEY) !== "false");

@@ -5,16 +5,16 @@ const home = "C:\\Users\\me";
 
 describe("folderParent", () => {
   it("shortens folders under home with ~", () => {
-    expect(folderParent("C:\\Users\\me\\Documents\\navarch", home)).toBe("~\\Documents");
-    expect(folderParent("C:\\Users\\me\\navarch", home)).toBe("~");
+    expect(folderParent("C:\\Users\\me\\Documents\\tenhand", home)).toBe("~\\Documents");
+    expect(folderParent("C:\\Users\\me\\tenhand", home)).toBe("~");
   });
 
   it("doesn't treat a folder with a similar name as home", () => {
-    expect(folderParent("C:\\Users\\meg\\navarch", home)).toBe("C:\\Users\\meg");
+    expect(folderParent("C:\\Users\\meg\\tenhand", home)).toBe("C:\\Users\\meg");
   });
 
   it("shows drive roots with their slash", () => {
-    expect(folderParent("D:\\navarch", home)).toBe("D:\\");
+    expect(folderParent("D:\\tenhand", home)).toBe("D:\\");
   });
 
   it("is empty for a drive root itself", () => {
@@ -24,13 +24,13 @@ describe("folderParent", () => {
 
 describe("shortPath", () => {
   it("writes folders under home with ~", () => {
-    expect(shortPath("C:\\Users\\me\\Documents\\Navarch", home)).toBe("~\\Documents\\Navarch");
+    expect(shortPath("C:\\Users\\me\\Documents\\Tenhand", home)).toBe("~\\Documents\\Tenhand");
     expect(shortPath("C:\\Users\\me", home)).toBe("~");
   });
 
   it("leaves other folders whole", () => {
-    expect(shortPath("D:\\code\\Navarch", home)).toBe("D:\\code\\Navarch");
-    expect(shortPath("C:\\Users\\meg\\Navarch", home)).toBe("C:\\Users\\meg\\Navarch");
+    expect(shortPath("D:\\code\\Tenhand", home)).toBe("D:\\code\\Tenhand");
+    expect(shortPath("C:\\Users\\meg\\Tenhand", home)).toBe("C:\\Users\\meg\\Tenhand");
   });
 });
 
@@ -59,12 +59,12 @@ describe("saved folder lists", () => {
   });
 
   it("drop anything that isn't a path string", () => {
-    localStorage.setItem("navarch.session.recentFolders", JSON.stringify(["C:\\a", 4, null]));
+    localStorage.setItem("tenhand.session.recentFolders", JSON.stringify(["C:\\a", 4, null]));
     expect(loadRecentFolders()).toEqual(["C:\\a"]);
   });
 
   it("recover from corrupt data", () => {
-    localStorage.setItem("navarch.session.recentFolders", "{oops");
+    localStorage.setItem("tenhand.session.recentFolders", "{oops");
     expect(loadRecentFolders()).toEqual([]);
   });
 });
