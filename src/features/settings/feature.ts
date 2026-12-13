@@ -1,7 +1,8 @@
 import { activePane, toDisposable, type Feature } from "../../core";
 import { appearance, applyAppearance, THEME_LABELS, THEMES, zoomShortcuts, type Theme } from "./appearance";
 import { AppearanceSection } from "./AppearanceSection";
-import { GearIcon, PaletteIcon } from "./icons";
+import { GearIcon, KeyboardIcon, PaletteIcon } from "./icons";
+import { KeyboardSection } from "./KeyboardSection";
 import { ResetIcon, ThemeIcon, ZoomInIcon, ZoomOutIcon } from "../../ui/commandIcons";
 import { selectSection, SettingsPane } from "./SettingsPane";
 
@@ -93,6 +94,15 @@ export const settingsFeature: Feature = {
       command: "settings.toggle",
       active: shown,
       run: toggle,
+    });
+    ctx.registerSettingsSection({
+      id: "keyboard",
+      title: "Keyboard shortcuts",
+      description: "Click a shortcut to change it. Every command, with its keys, is also in the palette (Ctrl+K).",
+      icon: KeyboardIcon,
+      order: 30,
+      keywords: ["keybinding", "keybind", "hotkey", "keys", "shortcut", "ctrl", "alt"],
+      component: KeyboardSection,
     });
     ctx.registerSettingsSection({
       id: "appearance",

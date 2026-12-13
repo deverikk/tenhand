@@ -22,3 +22,12 @@ export function SearchIcon() {
     </svg>
   );
 }
+
+export function KeyboardIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.75" y="4" width="12.5" height="8.5" rx="1.75" />
+      <path d="M4.5 6.75h.01M7 6.75h.01M9.5 6.75h.01M12 6.75h.01M5.5 9.75h5" />
+    </svg>
+  );
+}
