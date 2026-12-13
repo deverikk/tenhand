@@ -21,7 +21,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
 
 describe("projectKey", () => {
   it("treats slashes, case and trailing separators alike", () => {
-    expect(projectKey("C:/Users/Me/Navarch/")).toBe(projectKey("c:\\users\\me\\navarch"));
+    expect(projectKey("C:/Users/Me/Tenhand/")).toBe(projectKey("c:\\users\\me\\tenhand"));
   });
 
   it("is empty without a folder", () => {
@@ -31,7 +31,7 @@ describe("projectKey", () => {
 
 describe("projectInitials", () => {
   it("takes the first two letters of one word", () => {
-    expect(projectInitials("Navarch")).toBe("Na");
+    expect(projectInitials("Tenhand")).toBe("Te");
   });
 
   it("takes the first letter of the first two words", () => {
@@ -44,14 +44,14 @@ describe("projectInitials", () => {
 describe("groupProjects", () => {
   it("groups by folder, newest project and session first", () => {
     const projects = groupProjects([
-      session("a", "C:\\code\\Navarch", 1),
+      session("a", "C:\\code\\Tenhand", 1),
       session("b", "C:\\code\\site", 3),
-      session("c", "C:/code/Navarch/", 2),
+      session("c", "C:/code/Tenhand/", 2),
       session("d", null, 0),
     ]);
     expect(projects.map((p) => [p.name, p.parent, p.sessions.map((s) => s.id)])).toEqual([
       ["site", "code", ["b"]],
-      ["Navarch", "code", ["c", "a"]],
+      ["Tenhand", "code", ["c", "a"]],
       ["Without a project", null, ["d"]],
     ]);
   });
@@ -63,8 +63,8 @@ describe("groupProjects", () => {
   });
 
   it("keeps a project's tone stable", () => {
-    const [first] = groupProjects([session("a", "C:\\code\\Navarch", 1)]);
-    const [again] = groupProjects([session("b", "c:/code/navarch", 9)]);
+    const [first] = groupProjects([session("a", "C:\\code\\Tenhand", 1)]);
+    const [again] = groupProjects([session("b", "c:/code/tenhand", 9)]);
     expect(first?.tone).toBe(again?.tone);
   });
 });
@@ -74,12 +74,12 @@ describe("projectsByName", () => {
     const groups = projectsByName([
       session("a", null, 9),
       session("b", "C:\\code\\site", 1),
-      session("c", "C:\\code\\Navarch", 2),
+      session("c", "C:\\code\\Tenhand", 2),
       session("d", "C:\\code\\site", 5),
     ]);
     expect(groups.map((g) => [g.name, g.sessions.map((s) => s.id)])).toEqual([
-      ["Navarch", ["c"]],
       ["site", ["d", "b"]],
+      ["Tenhand", ["c"]],
       ["Without a project", ["a"]],
     ]);
   });
@@ -88,10 +88,10 @@ describe("projectsByName", () => {
 describe("switcherProjects", () => {
   it("lists projects by name and leaves out sessions without one", () => {
     const projects = switcherProjects(
-      [session("a", "C:\\code\\site", 3), session("b", "C:\\code\\Navarch", 1), session("c", null, 2)],
+      [session("a", "C:\\code\\site", 3), session("b", "C:\\code\\Tenhand", 1), session("c", null, 2)],
       "C:\\code\\site",
     );
-    expect(projects.map((p) => p.name)).toEqual(["Navarch", "site"]);
+    expect(projects.map((p) => p.name)).toEqual(["site", "Tenhand"]);
   });
 
   it("includes the current folder before it has any sessions", () => {

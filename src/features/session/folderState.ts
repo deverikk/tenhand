@@ -11,7 +11,7 @@ import {
   without,
 } from "./folders";
 
-const ALL_KEY = "navarch.session.allProjects";
+const ALL_KEY = "tenhand.session.allProjects";
 
 export const currentProject = createRoot(() => {
   const [folder, setFolder] = createSignal(loadSelectedFolder(loadPinnedFolders()[0] ?? loadRecentFolders()[0] ?? ""));

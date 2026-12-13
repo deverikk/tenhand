@@ -82,8 +82,8 @@ mod tests {
     fn removing_hides_the_project_sessions_from_the_list_and_search() {
         let connection = db::in_memory();
         start(&connection, "kept", r"C:\code\site", "hello there");
-        start(&connection, "hidden", r"c:/code/navarch/", "hello again");
-        remove(&connection, r"C:\Code\Navarch", 2).unwrap();
+        start(&connection, "hidden", r"c:/code/tenhand/", "hello again");
+        remove(&connection, r"C:\Code\Tenhand", 2).unwrap();
         assert_eq!(session_ids(&connection), ["kept"]);
         let hits: Vec<String> = search::search(&connection, "hello")
             .unwrap()
@@ -104,10 +104,10 @@ mod tests {
     #[test]
     fn restoring_brings_the_sessions_back() {
         let connection = db::in_memory();
-        start(&connection, "a", r"C:\code\Navarch", "hi");
-        remove(&connection, r"C:\code\Navarch", 2).unwrap();
-        remove(&connection, r"C:\code\Navarch\", 3).unwrap();
-        restore(&connection, "c:/code/navarch").unwrap();
+        start(&connection, "a", r"C:\code\Tenhand", "hi");
+        remove(&connection, r"C:\code\Tenhand", 2).unwrap();
+        remove(&connection, r"C:\code\Tenhand\", 3).unwrap();
+        restore(&connection, "c:/code/tenhand").unwrap();
         assert_eq!(session_ids(&connection), ["a"]);
     }
 }

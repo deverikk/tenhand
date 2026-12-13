@@ -77,9 +77,9 @@ describe("saved model list", () => {
   });
 
   it("drops entries that aren't models and recovers from corrupt data", () => {
-    localStorage.setItem("navarch.session.models", JSON.stringify([models[0], { value: "x" }, null, "opus"]));
+    localStorage.setItem("tenhand.session.models", JSON.stringify([models[0], { value: "x" }, null, "opus"]));
     expect(loadSavedModels()).toEqual([models[0]]);
-    localStorage.setItem("navarch.session.models", "{oops");
+    localStorage.setItem("tenhand.session.models", "{oops");
     expect(loadSavedModels()).toEqual([]);
   });
 });

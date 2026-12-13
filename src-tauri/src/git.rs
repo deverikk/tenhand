@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn is_none_outside_a_repository() {
-        let outside = std::env::temp_dir().join("navarch-not-a-repo");
+        let outside = std::env::temp_dir().join("tenhand-not-a-repo");
         std::fs::create_dir_all(&outside).unwrap();
         assert_eq!(read(&outside.display().to_string()), None);
         std::fs::remove_dir_all(&outside).unwrap();

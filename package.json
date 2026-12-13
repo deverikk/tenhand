@@ -1,7 +1,7 @@
 {
-  "name": "navarch",
+  "name": "tenhand",
   "version": "0.1.0",
-  "description": "Navarch: AI agent workbench for Windows",
+  "description": "Tenhand: AI agent workbench for Windows",
   "private": true,
   "type": "module",
   "scripts": {

@@ -3,7 +3,7 @@ import { createRoot } from "solid-js";
 import type { PlanUsage } from "../session/protocol";
 import { createPlanUsage, type UsageCache } from "./limits";
 
-const CACHE_KEY = "navarch.planUsage";
+const CACHE_KEY = "tenhand.planUsage";
 
 const cache: UsageCache = {
   load() {

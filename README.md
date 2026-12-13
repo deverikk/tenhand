@@ -1,6 +1,6 @@
-# Navarch
+# Tenhand
 
-> **Navarch** (NAV-ark): an admiral of ancient Greece. You command a fleet of agents.
+> **Tenhand**: one developer, many hands. Run and supervise a crew of coding agents from one window.
 
 ## Stack
 

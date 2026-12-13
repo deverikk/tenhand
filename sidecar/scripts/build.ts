@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const tauriTarget = "x86_64-pc-windows-msvc";
-const outfile = join(import.meta.dirname, "..", "..", "src-tauri", "binaries", `navarch-sidecar-${tauriTarget}.exe`);
+const outfile = join(import.meta.dirname, "..", "..", "src-tauri", "binaries", `tenhand-sidecar-${tauriTarget}.exe`);
 
 mkdirSync(dirname(outfile), { recursive: true });
 

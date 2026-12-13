@@ -32,7 +32,7 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX sessions_by_update ON sessions (updated_at DESC);
 ",
     "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));",
-    // Sessions imported before this column existed have never run in Navarch, so no outcome or cost.
+    // Sessions imported before this column existed have never run in Tenhand, so no outcome or cost.
     "
     ALTER TABLE sessions ADD COLUMN imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1));
     UPDATE sessions SET imported = 1 WHERE outcome IS NULL AND cost_usd = 0;
@@ -124,7 +124,7 @@ pub fn in_memory() -> Connection {
 pub fn init(app: &AppHandle) -> Result<()> {
     let dir = app.path().app_data_dir()?;
     fs::create_dir_all(&dir)?;
-    let connection = open(&dir.join("navarch.db"), MIGRATIONS)?;
+    let connection = open(&dir.join("tenhand.db"), MIGRATIONS)?;
     app.manage(Database(Mutex::new(connection)));
     Ok(())
 }
@@ -145,7 +145,7 @@ fn migrate(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
     let applied = usize::try_from(version)?;
     if applied > migrations.len() {
         return Err(format!(
-            "the database is at schema version {version}, newer than this build of Navarch knows ({})",
+            "the database is at schema version {version}, newer than this build of Tenhand knows ({})",
             migrations.len()
         )
         .into());
@@ -272,9 +272,9 @@ mod tests {
 
     #[test]
     fn opens_a_file_with_wal_and_foreign_keys() {
-        let dir = std::env::temp_dir().join(format!("navarch-db-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tenhand-db-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let connection = open(&dir.join("navarch.db"), &[NOTES, TAGS]).unwrap();
+        let connection = open(&dir.join("tenhand.db"), &[NOTES, TAGS]).unwrap();
         let mode: String = connection
             .pragma_query_value(None, "journal_mode", |row| row.get(0))
             .unwrap();

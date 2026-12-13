@@ -235,7 +235,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerCommand({
       id: "project.remove",
-      title: "Remove a project from Navarch",
+      title: "Remove a project from Tenhand",
       category: "Project",
       run: ({ path }: { path: string }) => invoke("remove_project", { path }),
     });

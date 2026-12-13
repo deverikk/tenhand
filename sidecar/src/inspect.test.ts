@@ -39,7 +39,7 @@ describe("startedBySession", () => {
 
 describe("windowsPath", () => {
   it("turns a Git Bash path into a Windows one", () => {
-    assert.equal(windowsPath("/c/Users/me/Navarch", "win32"), "C:\\Users\\me\\Navarch");
+    assert.equal(windowsPath("/c/Users/me/Tenhand", "win32"), "C:\\Users\\me\\Tenhand");
     assert.equal(windowsPath("/d", "win32"), "D:\\");
   });
 
@@ -59,7 +59,7 @@ describe("transcriptCwd", () => {
   };
 
   before(async () => {
-    dir = await mkdtemp(join(tmpdir(), "navarch-cwd-"));
+    dir = await mkdtemp(join(tmpdir(), "tenhand-cwd-"));
   });
 
   after(async () => {
@@ -83,7 +83,7 @@ describe("inspectSessions", () => {
   const previous = process.env.CLAUDE_CONFIG_DIR;
 
   before(async () => {
-    config = await mkdtemp(join(tmpdir(), "navarch-inspect-"));
+    config = await mkdtemp(join(tmpdir(), "tenhand-inspect-"));
     const project = join(config, "projects", "C--work-app");
     await mkdir(project, { recursive: true });
     await writeFile(join(project, "probe.jsonl"), `${owner}\n${derived("subprocess")}\n`);

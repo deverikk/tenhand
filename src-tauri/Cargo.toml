@@ -1,13 +1,13 @@
 [package]
-name = "navarch"
+name = "tenhand"
 version = "0.1.0"
-description = "Navarch: AI agent workbench for Windows"
+description = "Tenhand: AI agent workbench for Windows"
 license = "Apache-2.0"
 edition = "2024"
 
 [lib]
 # `_lib` suffix avoids a lib/bin name clash on Windows (rust-lang/cargo#8519).
-name = "navarch_lib"
+name = "tenhand_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

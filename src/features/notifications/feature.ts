@@ -128,7 +128,7 @@ export const notificationsFeature: Feature = {
     ctx.registerSettingsSection({
       id: "notifications",
       title: "Notifications",
-      description: "Toast: a Windows toast when Navarch isn’t in front, a small in-app one when it is.",
+      description: "Toast: a Windows toast when Tenhand isn’t in front, a small in-app one when it is.",
       icon: BellIcon,
       order: 60,
       keywords: ["toast", "sound", "alert", "permission", "approve", "finished", "failed", "in app"],

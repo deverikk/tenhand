@@ -6,9 +6,9 @@ import { query, type Options, type Query, type SettingSource } from "@anthropic-
 export const settingSources: SettingSource[] = ["user", "project", "local"];
 
 export function findClaudeExecutable(): string {
-  const override = process.env.NAVARCH_CLAUDE_PATH;
+  const override = process.env.TENHAND_CLAUDE_PATH;
   if (override) {
-    if (!existsSync(override)) throw new Error(`NAVARCH_CLAUDE_PATH does not exist: ${override}`);
+    if (!existsSync(override)) throw new Error(`TENHAND_CLAUDE_PATH does not exist: ${override}`);
     return override;
   }
   const name = process.platform === "win32" ? "claude.exe" : "claude";
@@ -16,7 +16,7 @@ export function findClaudeExecutable(): string {
     const candidate = join(dir, name);
     if (dir && existsSync(candidate)) return candidate;
   }
-  throw new Error("Claude Code executable not found on PATH; set NAVARCH_CLAUDE_PATH");
+  throw new Error("Claude Code executable not found on PATH; set TENHAND_CLAUDE_PATH");
 }
 
 export function baseOptions(cwd: string): Options {

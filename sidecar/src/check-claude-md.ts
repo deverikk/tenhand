@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
 
-const codeword = `navarch-${Math.random().toString(36).slice(2, 8)}`;
-const project = mkdtempSync(join(tmpdir(), "navarch-check-"));
+const codeword = `tenhand-${Math.random().toString(36).slice(2, 8)}`;
+const project = mkdtempSync(join(tmpdir(), "tenhand-check-"));
 writeFileSync(join(project, "CLAUDE.md"), `When asked for the project codeword, reply with exactly: ${codeword}\n`);
 
 try {

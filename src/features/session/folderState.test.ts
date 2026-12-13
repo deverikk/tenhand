@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 let folderState: typeof import("./folderState");
 
 beforeAll(async () => {
-  const store = new Map([["navarch.session.folder", "C:\\code\\Navarch"]]);
+  const store = new Map([["tenhand.session.folder", "C:\\code\\Tenhand"]]);
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
@@ -14,7 +14,7 @@ beforeAll(async () => {
 
 describe("current project", () => {
   it("starts from the last chosen folder", () => {
-    expect(folderState.currentProject.folder()).toBe("C:\\code\\Navarch");
+    expect(folderState.currentProject.folder()).toBe("C:\\code\\Tenhand");
   });
 
   it("is shared by every session's folder state", () => {

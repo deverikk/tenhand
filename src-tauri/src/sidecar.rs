@@ -25,7 +25,7 @@ use crate::{
     tray,
 };
 
-const SIDECAR: &str = "navarch-sidecar";
+const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
 const PROTOCOL_VERSION: u64 = 11;
@@ -285,7 +285,7 @@ fn check_ready(event: &Event) -> Result<(), String> {
     match event.payload["protocol"].as_u64() {
         Some(PROTOCOL_VERSION) => Ok(()),
         found => Err(format!(
-            "The Claude Code bridge speaks protocol {} but this app needs {PROTOCOL_VERSION}. Reinstall Navarch.",
+            "The Claude Code bridge speaks protocol {} but this app needs {PROTOCOL_VERSION}. Reinstall Tenhand.",
             found.map_or("(unknown)".into(), |v| v.to_string())
         )),
     }

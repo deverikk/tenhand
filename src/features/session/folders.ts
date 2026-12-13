@@ -1,8 +1,8 @@
 import { isWithin, relativePath, samePath, splitPath } from "./paths";
 
-const RECENT_KEY = "navarch.session.recentFolders";
-const PINNED_KEY = "navarch.session.pinnedFolders";
-const SELECTED_KEY = "navarch.session.folder";
+const RECENT_KEY = "tenhand.session.recentFolders";
+const PINNED_KEY = "tenhand.session.pinnedFolders";
+const SELECTED_KEY = "tenhand.session.folder";
 export const MAX_RECENT = 6;
 
 export const hasFolder = (folders: string[], path: string) => folders.some((other) => samePath(other, path));

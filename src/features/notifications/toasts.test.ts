@@ -105,7 +105,7 @@ describe("permissionToast", () => {
 });
 
 describe("toastPlace", () => {
-  it("sends a Windows toast while Navarch is behind another app", () => {
+  it("sends a Windows toast while Tenhand is behind another app", () => {
     expect(toastPlace("a", false, "a")).toBe("windows");
     expect(toastPlace("a", false, null)).toBe("windows");
   });

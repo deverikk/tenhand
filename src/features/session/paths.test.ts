@@ -18,7 +18,7 @@ describe("splitPath and baseName", () => {
   });
 
   it("returns the last segment", () => {
-    expect(baseName("C:\\Projects\\navarch\\")).toBe("navarch");
+    expect(baseName("C:\\Projects\\tenhand\\")).toBe("tenhand");
     expect(baseName("C:\\")).toBe("C:");
   });
 });
