@@ -10,11 +10,19 @@ import { runs } from "./runs";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
-import { deleteWarning, type Outcome, type SearchHit, type SessionSummary } from "./history";
+import {
+  deleteWarning,
+  sessionPlace,
+  sessionTitle,
+  type Outcome,
+  type SearchHit,
+  type SessionSummary,
+} from "./history";
+import { noteViewed, switchOrder } from "./switcher";
 import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
-import { PlusIcon, ProjectIcon, RestartIcon } from "../../ui/commandIcons";
+import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -100,8 +108,11 @@ export const sessionFeature: Feature = {
 
     const showPane = () => activePane.set("session");
     const viewing = () => (current.home() ? null : current.id());
+    let recent: string[] = [];
+    const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
+      createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
       ctx.track(toDisposable(dispose));
     });
 
@@ -243,12 +254,31 @@ export const sessionFeature: Feature = {
       id: "session.new",
       title: "New session",
       category: "Session",
+      keybinding: "Ctrl+N",
       palette: true,
       icon: PlusIcon,
       run: () => {
         current.startNew();
         showPane();
       },
+    });
+    ctx.registerCommand({
+      id: "session.switch",
+      title: "Switch session",
+      category: "Session",
+      keybinding: "Ctrl+Tab",
+      holdToPick: true,
+      palette: true,
+      icon: SwitchIcon,
+      options: async () => {
+        const sessions = await executeCommand<SessionSummary[]>("session.list");
+        return switchOrder(sessions, recent, viewing()).map((session) => ({
+          label: sessionTitle(session),
+          detail: sessionPlace(session) + statusNote(session.id),
+          args: session.id,
+        }));
+      },
+      run: (sessionId: string) => executeCommand("session.show", { sessionId }),
     });
     ctx.registerCommand({
       id: "session.viewing",

@@ -1,19 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { activityBar, type ActivityBarItem } from "./core";
+import { activityBar, matchesKeybinding, type ActivityBarItem } from "./core";
 import "./ActivityBar.css";
-
-const matches = (binding: string, e: KeyboardEvent) => {
-  const parts = binding.split("+");
-  const key = parts.pop()!;
-  return (
-    e.ctrlKey === parts.includes("Ctrl") &&
-    e.shiftKey === parts.includes("Shift") &&
-    e.altKey === parts.includes("Alt") &&
-    !e.metaKey &&
-    e.key.toUpperCase() === key.toUpperCase()
-  );
-};
 
 export function ActivityBar(props: { edge: boolean }) {
   const at = (placement: ActivityBarItem["placement"]) =>
@@ -23,7 +11,7 @@ export function ActivityBar(props: { edge: boolean }) {
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   const onShortcut = (e: KeyboardEvent) => {
-    const item = activityBar.all().find((i) => i.run && i.keybinding && matches(i.keybinding, e));
+    const item = activityBar.all().find((i) => i.run && i.keybinding && matchesKeybinding(i.keybinding, e));
     if (!item) return;
     e.preventDefault();
     item.run!();
