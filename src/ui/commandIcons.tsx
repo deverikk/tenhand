@@ -16,3 +16,6 @@ export const ZoomInIcon = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.
 export const ZoomOutIcon = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5M5 7h4");
 export const ResetIcon = icon("M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.5h2.5");
 export const ProjectIcon = icon("M2.5 3.5h4.5v4.5H2.5zM9 3.5h4.5v4.5H9zM2.5 10h4.5v2.5H2.5zM9 10h4.5v2.5H9z");
+export const SwitchIcon = icon("M3 5.5h9.5L10 3M13 10.5H3.5L6 13");
+export const AllowIcon = icon("M3.5 8.5l3 3 6-7");
+export const DenyIcon = icon("M4.5 4.5l7 7M11.5 4.5l-7 7");

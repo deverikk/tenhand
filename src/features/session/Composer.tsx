@@ -85,7 +85,14 @@ export function Composer(props: ComposerProps) {
             </button>
           }
         >
-          <button type="button" class="send" disabled={props.stopping} aria-label="Stop" onClick={() => props.onStop()}>
+          <button
+            type="button"
+            class="send"
+            disabled={props.stopping}
+            aria-label="Stop"
+            title="Stop (Ctrl+.)"
+            onClick={() => props.onStop()}
+          >
             <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
               <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />
             </svg>

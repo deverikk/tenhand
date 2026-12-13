@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createUniqueId, For, Match, onMount, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
@@ -38,12 +38,20 @@ function KindIcon(props: { kind: PermissionKind }) {
   );
 }
 
+export interface PromptControls {
+  allow(): void;
+  deny(): void;
+  editing(): boolean;
+}
+
 export function PermissionPrompt(props: {
   request: PermissionRequest;
   cwd: string;
   queued: number;
   answering: boolean;
   onAnswer(reply: PermissionReply): void;
+  onReady?(controls: PromptControls): void;
+  onGone?(controls: PromptControls): void;
 }) {
   const id = createUniqueId();
   let dialog: HTMLDivElement | undefined;
@@ -89,6 +97,9 @@ export function PermissionPrompt(props: {
     else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
   };
   const deny = () => props.onAnswer({ decision: "deny" });
+  const controls: PromptControls = { allow, deny, editing: () => draft() !== null };
+  props.onReady?.(controls);
+  onCleanup(() => props.onGone?.(controls));
   const previewHtml = () => {
     const current = preview();
     return current?.language ? highlight(current.text, current.language) : null;
@@ -214,10 +225,10 @@ export function PermissionPrompt(props: {
               </button>
             </Show>
           </div>
-          <button type="button" class="permission-deny" disabled={props.answering} onClick={deny}>
+          <button type="button" class="permission-deny" title="Esc or Alt+D" disabled={props.answering} onClick={deny}>
             {plan() ? "Keep planning" : "Deny"}
           </button>
-          <button type="button" class="permission-allow" disabled={props.answering} onClick={allow}>
+          <button type="button" class="permission-allow" title="Alt+A" disabled={props.answering} onClick={allow}>
             {plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
           </button>
         </Show>

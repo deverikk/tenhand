@@ -12,7 +12,7 @@ import {
   type Component,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { commands, executeCommand, type Command, type CommandOption } from "../../core";
+import { commands, executeCommand, type Command, type CommandOption, type PickRequest } from "../../core";
 import { exitOnClose } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import {
@@ -55,7 +55,20 @@ interface Step {
 }
 
 const [open, setOpen] = createSignal(false);
-export const palette = { open, toggle: () => setOpen((shown) => !shown), close: () => setOpen(false) };
+const [request, setRequest] = createSignal<PickRequest | null>(null);
+export const palette = {
+  open,
+  toggle: () => {
+    setRequest(null);
+    setOpen((shown) => !shown);
+  },
+  close: () => setOpen(false),
+  pick: (next: PickRequest) => {
+    setOpen(false);
+    setRequest(next);
+    setOpen(true);
+  },
+};
 
 export function CommandPalette() {
   return (
@@ -71,6 +84,9 @@ function PaletteDialog() {
   const [active, setActive] = createSignal(0);
   const [step, setStep] = createSignal<Step | null>(null);
   const [sessions, setSessions] = createSignal<SessionSummary[]>([]);
+  const pick = request();
+  const [picking, setPicking] = createSignal(Boolean(pick));
+  let released = false;
   let input: HTMLInputElement | undefined;
 
   executeCommand<SessionSummary[]>("session.list")
@@ -106,6 +122,32 @@ function PaletteDialog() {
       console.error("[palette] could not list options", error);
     }
   };
+
+  const commit = () => {
+    if (!step()) return;
+    const item = items()[active()];
+    if (item) item.run();
+    else close();
+  };
+  if (pick) {
+    const command = commands.get(pick.id);
+    if (!command) queueMicrotask(() => close());
+    else
+      void choose(command).finally(() => {
+        setPicking(false);
+        if (!step()) close();
+        else if (released) commit();
+      });
+  }
+  if (pick?.held) {
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== pick.held || released) return;
+      released = true;
+      if (!picking()) commit();
+    };
+    addEventListener("keyup", onKeyUp, true);
+    onCleanup(() => removeEventListener("keyup", onKeyUp, true));
+  }
 
   const commandItems = (text: string): Item[] =>
     rank(
@@ -179,6 +221,7 @@ function PaletteDialog() {
     }));
 
   const groups = createMemo<Group[]>(() => {
+    if (picking()) return [];
     const current = step();
     if (current) return [{ name: current.command.title, items: optionItems(current, query().trim()) }];
     const { scope, text } = parseQuery(query());
@@ -203,7 +246,8 @@ function PaletteDialog() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "ArrowDown") move(active() + 1);
+    if (e.key === "Tab" && e.ctrlKey) move(active() + (e.shiftKey ? -1 : 1));
+    else if (e.key === "ArrowDown") move(active() + 1);
     else if (e.key === "ArrowUp") move(active() - 1);
     else if (e.key === "Enter") items()[active()]?.run();
     else if (e.key === "Escape") close();
@@ -301,7 +345,7 @@ function PaletteDialog() {
               </div>
             )}
           </For>
-          <Show when={!items().length}>
+          <Show when={!items().length && !picking()}>
             <p class="palette-empty" role="status">
               {step() ? "No option matches." : "Nothing matches."}
             </p>

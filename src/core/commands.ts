@@ -19,6 +19,7 @@ export interface Command<Args = any, Result = unknown> {
   capabilities?: Capability[];
   // Shown in the command palette. It runs without arguments, or with the args of the option picked.
   palette?: boolean;
+  holdToPick?: boolean;
   enabled?(): boolean;
   options?(): CommandOption[] | Promise<CommandOption[]>;
   run(args: Args): Result | Promise<Result>;

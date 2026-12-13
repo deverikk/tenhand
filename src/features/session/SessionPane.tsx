@@ -33,7 +33,7 @@ import { turnsFromHistory } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
-import { PermissionPrompt } from "./PermissionPrompt";
+import { PermissionPrompt, type PromptControls } from "./PermissionPrompt";
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
@@ -47,7 +47,7 @@ import type {
   SessionMode,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
-import { EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
+import { AllowIcon, DenyIcon, EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
 import "./SessionPane.css";
 
 export function CurrentSession() {
@@ -95,6 +95,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const stopping = () => run()?.stopping ?? false;
   const permissions = (): PermissionRequest[] => run()?.permissions ?? [];
   const answering = () => run()?.answering ?? false;
+  const [prompt, setPrompt] = createSignal<PromptControls | null>(null);
+  const canAnswer = () => {
+    const shown = prompt();
+    return !!shown && !answering() && !shown.editing();
+  };
   const usage = () => run()?.usage ?? null;
   const notice = () => sidecarNotice() ?? run()?.notice ?? null;
   const levels = () => effortLevels(models(), model() ?? "default");
@@ -359,10 +364,31 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       id: "session.current.stop",
       title: "Stop the running reply",
       category: "Session",
+      keybinding: "Ctrl+.",
       palette: true,
       icon: StopIcon,
       enabled: () => running() && !stopping(),
       run: stop,
+    },
+    {
+      id: "session.current.approve",
+      title: "Approve the permission request",
+      category: "Session",
+      keybinding: "Alt+A",
+      palette: true,
+      icon: AllowIcon,
+      enabled: canAnswer,
+      run: () => prompt()?.allow(),
+    },
+    {
+      id: "session.current.deny",
+      title: "Deny the permission request",
+      category: "Session",
+      keybinding: "Alt+D",
+      palette: true,
+      icon: DenyIcon,
+      enabled: canAnswer,
+      run: () => prompt()?.deny(),
     },
     {
       id: "session.current.mode",
@@ -462,6 +488,8 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
                 queued={permissions().length}
                 answering={answering()}
                 onAnswer={(reply) => answerPermission(request, reply)}
+                onReady={setPrompt}
+                onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
               />
             )}
           </Show>
