@@ -58,10 +58,9 @@ export const appearance = (() => {
 
 const WHEEL_STEP = 50;
 
-const zoomKey = (e: KeyboardEvent): 1 | -1 | 0 | null => {
+const zoomKey = (e: KeyboardEvent): 1 | 0 | null => {
   if (!e.ctrlKey || e.altKey || e.metaKey) return null;
-  if (e.key === "=" || e.key === "+") return 1;
-  if (e.key === "-") return -1;
+  if (e.key === "+") return 1;
   if (e.key === "0") return 0;
   return null;
 };
@@ -72,8 +71,7 @@ export function zoomShortcuts() {
     if (step === null) return;
     e.preventDefault();
     if (step === 0) appearance.resetZoom();
-    else if (step === 1) appearance.zoomIn();
-    else appearance.zoomOut();
+    else appearance.zoomIn();
   };
 
   // A wheel notch is about 100; touchpads send many small deltas, so they add up to a step.

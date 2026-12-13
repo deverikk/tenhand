@@ -1,4 +1,5 @@
-import type { Component } from "solid-js";
+import { createSignal, type Component } from "solid-js";
+import type { Disposable } from "./disposable";
 import { Registry } from "./registry";
 
 export type Capability = "fs.write" | "shell" | "network" | "git.push" | "secrets";
@@ -13,6 +14,7 @@ export interface CommandOption {
 export interface Command<Args = any, Result = unknown> {
   id: string;
   title: string;
+  description?: string;
   category?: string;
   keybinding?: string;
   icon?: Component;
@@ -25,7 +27,25 @@ export interface Command<Args = any, Result = unknown> {
   run(args: Args): Result | Promise<Result>;
 }
 
-export const commands = new Registry<Command>("command");
+class CommandRegistry extends Registry<Command> {
+  private readonly seen = new Map<string, Command>();
+  private readonly seenVersion = createSignal(0);
+
+  override register(command: Command): Disposable {
+    const registered = super.register(command);
+    this.seen.set(command.id, command);
+    this.seenVersion[1]((v) => v + 1);
+    return registered;
+  }
+
+  // Includes commands whose pane has closed since, so their shortcuts stay listed.
+  known(): Command[] {
+    this.seenVersion[0]();
+    return [...this.seen.values()];
+  }
+}
+
+export const commands = new CommandRegistry("command");
 
 export async function executeCommand<Result = unknown>(id: string, args?: unknown): Promise<Result> {
   const command = commands.get(id);

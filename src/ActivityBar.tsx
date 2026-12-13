@@ -1,6 +1,6 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { activityBar, matchesKeybinding, type ActivityBarItem } from "./core";
+import { activityBar, withShortcut, type ActivityBarItem } from "./core";
 import "./ActivityBar.css";
 
 export function ActivityBar(props: { edge: boolean }) {
@@ -9,15 +9,6 @@ export function ActivityBar(props: { edge: boolean }) {
       .all()
       .filter((item) => (item.placement ?? "top") === placement && (item.visible?.() ?? true))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-
-  const onShortcut = (e: KeyboardEvent) => {
-    const item = activityBar.all().find((i) => i.run && i.keybinding && matchesKeybinding(i.keybinding, e));
-    if (!item) return;
-    e.preventDefault();
-    item.run!();
-  };
-  addEventListener("keydown", onShortcut);
-  onCleanup(() => removeEventListener("keydown", onShortcut));
 
   return (
     <nav class="activity-bar" classList={{ edge: props.edge }} aria-label="Destinations">
@@ -33,7 +24,7 @@ function ActivityButton(props: { item: ActivityBarItem }) {
   let button!: HTMLButtonElement;
   const badge = () => props.item.badge?.() ?? null;
   const title = () => {
-    const name = props.item.keybinding ? `${props.item.title} (${props.item.keybinding})` : props.item.title;
+    const name = props.item.command ? withShortcut(props.item.title, props.item.command) : props.item.title;
     const hint = props.item.hint?.();
     return hint ? `${name} · ${hint}` : name;
   };

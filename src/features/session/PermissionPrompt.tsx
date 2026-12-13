@@ -1,4 +1,5 @@
 import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { shortcutOf } from "../../core";
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
@@ -97,6 +98,7 @@ export function PermissionPrompt(props: {
     else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
   };
   const deny = () => props.onAnswer({ decision: "deny" });
+  const denyHint = () => ["Esc", shortcutOf("session.current.deny")].filter(Boolean).join(" or ");
   const controls: PromptControls = { allow, deny, editing: () => draft() !== null };
   props.onReady?.(controls);
   onCleanup(() => props.onGone?.(controls));
@@ -225,10 +227,16 @@ export function PermissionPrompt(props: {
               </button>
             </Show>
           </div>
-          <button type="button" class="permission-deny" title="Esc or Alt+D" disabled={props.answering} onClick={deny}>
+          <button type="button" class="permission-deny" title={denyHint()} disabled={props.answering} onClick={deny}>
             {plan() ? "Keep planning" : "Deny"}
           </button>
-          <button type="button" class="permission-allow" title="Alt+A" disabled={props.answering} onClick={allow}>
+          <button
+            type="button"
+            class="permission-allow"
+            title={shortcutOf("session.current.approve")}
+            disabled={props.answering}
+            onClick={allow}
+          >
             {plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
           </button>
         </Show>

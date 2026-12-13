@@ -12,7 +12,16 @@ import {
   type Component,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { commands, executeCommand, type Command, type CommandOption, type PickRequest } from "../../core";
+import {
+  commands,
+  executeCommand,
+  keybindingOf,
+  matchesKeybinding,
+  shortcutOf,
+  type Command,
+  type CommandOption,
+  type PickRequest,
+} from "../../core";
 import { exitOnClose } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import {
@@ -157,7 +166,7 @@ function PaletteDialog() {
     ).map((command) => ({
       key: `command:${command.id}`,
       label: command.options ? `${command.title}…` : command.title,
-      hint: command.keybinding && keyLabel(command.keybinding),
+      hint: keybindingOf(command) && keyLabel(keybindingOf(command)!),
       kind: "command",
       icon: command.icon,
       run: () => void choose(command),
@@ -246,7 +255,9 @@ function PaletteDialog() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Tab" && e.ctrlKey) move(active() + (e.shiftKey ? -1 : 1));
+    const toggle = shortcutOf("palette.toggle");
+    if (toggle && matchesKeybinding(toggle, e)) close();
+    else if (e.key === "Tab" && e.ctrlKey) move(active() + (e.shiftKey ? -1 : 1));
     else if (e.key === "ArrowDown") move(active() + 1);
     else if (e.key === "ArrowUp") move(active() - 1);
     else if (e.key === "Enter") items()[active()]?.run();
