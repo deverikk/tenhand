@@ -55,6 +55,7 @@ export interface OpenedSession {
 
 export interface GitStatus {
   branch: string | null;
+  commit: string | null;
   ahead: number;
   behind: number;
   changes: number;

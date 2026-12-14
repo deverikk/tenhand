@@ -59,6 +59,44 @@
   font-size: var(--text-xs);
 }
 
+.project-git {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-git > span {
+  flex: none;
+}
+
+.project-git > .project-git-branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.project-git > .project-git-branch.detached {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.project-git-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.project-git > .project-git-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
 .project-switch .menu-chevron {
   flex: none;
   width: 11px;

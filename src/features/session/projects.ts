@@ -84,6 +84,28 @@ export function branchLabel(status: GitStatus) {
   return `${status.branch ?? "Detached HEAD"}${ahead}${behind}`;
 }
 
+export function gitSummary(status: GitStatus) {
+  const sync = [status.ahead && `${status.ahead} ahead`, status.behind && `${status.behind} behind`]
+    .filter(Boolean)
+    .join(", ");
+  return {
+    branch: status.branch ?? `Detached at ${status.commit ?? "an unknown commit"}`,
+    detached: !status.branch,
+    changed: status.changes ? `${status.changes} changed` : "",
+    sync,
+    title: [
+      status.branch ? `Branch ${status.branch}` : "Detached HEAD",
+      status.changes
+        ? `${status.changes} uncommitted ${status.changes === 1 ? "file" : "files"}`
+        : "No uncommitted changes",
+      status.ahead && `${status.ahead} ${status.ahead === 1 ? "commit" : "commits"} ahead of upstream`,
+      status.behind && `${status.behind} ${status.behind === 1 ? "commit" : "commits"} behind upstream`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
+
 export function changesLabel(status: GitStatus) {
   if (!status.changes) return "Clean";
   return `${status.changes} uncommitted ${status.changes === 1 ? "file" : "files"}`;

@@ -10,6 +10,7 @@ import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitc
 import { runs } from "./runs";
 import { groupProjects, projectFor, projectKey, projectsByName, switcherProjects, type Project } from "./projects";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import type { GitStatus } from "./feature";
 import { SearchResults } from "./SessionSearch";
 import "./SessionList.css";
 
@@ -54,7 +55,10 @@ export function SessionList() {
 
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
-    if (event.type === "sessions.changed") void refetch();
+    if (event.type === "sessions.changed") {
+      void refetch();
+      refreshGit();
+    }
     if (event.type !== "error" || typeof event.payload.command !== "object") return;
     const { type } = event.payload.command;
     if (type === "session.rename" || type === "session.delete") {
@@ -376,6 +380,24 @@ export function SessionList() {
     return `Start one with New session${keys ? ` or ${keys}` : ""}. It shows here while it works.`;
   };
 
+  const gitPath = () => (currentProject.all() ? "" : (selected().path ?? ""));
+  const [git, { refetch: refetchGit }] = createResource(
+    () => gitPath() || false,
+    (path) => executeCommand<GitStatus | null>("project.gitStatus", { path }),
+  );
+  const gitLoading = () => !!gitPath() && git.state === "pending";
+  const gitPhase = createLoadPhase(gitLoading);
+  let gitTimer: ReturnType<typeof setTimeout> | undefined;
+  const refreshGit = () => {
+    clearTimeout(gitTimer);
+    gitTimer = setTimeout(() => gitPath() && void refetchGit(), 400);
+  };
+  addEventListener("focus", refreshGit);
+  onCleanup(() => {
+    clearTimeout(gitTimer);
+    removeEventListener("focus", refreshGit);
+  });
+
   const homeDisabled = () => currentProject.all() || !selected().path;
 
   return (
@@ -385,7 +407,9 @@ export function SessionList() {
         selected={selected()}
         all={currentProject.all()}
         sessionCount={firstLoad() ? undefined : shown().length}
-        counting={loadPhase() !== "quiet"}
+        counting={loadPhase() !== "quiet" || gitPhase() !== "quiet"}
+        git={gitPath() && !git.error ? git.latest : undefined}
+        gitLoading={gitLoading()}
         loose={loose()}
         liveKeys={liveKeys()}
         onPick={choose}
