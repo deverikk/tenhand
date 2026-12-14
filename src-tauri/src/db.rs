@@ -96,6 +96,7 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM notifications WHERE session_id = old.id;
     END;
 ",
+    "ALTER TABLE sessions ADD COLUMN worktree TEXT;",
 ];
 
 pub struct Database(Mutex<Connection>);

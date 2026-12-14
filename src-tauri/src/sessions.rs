@@ -53,6 +53,14 @@ pub fn started(
     Ok(())
 }
 
+pub fn set_worktree(connection: &Connection, id: &str, worktree: &str) -> rusqlite::Result<()> {
+    connection.execute(
+        "UPDATE sessions SET worktree = ?2 WHERE id = ?1 AND worktree IS NULL",
+        params![id, worktree],
+    )?;
+    Ok(())
+}
+
 const TITLE_LENGTH: usize = 60;
 
 fn title_from(prompt: &str) -> Option<String> {
@@ -223,6 +231,7 @@ pub fn import(
 #[derive(Debug, PartialEq)]
 pub struct Saved {
     pub folder: Option<String>,
+    pub worktree: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub outcome: Option<String>,
@@ -232,15 +241,16 @@ pub struct Saved {
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
-            "SELECT folder, model, effort, outcome, imported FROM sessions WHERE id = ?1",
+            "SELECT folder, worktree, model, effort, outcome, imported FROM sessions WHERE id = ?1",
             [id],
             |row| {
                 Ok(Saved {
                     folder: row.get(0)?,
-                    model: row.get(1)?,
-                    effort: row.get(2)?,
-                    outcome: row.get(3)?,
-                    imported: row.get(4)?,
+                    worktree: row.get(1)?,
+                    model: row.get(2)?,
+                    effort: row.get(3)?,
+                    outcome: row.get(4)?,
+                    imported: row.get(5)?,
                 })
             },
         )
@@ -433,6 +443,17 @@ mod tests {
     };
 
     #[test]
+    fn keeps_the_first_worktree_a_session_ran_in() {
+        let connection = db::in_memory();
+        started(&connection, "s1", Some(r"C:\work"), "Fix it", &OPUS, 100).unwrap();
+        set_worktree(&connection, "s1", r"C:\work-wt\fix-it").unwrap();
+        set_worktree(&connection, "s1", r"C:\elsewhere").unwrap();
+        let saved = saved(&connection, "s1").unwrap().unwrap();
+        assert_eq!(saved.folder.as_deref(), Some(r"C:\work"));
+        assert_eq!(saved.worktree.as_deref(), Some(r"C:\work-wt\fix-it"));
+    }
+
+    #[test]
     fn saves_a_new_session_with_its_settings() {
         let connection = db::in_memory();
         started(
@@ -584,6 +605,7 @@ mod tests {
             saved(&connection, "s1").unwrap(),
             Some(Saved {
                 folder: Some(r"C:\work".into()),
+                worktree: None,
                 model: Some("opus".into()),
                 effort: Some("high".into()),
                 outcome: Some("stopped".into()),

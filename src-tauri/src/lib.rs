@@ -9,6 +9,7 @@ mod sessions;
 mod sidecar;
 mod taskbar;
 mod tray;
+mod worktree;
 
 use tauri::Manager;
 
@@ -48,7 +49,9 @@ pub fn run() {
             sidecar::read_plan_usage,
             sidecar::respond_permission,
             sidecar::restart_sidecar,
-            sidecar::sidecar_status
+            sidecar::sidecar_status,
+            worktree::list_branches,
+            worktree::create_worktree
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {
