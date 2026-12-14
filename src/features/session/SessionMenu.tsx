@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./SessionMenu.css";
+import { createTypeAhead } from "../../ui/typeAhead";
 
 export interface MenuAction {
   label: string;
@@ -49,6 +50,8 @@ export function SessionMenu(props: {
     removeEventListener("resize", onLeave);
   });
 
+  const typeAhead = createTypeAhead();
+
   const onKeyDown = (e: KeyboardEvent) => {
     const list = items();
     const index = list.indexOf(document.activeElement as HTMLElement);
@@ -59,7 +62,7 @@ export function SessionMenu(props: {
     else if (e.key === "End") focusAt(-1);
     else if (e.key === "Escape") props.onClose(true);
     else if (e.key === "Tab") props.onClose(false);
-    else return;
+    else return void typeAhead(e, list);
     e.preventDefault();
   };
 
@@ -94,7 +97,7 @@ export function SessionMenu(props: {
                 class="menu-item"
                 classList={{ danger: action.danger }}
                 aria-disabled={action.disabledReason ? "true" : undefined}
-                title={action.disabledReason}
+                data-tip={action.disabledReason}
                 onClick={() => pick(action)}
               >
                 <span class="menu-icon" aria-hidden="true">

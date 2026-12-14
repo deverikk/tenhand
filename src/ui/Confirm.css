@@ -1,0 +1,147 @@
+:root {
+  --scrim: rgb(0 0 0 / 0.18);
+  --danger-fill: #b3372b;
+  --on-danger: #ffffff;
+}
+
+:root[data-theme="dark"] {
+  --scrim: rgb(0 0 0 / 0.5);
+  --danger-fill: #e5675a;
+  --on-danger: #1d1d1f;
+}
+
+.confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+}
+
+.confirm-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: confirm-fade var(--dur-fold) var(--ease-out);
+}
+
+.confirm {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: calc(100vh - 80px);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--pop);
+  corner-shape: var(--corner);
+  animation: confirm-rise var(--dur-settle) var(--ease-settle);
+}
+
+.confirm h2 {
+  margin: 0;
+  padding: 18px 20px 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.confirm p {
+  margin: 0;
+  padding: 8px 20px 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 18px 16px 16px 20px;
+}
+
+.confirm-foot button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  corner-shape: var(--corner);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    var(--press);
+}
+
+.confirm-foot button {
+  --press-scale: var(--press-scale-wide);
+}
+
+.confirm-foot button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--focus);
+}
+
+.confirm-cancel {
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.confirm-cancel:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.confirm-action {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.confirm-action.danger {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+}
+
+.confirm-action:hover {
+  background-image: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
+}
+
+.leaving .confirm {
+  animation: confirm-leave var(--dur-exit) var(--ease-in) forwards;
+}
+
+.leaving .confirm-scrim {
+  animation: confirm-fade var(--dur-exit) var(--ease-in) reverse forwards;
+}
+
+@keyframes confirm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes confirm-leave {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+:root[data-motion="reduce"] .confirm,
+:root[data-motion="reduce"] .confirm-scrim {
+  animation: none;
+}

@@ -5,7 +5,7 @@ import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { current } from "./current";
 import { currentProject } from "./folderState";
-import { sessionPlace, sessionTitle, timeAgo, type SessionSummary } from "./history";
+import { sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
 import { runs } from "./runs";
 import { groupProjects, projectFor, projectKey, projectsByName, switcherProjects, type Project } from "./projects";
@@ -304,7 +304,8 @@ export function SessionList() {
               class="session-row"
               data-session={session().id}
               aria-current={session().id === current.id() && !current.home() ? "true" : undefined}
-              title={`${sessionTitle(session())} · ${sessionPlace(session())} · ${timeAgo(session().updatedAt, now())}`}
+              data-tip-cut=".session-title"
+              data-tip={sessionTitle(session())}
               onClick={() => current.open(session().id)}
               onDblClick={() => startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}
@@ -363,7 +364,7 @@ export function SessionList() {
             aria-label={`More actions for ${sessionTitle(session())}`}
             aria-haspopup="menu"
             aria-expanded={isMenuOpen(`session:${session().id}`)}
-            title="More actions"
+            data-tip="More actions"
             onClick={(e) => openBelow(sessionMenu(session()), e.currentTarget)}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -417,7 +418,12 @@ export function SessionList() {
         onContextMenu={onSwitcherMenu}
       />
       <div class="session-actions">
-        <button type="button" class="session-new" title="New session" onClick={() => current.startNew()}>
+        <button
+          type="button"
+          class="session-new"
+          data-tip={shortcutOf("session.new")}
+          onClick={() => current.startNew()}
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 3v10M3 8h10" />
           </svg>
@@ -428,7 +434,7 @@ export function SessionList() {
           class="session-icon-button"
           aria-label="Search sessions"
           aria-expanded={searchOpen() || !!query()}
-          title="Search sessions"
+          data-tip="Search sessions"
           ref={searchButton}
           onClick={() => (searchOpen() || query() ? closeSearch() : setSearchOpen(true))}
         >
@@ -441,7 +447,7 @@ export function SessionList() {
           class="session-icon-button"
           aria-label="Project home"
           aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
-          title={homeDisabled() ? "Pick a project to open its home" : "Project home"}
+          data-tip={homeDisabled() ? "Pick a project to open its home" : "Project home"}
           aria-disabled={homeDisabled() || undefined}
           onClick={() => {
             if (!homeDisabled()) openHome(selected().path ?? "");
@@ -492,7 +498,8 @@ export function SessionList() {
           <button
             type="button"
             class="session-elsewhere"
-            title={sessionTitle(session)}
+            data-tip-cut="b"
+            data-tip={sessionTitle(session)}
             onClick={() => current.open(session.id)}
           >
             <Show when={needsYou(session)} fallback={<Spinner />}>
@@ -551,7 +558,7 @@ export function SessionList() {
                       <button
                         type="button"
                         class="session-group-head"
-                        title={`Switch to ${group.project.name}`}
+                        data-tip={`Switch to ${group.project.name}`}
                         onClick={() => choose({ path: group.project.path ?? "" })}
                       >
                         <ProjectTile project={group.project} />

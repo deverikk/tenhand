@@ -76,7 +76,7 @@
   height: 100%;
   border-radius: 3px;
   background: var(--text);
-  transition: width var(--dur-settle) var(--ease-settle);
+  transition: transform var(--dur-settle) var(--ease-settle);
 }
 
 .plan-limit.warn .plan-limit-bar span {

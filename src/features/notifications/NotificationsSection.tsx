@@ -40,7 +40,7 @@ export function NotificationsSection(props: SettingsSectionProps) {
                 type="button"
                 class="notify-sound"
                 aria-label={`Sound for ${EVENTS[kind].label}`}
-                title="Sound"
+                data-tip="Sound"
                 aria-pressed={value().events[kind].sound}
                 disabled={value().events[kind].delivery === "off"}
                 onClick={() => preferences.updateEvent(kind, { sound: !value().events[kind].sound })}

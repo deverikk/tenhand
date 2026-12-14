@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { activePane, executeCommand, fixedShortcuts, sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
+import { askConfirm } from "../../ui/confirm";
 import type { Branches, Worktree } from "./worktrees";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
@@ -341,11 +342,11 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: async ({ session }: { session: SessionSummary }) => {
         if (runs.running(session.id)) throw new Error("Wait for the reply to finish.");
-        const sure = await confirm(deleteWarning(session), {
-          title: "Delete this session?",
-          kind: "warning",
-          okLabel: "Delete",
-          cancelLabel: "Cancel",
+        const sure = await askConfirm({
+          title: `Delete “${sessionTitle(session)}”?`,
+          body: deleteWarning(session),
+          action: "Delete session",
+          danger: true,
         });
         if (!sure) return false;
         if (session.id === current.id()) current.startNew();

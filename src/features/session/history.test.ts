@@ -43,7 +43,7 @@ describe("sessionPlace", () => {
 describe("deleteWarning", () => {
   it("says the transcript goes too", () => {
     expect(deleteWarning(session({ title: "Fix it", folder: "C:\work" }))).toBe(
-      "“Fix it” will be deleted, along with Claude Code's transcript of it. This can't be undone.",
+      "Its conversation and Claude Code's transcript are removed from this computer. Files it changed stay as they are.",
     );
   });
 

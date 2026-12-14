@@ -40,7 +40,7 @@ function ActivityButton(props: { item: ActivityBarItem }) {
         aria-pressed={pressed()}
         aria-haspopup={props.item.popup ? "dialog" : undefined}
         aria-expanded={props.item.popup ? open() : undefined}
-        title={title()}
+        data-tip={title()}
         ref={button}
         onClick={() => (props.item.popup ? setOpen(!open()) : props.item.run?.())}
       >

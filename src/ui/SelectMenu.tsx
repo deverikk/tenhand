@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, Show, type JSX } from "solid-js";
 import { exitOnClose } from "./motion";
 import "./Menu.css";
 import "./SelectMenu.css";
+import { createTypeAhead } from "./typeAhead";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -16,6 +17,7 @@ const GAP = 4;
 const EDGE = 16;
 const MAX_HEIGHT = 420;
 const HOVER_GRACE = 100;
+const SUBMENU_DELAY = 200;
 
 export function SelectMenu<T extends string>(props: {
   label: string;
@@ -105,6 +107,13 @@ export function SelectMenu<T extends string>(props: {
     if (subOpen() && !moreItem?.contains(e.target as Node)) closeSubByPointer();
   };
 
+  const typeAhead = createTypeAhead();
+
+  const openSubSoon = () => {
+    clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(() => openSub(false), SUBMENU_DELAY);
+  };
+
   const navigate = (e: KeyboardEvent, isSub: boolean) => {
     const list = itemsOf(e.currentTarget as HTMLElement);
     const index = list.indexOf(document.activeElement as HTMLElement);
@@ -117,7 +126,7 @@ export function SelectMenu<T extends string>(props: {
     else if (!isSub && e.key === "ArrowRight" && document.activeElement === moreItem) openSub(true);
     else if (e.key === "Escape") close(true);
     else if (e.key === "Tab") return close();
-    else return;
+    else return void typeAhead(e, list);
     e.preventDefault();
     e.stopPropagation();
   };
@@ -193,7 +202,7 @@ export function SelectMenu<T extends string>(props: {
               aria-haspopup="menu"
               aria-expanded={subOpen()}
               onClick={() => (subOpen() ? closeSub(false) : openSub(true))}
-              onPointerEnter={() => openSub(false)}
+              onPointerEnter={openSubSoon}
               onPointerLeave={leaveSoon}
             >
               <span class="select-text">

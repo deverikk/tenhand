@@ -227,13 +227,13 @@ export function PermissionPrompt(props: {
               </button>
             </Show>
           </div>
-          <button type="button" class="permission-deny" title={denyHint()} disabled={props.answering} onClick={deny}>
+          <button type="button" class="permission-deny" data-tip={denyHint()} disabled={props.answering} onClick={deny}>
             {plan() ? "Keep planning" : "Deny"}
           </button>
           <button
             type="button"
             class="permission-allow"
-            title={shortcutOf("session.current.approve")}
+            data-tip={shortcutOf("session.current.approve")}
             disabled={props.answering}
             onClick={allow}
           >
