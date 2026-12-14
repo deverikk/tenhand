@@ -6,6 +6,7 @@ export interface SessionSummary {
   id: string;
   title: string | null;
   folder: string | null;
+  worktree: string | null;
   outcome: Outcome | null;
   pinned: boolean;
   updatedAt: number;

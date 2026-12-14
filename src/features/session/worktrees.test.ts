@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { branchFromMessage, continuationPrompt, shortPath, worktreePath, worktreeTip } from "./worktrees";
+import {
+  branchFromMessage,
+  canCleanUp,
+  cleanUpWarning,
+  comparedText,
+  continuationPrompt,
+  formatSize,
+  removeWarning,
+  shortPath,
+  worktreePath,
+  worktreeTip,
+  type ListedWorktree,
+} from "./worktrees";
 
 describe("branchFromMessage", () => {
   it("names a feature from the first line", () => {
@@ -60,5 +72,53 @@ describe("continuationPrompt", () => {
 
   it("only names the branch when the new session doesn't start from it", () => {
     expect(continuationPrompt("Add highlighting", from, false)).toContain("That work is on the branch feat/search.");
+  });
+});
+
+const tree = (over: Partial<ListedWorktree> = {}): ListedWorktree => ({
+  path: "C:\\Users\\me\\Documents\\tenhand-wt\\search",
+  branch: "feat/search",
+  main: false,
+  missing: false,
+  changed: 0,
+  added: 0,
+  removed: 0,
+  ahead: 0,
+  behind: 0,
+  ...over,
+});
+
+describe("worktree list", () => {
+  it("says how a worktree compares with main in plain words", () => {
+    expect(comparedText(tree({ ahead: 1, behind: 4 }))).toBe("1 ahead, 4 behind");
+    expect(comparedText(tree({ behind: 12 }))).toBe("12 behind");
+    expect(comparedText(tree())).toBe("Up to date");
+    expect(comparedText(tree({ main: true }))).toBe("—");
+    expect(comparedText(tree({ missing: true }))).toBe("Folder missing");
+  });
+
+  it("only offers to clean up worktrees that hold nothing main lacks", () => {
+    expect(canCleanUp(tree({ behind: 3 }), false)).toBe(true);
+    expect(canCleanUp(tree({ missing: true, ahead: 2 }), false)).toBe(true);
+    expect(canCleanUp(tree({ ahead: 1 }), false)).toBe(false);
+    expect(canCleanUp(tree({ changed: 2 }), false)).toBe(false);
+    expect(canCleanUp(tree(), true)).toBe(false);
+    expect(canCleanUp(tree({ main: true }), false)).toBe(false);
+  });
+
+  it("formats folder sizes", () => {
+    expect(formatSize(412 * 1024 * 1024)).toBe("412 MB");
+    expect(formatSize(1.9 * 1024 ** 3)).toBe("1.9 GB");
+    expect(formatSize(900)).toBe("900 bytes");
+  });
+
+  it("warns what removing loses and what stays", () => {
+    expect(removeWarning(tree({ changed: 3 }))).toBe(
+      "Deletes the folder …\\Documents\\tenhand-wt\\search. The branch feat/search and its session stay. Its 3 uncommitted changes are lost, and that can't be undone.",
+    );
+    expect(removeWarning(tree())).not.toContain("lost");
+    expect(cleanUpWarning([tree(), tree({ branch: "fix/a" }), tree({ branch: null })], "main")).toBe(
+      "Deletes the folders of feat/search, fix/a and Detached (search). Nothing in them is missing from main. Their branches and sessions stay.",
+    );
   });
 });

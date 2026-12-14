@@ -205,7 +205,7 @@ export function SessionList() {
       const showing = all().some(
         (session) => session.id === current.id() && projectKey(session.folder) === project.key,
       );
-      if (showing || projectKey(current.home()) === project.key) current.startNew();
+      if (showing || projectKey(current.home() ?? current.worktrees()) === project.key) current.startNew();
       mutate((list) => list?.filter((session) => projectKey(session.folder) !== project.key));
       currentProject.set("");
       await refetch();
@@ -303,7 +303,7 @@ export function SessionList() {
               type="button"
               class="session-row"
               data-session={session().id}
-              aria-current={session().id === current.id() && !current.home() ? "true" : undefined}
+              aria-current={session().id === current.id() && !current.onPage() ? "true" : undefined}
               data-tip-cut=".session-title"
               data-tip={sessionTitle(session())}
               onClick={() => current.open(session().id)}
@@ -386,12 +386,24 @@ export function SessionList() {
     () => gitPath() || false,
     (path) => executeCommand<GitStatus | null>("project.gitStatus", { path }),
   );
+  const [worktreeCount, { refetch: refetchWorktrees }] = createResource(
+    () => gitPath() || false,
+    (repo) => executeCommand<number>("project.countWorktrees", { repo }).catch(() => 0),
+  );
+  const worktreesTip = () => {
+    const keys = shortcutOf("project.showWorktrees");
+    return `Worktrees · ${worktreeCount.latest ?? 0}${keys ? ` (${keys})` : ""}`;
+  };
   const gitLoading = () => !!gitPath() && git.state === "pending";
   const gitPhase = createLoadPhase(gitLoading);
   let gitTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshGit = () => {
     clearTimeout(gitTimer);
-    gitTimer = setTimeout(() => gitPath() && void refetchGit(), 400);
+    gitTimer = setTimeout(() => {
+      if (!gitPath()) return;
+      void refetchGit();
+      void refetchWorktrees();
+    }, 400);
   };
   addEventListener("focus", refreshGit);
   onCleanup(() => {
@@ -442,6 +454,23 @@ export function SessionList() {
             <path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5" />
           </svg>
         </button>
+        <Show when={git.latest}>
+          <button
+            type="button"
+            class="session-icon-button"
+            aria-label={`Worktrees, ${worktreeCount.latest ?? 0}`}
+            aria-current={current.worktrees() && projectKey(current.worktrees()) === selectedKey() ? "page" : undefined}
+            data-tip={worktreesTip()}
+            onClick={() => void executeCommand("project.showWorktrees", { path: selected().path ?? "" })}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4.5" cy="3.5" r="1.6" />
+              <circle cx="4.5" cy="12.5" r="1.6" />
+              <circle cx="11.5" cy="5.5" r="1.6" />
+              <path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2 3.2-5 3.9" />
+            </svg>
+          </button>
+        </Show>
         <button
           type="button"
           class="session-icon-button"

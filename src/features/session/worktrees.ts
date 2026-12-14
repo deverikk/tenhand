@@ -90,3 +90,56 @@ export function continuationPrompt(
     : `That work is on the branch ${from.branch}.`;
   return `${prompt}\n\n(This continues the session “${from.title}”. ${where})`;
 }
+
+export interface ListedWorktree {
+  path: string;
+  branch: string | null;
+  main: boolean;
+  missing: boolean;
+  changed: number;
+  added: number;
+  removed: number;
+  ahead: number;
+  behind: number;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export const branchName = (tree: ListedWorktree) => tree.branch ?? `Detached (${tree.path.split(/[\\/]/).at(-1)})`;
+
+export function comparedText(tree: ListedWorktree): string {
+  if (tree.main) return "—";
+  if (tree.missing) return "Folder missing";
+  const parts = [tree.ahead && `${tree.ahead} ahead`, tree.behind && `${tree.behind} behind`].filter(Boolean);
+  return parts.length ? parts.join(", ") : "Up to date";
+}
+
+export const canCleanUp = (tree: ListedWorktree, busy: boolean) =>
+  !tree.main && !busy && (tree.missing || (tree.changed === 0 && tree.ahead === 0));
+
+export function formatSize(bytes: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const digits = unit >= 3 && value < 10 ? 1 : 0;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+export function removeWarning(tree: ListedWorktree): string {
+  const kept = `The branch ${branchName(tree)} and its session stay.`;
+  if (tree.missing) return `Its folder is already gone, so this only forgets it. ${kept}`;
+  const lost = tree.changed
+    ? ` Its ${plural(tree.changed, "uncommitted change")} ${tree.changed === 1 ? "is" : "are"} lost, and that can't be undone.`
+    : "";
+  return `Deletes the folder ${shortPath(tree.path)}. ${kept}${lost}`;
+}
+
+export function cleanUpWarning(trees: ListedWorktree[], main: string): string {
+  const names = trees.map(branchName);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `Deletes the ${trees.length === 1 ? "folder" : "folders"} of ${list}. Nothing in them is missing from ${main}. Their branches and sessions stay.`;
+}

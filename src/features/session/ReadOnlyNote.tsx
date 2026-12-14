@@ -13,3 +13,16 @@ export function ReadOnlyNote(props: { onContinue(): void }) {
     </div>
   );
 }
+
+export function WorktreeGoneNote(props: { onNew(): void }) {
+  return (
+    <div class="read-only" role="note">
+      <p>
+        <strong>Its worktree was removed, so this session can't continue.</strong> The branch it worked on is kept.
+      </p>
+      <button type="button" class="read-only-continue" onClick={() => props.onNew()}>
+        New session
+      </button>
+    </div>
+  );
+}

@@ -108,6 +108,7 @@ pub struct Summary {
     pub id: String,
     pub title: Option<String>,
     pub folder: Option<String>,
+    pub worktree: Option<String>,
     pub outcome: Option<String>,
     pub pinned: bool,
     pub updated_at: i64,
@@ -121,7 +122,7 @@ pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, Stri
 pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
-            "SELECT id, title, folder, outcome, pinned, updated_at FROM sessions
+            "SELECT id, title, folder, worktree, outcome, pinned, updated_at FROM sessions
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
@@ -130,9 +131,10 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 id: row.get(0)?,
                 title: row.get(1)?,
                 folder: row.get(2)?,
-                outcome: row.get(3)?,
-                pinned: row.get(4)?,
-                updated_at: row.get(5)?,
+                worktree: row.get(3)?,
+                outcome: row.get(4)?,
+                pinned: row.get(5)?,
+                updated_at: row.get(6)?,
             })
         })?
         .collect()
@@ -700,6 +702,7 @@ mod tests {
                     id: "old".into(),
                     title: Some("Fix the login bug".into()),
                     folder: Some(r"C:\work".into()),
+                    worktree: None,
                     outcome: Some("failed".into()),
                     pinned: false,
                     updated_at: 300,
@@ -708,6 +711,7 @@ mod tests {
                     id: "newest".into(),
                     title: Some("Fix the login bug".into()),
                     folder: None,
+                    worktree: None,
                     outcome: None,
                     pinned: false,
                     updated_at: 250,
@@ -716,6 +720,7 @@ mod tests {
                     id: "new".into(),
                     title: Some("Fix the login bug".into()),
                     folder: None,
+                    worktree: None,
                     outcome: None,
                     pinned: false,
                     updated_at: 200,
