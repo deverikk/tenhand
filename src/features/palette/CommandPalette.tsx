@@ -37,6 +37,7 @@ import { keyLabel, parseQuery, rank } from "./match";
 import "./CommandPalette.css";
 
 const MIXED_SESSIONS = 5;
+const SEARCH_SESSIONS = "search-sessions";
 const SETTLE_MS = 150;
 
 interface Item {
@@ -234,6 +235,26 @@ function PaletteDialog() {
     const current = step();
     if (current) return [{ name: current.command.title, items: optionItems(current, query().trim()) }];
     const { scope, text } = parseQuery(query());
+    if (scope === "commands" && text && !commandItems(text).length) {
+      return [
+        {
+          name: "Sessions",
+          items: [
+            {
+              key: SEARCH_SESSIONS,
+              label: `Search sessions for "${text}"`,
+              hint: "Enter",
+              kind: "command",
+              icon: SessionSearchIcon,
+              run: () => {
+                setQuery(`# ${text}`);
+                setActive(0);
+              },
+            },
+          ],
+        },
+      ];
+    }
     return [
       scope !== "commands" && {
         name: "Sessions",
@@ -244,6 +265,14 @@ function PaletteDialog() {
   });
 
   const items = () => groups().flatMap((group) => group.items);
+  const emptyNote = () => {
+    if (picking()) return null;
+    const typed = step() ? query().trim() : parseQuery(query()).text;
+    const quoted = typed ? ` "${typed}"` : "";
+    if (items()[0]?.key === SEARCH_SESSIONS) return `No commands match${quoted}.`;
+    if (items().length) return null;
+    return step() ? `No option matches${quoted}.` : `Nothing matches${quoted}.`;
+  };
   const optionId = (index: number) => `palette-option-${index}`;
 
   const move = (to: number) => {
@@ -317,12 +346,21 @@ function PaletteDialog() {
           aria-label="Results"
           onMouseDown={(e) => e.preventDefault()}
         >
+          <Show when={emptyNote()}>
+            {(note) => (
+              <p class="palette-empty" role="status">
+                {note()}
+              </p>
+            )}
+          </Show>
           <For each={groups()}>
             {(group) => (
               <div role="group" aria-label={group.name}>
-                <div class="palette-label" aria-hidden="true">
-                  {group.name}
-                </div>
+                <Show when={group.items[0]?.key !== SEARCH_SESSIONS}>
+                  <div class="palette-label" aria-hidden="true">
+                    {group.name}
+                  </div>
+                </Show>
                 <For each={group.items}>
                   {(item) => (
                     <div
@@ -356,11 +394,6 @@ function PaletteDialog() {
               </div>
             )}
           </For>
-          <Show when={!items().length && !picking()}>
-            <p class="palette-empty" role="status">
-              {step() ? "No option matches." : "Nothing matches."}
-            </p>
-          </Show>
         </div>
         <div class="palette-foot">
           <span>↑↓ to move</span>
@@ -401,5 +434,13 @@ function ItemIcon(props: { item: Item }) {
         </Match>
       </Switch>
     </span>
+  );
+}
+
+function SessionSearchIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h7" />
+    </svg>
   );
 }

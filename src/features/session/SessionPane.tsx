@@ -1,5 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, events, executeCommand, type Command } from "../../core";
 import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
@@ -26,6 +26,7 @@ import type {
 } from "./feature";
 import { createFolderDrop } from "./folderDrop";
 import { FolderMenu } from "./FolderMenu";
+import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
@@ -47,6 +48,7 @@ import type {
   SessionMode,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
+import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { AllowIcon, DenyIcon, EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
 import "./SessionPane.css";
@@ -73,6 +75,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   let intro: HTMLHeadingElement | undefined;
   let input: HTMLTextAreaElement | undefined;
   let composer: HTMLFormElement | undefined;
+  let pane: HTMLElement | undefined;
 
   const scroll = createFollowScroll();
   const folders = createFolderState();
@@ -288,8 +291,16 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
   const checkFolders = (paths: string[]) => executeCommand<boolean[]>("session.foldersExist", { paths });
 
+  const noProjectYet = () =>
+    !saved && !props.start && !folders.folder() && !folders.pinned().length && !folders.recent().length;
+  const [hasSessions] = createResource(
+    () => noProjectYet() || undefined,
+    async () => (await executeCommand<SessionSummary[]>("session.list")).length > 0,
+  );
+  const firstLaunch = () => noProjectYet() && hasSessions() === false && !turns().length;
+
   const dropFolder = createFolderDrop({
-    target: () => composer,
+    target: () => (firstLaunch() ? pane : composer),
     enabled: () => !locked(),
     isFolder: async (path) => (await checkFolders([path]))[0] ?? false,
     onDrop: selectFolder,
@@ -456,7 +467,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   onCleanup(() => registered.forEach((command) => command.dispose()));
 
   return (
-    <section class="session" classList={{ empty: !turns().length && !loading() }}>
+    <section
+      class="session"
+      classList={{ empty: !turns().length && !loading(), "first-launch": firstLaunch() }}
+      ref={pane}
+    >
       <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
         <div class="column">
           <Show
@@ -465,9 +480,32 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               <Show
                 when={loading()}
                 fallback={
-                  <h1 class="intro" ref={intro}>
-                    What should Claude work on?
-                  </h1>
+                  <Show
+                    when={!firstLaunch()}
+                    fallback={
+                      <EmptyState
+                        icon={<FolderOpenIcon />}
+                        title="Open a project to start"
+                        body="Each session works inside a folder on this computer."
+                        action={
+                          <>
+                            <button type="button" class="empty-state-button primary" onClick={chooseFolder}>
+                              Open folder
+                            </button>
+                            <span class="empty-state-hint">
+                              {dropFolder()
+                                ? `Drop to open ${baseName(dropFolder())}`
+                                : "or drop a folder on this window"}
+                            </span>
+                          </>
+                        }
+                      />
+                    }
+                  >
+                    <h1 class="intro" ref={intro}>
+                      What should Claude work on?
+                    </h1>
+                  </Show>
                 }
               >
                 <HistorySkeleton phase={loadPhase()} onRetry={() => void openSaved()} />

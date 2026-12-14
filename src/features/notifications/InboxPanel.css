@@ -270,10 +270,7 @@ button.inbox-item:hover {
 }
 
 .inbox-empty {
-  margin: 0;
-  padding: 20px 8px;
-  color: var(--text-2);
-  text-align: center;
+  padding: 36px 20px 40px;
 }
 
 .inbox-foot {

@@ -1,6 +1,7 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
 import { byDay, shortAgo, type Asking, type Entry, type Inbox } from "./inbox";
+import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { exitOnClose } from "../../ui/motion";
 import "./InboxPanel.css";
@@ -112,10 +113,10 @@ function InboxPanel(props: {
   const retry = () => void props.inbox.load().catch(() => {});
   const emptyText = () =>
     tab() === "needs"
-      ? "Nothing is waiting on you."
+      ? { title: "Nothing is waiting on you", body: "Permission requests and questions from sessions show up here." }
       : tab() === "unread"
-        ? "You're all caught up."
-        : "No notifications yet.";
+        ? { title: "You're all caught up", body: "Notifications you've read stay under All." }
+        : { title: "You're all caught up", body: "Sessions that finish, fail or need you will show up here." };
 
   const open = (sessionId: string) => {
     props.actions.open(sessionId);
@@ -182,7 +183,7 @@ function InboxPanel(props: {
             <InboxSkeleton phase={loadPhase()} onRetry={retry} />
           </Match>
           <Match when={empty()}>
-            <p class="inbox-empty">{emptyText()}</p>
+            <EmptyState class="inbox-empty" icon={<CheckIcon />} title={emptyText().title} body={emptyText().body} />
           </Match>
         </Switch>
         <Show when={!empty()}>

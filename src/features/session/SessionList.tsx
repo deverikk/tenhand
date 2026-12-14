@@ -1,5 +1,5 @@
 import { createEffect, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { events, executeCommand } from "../../core";
+import { events, executeCommand, shortcutOf } from "../../core";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
@@ -371,6 +371,11 @@ export function SessionList() {
     );
   };
 
+  const startHint = () => {
+    const keys = shortcutOf("session.new");
+    return `Start one with New session${keys ? ` or ${keys}` : ""}. It shows here while it works.`;
+  };
+
   const homeDisabled = () => currentProject.all() || !selected().path;
 
   return (
@@ -495,9 +500,10 @@ export function SessionList() {
             when={shown().length}
             fallback={
               <Show when={sessions.state === "ready"} fallback={<LoadingRows phase={loadPhase()} onRetry={refetch} />}>
-                <p class="session-list-note">
-                  {all().length ? `No sessions in ${selected().name} yet.` : "Your sessions will show up here."}
-                </p>
+                <div class="session-list-empty" role="status">
+                  <b>No sessions yet</b>
+                  <span>{startHint()}</span>
+                </div>
               </Show>
             }
           >
