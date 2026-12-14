@@ -127,6 +127,7 @@ pub enum EffortLevel {
 pub struct StartRequest {
     session_id: String,
     cwd: Option<String>,
+    worktree: Option<String>,
     prompt: String,
     resume: bool,
     permission_mode: Option<SessionMode>,
@@ -332,6 +333,7 @@ pub fn start_session(
     let StartRequest {
         session_id,
         cwd,
+        worktree,
         prompt,
         resume,
         permission_mode,
@@ -339,7 +341,13 @@ pub fn start_session(
         effort,
     } = request;
     let folder = cwd.clone();
-    let cwd = match cwd {
+    let worktree = worktree.or_else(|| {
+        sessions::saved(&database.lock(), &session_id)
+            .ok()
+            .flatten()
+            .and_then(|saved| saved.worktree)
+    });
+    let cwd = match worktree.clone().or(cwd) {
         Some(cwd) if !Path::new(&cwd).is_dir() => {
             return Err(format!("The folder {cwd} doesn't exist anymore."));
         }
@@ -363,7 +371,11 @@ pub fn start_session(
             &prompt,
             &settings,
             db::now(),
-        )
+        )?;
+        match &worktree {
+            Some(worktree) => sessions::set_worktree(connection, &session_id, worktree),
+            None => Ok(()),
+        }
     });
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
@@ -405,7 +417,7 @@ pub fn open_session(
     let saved = sessions::saved(&database.lock(), &session_id)
         .map_err(|error| format!("Couldn't open this session: {error}"))?
         .ok_or("This session isn't saved anymore.")?;
-    let cwd = match &saved.folder {
+    let cwd = match saved.worktree.as_ref().or(saved.folder.as_ref()) {
         Some(folder) => folder.clone(),
         None => crate::folders::scratch_folder(&app, &session_id)?,
     };

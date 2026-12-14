@@ -21,7 +21,7 @@ const SHORT_EFFORT: Record<EffortLevel, string> = {
 const FLYOUT_WIDTH = 220;
 const FLYOUT_GAP = 6;
 
-function createPopover() {
+export function createPopover() {
   let root!: HTMLDivElement;
   let trigger!: HTMLButtonElement;
   let panel: HTMLDivElement | undefined;

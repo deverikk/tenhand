@@ -4,6 +4,8 @@ import { commands, events, executeCommand, type Command } from "../../core";
 import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
+import { WorktreeMenu, type Where } from "./WorktreeMenu";
+import { branchFromMessage, type Branches, type Worktree } from "./worktrees";
 import { current, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
@@ -112,6 +114,17 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const locked = () => saved || hasHistory() || running();
   const folder = () => run()?.folder ?? (saved ? (opened()?.folder ?? "") : folders.folder());
   const sessionPath = () => workingIn() || folder();
+
+  const [branches] = createResource(
+    () => !locked() && folder(),
+    (repo) => executeCommand<Branches>("project.listBranches", { repo }).catch(() => null),
+  );
+  const [where, setWhere] = createSignal<Where>("worktree");
+  const [typedBranch, setTypedBranch] = createSignal<string | null>(null);
+  const [chosenBase, setChosenBase] = createSignal<string | null>(null);
+  const branchName = () => typedBranch() ?? branchFromMessage(draft());
+  const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
+  const inWorktree = () => !locked() && !!branches() && where() === "worktree";
 
   createEffect(
     on(
@@ -309,6 +322,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const send = async () => {
     const prompt = draft().trim();
     if (!prompt || running() || loading()) return;
+    const newWorktree = inWorktree() && {
+      repo: folder(),
+      branch: branchName() || "feat/session",
+      startFrom: startFrom(),
+    };
 
     const dockTop = dock?.getBoundingClientRect().top;
     fadeOutCopy(intro);
@@ -320,9 +338,13 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
     const current = mode();
     try {
+      const worktree = newWorktree
+        ? (await executeCommand<Worktree>("project.createWorktree", newWorktree)).path
+        : undefined;
       await executeCommand("session.start", {
         sessionId,
         cwd: folder() || null,
+        worktree,
         prompt,
         resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
@@ -577,6 +599,20 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
                       onReveal={revealFolder}
                       onCopy={copyFolder}
                     />
+                  </Show>
+                  <Show when={!locked() && branches()}>
+                    {(found) => (
+                      <WorktreeMenu
+                        project={folder()}
+                        where={where()}
+                        branch={branchName()}
+                        startFrom={startFrom()}
+                        branches={found().all}
+                        onWhere={setWhere}
+                        onBranch={setTypedBranch}
+                        onStartFrom={setChosenBase}
+                      />
+                    )}
                   </Show>
                 </>
               }

@@ -7,6 +7,7 @@ import { activePane, executeCommand, fixedShortcuts, sidebarShown, toDisposable,
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
+import type { Branches, Worktree } from "./worktrees";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -37,6 +38,7 @@ declare module "../../core/events" {
 export interface StartSession {
   sessionId: string;
   cwd: string | null;
+  worktree?: string;
   prompt: string;
   resume: boolean;
   permissionMode?: SessionMode;
@@ -209,6 +211,18 @@ export const sessionFeature: Feature = {
       title: "Read a project's git branch and changes",
       category: "Project",
       run: ({ path }: { path: string }) => invoke<GitStatus | null>("git_status", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.listBranches",
+      title: "List a project's branches",
+      category: "Project",
+      run: ({ repo }: { repo: string }) => invoke<Branches>("list_branches", { repo }),
+    });
+    ctx.registerCommand({
+      id: "project.createWorktree",
+      title: "Create a worktree on a new branch",
+      category: "Project",
+      run: (args: { repo: string; branch: string; startFrom: string }) => invoke<Worktree>("create_worktree", args),
     });
     ctx.registerCommand({
       id: "project.openHome",
