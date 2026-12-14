@@ -9,10 +9,17 @@ export interface SessionStart {
   effort?: EffortChoice;
 }
 
+export interface ContinueFrom {
+  title: string;
+  branch: string;
+  project: string;
+}
+
 export interface CurrentSession {
   id: string;
   saved: boolean;
   start?: SessionStart;
+  continueFrom?: ContinueFrom;
 }
 
 export const current = createRoot(() => {
@@ -27,6 +34,7 @@ export const current = createRoot(() => {
     id: () => session().id,
     home,
     startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
+    continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     open: (id: string) => show({ id, saved: true }),
     showHome: (path: string) => void setHome(path),
   };

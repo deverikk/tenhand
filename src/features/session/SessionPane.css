@@ -49,6 +49,15 @@
   text-align: center;
 }
 
+.intro-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 .history-skeleton {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchFromMessage, shortPath, worktreePath } from "./worktrees";
+import { branchFromMessage, continuationPrompt, shortPath, worktreePath, worktreeTip } from "./worktrees";
 
 describe("branchFromMessage", () => {
   it("names a feature from the first line", () => {
@@ -29,5 +29,36 @@ describe("worktree folders", () => {
     expect(shortPath("C:\\Users\\me\\Documents\\tenhand-wt\\search-by-title")).toBe(
       "…\\Documents\\tenhand-wt\\search-by-title",
     );
+  });
+});
+
+describe("worktreeTip", () => {
+  const path = "C:\\Users\\me\\Documents\\tenhand-wt\\search";
+
+  it("names the branch, folder and how far it is from where it started", () => {
+    expect(worktreeTip({ branch: "feat/search", ahead: 2, behind: 0 }, path, "main")).toBe(
+      "feat/search\n…\\Documents\\tenhand-wt\\search · From main · 2 commits ahead",
+    );
+    expect(worktreeTip({ branch: "feat/search", ahead: 0, behind: 3 }, path, "main")).toBe(
+      "feat/search\n…\\Documents\\tenhand-wt\\search · From main · no commits yet, 3 behind",
+    );
+  });
+
+  it("leaves out the comparison when it isn't known", () => {
+    expect(worktreeTip(null, path, "main")).toBe("search\n…\\Documents\\tenhand-wt\\search");
+  });
+});
+
+describe("continuationPrompt", () => {
+  const from = { title: "Search sessions by title", branch: "feat/search" };
+
+  it("keeps your message first so the title and branch come from it", () => {
+    expect(continuationPrompt("Add highlighting", from, true)).toBe(
+      "Add highlighting\n\n(This continues the session “Search sessions by title”. This worktree starts from its branch feat/search, so that work is already here.)",
+    );
+  });
+
+  it("only names the branch when the new session doesn't start from it", () => {
+    expect(continuationPrompt("Add highlighting", from, false)).toContain("That work is on the branch feat/search.");
   });
 });

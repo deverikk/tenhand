@@ -128,6 +128,7 @@ pub struct StartRequest {
     session_id: String,
     cwd: Option<String>,
     worktree: Option<String>,
+    worktree_base: Option<String>,
     prompt: String,
     resume: bool,
     permission_mode: Option<SessionMode>,
@@ -334,6 +335,7 @@ pub fn start_session(
         session_id,
         cwd,
         worktree,
+        worktree_base,
         prompt,
         resume,
         permission_mode,
@@ -373,7 +375,9 @@ pub fn start_session(
             db::now(),
         )?;
         match &worktree {
-            Some(worktree) => sessions::set_worktree(connection, &session_id, worktree),
+            Some(worktree) => {
+                sessions::set_worktree(connection, &session_id, worktree, worktree_base.as_deref())
+            }
             None => Ok(()),
         }
     });
@@ -402,6 +406,8 @@ pub fn start_session(
 pub struct OpenedSession {
     folder: Option<String>,
     cwd: String,
+    worktree: Option<String>,
+    worktree_base: Option<String>,
     model: Option<String>,
     effort: Option<String>,
     outcome: Option<String>,
@@ -424,6 +430,8 @@ pub fn open_session(
     Ok(OpenedSession {
         folder: saved.folder,
         cwd,
+        worktree: saved.worktree,
+        worktree_base: saved.worktree_base,
         model: saved.model,
         effort: saved.effort,
         outcome: saved.outcome,

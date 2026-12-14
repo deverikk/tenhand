@@ -35,6 +35,55 @@ pub async fn create_worktree(
         .map_err(|error| error.to_string())?
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeStatus {
+    pub branch: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+#[tauri::command]
+pub async fn worktree_status(path: String, base: String) -> Result<Option<WorktreeStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || status(Path::new(&path), &base).ok())
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn open_terminal(path: String) -> Result<(), String> {
+    if !Path::new(&path).is_dir() {
+        return Err(format!("The folder {path} doesn't exist anymore."));
+    }
+    let terminal = Command::new("wt.exe").args(["-d", &path]).spawn();
+    if terminal.is_ok() {
+        return Ok(());
+    }
+    Command::new("cmd")
+        .args(["/c", "start", "", "powershell.exe", "-NoExit"])
+        .current_dir(&path)
+        .spawn()
+        .map(drop)
+        .map_err(|error| format!("Couldn't open a terminal: {error}"))
+}
+
+fn status(path: &Path, base: &str) -> Result<WorktreeStatus, String> {
+    let branch = git(path, &["branch", "--show-current"])?;
+    let range = format!("{base}...HEAD");
+    let counts = git(path, &["rev-list", "--left-right", "--count", &range])?;
+    let (behind, ahead) = parse_counts(&counts);
+    Ok(WorktreeStatus {
+        branch: (!branch.is_empty()).then_some(branch),
+        ahead,
+        behind,
+    })
+}
+
+fn parse_counts(counts: &str) -> (u32, u32) {
+    let mut numbers = counts.split_whitespace().map(|n| n.parse().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
+}
+
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
@@ -173,6 +222,27 @@ mod tests {
         assert_eq!(second.branch, "feat/thing-2");
         assert!(Path::new(&second.path).is_dir());
         assert!(create(&repo, "bad..name", "main").is_err());
+
+        let commit = [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "work",
+        ];
+        git(Path::new(&first.path), &commit).unwrap();
+        assert_eq!(
+            status(Path::new(&first.path), "main").unwrap(),
+            WorktreeStatus {
+                branch: Some("feat/thing".into()),
+                ahead: 1,
+                behind: 0
+            }
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

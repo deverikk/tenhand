@@ -63,3 +63,30 @@ export function shortPath(path: string, parts = 3): string {
   const pieces = path.split(/[\\/]/);
   return pieces.length > parts ? `…\\${pieces.slice(-parts).join("\\")}` : path;
 }
+
+export interface WorktreeStatus {
+  branch: string | null;
+  ahead: number;
+  behind: number;
+}
+
+const commits = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
+
+export function worktreeTip(status: WorktreeStatus | null, path: string, base: string | null): string {
+  const branch = status ? (status.branch ?? "Detached") : (path.split(/[\\/]/).at(-1) ?? path);
+  if (!status || !base) return `${branch}\n${shortPath(path)}`;
+  const parts = [status.ahead ? `${commits(status.ahead)} ahead` : "no commits yet"];
+  if (status.behind) parts.push(`${status.behind} behind`);
+  return `${branch}\n${shortPath(path)} · From ${base} · ${parts.join(", ")}`;
+}
+
+export function continuationPrompt(
+  prompt: string,
+  from: { title: string; branch: string },
+  startsFromIt: boolean,
+): string {
+  const where = startsFromIt
+    ? `This worktree starts from its branch ${from.branch}, so that work is already here.`
+    : `That work is on the branch ${from.branch}.`;
+  return `${prompt}\n\n(This continues the session “${from.title}”. ${where})`;
+}
