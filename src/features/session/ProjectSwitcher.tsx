@@ -180,7 +180,9 @@ export function ProjectSwitcher(props: {
                 </Show>
               }
             >
-              {props.sessionCount} {props.sessionCount === 1 ? "session" : "sessions"}
+              {props.sessionCount === 0
+                ? "No sessions yet"
+                : `${props.sessionCount} ${props.sessionCount === 1 ? "session" : "sessions"}`}
             </Show>
           </span>
         </span>

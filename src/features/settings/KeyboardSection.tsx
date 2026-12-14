@@ -11,6 +11,7 @@ import {
   type KeybindingOwner,
   type SettingsSectionProps,
 } from "../../core";
+import { EmptyState } from "../../ui/EmptyState";
 import { matchesQuery } from "../../ui/SettingRow";
 import { ResetIcon } from "../../ui/commandIcons";
 import { KeyboardIcon, SearchIcon } from "./icons";
@@ -76,6 +77,7 @@ function WarningIcon() {
 
 export function KeyboardSection(props: SettingsSectionProps) {
   const [search, setSearch] = createSignal("");
+  const [searchedKeys, setSearchedKeys] = createSignal(false);
   const [findingKeys, setFindingKeys] = createSignal(false);
   const [changedOnly, setChangedOnly] = createSignal(false);
   const [recording, setRecording] = createSignal<string | null>(null);
@@ -177,8 +179,32 @@ export function KeyboardSection(props: SettingsSectionProps) {
     if (plain(e) && e.key === "Escape") return setFindingKeys(false);
     if (MODIFIERS.includes(e.key)) return;
     setSearch(keybindingFromEvent(e) ?? e.key);
+    setSearchedKeys(true);
     setFindingKeys(false);
   };
+
+  const emptyText = () => {
+    const text = search().trim() || props.query.trim();
+    if (!text) return { title: "No shortcut has been changed", body: "Shortcuts you change show up here." };
+    if (searchedKeys()) {
+      return { title: `Nothing uses ${text}`, body: "These keys are free. Click any shortcut to give it them." };
+    }
+    return { title: `No shortcut matches "${text}"`, body: "Try other words, or search by pressing the keys." };
+  };
+
+  const clearButton = () =>
+    search().trim() ? (
+      <button
+        type="button"
+        class="empty-state-button"
+        onClick={() => {
+          setSearch("");
+          setSearchedKeys(false);
+        }}
+      >
+        Clear search
+      </button>
+    ) : undefined;
 
   const conflictText = (owner: KeybindingOwner) =>
     "fixed" in owner
@@ -195,7 +221,10 @@ export function KeyboardSection(props: SettingsSectionProps) {
             aria-label="Search shortcuts"
             placeholder={findingKeys() ? "Press the keys to find" : "Search by name or key"}
             value={search()}
-            onInput={(e) => setSearch(e.currentTarget.value)}
+            onInput={(e) => {
+              setSearch(e.currentTarget.value);
+              setSearchedKeys(false);
+            }}
           />
           <button
             type="button"
@@ -332,7 +361,7 @@ export function KeyboardSection(props: SettingsSectionProps) {
         )}
       </For>
       <Show when={!groups().length}>
-        <p class="shortcut-empty">{changedOnly() ? "No shortcut has been changed." : "No shortcut matches."}</p>
+        <EmptyState class="shortcut-empty" icon={<KeyboardIcon />} {...emptyText()} action={clearButton()} />
       </Show>
       <div class="shortcut-foot">
         <p>Shortcuts are saved on this device.</p>

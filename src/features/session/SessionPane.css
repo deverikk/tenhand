@@ -18,6 +18,19 @@
   content: "";
 }
 
+.session.first-launch {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.session.first-launch .dock,
+.session.first-launch::after {
+  display: none;
+}
+
+.session.first-launch .scroller {
+  align-items: center;
+}
+
 .session.empty .scroller {
   display: flex;
   align-items: flex-end;
