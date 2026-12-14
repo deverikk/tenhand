@@ -1,0 +1,100 @@
+.skeleton {
+  display: block;
+  flex: none;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--skel) 0, var(--skel-hi) 50%, var(--skel) 100%);
+  background-size: 200px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.skeleton.round {
+  border-radius: 50%;
+}
+
+.busy {
+  animation: skeleton-in var(--dur-base) var(--ease-out) both;
+}
+
+.busy.still {
+  opacity: 0.6;
+  animation: none;
+}
+
+.busy.still .skeleton,
+:root[data-motion="reduce"] .skeleton {
+  animation: none;
+  background: var(--skel);
+}
+
+:root[data-motion="reduce"] .busy {
+  animation: none;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.load-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.load-note-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.load-note-text b {
+  font-weight: 600;
+}
+
+.load-note-text span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.load-note-retry {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.load-note-retry:hover {
+  background: var(--sel);
+}

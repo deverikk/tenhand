@@ -33,6 +33,18 @@ const asking = (requestId: string, sessionId: string): Asking => ({
 });
 
 describe("inbox", () => {
+  it("knows when loading finished or failed", async () => {
+    const inbox = createRoot(() => createInbox({ ...memoryStore(), list: () => Promise.reject(new Error("locked")) }));
+    await expect(inbox.load()).rejects.toThrow("locked");
+    expect(inbox.loaded()).toBe(false);
+    expect(inbox.loadError()).toBe("Error: locked");
+
+    const working = createRoot(() => createInbox(memoryStore([entry(1, "a")])));
+    await working.load();
+    expect(working.loaded()).toBe(true);
+    expect(working.loadError()).toBeNull();
+  });
+
   it("counts unread entries and waiting requests", async () => {
     const inbox = createRoot(() => createInbox(memoryStore([entry(2, "b"), entry(1, "a", true)])));
     await inbox.load();

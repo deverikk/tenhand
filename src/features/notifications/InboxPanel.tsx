@@ -1,6 +1,7 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
 import { byDay, shortAgo, type Asking, type Entry, type Inbox } from "./inbox";
+import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { exitOnClose } from "../../ui/motion";
 import "./InboxPanel.css";
 
@@ -106,6 +107,9 @@ function InboxPanel(props: {
     return byDay(tab() === "unread" ? props.inbox.unread() : props.inbox.entries(), now());
   };
   const empty = () => !waiting().length && !history().length;
+  const historyPending = () => tab() !== "needs" && !props.inbox.loaded();
+  const loadPhase = createLoadPhase(() => historyPending() && !props.inbox.loadError());
+  const retry = () => void props.inbox.load().catch(() => {});
   const emptyText = () =>
     tab() === "needs"
       ? "Nothing is waiting on you."
@@ -170,7 +174,18 @@ function InboxPanel(props: {
         </For>
       </div>
       <div class="inbox-list">
-        <Show when={!empty()} fallback={<p class="inbox-empty">{emptyText()}</p>}>
+        <Switch>
+          <Match when={historyPending() && !waiting().length && props.inbox.loadError()}>
+            {(error) => <LoadNote failed title="Couldn't load notifications" body={error()} onRetry={retry} />}
+          </Match>
+          <Match when={historyPending() && !waiting().length}>
+            <InboxSkeleton phase={loadPhase()} onRetry={retry} />
+          </Match>
+          <Match when={empty()}>
+            <p class="inbox-empty">{emptyText()}</p>
+          </Match>
+        </Switch>
+        <Show when={!empty()}>
           <Show when={waiting().length}>
             <div class="inbox-label">Needs you</div>
             <For each={waiting()}>
@@ -252,5 +267,38 @@ function InboxPanel(props: {
         </button>
       </div>
     </div>
+  );
+}
+
+const SKELETON_ROWS = [
+  ["70%", "45%"],
+  ["82%", "38%"],
+  ["60%", "50%"],
+];
+
+function InboxSkeleton(props: { phase: LoadPhase; onRetry: () => void }) {
+  return (
+    <Show when={props.phase !== "quiet"}>
+      <Show when={props.phase === "slow"}>
+        <LoadNote
+          title="Still loading notifications"
+          body="This is taking longer than usual."
+          onRetry={() => props.onRetry()}
+        />
+      </Show>
+      <Busy label="Loading notifications" still={props.phase === "slow"}>
+        <For each={SKELETON_ROWS}>
+          {([title, body]) => (
+            <div class="inbox-skeleton-row">
+              <Skeleton width="22px" height="22px" style={{ "border-radius": "7px" }} />
+              <span class="inbox-skeleton-text">
+                <Skeleton width={title} />
+                <Skeleton width={body} height="8px" />
+              </span>
+            </div>
+          )}
+        </For>
+      </Busy>
+    </Show>
   );
 }

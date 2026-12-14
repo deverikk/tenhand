@@ -1,4 +1,5 @@
 import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
+import { Skeleton } from "../../ui/Loading";
 import { Spinner } from "../../ui/Spinner";
 import type { Project } from "./projects";
 import { exitOnClose } from "../../ui/motion";
@@ -46,7 +47,8 @@ export function ProjectSwitcher(props: {
   projects: Project[];
   selected: Project;
   all: boolean;
-  sessionCount: number;
+  sessionCount?: number;
+  counting: boolean;
   loose: number;
   liveKeys: Set<string>;
   onPick(choice: ProjectChoice): void;
@@ -170,7 +172,16 @@ export function ProjectSwitcher(props: {
               : props.selected.parent
                 ? `${props.selected.parent} · `
                 : ""}
-            {props.sessionCount} {props.sessionCount === 1 ? "session" : "sessions"}
+            <Show
+              when={props.sessionCount !== undefined}
+              fallback={
+                <Show when={props.counting}>
+                  <Skeleton width="72px" style={{ "margin-top": "5px" }} />
+                </Show>
+              }
+            >
+              {props.sessionCount} {props.sessionCount === 1 ? "session" : "sessions"}
+            </Show>
           </span>
         </span>
         <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">

@@ -1,5 +1,6 @@
 import { createEffect, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { current } from "./current";
@@ -62,6 +63,8 @@ export function SessionList() {
   });
 
   const all = () => sessions.latest ?? [];
+  const firstLoad = () => sessions.state === "pending" || (sessions.state === "unresolved" && !sessions.error);
+  const loadPhase = createLoadPhase(firstLoad);
 
   // Rows already listed when the sidebar loads, or in projects not on screen, don't play an entrance later.
   let primed = false;
@@ -376,7 +379,8 @@ export function SessionList() {
         projects={projects()}
         selected={selected()}
         all={currentProject.all()}
-        sessionCount={shown().length}
+        sessionCount={firstLoad() ? undefined : shown().length}
+        counting={loadPhase() !== "quiet"}
         loose={loose()}
         liveKeys={liveKeys()}
         onPick={choose}
@@ -476,11 +480,21 @@ export function SessionList() {
         )}
       </For>
       <Show when={!searching()} fallback={<SearchResults query={query().trim()} now={now()} />}>
-        <Show when={!sessions.error} fallback={<p class="session-list-note">{String(sessions.error)}</p>}>
+        <Show
+          when={!sessions.error}
+          fallback={
+            <LoadNote
+              failed
+              title="Couldn't load sessions"
+              body={String(sessions.error)}
+              onRetry={() => void refetch()}
+            />
+          }
+        >
           <Show
             when={shown().length}
             fallback={
-              <Show when={sessions.state === "ready"}>
+              <Show when={sessions.state === "ready"} fallback={<LoadingRows phase={loadPhase()} onRetry={refetch} />}>
                 <p class="session-list-note">
                   {all().length ? `No sessions in ${selected().name} yet.` : "Your sessions will show up here."}
                 </p>
@@ -550,5 +564,31 @@ export function SessionList() {
         )}
       </Show>
     </nav>
+  );
+}
+
+const ROW_WIDTHS = ["64%", "48%", "72%", "56%", "40%", "60%"];
+
+function LoadingRows(props: { phase: LoadPhase; onRetry: () => void }) {
+  return (
+    <Show when={props.phase !== "quiet"}>
+      <Show when={props.phase === "slow"}>
+        <LoadNote
+          title="Still loading sessions"
+          body="This is taking longer than usual."
+          onRetry={() => props.onRetry()}
+        />
+      </Show>
+      <Busy label="Loading sessions" class="session-skeleton" still={props.phase === "slow"}>
+        <For each={props.phase === "slow" ? ROW_WIDTHS.slice(0, 4) : ROW_WIDTHS}>
+          {(width) => (
+            <div class="session-skeleton-row">
+              <Skeleton round width="10px" height="10px" />
+              <Skeleton width={width} />
+            </div>
+          )}
+        </For>
+      </Busy>
+    </Show>
   );
 }
