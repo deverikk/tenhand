@@ -23,6 +23,15 @@ describe("current view", () => {
     });
   });
 
+  it("shows a project's worktrees as a page of their own", () => {
+    current.showWorktrees("C:\\code\\Tenhand");
+    expect(current.worktrees()).toBe("C:\\code\\Tenhand");
+    expect(current.home()).toBeNull();
+    expect(current.onPage()).toBe(true);
+    current.startNew();
+    expect(current.onPage()).toBe(false);
+  });
+
   it("keeps the session it is showing when opened again", () => {
     current.startNew({ prompt: "Write the docs" });
     const shown = current.session();

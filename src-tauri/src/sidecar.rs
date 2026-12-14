@@ -408,6 +408,7 @@ pub struct OpenedSession {
     cwd: String,
     worktree: Option<String>,
     worktree_base: Option<String>,
+    worktree_gone: bool,
     model: Option<String>,
     effort: Option<String>,
     outcome: Option<String>,
@@ -430,6 +431,10 @@ pub fn open_session(
     Ok(OpenedSession {
         folder: saved.folder,
         cwd,
+        worktree_gone: saved
+            .worktree
+            .as_ref()
+            .is_some_and(|path| !std::path::Path::new(path).is_dir()),
         worktree: saved.worktree,
         worktree_base: saved.worktree_base,
         model: saved.model,

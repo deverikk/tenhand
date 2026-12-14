@@ -24,18 +24,25 @@ export interface CurrentSession {
 
 export const current = createRoot(() => {
   const [session, setSession] = createSignal<CurrentSession>({ id: crypto.randomUUID(), saved: false });
-  const [home, setHome] = createSignal<string | null>(null);
+  const [page, setPage] = createSignal<{ kind: "home" | "worktrees"; path: string } | null>(null);
+  const pagePath = (kind: "home" | "worktrees") => {
+    const shown = page();
+    return shown?.kind === kind ? shown.path : null;
+  };
   const show = (next: CurrentSession) => {
-    setHome(null);
+    setPage(null);
     if (next.id !== session().id) setSession(next);
   };
   return {
     session,
     id: () => session().id,
-    home,
+    home: () => pagePath("home"),
+    worktrees: () => pagePath("worktrees"),
+    onPage: () => page() !== null,
     startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     open: (id: string) => show({ id, saved: true }),
-    showHome: (path: string) => void setHome(path),
+    showHome: (path: string) => void setPage({ kind: "home", path }),
+    showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),
   };
 });

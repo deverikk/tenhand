@@ -67,6 +67,160 @@ pub fn open_terminal(path: String) -> Result<(), String> {
         .map_err(|error| format!("Couldn't open a terminal: {error}"))
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    pub path: String,
+    pub branch: Option<String>,
+    pub main: bool,
+    pub missing: bool,
+    pub changed: u32,
+    pub added: u32,
+    pub removed: u32,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+#[tauri::command]
+pub async fn list_worktrees(repo: String) -> Result<Vec<Listed>, String> {
+    tauri::async_runtime::spawn_blocking(move || list(Path::new(&repo)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn count_worktrees(repo: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git(Path::new(&repo), &["worktree", "list", "--porcelain"])
+            .map(|out| parse_worktrees(&out).len().saturating_sub(1))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn folder_size(path: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || size_of(Path::new(&path)))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn remove_worktree(repo: String, path: String, force: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remove(Path::new(&repo), &path, force))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn list(repo: &Path) -> Result<Vec<Listed>, String> {
+    let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
+    let main_branch = entries.first().and_then(|(_, branch)| branch.clone());
+    Ok(entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, (path, branch))| {
+            let dir = Path::new(&path);
+            let mut listed = Listed {
+                missing: !dir.is_dir(),
+                main: index == 0,
+                path: path.clone(),
+                branch,
+                changed: 0,
+                added: 0,
+                removed: 0,
+                ahead: 0,
+                behind: 0,
+            };
+            if listed.missing {
+                return listed;
+            }
+            listed.changed = git(dir, &["status", "--porcelain"])
+                .map(|out| out.lines().filter(|line| !line.is_empty()).count() as u32)
+                .unwrap_or(0);
+            if let (false, Some(main)) = (listed.main, main_branch.as_deref()) {
+                if let Ok(counts) = git(
+                    dir,
+                    &[
+                        "rev-list",
+                        "--left-right",
+                        "--count",
+                        &format!("{main}...HEAD"),
+                    ],
+                ) {
+                    (listed.behind, listed.ahead) = parse_counts(&counts);
+                }
+                if let Ok(base) = git(dir, &["merge-base", main, "HEAD"]) {
+                    let stat = git(dir, &["diff", "--shortstat", &base]).unwrap_or_default();
+                    (listed.added, listed.removed) = parse_shortstat(&stat);
+                }
+            }
+            listed
+        })
+        .collect())
+}
+
+fn parse_worktrees(porcelain: &str) -> Vec<(String, Option<String>)> {
+    porcelain
+        .split("\n\n")
+        .filter_map(|block| {
+            let mut path = None;
+            let mut branch = None;
+            for line in block.lines() {
+                if let Some(rest) = line.strip_prefix("worktree ") {
+                    path = Some(rest.replace('/', "\\"));
+                } else if let Some(rest) = line.strip_prefix("branch ") {
+                    branch = Some(rest.trim_start_matches("refs/heads/").to_string());
+                }
+            }
+            path.map(|path| (path, branch))
+        })
+        .collect()
+}
+
+fn parse_shortstat(stat: &str) -> (u32, u32) {
+    let count = |word: &str| {
+        stat.split(", ")
+            .find(|part| part.contains(word))
+            .and_then(|part| part.split_whitespace().next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
+    };
+    (count("insertion"), count("deletion"))
+}
+
+fn size_of(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => size_of(&entry.path()),
+            Ok(kind) if kind.is_file() => entry.metadata().map(|meta| meta.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn remove(repo: &Path, path: &str, force: bool) -> Result<(), String> {
+    let top = git(repo, &["rev-parse", "--show-toplevel"])?.replace('/', "\\");
+    if top.eq_ignore_ascii_case(path.trim_end_matches('\\')) {
+        return Err("Your main checkout can't be removed.".into());
+    }
+    let mut args = vec!["worktree", "remove"];
+    if force {
+        args.push("--force");
+    }
+    args.push(path);
+    git(repo, &args).map(drop).or_else(|error| {
+        if Path::new(path).exists() {
+            Err(format!("Couldn't remove the worktree: {error}"))
+        } else {
+            git(repo, &["worktree", "prune"]).map(drop)
+        }
+    })
+}
+
 fn status(path: &Path, base: &str) -> Result<WorktreeStatus, String> {
     let branch = git(path, &["branch", "--show-current"])?;
     let range = format!("{base}...HEAD");
@@ -186,6 +340,28 @@ mod tests {
     }
 
     #[test]
+    fn reads_how_many_lines_changed() {
+        assert_eq!(
+            parse_shortstat(" 3 files changed, 184 insertions(+), 22 deletions(-)"),
+            (184, 22)
+        );
+        assert_eq!(parse_shortstat(" 1 file changed, 1 deletion(-)"), (0, 1));
+        assert_eq!(parse_shortstat(""), (0, 0));
+    }
+
+    #[test]
+    fn reads_worktrees_and_their_branches() {
+        let porcelain = "worktree C:/work/app\nHEAD 1\nbranch refs/heads/main\n\nworktree C:/work/app-wt/x\nHEAD 2\ndetached";
+        assert_eq!(
+            parse_worktrees(porcelain),
+            vec![
+                (r"C:\work\app".to_string(), Some("main".to_string())),
+                (r"C:\work\app-wt\x".to_string(), None)
+            ]
+        );
+    }
+
+    #[test]
     fn adds_a_number_when_the_name_is_taken() {
         let taken = ["feat/x", "feat/x-2"];
         assert_eq!(free_name("feat/y", |n| taken.contains(&n)), "feat/y");
@@ -235,6 +411,12 @@ mod tests {
             "work",
         ];
         git(Path::new(&first.path), &commit).unwrap();
+        std::fs::write(Path::new(&first.path).join("a.txt"), "one\ntwo\n").unwrap();
+        let listed = list(&repo).unwrap();
+        assert_eq!(listed.len(), 3);
+        assert!(listed[0].main);
+        assert_eq!(listed[1].branch.as_deref(), Some("feat/thing"));
+        assert_eq!((listed[1].ahead, listed[1].changed), (1, 1));
         assert_eq!(
             status(Path::new(&first.path), "main").unwrap(),
             WorktreeStatus {
@@ -243,6 +425,11 @@ mod tests {
                 behind: 0
             }
         );
+        assert!(remove(&repo, &listed[0].path, false).is_err());
+        assert!(remove(&repo, &listed[1].path, false).is_err());
+        remove(&repo, &listed[1].path, true).unwrap();
+        assert!(!Path::new(&first.path).exists());
+        assert_eq!(list(&repo).unwrap().len(), 2);
         std::fs::remove_dir_all(&root).ok();
     }
 }

@@ -53,7 +53,11 @@ pub fn run() {
             worktree::list_branches,
             worktree::create_worktree,
             worktree::worktree_status,
-            worktree::open_terminal
+            worktree::open_terminal,
+            worktree::list_worktrees,
+            worktree::count_worktrees,
+            worktree::folder_size,
+            worktree::remove_worktree
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {

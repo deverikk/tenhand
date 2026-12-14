@@ -8,7 +8,7 @@ import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent
 import { current } from "./current";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
-import type { Branches, Worktree, WorktreeStatus } from "./worktrees";
+import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -53,6 +53,7 @@ export interface OpenedSession {
   cwd: string;
   worktree: string | null;
   worktreeBase: string | null;
+  worktreeGone: boolean;
   model: string | null;
   effort: EffortLevel | null;
   outcome: Outcome | null;
@@ -114,7 +115,7 @@ export const sessionFeature: Feature = {
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
 
     const showPane = () => activePane.set("session");
-    const viewing = () => (current.home() ? null : current.id());
+    const viewing = () => (current.onPage() ? null : current.id());
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
@@ -242,6 +243,45 @@ export const sessionFeature: Feature = {
       run: ({ path }: { path: string }) => invoke("open_terminal", { path }),
     });
     ctx.registerCommand({
+      id: "project.listWorktrees",
+      title: "List a project's worktrees",
+      category: "Project",
+      run: ({ repo }: { repo: string }) => invoke<ListedWorktree[]>("list_worktrees", { repo }),
+    });
+    ctx.registerCommand({
+      id: "project.countWorktrees",
+      title: "Count a project's worktrees",
+      category: "Project",
+      run: ({ repo }: { repo: string }) => invoke<number>("count_worktrees", { repo }),
+    });
+    ctx.registerCommand({
+      id: "project.folderSize",
+      title: "Measure a folder",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke<number>("folder_size", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.removeWorktree",
+      title: "Remove a worktree",
+      category: "Project",
+      run: (args: { repo: string; path: string; force: boolean }) => invoke("remove_worktree", args),
+    });
+    ctx.registerCommand({
+      id: "project.showWorktrees",
+      title: "Show worktrees",
+      category: "Project",
+      keybinding: "Ctrl+Shift+W",
+      palette: true,
+      enabled: () => !!currentProject.folder(),
+      run: (args?: { path?: string }) => {
+        const path = args?.path || currentProject.folder();
+        if (!path) return;
+        current.showWorktrees(path);
+        currentProject.set(path);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
       id: "project.openHome",
       title: "Open a project's home",
       category: "Project",
@@ -271,7 +311,8 @@ export const sessionFeature: Feature = {
         if ("all" in choice) return currentProject.setAll(true);
         currentProject.setAll(false);
         currentProject.set(choice.path);
-        if (!current.home()) return;
+        if (current.worktrees() && choice.path) return current.showWorktrees(choice.path);
+        if (!current.onPage()) return;
         if (choice.path) return executeCommand("project.openHome", { path: choice.path });
         current.startNew();
       },

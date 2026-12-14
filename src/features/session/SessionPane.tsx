@@ -6,6 +6,7 @@ import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
 import { SessionHeader } from "./SessionHeader";
+import { WorktreesPage } from "./WorktreesPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { current, type ContinueFrom, type SessionStart } from "./current";
 import {
@@ -39,7 +40,7 @@ import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt, type PromptControls } from "./PermissionPrompt";
 import { ProjectHome } from "./ProjectHome";
-import { ReadOnlyNote } from "./ReadOnlyNote";
+import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { runs } from "./runs";
 import type {
@@ -58,7 +59,15 @@ import "./SessionPane.css";
 
 export function CurrentSession() {
   return (
-    <Show when={current.home()} keyed fallback={<SessionView />}>
+    <Show
+      when={current.home()}
+      keyed
+      fallback={
+        <Show when={current.worktrees()} keyed fallback={<SessionView />}>
+          {(path) => <WorktreesPage path={path} />}
+        </Show>
+      }
+    >
       {(path) => <ProjectHome path={path} />}
     </Show>
   );
@@ -608,7 +617,21 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               />
             )}
           </Show>
-          <Show when={!readOnly()} fallback={<ReadOnlyNote onContinue={continueHere} />}>
+          <Show
+            when={!readOnly() && !opened()?.worktreeGone}
+            fallback={
+              opened()?.worktreeGone ? (
+                <WorktreeGoneNote
+                  onNew={() => {
+                    if (folder()) currentProject.set(folder());
+                    current.startNew();
+                  }}
+                />
+              ) : (
+                <ReadOnlyNote onContinue={continueHere} />
+              )
+            }
+          >
             <Composer
               value={draft()}
               busy={running()}

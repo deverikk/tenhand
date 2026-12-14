@@ -387,7 +387,8 @@
   cursor: default;
 }
 
-.session-icon-button[aria-pressed="true"] {
+.session-icon-button[aria-pressed="true"],
+.session-icon-button[aria-current="page"] {
   background: var(--sel);
 }
 

@@ -14,6 +14,7 @@ import {
 const session = (id: string, folder: string | null, updatedAt: number): SessionSummary => ({
   id,
   title: id,
+  worktree: null,
   folder,
   outcome: null,
   pinned: false,

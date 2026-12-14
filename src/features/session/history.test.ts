@@ -12,6 +12,7 @@ import {
 const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   id: "s1",
   title: null,
+  worktree: null,
   folder: null,
   outcome: null,
   pinned: false,
