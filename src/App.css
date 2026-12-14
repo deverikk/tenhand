@@ -30,6 +30,8 @@
   --sel: rgb(0 0 0 / 0.07);
   --line: rgb(0 0 0 / 0.08);
   --line-strong: rgb(0 0 0 / 0.14);
+  --skel: rgb(0 0 0 / 0.07);
+  --skel-hi: rgb(0 0 0 / 0.025);
   --text: #1d1d1f;
   --text-2: #5e5e62;
   --text-3: #8e8e93;
@@ -141,6 +143,8 @@
   --sel: rgb(255 255 255 / 0.09);
   --line: rgb(255 255 255 / 0.08);
   --line-strong: rgb(255 255 255 / 0.16);
+  --skel: rgb(255 255 255 / 0.08);
+  --skel-hi: rgb(255 255 255 / 0.03);
   --text: #f5f5f7;
   --text-2: #a1a1a6;
   --text-3: #76767b;

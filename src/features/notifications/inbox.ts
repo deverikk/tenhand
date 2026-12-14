@@ -31,6 +31,8 @@ export interface InboxStore {
 export function createInbox(store: InboxStore) {
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [asking, setAsking] = createSignal<Asking[]>([]);
+  const [loaded, setLoaded] = createSignal(false);
+  const [loadError, setLoadError] = createSignal<string | null>(null);
   const unread = createMemo(() => entries().filter((entry) => !entry.read));
 
   const markRead = async (ids: number[]) => {
@@ -44,8 +46,17 @@ export function createInbox(store: InboxStore) {
     asking,
     unread,
     count: () => unread().length + asking().length,
+    loaded,
+    loadError,
     async load() {
-      setEntries(await store.list());
+      setLoadError(null);
+      try {
+        setEntries(await store.list());
+        setLoaded(true);
+      } catch (error) {
+        setLoadError(String(error));
+        throw error;
+      }
     },
     async add(entry: NewEntry) {
       const saved = await store.add(entry);

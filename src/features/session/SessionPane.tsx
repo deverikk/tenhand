@@ -47,6 +47,7 @@ import type {
   SessionMode,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
+import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { AllowIcon, DenyIcon, EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
 import "./SessionPane.css";
 
@@ -88,6 +89,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const live = !!runs.get(sessionId)?.turns.length;
   const [loading, setLoading] = createSignal(saved && !live);
   const [readOnly, setReadOnly] = createSignal(false);
+  const loadPhase = createLoadPhase(loading);
   const run = () => runs.get(sessionId);
   const turns = () => run()?.turns ?? [];
   const hasHistory = () => run()?.hasHistory ?? false;
@@ -454,15 +456,22 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   onCleanup(() => registered.forEach((command) => command.dispose()));
 
   return (
-    <section class="session" classList={{ empty: !turns().length }}>
+    <section class="session" classList={{ empty: !turns().length && !loading() }}>
       <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
         <div class="column">
           <Show
             when={turns().length}
             fallback={
-              <h1 class="intro" classList={{ loading: loading() }} ref={intro}>
-                {loading() ? "Loading this session…" : "What should Claude work on?"}
-              </h1>
+              <Show
+                when={loading()}
+                fallback={
+                  <h1 class="intro" ref={intro}>
+                    What should Claude work on?
+                  </h1>
+                }
+              >
+                <HistorySkeleton phase={loadPhase()} onRetry={() => void openSaved()} />
+              </Show>
             }
           >
             <MessageList turns={turns()} scroller={scroll.scroller} onLayout={scroll.followEnd} />
@@ -556,5 +565,32 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         </div>
       </div>
     </section>
+  );
+}
+
+function HistorySkeleton(props: { phase: LoadPhase; onRetry: () => void }) {
+  return (
+    <Show when={props.phase !== "quiet"}>
+      <Show when={props.phase === "slow"}>
+        <LoadNote
+          title="Still loading this session"
+          body="This is taking longer than usual."
+          onRetry={() => props.onRetry()}
+        />
+      </Show>
+      <Busy label="Loading the conversation" class="history-skeleton" still={props.phase === "slow"}>
+        <Skeleton width="58%" height="34px" style={{ "align-self": "flex-end", "border-radius": "16px" }} />
+        <div class="history-skeleton-lines">
+          <Skeleton width="92%" />
+          <Skeleton width="84%" />
+          <Skeleton width="60%" />
+        </div>
+        <div class="history-skeleton-tool">
+          <Skeleton width="14px" height="14px" style={{ "border-radius": "4px" }} />
+          <Skeleton width="40px" />
+          <Skeleton style={{ flex: "1" }} />
+        </div>
+      </Busy>
+    </Show>
   );
 }
