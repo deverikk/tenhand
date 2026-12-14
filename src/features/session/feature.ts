@@ -8,7 +8,7 @@ import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent
 import { current } from "./current";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
-import type { Branches, Worktree } from "./worktrees";
+import type { Branches, Worktree, WorktreeStatus } from "./worktrees";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -40,6 +40,7 @@ export interface StartSession {
   sessionId: string;
   cwd: string | null;
   worktree?: string;
+  worktreeBase?: string;
   prompt: string;
   resume: boolean;
   permissionMode?: SessionMode;
@@ -50,6 +51,8 @@ export interface StartSession {
 export interface OpenedSession {
   folder: string | null;
   cwd: string;
+  worktree: string | null;
+  worktreeBase: string | null;
   model: string | null;
   effort: EffortLevel | null;
   outcome: Outcome | null;
@@ -224,6 +227,19 @@ export const sessionFeature: Feature = {
       title: "Create a worktree on a new branch",
       category: "Project",
       run: (args: { repo: string; branch: string; startFrom: string }) => invoke<Worktree>("create_worktree", args),
+    });
+    ctx.registerCommand({
+      id: "project.worktreeStatus",
+      title: "Read how far a worktree is from its base",
+      category: "Project",
+      run: ({ path, base }: { path: string; base: string }) =>
+        invoke<WorktreeStatus | null>("worktree_status", { path, base }),
+    });
+    ctx.registerCommand({
+      id: "project.openTerminal",
+      title: "Open a terminal in a folder",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke("open_terminal", { path }),
     });
     ctx.registerCommand({
       id: "project.openHome",

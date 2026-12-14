@@ -5,8 +5,9 @@ import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
-import { branchFromMessage, type Branches, type Worktree } from "./worktrees";
-import { current, type SessionStart } from "./current";
+import { SessionHeader } from "./SessionHeader";
+import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
+import { current, type ContinueFrom, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
   defaultEffort,
@@ -66,12 +67,19 @@ export function CurrentSession() {
 function SessionView() {
   return (
     <Show when={current.session()} keyed>
-      {(session) => <SessionPane sessionId={session.id} saved={session.saved} start={session.start} />}
+      {(session) => (
+        <SessionPane
+          sessionId={session.id}
+          saved={session.saved}
+          start={session.start}
+          continueFrom={session.continueFrom}
+        />
+      )}
     </Show>
   );
 }
 
-function SessionPane(props: { sessionId: string; saved: boolean; start?: SessionStart }) {
+function SessionPane(props: { sessionId: string; saved: boolean; start?: SessionStart; continueFrom?: ContinueFrom }) {
   const { sessionId, saved } = props;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
@@ -125,6 +133,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const branchName = () => typedBranch() ?? branchFromMessage(draft());
   const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
   const inWorktree = () => !locked() && !!branches() && where() === "worktree";
+  const [madeWorktree, setMadeWorktree] = createSignal<{ path: string; base: string | null } | null>(null);
+  const worktree = () => {
+    const saved = opened();
+    return madeWorktree() ?? (saved?.worktree ? { path: saved.worktree, base: saved.worktreeBase } : null);
+  };
 
   createEffect(
     on(
@@ -208,6 +221,12 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     if (saved) void openSaved();
     if (live) scroll.jumpToEnd();
     if (props.start) begin(props.start);
+    if (props.continueFrom) {
+      folders.select(props.continueFrom.project);
+      setWhere("worktree");
+      setChosenBase(props.continueFrom.branch);
+      input?.focus();
+    }
     try {
       if ((await executeCommand("sidecar.status")) === "stopped") setNotice(disconnected());
     } catch {
@@ -331,21 +350,27 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     const dockTop = dock?.getBoundingClientRect().top;
     fadeOutCopy(intro);
     const resume = hasHistory();
-    runs.begin(sessionId, prompt, folder());
+    const from = props.continueFrom;
+    const sent =
+      from && !resume
+        ? continuationPrompt(prompt, from, !!newWorktree && newWorktree.startFrom === from.branch)
+        : prompt;
+    runs.begin(sessionId, sent, folder());
     setDraft("");
     slideFrom(dock, dockTop);
     scroll.jumpToEnd();
 
     const current = mode();
     try {
-      const worktree = newWorktree
-        ? (await executeCommand<Worktree>("project.createWorktree", newWorktree)).path
-        : undefined;
+      const made = newWorktree && (await executeCommand<Worktree>("project.createWorktree", newWorktree));
+      if (made) setMadeWorktree({ path: made.path, base: newWorktree.startFrom });
+      const worktree = made ? made.path : undefined;
       await executeCommand("session.start", {
         sessionId,
         cwd: folder() || null,
         worktree,
-        prompt,
+        worktreeBase: newWorktree ? newWorktree.startFrom : undefined,
+        prompt: sent,
         resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
         model: model() ?? undefined,
@@ -495,6 +520,17 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       ref={pane}
     >
       <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
+        <Show when={worktree()}>
+          {(place) => (
+            <SessionHeader
+              sessionId={sessionId}
+              fallbackTitle={turns()[0]?.prompt.split("\n")[0] ?? "New session"}
+              worktree={place()}
+              onError={sessionFailed}
+              onContinue={(from) => current.continueIn({ ...from, project: folder() })}
+            />
+          )}
+        </Show>
         <div class="column">
           <Show
             when={turns().length}
@@ -525,7 +561,16 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
                     }
                   >
                     <h1 class="intro" ref={intro}>
-                      What should Claude work on?
+                      <Show when={props.continueFrom} fallback="What should Claude work on?">
+                        {(from) => (
+                          <>
+                            Continue “{from().title}”
+                            <small class="intro-note">
+                              A new worktree starts from {from().branch}, so its work is already there.
+                            </small>
+                          </>
+                        )}
+                      </Show>
                     </h1>
                   </Show>
                 }

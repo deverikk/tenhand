@@ -51,7 +51,9 @@ pub fn run() {
             sidecar::restart_sidecar,
             sidecar::sidecar_status,
             worktree::list_branches,
-            worktree::create_worktree
+            worktree::create_worktree,
+            worktree::worktree_status,
+            worktree::open_terminal
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {
