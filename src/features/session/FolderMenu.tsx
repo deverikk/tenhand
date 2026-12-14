@@ -4,6 +4,7 @@ import { baseName, samePath } from "./paths";
 import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./FolderMenu.css";
+import { createTypeAhead } from "../../ui/typeAhead";
 
 interface FolderMenuProps {
   folder: string;
@@ -100,6 +101,8 @@ export function FolderMenu(props: FolderMenuProps) {
     else focusItem(Math.min(index, items().length - 1));
   };
 
+  const typeAhead = createTypeAhead();
+
   const onMenuKeyDown = (e: KeyboardEvent) => {
     const index = items().indexOf(document.activeElement as HTMLElement);
     const path = (document.activeElement as HTMLElement | null)?.dataset.path;
@@ -111,7 +114,7 @@ export function FolderMenu(props: FolderMenuProps) {
     else if (e.key === "Tab") return close();
     else if (e.key === "Delete" && path) keepFocus(path, () => props.onForget([path]));
     else if (e.key.toLowerCase() === "p" && path) keepFocus(path, () => props.onTogglePin(path));
-    else return;
+    else return void typeAhead(e, items());
     e.preventDefault();
   };
 
@@ -141,7 +144,7 @@ export function FolderMenu(props: FolderMenuProps) {
           aria-checked={current()}
           aria-disabled={gone() && !current()}
           data-path={row.path}
-          title={gone() ? `${row.path}\nThis folder doesn't exist anymore.` : row.path}
+          data-tip={gone() ? `${row.path}\nThis folder doesn't exist anymore.` : row.path}
           onClick={() => !gone() && pick(() => props.onSelect(row.path))}
         >
           <FolderIcon />
@@ -160,7 +163,7 @@ export function FolderMenu(props: FolderMenuProps) {
           class="menu-pin"
           tabindex="-1"
           aria-label={pinned() ? `Unpin ${baseName(row.path)}` : `Pin ${baseName(row.path)}`}
-          title={pinned() ? "Unpin" : "Pin to top"}
+          data-tip={pinned() ? "Unpin" : "Pin to top"}
           onClick={() => keepFocus(row.path, () => props.onTogglePin(row.path))}
         >
           <PinIcon />
@@ -177,7 +180,7 @@ export function FolderMenu(props: FolderMenuProps) {
         ref={trigger}
         aria-haspopup="menu"
         aria-expanded={open()}
-        title={props.folder || "No folder: Claude works in a private scratch folder"}
+        data-tip={props.folder || "No folder: Claude works in a private scratch folder"}
         aria-label={props.folder ? `Working folder: ${baseName(props.folder)}` : "Working folder: none"}
         onClick={toggle}
       >

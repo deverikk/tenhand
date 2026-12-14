@@ -7,6 +7,7 @@ import type { EffortLevel, ModelOption, PermissionMode, SessionMode } from "./pr
 import { UsageDetails, usageSummary } from "./UsageMeter";
 import type { SessionUsage } from "./usage";
 import { exitOnClose } from "../../ui/motion";
+import { createTypeAhead } from "../../ui/typeAhead";
 import "../../ui/Menu.css";
 import "./SessionOptions.css";
 
@@ -59,13 +60,15 @@ export function createPopover() {
   }
   onCleanup(() => removeEventListener("pointerdown", onOutside, true));
 
+  const typeAhead = createTypeAhead();
+
   const onKeyDown = (e: KeyboardEvent) => {
     const list = buttons();
     const index = list.indexOf(document.activeElement as HTMLElement);
     if (e.key === "Escape") close(true);
     else if (e.key === "ArrowDown") list[(index + 1) % list.length]?.focus();
     else if (e.key === "ArrowUp") list[(index - 1 + list.length) % list.length]?.focus();
-    else return;
+    else return void typeAhead(e, list);
     e.preventDefault();
     e.stopPropagation();
   };
@@ -134,7 +137,7 @@ export function PermissionMenu(props: { mode: PermissionMode; onMode(mode: Sessi
         aria-haspopup="dialog"
         aria-expanded={popover.open()}
         aria-label={`Permissions: ${modeLabel(props.mode)}`}
-        title={changed() ? undefined : `Permissions: ${modeLabel(props.mode)}`}
+        data-tip={changed() ? undefined : `Permissions: ${modeLabel(props.mode)}`}
         onClick={popover.toggle}
       >
         <Shield />
@@ -251,13 +254,17 @@ export function SessionOptions(props: {
   };
   onCleanup(cancelClose);
 
+  const flyoutTypeAhead = createTypeAhead();
+  let opening: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(opening));
+
   const onFlyoutKeyDown = (e: KeyboardEvent) => {
     const list = flyoutItems();
     const index = list.indexOf(document.activeElement as HTMLElement);
     if (e.key === "Escape" || e.key === "ArrowLeft") closeFlyout(true);
     else if (e.key === "ArrowDown") list[(index + 1) % list.length]?.focus();
     else if (e.key === "ArrowUp") list[(index - 1 + list.length) % list.length]?.focus();
-    else return;
+    else return void flyoutTypeAhead(e, list);
     e.preventDefault();
     e.stopPropagation();
   };
@@ -282,7 +289,7 @@ export function SessionOptions(props: {
       type="button"
       class="options-item"
       aria-pressed={pickedModel(rowProps.option)}
-      title={rowProps.option.detail}
+      data-tip={rowProps.option.detail}
       onClick={() => props.onModel(rowProps.option.value)}
     >
       <Show when={pickedModel(rowProps.option)} fallback={<span class="options-check" />}>
@@ -328,7 +335,11 @@ export function SessionOptions(props: {
                 ref={moreRow}
                 aria-haspopup="true"
                 aria-expanded={!!flyout()}
-                onPointerEnter={() => !flyout() && openFlyout(false)}
+                onPointerEnter={() => {
+                  clearTimeout(opening);
+                  opening = setTimeout(() => !flyout() && openFlyout(false), 200);
+                }}
+                onPointerLeave={() => clearTimeout(opening)}
                 onClick={() => (flyout() ? closeFlyout(false) : openFlyout(true))}
                 onKeyDown={(e) => {
                   if (e.key !== "ArrowRight") return;
@@ -360,7 +371,7 @@ export function SessionOptions(props: {
                   <button
                     type="button"
                     aria-pressed={option.level === pickedEffort()?.level}
-                    title={option.isDefault ? `${option.detail} · Default` : option.detail}
+                    data-tip={option.isDefault ? `${option.detail} · Default` : option.detail}
                     onClick={() => props.onEffort(option.value)}
                   >
                     {SHORT_EFFORT[option.level]}
@@ -374,7 +385,7 @@ export function SessionOptions(props: {
         <Show when={props.folder}>
           {(folder) => (
             <div class="options-group options-foot" role="group" aria-label="Folder">
-              <span class="options-path" title={folder().path}>
+              <span class="options-path" data-tip-cut data-tip={folder().path}>
                 {baseName(folder().path)}
               </span>
               <button type="button" class="options-link" onClick={() => folder().onReveal()}>

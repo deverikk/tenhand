@@ -29,8 +29,7 @@
   box-shadow: inset 0 0 0 1.5px var(--focus);
 }
 
-.worktree-icon,
-.worktree-chevron {
+.worktree-icon {
   flex: none;
   width: 13px;
   height: 13px;
@@ -46,7 +45,29 @@
   width: 320px;
   gap: 12px;
   padding: 14px;
+  overflow: visible;
   transform-origin: bottom left;
+}
+
+.worktree-field .select-menu .menu-trigger {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: 11.5px var(--font-mono);
+  corner-shape: var(--corner);
+}
+
+.worktree-field .select-menu .menu-trigger > span {
+  flex: 1;
+  text-align: left;
+}
+
+.worktree-field .select-menu .menu {
+  width: 100%;
+  min-width: 0;
 }
 
 .session-options .worktree-panel.below {
@@ -86,8 +107,7 @@
   box-shadow: 0 0 0 2px var(--focus);
 }
 
-.worktree-input input,
-.worktree-input select {
+.worktree-input input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -100,19 +120,9 @@
   appearance: none;
 }
 
-.worktree-input select {
-  cursor: pointer;
-}
-
 .worktree-input input::placeholder {
   color: var(--text-3);
   font-family: var(--font-sans);
-}
-
-.worktree-chevron {
-  position: absolute;
-  right: 9px;
-  pointer-events: none;
 }
 
 .worktree-path {

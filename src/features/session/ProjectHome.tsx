@@ -77,7 +77,7 @@ export function ProjectHome(props: { path: string }) {
           </span>
           <div class="home-title">
             <h1>{name}</h1>
-            <p title={props.path}>
+            <p data-tip-cut data-tip={props.path}>
               {home.state === "ready" ? shortPath(props.path, home() ?? "") : props.path} · {summary()}
             </p>
           </div>
@@ -101,7 +101,7 @@ export function ProjectHome(props: { path: string }) {
             <Show when={git()} fallback={<span class="home-chip muted">Not a git repository</span>}>
               {(status) => (
                 <>
-                  <span class="home-chip mono" title="Branch">
+                  <span class="home-chip mono" data-tip="Branch">
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M5 3v7M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM11 6v1a3 3 0 0 1-3 3H5" />
                     </svg>

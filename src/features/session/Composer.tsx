@@ -91,7 +91,7 @@ export function Composer(props: ComposerProps) {
             class="send"
             disabled={props.stopping}
             aria-label="Stop"
-            title={withShortcut("Stop", "session.current.stop")}
+            data-tip={withShortcut("Stop", "session.current.stop")}
             onClick={() => props.onStop()}
           >
             <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">

@@ -34,7 +34,7 @@ export function Bell(props: { inbox: Inbox; actions: InboxActions }) {
         type="button"
         class="bell"
         aria-label={label()}
-        title="Notifications"
+        data-tip="Notifications"
         aria-haspopup="dialog"
         aria-expanded={open()}
         ref={button}

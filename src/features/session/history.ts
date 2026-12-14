@@ -19,10 +19,9 @@ export const sessionPlace = (session: { folder: string | null }) => {
 };
 
 export function deleteWarning(session: SessionSummary) {
-  const also = session.folder
-    ? "Claude Code's transcript of it"
-    : "Claude Code's transcript of it and its scratch folder";
-  return `“${sessionTitle(session)}” will be deleted, along with ${also}. This can't be undone.`;
+  return session.folder
+    ? "Its conversation and Claude Code's transcript are removed from this computer. Files it changed stay as they are."
+    : "Its conversation, Claude Code's transcript and its scratch folder are removed from this computer. This can't be undone.";
 }
 
 const MINUTE = 60_000;

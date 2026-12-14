@@ -1,0 +1,98 @@
+:root {
+  --tip: #1d1d1f;
+  --tip-text: #f5f5f7;
+  --tip-sub: #a1a1a6;
+  --tip-key: rgb(255 255 255 / 0.14);
+}
+
+:root[data-theme="dark"] {
+  --tip: #3a3a3c;
+  --tip-sub: #b4b4b9;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 5px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--tip);
+  color: var(--tip-text);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  corner-shape: var(--corner);
+  animation: tooltip-in var(--dur-fast) var(--ease-out);
+}
+
+.tooltip > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tooltip.wrap {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tooltip.leaving {
+  animation: tooltip-out var(--dur-exit) var(--ease-in) forwards;
+}
+
+.tooltip-keys {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.tooltip.wrap .tooltip-keys {
+  margin-left: 8px;
+}
+
+.tooltip kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--tip-key);
+  font: 500 11px var(--font-sans);
+}
+
+.tooltip-sub {
+  display: block;
+  color: var(--tip-sub);
+}
+
+.tooltip-arrow {
+  position: absolute;
+  top: -4px;
+  left: calc(var(--arrow-x, 50%) - 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--tip);
+  transform: rotate(45deg);
+}
+
+.tooltip.above .tooltip-arrow {
+  top: auto;
+  bottom: -4px;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tooltip-out {
+  to {
+    opacity: 0;
+  }
+}

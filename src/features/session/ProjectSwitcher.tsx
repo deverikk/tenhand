@@ -160,7 +160,7 @@ export function ProjectSwitcher(props: {
         aria-haspopup="listbox"
         aria-expanded={open()}
         aria-label={`Project: ${props.all ? "All projects" : props.selected.name}`}
-        title="Switch project (Ctrl P)"
+        data-tip="Switch project (Ctrl+P)"
         onClick={() => (open() ? close() : show())}
         onContextMenu={(e) => props.onContextMenu(e, trigger)}
       >
@@ -246,7 +246,7 @@ export function ProjectSwitcher(props: {
                     {(project) => (
                       <Option entry={entry} current={selectedKey() === project().key}>
                         <ProjectTile project={project()} />
-                        <span class="switch-name" title={project().path ?? undefined}>
+                        <span class="switch-name" data-tip={project().path ?? undefined}>
                           {project().name}
                         </span>
                         <Show when={props.liveKeys.has(project().key)}>
@@ -308,7 +308,7 @@ function GitLine(props: { status: GitStatus | null }) {
       {(status) => {
         const summary = () => gitSummary(status());
         return (
-          <span class="project-git" title={summary().title}>
+          <span class="project-git" data-tip={summary().title}>
             <svg class="project-git-icon" viewBox="0 0 16 16" aria-hidden="true">
               <circle cx="4.5" cy="3.5" r="1.6" />
               <circle cx="4.5" cy="12.5" r="1.6" />

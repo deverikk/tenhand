@@ -1,5 +1,6 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { Segmented } from "../../ui/Segmented";
+import { SelectMenu } from "../../ui/SelectMenu";
 import { createPopover } from "./SessionOptions";
 import { shortPath, worktreePath } from "./worktrees";
 import "./WorktreeMenu.css";
@@ -52,7 +53,7 @@ export function WorktreeMenu(props: {
         ref={popover.trigger}
         aria-haspopup="dialog"
         aria-expanded={popover.open()}
-        title={props.where === "worktree" && props.branch ? `Runs on ${props.branch}` : undefined}
+        data-tip={props.where === "worktree" && props.branch ? `Runs on ${props.branch}` : undefined}
         onClick={toggle}
       >
         <BranchIcon />
@@ -83,23 +84,19 @@ export function WorktreeMenu(props: {
               />
             </span>
           </label>
-          <label class="worktree-field">
+          <div class="worktree-field">
             <span class="worktree-label">Start from</span>
-            <span class="worktree-input">
-              <select
-                value={props.startFrom}
-                onChange={(e) => props.onStartFrom(e.currentTarget.value)}
-                onKeyDown={keepArrows}
-              >
-                <For each={props.branches}>{(branch) => <option value={branch}>{branch}</option>}</For>
-              </select>
-              <svg class="worktree-chevron" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="m4 6 4 4 4-4" />
-              </svg>
-            </span>
-          </label>
+            <SelectMenu
+              label="Start from"
+              value={props.startFrom}
+              text={props.startFrom}
+              options={props.branches.map((branch) => ({ value: branch, label: branch }))}
+              below
+              onSelect={props.onStartFrom}
+            />
+          </div>
           <Show when={props.branch}>
-            <p class="worktree-path" title={path()}>
+            <p class="worktree-path" data-tip-cut data-tip={path()}>
               {shortPath(path())}
             </p>
           </Show>

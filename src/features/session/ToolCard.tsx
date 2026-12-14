@@ -89,7 +89,7 @@ export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): voi
       <button type="button" class="tool-head" aria-expanded={props.open} onClick={() => props.onToggle()}>
         <StatusIcon id={props.tool.id} status={props.tool.status} />
         <span class="tool-name">{toolLabel(props.tool.name)}</span>
-        <span class="tool-summary" title={props.tool.summary}>
+        <span class="tool-summary" data-tip-cut data-tip={props.tool.summary}>
           {props.tool.summary}
         </span>
         <svg class="tool-chevron" viewBox="0 0 16 16" aria-hidden="true">

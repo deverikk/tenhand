@@ -325,7 +325,7 @@ export function KeyboardSection(props: SettingsSectionProps) {
                           <button
                             type="button"
                             class="shortcut-reset"
-                            title={row.command?.keybinding ? `Reset to ${row.command.keybinding}` : "Reset"}
+                            data-tip={row.command?.keybinding ? `Reset to ${row.command.keybinding}` : "Reset"}
                             aria-label={`Reset ${row.title}${row.command?.keybinding ? ` to ${row.command.keybinding}` : ""}`}
                             onClick={() => keybindings.reset(row.id)}
                           >

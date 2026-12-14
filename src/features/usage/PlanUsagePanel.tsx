@@ -69,7 +69,7 @@ export function PlanUsagePanel(props: ActivityBarPopupProps & { plan: PlanState 
 }
 
 function LimitRow(props: { limit: PlanLimit; now: number }) {
-  const width = () => `${Math.min(100, Math.max(0, props.limit.percent))}%`;
+  const fill = () => `translateX(${Math.min(100, Math.max(0, props.limit.percent)) - 100}%)`;
   return (
     <div class="plan-limit" classList={{ warn: warns(props.limit) }}>
       <div class="plan-limit-top">
@@ -84,7 +84,7 @@ function LimitRow(props: { limit: PlanLimit; now: number }) {
         aria-valuemax={100}
         aria-valuenow={Math.min(100, props.limit.percent)}
       >
-        <span style={{ width: width() }} />
+        <span style={{ transform: fill() }} />
       </div>
       <Show when={props.limit.resetsAt}>
         {(at) => <span class="plan-limit-reset">Resets {resetText(at(), props.now)}</span>}
