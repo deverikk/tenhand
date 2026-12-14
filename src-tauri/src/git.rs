@@ -6,6 +6,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct GitStatus {
     pub branch: Option<String>,
+    pub commit: Option<String>,
     pub ahead: u32,
     pub behind: u32,
     pub changes: u32,
@@ -44,7 +45,9 @@ fn read(path: &str) -> Option<GitStatus> {
 fn parse(porcelain: &str) -> GitStatus {
     let mut status = GitStatus::default();
     for line in porcelain.lines() {
-        if let Some(head) = line.strip_prefix("# branch.head ") {
+        if let Some(oid) = line.strip_prefix("# branch.oid ") {
+            status.commit = (oid != "(initial)").then(|| oid.chars().take(7).collect());
+        } else if let Some(head) = line.strip_prefix("# branch.head ") {
             status.branch = (head != "(detached)").then(|| head.to_string());
         } else if let Some(counts) = line.strip_prefix("# branch.ab ") {
             for count in counts.split_whitespace() {
@@ -77,6 +80,7 @@ mod tests {
             parse(porcelain),
             GitStatus {
                 branch: Some("feat/finish-toast".into()),
+                commit: Some("4f70644".into()),
                 ahead: 2,
                 behind: 1,
                 changes: 2,
@@ -85,9 +89,15 @@ mod tests {
     }
 
     #[test]
-    fn reports_a_clean_detached_head_without_a_branch() {
-        let status = parse("# branch.oid 4f70644\n# branch.head (detached)\n");
-        assert_eq!(status, GitStatus::default());
+    fn reports_a_clean_detached_head_by_its_commit() {
+        let status = parse("# branch.oid 4f706449c2d1e0\n# branch.head (detached)\n");
+        assert_eq!(
+            status,
+            GitStatus {
+                commit: Some("4f70644".into()),
+                ..GitStatus::default()
+            }
+        );
     }
 
     #[test]

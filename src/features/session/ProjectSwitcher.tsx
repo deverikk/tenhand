@@ -1,7 +1,8 @@
 import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { Skeleton } from "../../ui/Loading";
 import { Spinner } from "../../ui/Spinner";
-import type { Project } from "./projects";
+import type { GitStatus } from "./feature";
+import { gitSummary, type Project } from "./projects";
 import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./ProjectSwitcher.css";
@@ -49,6 +50,8 @@ export function ProjectSwitcher(props: {
   all: boolean;
   sessionCount?: number;
   counting: boolean;
+  git?: GitStatus | null;
+  gitLoading: boolean;
   loose: number;
   liveKeys: Set<string>;
   onPick(choice: ProjectChoice): void;
@@ -166,25 +169,41 @@ export function ProjectSwitcher(props: {
         </Show>
         <span class="project-switch-name">
           <b>{props.all ? "All projects" : props.selected.name}</b>
-          <span>
-            {props.all
-              ? `${props.projects.length} projects · `
-              : props.selected.parent
-                ? `${props.selected.parent} · `
-                : ""}
+          <Show
+            when={props.gitLoading || props.git !== undefined}
+            fallback={
+              <span>
+                {props.all
+                  ? `${props.projects.length} projects · `
+                  : props.selected.parent
+                    ? `${props.selected.parent} · `
+                    : ""}
+                <Show
+                  when={props.sessionCount !== undefined}
+                  fallback={
+                    <Show when={props.counting}>
+                      <Skeleton width="72px" style={{ "margin-top": "5px" }} />
+                    </Show>
+                  }
+                >
+                  {props.sessionCount === 0
+                    ? "No sessions yet"
+                    : `${props.sessionCount} ${props.sessionCount === 1 ? "session" : "sessions"}`}
+                </Show>
+              </span>
+            }
+          >
             <Show
-              when={props.sessionCount !== undefined}
+              when={!props.gitLoading}
               fallback={
                 <Show when={props.counting}>
-                  <Skeleton width="72px" style={{ "margin-top": "5px" }} />
+                  <Skeleton width="96px" style={{ "margin-top": "5px" }} />
                 </Show>
               }
             >
-              {props.sessionCount === 0
-                ? "No sessions yet"
-                : `${props.sessionCount} ${props.sessionCount === 1 ? "session" : "sessions"}`}
+              <GitLine status={props.git ?? null} />
             </Show>
-          </span>
+          </Show>
         </span>
         <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
@@ -279,6 +298,36 @@ function Check(props: { on: boolean }) {
       <svg class="switch-check" viewBox="0 0 16 16" role="img" aria-label="current">
         <path d="M3.5 8.5l3 3 6-7" />
       </svg>
+    </Show>
+  );
+}
+
+function GitLine(props: { status: GitStatus | null }) {
+  return (
+    <Show when={props.status} fallback={<span class="project-git">Not a git folder</span>}>
+      {(status) => {
+        const summary = () => gitSummary(status());
+        return (
+          <span class="project-git" title={summary().title}>
+            <svg class="project-git-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4.5" cy="3.5" r="1.6" />
+              <circle cx="4.5" cy="12.5" r="1.6" />
+              <circle cx="11.5" cy="4.5" r="1.6" />
+              <path d="M4.5 5.1v5.8M11.5 6.1c0 3.4-7 2.4-7 4.8" />
+            </svg>
+            <span class="project-git-branch" classList={{ detached: summary().detached }}>
+              {summary().branch}
+            </span>
+            <Show when={summary().changed}>
+              <span class="project-git-dot" aria-hidden="true" />
+              <span>{summary().changed}</span>
+            </Show>
+            <Show when={summary().sync}>
+              <span>{summary().changed ? `, ${summary().sync}` : summary().sync}</span>
+            </Show>
+          </span>
+        );
+      }}
     </Show>
   );
 }

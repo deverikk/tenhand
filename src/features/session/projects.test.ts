@@ -3,6 +3,7 @@ import type { SessionSummary } from "./history";
 import {
   branchLabel,
   changesLabel,
+  gitSummary,
   groupProjects,
   projectInitials,
   projectKey,
@@ -104,7 +105,22 @@ describe("switcherProjects", () => {
 });
 
 describe("git labels", () => {
-  const status = { branch: "main", ahead: 0, behind: 0, changes: 0 };
+  const status = { branch: "main", commit: "4f70644", ahead: 0, behind: 0, changes: 0 };
+
+  it("says where the project stands in plain words", () => {
+    expect(gitSummary(status)).toMatchObject({ branch: "main", changed: "", sync: "", detached: false });
+    expect(gitSummary({ ...status, changes: 3 }).changed).toBe("3 changed");
+    expect(gitSummary({ ...status, ahead: 2, behind: 1 }).sync).toBe("2 ahead, 1 behind");
+    expect(gitSummary({ ...status, behind: 4 }).sync).toBe("4 behind");
+    expect(gitSummary({ ...status, branch: null })).toMatchObject({ branch: "Detached at 4f70644", detached: true });
+  });
+
+  it("keeps git terms for the tooltip", () => {
+    expect(gitSummary({ ...status, changes: 1, ahead: 2 }).title).toBe(
+      "Branch main · 1 uncommitted file · 2 commits ahead of upstream",
+    );
+    expect(gitSummary({ ...status, branch: null }).title).toBe("Detached HEAD · No uncommitted changes");
+  });
 
   it("shows the branch with how far it is ahead and behind", () => {
     expect(branchLabel(status)).toBe("main");
