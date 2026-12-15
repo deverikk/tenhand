@@ -1,6 +1,6 @@
 import { createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
-import { clock, copiedText, failureText, seconds, type SetupChoice, type WorktreeSetup } from "./setup";
+import { busyText, clock, copiedText, failureText, seconds, type SetupChoice, type WorktreeSetup } from "./setup";
 import "./SetupCard.css";
 
 const Check = () => (
@@ -70,6 +70,29 @@ export function SetupCard(props: { setup: WorktreeSetup; onChoice: (choice: Setu
                 </div>
               </Show>
             )}
+          </Show>
+          <Show when={setup().copied}>
+            <Show
+              when={setup().port}
+              fallback={
+                <div class="setup-row">
+                  <Spinner />
+                  <span>Picking a port</span>
+                </div>
+              }
+            >
+              {(port) => (
+                <div class="setup-row">
+                  <Show when={port().number} fallback={<span class="setup-diamond" aria-hidden="true" />}>
+                    <Check />
+                  </Show>
+                  <Show when={port().number} fallback={<span data-tip={port().error ?? undefined}>No free port</span>}>
+                    {(number) => <span class="mono">PORT={number()}</span>}
+                  </Show>
+                  <span class="setup-value">{busyText(port().busy)}</span>
+                </div>
+              )}
+            </Show>
           </Show>
           <Show when={setup().script}>
             {(label) => (

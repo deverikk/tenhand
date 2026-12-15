@@ -148,10 +148,16 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const branchName = () => typedBranch() ?? branchFromMessage(draft());
   const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
   const inWorktree = () => !locked() && !!branches() && where() === "worktree";
-  const [madeWorktree, setMadeWorktree] = createSignal<{ path: string; base: string | null } | null>(null);
+  const [madeWorktree, setMadeWorktree] = createSignal<{
+    path: string;
+    base: string | null;
+    port: number | null;
+  } | null>(null);
   const worktree = () => {
     const saved = opened();
-    return madeWorktree() ?? (saved?.worktree ? { path: saved.worktree, base: saved.worktreeBase } : null);
+    return (
+      madeWorktree() ?? (saved?.worktree ? { path: saved.worktree, base: saved.worktreeBase, port: saved.port } : null)
+    );
   };
 
   createEffect(
@@ -378,9 +384,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     const current = mode();
     try {
       const made = newWorktree && (await executeCommand<Worktree>("project.createWorktree", newWorktree));
+      let port: number | null = null;
       if (made) {
-        setMadeWorktree({ path: made.path, base: newWorktree.startFrom });
-        await prepareWorktree(sessionId, newWorktree.repo, made);
+        setMadeWorktree({ path: made.path, base: newWorktree.startFrom, port: null });
+        port = await prepareWorktree(sessionId, newWorktree.repo, made);
+        setMadeWorktree({ path: made.path, base: newWorktree.startFrom, port });
       }
       const worktree = made ? made.path : undefined;
       await executeCommand("session.start", {
@@ -388,6 +396,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         cwd: folder() || null,
         worktree,
         worktreeBase: newWorktree ? newWorktree.startFrom : undefined,
+        port: port ?? undefined,
         prompt: sent,
         resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,

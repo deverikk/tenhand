@@ -92,8 +92,8 @@
   position: relative;
   display: grid;
   grid-template-columns:
-    14px minmax(0, 3fr) minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 1.15fr) minmax(0, 0.55fr)
-    minmax(0, 0.7fr) 26px;
+    14px minmax(0, 3fr) minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 1.15fr) minmax(0, 0.5fr)
+    minmax(0, 0.55fr) minmax(0, 0.7fr) 26px;
   column-gap: 12px;
   align-items: center;
   height: 48px;
@@ -342,4 +342,14 @@
 
 .wt-script .muted {
   color: var(--text-3);
+}
+
+.wt-port {
+  font: 11px var(--font-mono);
+}
+
+.wt-value .wt-in-use {
+  margin-left: auto;
+  color: var(--text-2);
+  font: 11.5px var(--font-sans);
 }

@@ -60,6 +60,14 @@ describe("parseCommand", () => {
     }
   });
 
+  it("accepts a port for the session and refuses one that isn't", () => {
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", port: 5174 };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    for (const port of [0, 70000, 51.5, "5174"]) {
+      assert.throws(() => parseCommand(JSON.stringify({ ...start, port })), /port must be/);
+    }
+  });
+
   it("requires a session id to stop", () => {
     assert.throws(() => parseCommand('{"type":"session.stop"}'), /sessionId must be a non-empty string/);
   });

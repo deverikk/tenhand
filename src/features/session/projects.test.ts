@@ -15,6 +15,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   id,
   title: id,
   worktree: null,
+  port: null,
   folder,
   outcome: null,
   pinned: false,

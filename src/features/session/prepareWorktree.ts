@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { executeCommand } from "../../core";
+import type { AllocatedPort } from "./feature";
 import { runs } from "./runs";
 import { appendLog, scriptLabel, type SetupChoice, type WorktreeSetup } from "./setup";
 import type { Worktree } from "./worktrees";
@@ -8,13 +9,14 @@ const waiting = new Map<string, (choice: SetupChoice) => void>();
 
 export const answerSetup = (sessionId: string, choice: SetupChoice) => waiting.get(sessionId)?.(choice);
 
-export async function prepareWorktree(sessionId: string, repo: string, made: Worktree) {
+export async function prepareWorktree(sessionId: string, repo: string, made: Worktree): Promise<number | null> {
   const edit = (change: (setup: WorktreeSetup) => void) => runs.editSetup(sessionId, change);
   const script = await executeCommand<string | null>("project.readSetupScript", { repo }).catch(() => null);
   runs.startSetup(sessionId, {
     branch: made.branch,
     startedAt: Date.now(),
     copied: null,
+    port: null,
     script: script === null ? null : scriptLabel(script),
     scriptStartedAt: null,
     status: "running",
@@ -32,6 +34,12 @@ export async function prepareWorktree(sessionId: string, repo: string, made: Wor
   );
   edit((setup) => (setup.copied = copied));
 
+  const port = await executeCommand<AllocatedPort>("project.allocatePort").then(
+    (allocated) => ({ number: allocated.port, busy: allocated.busy, error: null }),
+    (error) => ({ number: null, busy: [], error: String(error) }),
+  );
+  edit((setup) => (setup.port = port));
+
   while (script !== null) {
     edit((setup) => {
       Object.assign(setup, { status: "running", scriptStartedAt: Date.now(), code: null, error: null, log: [] });
@@ -41,7 +49,12 @@ export async function prepareWorktree(sessionId: string, repo: string, made: Wor
     let code: number | null = null;
     let error: string | null = null;
     try {
-      code = await executeCommand<number>("project.runSetup", { repo, worktree: made.path, onOutput: output });
+      code = await executeCommand<number>("project.runSetup", {
+        repo,
+        worktree: made.path,
+        port: port.number,
+        onOutput: output,
+      });
     } catch (reason) {
       error = String(reason);
     }
@@ -53,8 +66,9 @@ export async function prepareWorktree(sessionId: string, repo: string, made: Wor
     waiting.delete(sessionId);
     if (choice === "start") {
       edit((setup) => (setup.status = "skipped"));
-      return;
+      return port.number;
     }
   }
   edit((setup) => Object.assign(setup, { status: "ready", endedAt: Date.now() }));
+  return port.number;
 }

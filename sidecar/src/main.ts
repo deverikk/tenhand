@@ -102,6 +102,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
+      ...(command.port && { env: { ...process.env, PORT: String(command.port) } }),
       ...(command.resume ? { resume: sessionId } : { sessionId }),
     };
     run.query = query({ prompt: command.prompt, options });

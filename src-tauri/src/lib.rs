@@ -3,6 +3,7 @@ mod folders;
 mod git;
 mod notifications;
 mod notify;
+mod ports;
 mod projects;
 mod search;
 mod sessions;
@@ -23,6 +24,7 @@ pub fn run() {
         .manage(sidecar::Sidecar::default())
         .manage(tray::Tray::default())
         .manage(notify::Asking::default())
+        .manage(ports::Reserved::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
@@ -62,7 +64,9 @@ pub fn run() {
             setup::read_setup_script,
             setup::edit_setup_script,
             setup::copy_env_files,
-            setup::run_setup
+            setup::run_setup,
+            ports::allocate_port,
+            ports::port_range
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {

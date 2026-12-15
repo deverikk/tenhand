@@ -87,10 +87,11 @@ fn copy_env(repo: &Path, worktree: &Path) -> Result<Vec<String>, String> {
 pub async fn run_setup(
     repo: String,
     worktree: String,
+    port: Option<u16>,
     on_output: Channel<String>,
 ) -> Result<i32, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        run(Path::new(&repo), Path::new(&worktree), |line| {
+        run(Path::new(&repo), Path::new(&worktree), port, |line| {
             let _ = on_output.send(line);
         })
     })
@@ -98,7 +99,12 @@ pub async fn run_setup(
     .map_err(|error| error.to_string())?
 }
 
-fn run(repo: &Path, worktree: &Path, output: impl Fn(String) + Send + Sync) -> Result<i32, String> {
+fn run(
+    repo: &Path,
+    worktree: &Path,
+    port: Option<u16>,
+    output: impl Fn(String) + Send + Sync,
+) -> Result<i32, String> {
     let script = script_path(repo);
     if !script.is_file() {
         return Ok(0);
@@ -119,6 +125,9 @@ fn run(repo: &Path, worktree: &Path, output: impl Fn(String) + Send + Sync) -> R
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(port) = port {
+        command.env("PORT", port.to_string());
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -195,19 +204,22 @@ mod tests {
     fn runs_the_script_in_the_worktree_and_reports_its_exit_code() {
         let root = scratch("run");
         let (repo, wt) = (root.join("repo"), root.join("wt"));
-        assert_eq!(run(&repo, &wt, |_| {}).unwrap(), 0);
+        assert_eq!(run(&repo, &wt, None, |_| {}).unwrap(), 0);
 
         std::fs::create_dir_all(repo.join(".tenhand")).unwrap();
         std::fs::write(
             script_path(&repo),
-            "Write-Output (Split-Path -Leaf (Get-Location))\nWrite-Output (Split-Path -Leaf $env:TENHAND_PROJECT)\nexit 3\n",
+            "Write-Output (Split-Path -Leaf (Get-Location))\nWrite-Output (Split-Path -Leaf $env:TENHAND_PROJECT)\nWrite-Output $env:PORT\nexit 3\n",
         )
         .unwrap();
         let lines = Mutex::new(Vec::new());
-        let code = run(&repo, &wt, |line| lines.lock().unwrap().push(line)).unwrap();
+        let code = run(&repo, &wt, Some(5174), |line| {
+            lines.lock().unwrap().push(line)
+        })
+        .unwrap();
 
         assert_eq!(code, 3);
-        assert_eq!(*lines.lock().unwrap(), ["wt", "repo"]);
+        assert_eq!(*lines.lock().unwrap(), ["wt", "repo", "5174"]);
         std::fs::remove_dir_all(&root).ok();
     }
 }
