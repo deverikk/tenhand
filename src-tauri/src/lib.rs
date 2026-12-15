@@ -39,6 +39,7 @@ pub fn run() {
             sessions::list_sessions,
             search::search_sessions,
             sidecar::start_session,
+            sidecar::save_worktree_session,
             sidecar::open_session,
             sidecar::load_history,
             sidecar::rename_session,

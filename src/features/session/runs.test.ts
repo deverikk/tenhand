@@ -55,6 +55,35 @@ describe("session runs", () => {
     expect(runs.needsYou("b")).toBe(true);
   });
 
+  it("needs you when a worktree's setup fails, until it is answered", () => {
+    const runs = setup();
+    runs.begin("a", "Fix the tray", "C:\\code\\app");
+    runs.begin("b", "Fix the toast", "C:\\code\\app");
+    runs.startSetup("a", {
+      branch: "fix/tray",
+      startedAt: 0,
+      copied: [],
+      port: null,
+      script: "npm ci",
+      scriptStartedAt: 0,
+      status: "running",
+      code: null,
+      error: null,
+      log: [],
+      endedAt: null,
+    });
+    expect(runs.needsYou("a")).toBe(false);
+
+    runs.editSetup("a", (state) => (state.status = "failed"));
+    runs.editSetup("b", (state) => (state.status = "failed"));
+    expect(runs.needsYou("a")).toBe(true);
+    expect(runs.needsYou("b")).toBe(false);
+    expect(runs.waiting()).toBe(1);
+
+    runs.editSetup("a", (state) => (state.status = "skipped"));
+    expect(runs.needsYou("a")).toBe(false);
+  });
+
   it("finishes the run and clears its prompts when it ends", () => {
     const runs = setup();
     runs.begin("a", "Run the tests", null);

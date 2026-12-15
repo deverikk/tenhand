@@ -22,6 +22,7 @@ import {
 } from "./effort";
 import type {
   LoadHistory,
+  SaveWorktreeSession,
   OpenedSession,
   RespondPermission,
   SetEffort,
@@ -383,7 +384,19 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       if (made) {
         const place = { path: made.path, base: newWorktree.startFrom, branch: made.branch };
         setMadeWorktree({ ...place, port: null });
-        port = await prepareWorktree(sessionId, newWorktree.repo, made);
+        port = await prepareWorktree(sessionId, newWorktree.repo, made, (port) =>
+          executeCommand("session.saveWorktree", {
+            sessionId,
+            folder: folder() || null,
+            worktree: made.path,
+            worktreeBase: newWorktree.startFrom,
+            worktreeBranch: made.branch,
+            port,
+            prompt: sent,
+            model: model() ?? undefined,
+            effort: effortLevel(effort()) ?? undefined,
+          } satisfies SaveWorktreeSession),
+        );
         setMadeWorktree({ ...place, port });
       }
       const worktree = made ? made.path : undefined;

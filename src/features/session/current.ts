@@ -30,8 +30,9 @@ export const current = createRoot(() => {
     return shown?.kind === kind ? shown.path : null;
   };
   const show = (next: CurrentSession) => {
+    const fromPage = page() !== null;
     setPage(null);
-    if (next.id !== session().id) setSession(next);
+    if (next.id !== session().id || (fromPage && next.saved && !session().saved)) setSession(next);
   };
   return {
     session,

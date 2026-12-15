@@ -339,7 +339,10 @@ fn free_name(branch: &str, taken: impl Fn(&str) -> bool) -> String {
         .unwrap()
 }
 
+static CREATING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn create(repo: &Path, branch: &str, start_from: &str) -> Result<Worktree, String> {
+    let _one_at_a_time = CREATING.lock().unwrap_or_else(|e| e.into_inner());
     git(repo, &["check-ref-format", "--branch", branch])
         .map_err(|_| format!("{branch} can't be used as a branch name."))?;
     let existing = branches(repo)?.all;
@@ -432,8 +435,14 @@ mod tests {
             git(&repo, args).unwrap();
         }
 
-        let first = create(&repo, "feat/thing", "main").unwrap();
-        let second = create(&repo, "feat/thing", "main").unwrap();
+        let (first, second) = std::thread::scope(|scope| {
+            let a = scope.spawn(|| create(&repo, "feat/thing", "main").unwrap());
+            let b = scope.spawn(|| create(&repo, "feat/thing", "main").unwrap());
+            let mut made = [a.join().unwrap(), b.join().unwrap()];
+            made.sort_by(|x, y| x.branch.cmp(&y.branch));
+            let [first, second] = made;
+            (first, second)
+        });
 
         assert_eq!(first.branch, "feat/thing");
         assert!(Path::new(&first.path).ends_with("repo-wt/thing"));
