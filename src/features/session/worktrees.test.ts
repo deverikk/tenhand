@@ -48,11 +48,17 @@ describe("worktreeTip", () => {
   const path = "C:\\Users\\me\\Documents\\tenhand-wt\\search";
 
   it("names the branch, folder and how far it is from where it started", () => {
-    expect(worktreeTip({ branch: "feat/search", ahead: 2, behind: 0 }, path, "main")).toBe(
+    expect(worktreeTip({ branch: "feat/search", base: "main", ahead: 2, behind: 0 }, path, "main")).toBe(
       "feat/search\n…\\Documents\\tenhand-wt\\search · From main · 2 commits ahead",
     );
-    expect(worktreeTip({ branch: "feat/search", ahead: 0, behind: 3 }, path, "main")).toBe(
+    expect(worktreeTip({ branch: "feat/search", base: "main", ahead: 0, behind: 3 }, path, "main")).toBe(
       "feat/search\n…\\Documents\\tenhand-wt\\search · From main · no commits yet, 3 behind",
+    );
+  });
+
+  it("says what it compares against once the worktree moved to another branch", () => {
+    expect(worktreeTip({ branch: "fix/next", base: "origin/main", ahead: 1, behind: 0 }, path, "feat/search")).toBe(
+      "fix/next\n…\\Documents\\tenhand-wt\\search · Compared to origin/main · 1 commit ahead",
     );
   });
 
@@ -80,6 +86,7 @@ const tree = (over: Partial<ListedWorktree> = {}): ListedWorktree => ({
   branch: "feat/search",
   main: false,
   missing: false,
+  locked: false,
   changed: 0,
   added: 0,
   removed: 0,
@@ -104,6 +111,8 @@ describe("worktree list", () => {
     expect(canCleanUp(tree({ changed: 2 }), false)).toBe(false);
     expect(canCleanUp(tree(), true)).toBe(false);
     expect(canCleanUp(tree({ main: true }), false)).toBe(false);
+    expect(canCleanUp(tree({ locked: true }), false)).toBe(false);
+    expect(canCleanUp(tree({ locked: true, missing: true }), false)).toBe(false);
   });
 
   it("formats folder sizes", () => {

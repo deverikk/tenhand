@@ -39,15 +39,22 @@ pub async fn create_worktree(
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeStatus {
     pub branch: Option<String>,
+    pub base: String,
     pub ahead: u32,
     pub behind: u32,
 }
 
 #[tauri::command]
-pub async fn worktree_status(path: String, base: String) -> Result<Option<WorktreeStatus>, String> {
-    tauri::async_runtime::spawn_blocking(move || status(Path::new(&path), &base).ok())
-        .await
-        .map_err(|error| error.to_string())
+pub async fn worktree_status(
+    path: String,
+    base: String,
+    branch: Option<String>,
+) -> Result<Option<WorktreeStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        status(Path::new(&path), &base, branch.as_deref()).ok()
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -74,6 +81,7 @@ pub struct Listed {
     pub branch: Option<String>,
     pub main: bool,
     pub missing: bool,
+    pub locked: bool,
     pub changed: u32,
     pub added: u32,
     pub removed: u32,
@@ -106,6 +114,22 @@ pub async fn folder_size(path: String) -> Result<u64, String> {
 }
 
 #[tauri::command]
+pub async fn keep_worktree(repo: String, path: String, keep: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || set_kept(Path::new(&repo), &path, keep))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn set_kept(repo: &Path, path: &str, keep: bool) -> Result<(), String> {
+    let args: &[&str] = if keep {
+        &["worktree", "lock", "--reason", "Kept in Tenhand", path]
+    } else {
+        &["worktree", "unlock", path]
+    };
+    git(repo, args).map(drop)
+}
+
+#[tauri::command]
 pub async fn remove_worktree(repo: String, path: String, force: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || remove(Path::new(&repo), &path, force))
         .await
@@ -114,15 +138,16 @@ pub async fn remove_worktree(repo: String, path: String, force: bool) -> Result<
 
 fn list(repo: &Path) -> Result<Vec<Listed>, String> {
     let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
-    let main_branch = entries.first().and_then(|(_, branch)| branch.clone());
+    let main_branch = entries.first().and_then(|(_, branch, _)| branch.clone());
     Ok(entries
         .into_iter()
         .enumerate()
-        .map(|(index, (path, branch))| {
+        .map(|(index, (path, branch, locked))| {
             let dir = Path::new(&path);
             let mut listed = Listed {
                 missing: !dir.is_dir(),
                 main: index == 0,
+                locked,
                 path: path.clone(),
                 branch,
                 changed: 0,
@@ -159,20 +184,23 @@ fn list(repo: &Path) -> Result<Vec<Listed>, String> {
         .collect())
 }
 
-fn parse_worktrees(porcelain: &str) -> Vec<(String, Option<String>)> {
+fn parse_worktrees(porcelain: &str) -> Vec<(String, Option<String>, bool)> {
     porcelain
         .split("\n\n")
         .filter_map(|block| {
             let mut path = None;
             let mut branch = None;
+            let mut locked = false;
             for line in block.lines() {
                 if let Some(rest) = line.strip_prefix("worktree ") {
                     path = Some(rest.replace('/', "\\"));
                 } else if let Some(rest) = line.strip_prefix("branch ") {
                     branch = Some(rest.trim_start_matches("refs/heads/").to_string());
+                } else if line == "locked" || line.starts_with("locked ") {
+                    locked = true;
                 }
             }
-            path.map(|path| (path, branch))
+            path.map(|path| (path, branch, locked))
         })
         .collect()
 }
@@ -221,16 +249,30 @@ fn remove(repo: &Path, path: &str, force: bool) -> Result<(), String> {
     })
 }
 
-fn status(path: &Path, base: &str) -> Result<WorktreeStatus, String> {
+fn status(path: &Path, base: &str, started_on: Option<&str>) -> Result<WorktreeStatus, String> {
     let branch = git(path, &["branch", "--show-current"])?;
+    let moved = started_on.is_some_and(|started| started != branch);
+    let base = match moved.then(|| main_ref(path)).flatten() {
+        Some(main) => main,
+        None => base.to_string(),
+    };
     let range = format!("{base}...HEAD");
     let counts = git(path, &["rev-list", "--left-right", "--count", &range])?;
     let (behind, ahead) = parse_counts(&counts);
     Ok(WorktreeStatus {
         branch: (!branch.is_empty()).then_some(branch),
+        base,
         ahead,
         behind,
     })
+}
+
+fn main_ref(path: &Path) -> Option<String> {
+    let porcelain = git(path, &["worktree", "list", "--porcelain"]).ok()?;
+    let (_, main, _) = parse_worktrees(&porcelain).into_iter().next()?;
+    let main = main?;
+    let upstream = format!("{main}@{{upstream}}");
+    Some(git(path, &["rev-parse", "--abbrev-ref", &upstream]).unwrap_or(main))
 }
 
 fn parse_counts(counts: &str) -> (u32, u32) {
@@ -351,12 +393,12 @@ mod tests {
 
     #[test]
     fn reads_worktrees_and_their_branches() {
-        let porcelain = "worktree C:/work/app\nHEAD 1\nbranch refs/heads/main\n\nworktree C:/work/app-wt/x\nHEAD 2\ndetached";
+        let porcelain = "worktree C:/work/app\nHEAD 1\nbranch refs/heads/main\n\nworktree C:/work/app-wt/x\nHEAD 2\ndetached\nlocked Kept in Tenhand";
         assert_eq!(
             parse_worktrees(porcelain),
             vec![
-                (r"C:\work\app".to_string(), Some("main".to_string())),
-                (r"C:\work\app-wt\x".to_string(), None)
+                (r"C:\work\app".to_string(), Some("main".to_string()), false),
+                (r"C:\work\app-wt\x".to_string(), None, true)
             ]
         );
     }
@@ -418,13 +460,26 @@ mod tests {
         assert_eq!(listed[1].branch.as_deref(), Some("feat/thing"));
         assert_eq!((listed[1].ahead, listed[1].changed), (1, 1));
         assert_eq!(
-            status(Path::new(&first.path), "main").unwrap(),
+            status(Path::new(&first.path), "main", Some("feat/thing")).unwrap(),
             WorktreeStatus {
                 branch: Some("feat/thing".into()),
+                base: "main".into(),
                 ahead: 1,
                 behind: 0
             }
         );
+        git(Path::new(&second.path), &["switch", "-q", "-c", "fix/next"]).unwrap();
+        assert_eq!(
+            status(Path::new(&second.path), "feat/thing", Some("feat/thing-2"))
+                .unwrap()
+                .base,
+            "main"
+        );
+
+        set_kept(&repo, &listed[1].path, true).unwrap();
+        assert!(list(&repo).unwrap()[1].locked);
+        set_kept(&repo, &listed[1].path, false).unwrap();
+        assert!(!list(&repo).unwrap()[1].locked);
         assert!(remove(&repo, &listed[0].path, false).is_err());
         assert!(remove(&repo, &listed[1].path, false).is_err());
         remove(&repo, &listed[1].path, true).unwrap();

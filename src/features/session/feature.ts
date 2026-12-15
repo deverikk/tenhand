@@ -41,6 +41,7 @@ export interface StartSession {
   cwd: string | null;
   worktree?: string;
   worktreeBase?: string;
+  worktreeBranch?: string;
   port?: number;
   prompt: string;
   resume: boolean;
@@ -66,6 +67,7 @@ export interface OpenedSession {
   worktree: string | null;
   worktreeBase: string | null;
   worktreeGone: boolean;
+  worktreeBranch: string | null;
   port: number | null;
   model: string | null;
   effort: EffortLevel | null;
@@ -283,8 +285,14 @@ export const sessionFeature: Feature = {
       id: "project.worktreeStatus",
       title: "Read how far a worktree is from its base",
       category: "Project",
-      run: ({ path, base }: { path: string; base: string }) =>
-        invoke<WorktreeStatus | null>("worktree_status", { path, base }),
+      run: (args: { path: string; base: string; branch: string | null }) =>
+        invoke<WorktreeStatus | null>("worktree_status", args),
+    });
+    ctx.registerCommand({
+      id: "project.keepWorktree",
+      title: "Keep a worktree out of clean-ups",
+      category: "Project",
+      run: (args: { repo: string; path: string; keep: boolean }) => invoke("keep_worktree", args),
     });
     ctx.registerCommand({
       id: "project.openTerminal",

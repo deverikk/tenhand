@@ -66,6 +66,7 @@ export function shortPath(path: string, parts = 3): string {
 
 export interface WorktreeStatus {
   branch: string | null;
+  base: string;
   ahead: number;
   behind: number;
 }
@@ -77,7 +78,8 @@ export function worktreeTip(status: WorktreeStatus | null, path: string, base: s
   if (!status || !base) return `${branch}\n${shortPath(path)}`;
   const parts = [status.ahead ? `${commits(status.ahead)} ahead` : "no commits yet"];
   if (status.behind) parts.push(`${status.behind} behind`);
-  return `${branch}\n${shortPath(path)} · From ${base} · ${parts.join(", ")}`;
+  const against = status.base === base ? `From ${base}` : `Compared to ${status.base}`;
+  return `${branch}\n${shortPath(path)} · ${against} · ${parts.join(", ")}`;
 }
 
 export function continuationPrompt(
@@ -96,6 +98,7 @@ export interface ListedWorktree {
   branch: string | null;
   main: boolean;
   missing: boolean;
+  locked: boolean;
   changed: number;
   added: number;
   removed: number;
@@ -115,7 +118,7 @@ export function comparedText(tree: ListedWorktree): string {
 }
 
 export const canCleanUp = (tree: ListedWorktree, busy: boolean) =>
-  !tree.main && !busy && (tree.missing || (tree.changed === 0 && tree.ahead === 0));
+  !tree.main && !tree.locked && !busy && (tree.missing || (tree.changed === 0 && tree.ahead === 0));
 
 export function formatSize(bytes: number): string {
   const units = ["bytes", "KB", "MB", "GB", "TB"];
