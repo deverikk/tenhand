@@ -1,3 +1,4 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { createResource, createSignal, onCleanup, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { sessionTitle, type SessionSummary } from "./history";
@@ -23,7 +24,7 @@ const icon = (d: string) => (
 export function SessionHeader(props: {
   sessionId: string;
   fallbackTitle: string;
-  worktree: { path: string; base: string | null };
+  worktree: { path: string; base: string | null; port: number | null };
   onError(message: string): void;
   onContinue(from: { title: string; branch: string }): void;
 }) {
@@ -114,6 +115,19 @@ export function SessionHeader(props: {
         <BranchIcon />
         <b>{branch()}</b>
       </button>
+      <Show when={props.worktree.port}>
+        {(port) => (
+          <button
+            type="button"
+            class="header-chip"
+            aria-label={`Open localhost:${port()}`}
+            data-tip={`Open localhost:${port()}`}
+            onClick={() => void openUrl(`http://localhost:${port()}`).catch(fail("open the browser"))}
+          >
+            <b>{port()}</b>
+          </button>
+        )}
+      </Show>
       <Show when={menuAt()}>
         {(at) => (
           <SessionMenu

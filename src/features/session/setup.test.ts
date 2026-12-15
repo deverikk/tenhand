@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendLog, clock, copiedText, failureText, scriptLabel, seconds, type WorktreeSetup } from "./setup";
+import { appendLog, busyText, clock, copiedText, failureText, scriptLabel, seconds, type WorktreeSetup } from "./setup";
 
 describe("scriptLabel", () => {
   it("names a one-command script after its command", () => {
@@ -20,6 +20,14 @@ describe("copiedText", () => {
   });
 });
 
+describe("busyText", () => {
+  it("names the ports something else was using", () => {
+    expect(busyText([])).toBe("");
+    expect(busyText([5174])).toBe("5174 was busy");
+    expect(busyText([5174, 5175, 5177])).toBe("5174, 5175 and 5177 were busy");
+  });
+});
+
 describe("durations", () => {
   it("shows seconds, then minutes", () => {
     expect(seconds(52_400)).toBe("52 s");
@@ -37,6 +45,7 @@ describe("failureText", () => {
     branch: "feat/x",
     startedAt: 0,
     copied: [],
+    port: null,
     script: "npm ci",
     scriptStartedAt: 1_000,
     status: "failed",

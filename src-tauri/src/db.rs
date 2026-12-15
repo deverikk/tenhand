@@ -98,6 +98,7 @@ const MIGRATIONS: &[&str] = &[
 ",
     "ALTER TABLE sessions ADD COLUMN worktree TEXT;",
     "ALTER TABLE sessions ADD COLUMN worktree_base TEXT;",
+    "ALTER TABLE sessions ADD COLUMN port INTEGER;",
 ];
 
 pub struct Database(Mutex<Connection>);

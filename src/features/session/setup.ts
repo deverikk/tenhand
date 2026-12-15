@@ -5,6 +5,7 @@ export interface WorktreeSetup {
   branch: string;
   startedAt: number;
   copied: string[] | null;
+  port: { number: number | null; busy: number[]; error: string | null } | null;
   script: string | null;
   scriptStartedAt: number | null;
   status: "running" | "failed" | "ready" | "skipped";
@@ -27,6 +28,12 @@ export function scriptLabel(script: string): string {
 export function copiedText(names: string[]): string {
   const list = names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return `Copied ${list}`;
+}
+
+export function busyText(busy: number[]): string {
+  if (!busy.length) return "";
+  const list = busy.length < 2 ? `${busy[0]} was` : `${busy.slice(0, -1).join(", ")} and ${busy.at(-1)} were`;
+  return `${list} busy`;
 }
 
 export function seconds(ms: number): string {

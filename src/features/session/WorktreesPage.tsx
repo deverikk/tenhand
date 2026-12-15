@@ -1,3 +1,4 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { createStore } from "solid-js/store";
 import { events, executeCommand } from "../../core";
@@ -9,6 +10,7 @@ import { timeAgo, type SessionSummary } from "./history";
 import { baseName, comparablePath } from "./paths";
 import { runs } from "./runs";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import type { PortRange } from "./feature";
 import { SETUP_SCRIPT } from "./setup";
 import {
   branchName,
@@ -37,6 +39,9 @@ export function WorktreesPage(props: { path: string }) {
     () => props.path,
     (repo) => executeCommand<string | null>("project.readSetupScript", { repo }),
   );
+  const [ports, { refetch: refetchPorts }] = createResource(() =>
+    executeCommand<PortRange>("project.portRange").catch(() => null),
+  );
   const [sizes, setSizes] = createStore<Record<string, number>>({});
   const [menu, setMenu] = createSignal<{ tree: ListedWorktree; at: { x: number; y: number }; trigger: HTMLElement }>();
   const [error, setError] = createSignal("");
@@ -56,6 +61,7 @@ export function WorktreesPage(props: { path: string }) {
     void refetch();
     void refetchSessions();
     void refetchScript();
+    void refetchPorts();
     setNow(Date.now());
   };
   const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -72,6 +78,7 @@ export function WorktreesPage(props: { path: string }) {
     (sessions.latest ?? [])
       .filter((session) => session.worktree && comparablePath(session.worktree) === comparablePath(tree.path))
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const portOf = (tree: ListedWorktree) => (tree.main ? null : (sessionOf(tree)?.port ?? null));
   const busy = (tree: ListedWorktree) => {
     const session = sessionOf(tree);
     return !!session && (runs.running(session.id) || runs.needsYou(session.id));
@@ -140,6 +147,14 @@ export function WorktreesPage(props: { path: string }) {
           label: "Open terminal here",
           run: () => void executeCommand("project.openTerminal", { path: tree.path }).catch(fail("open a terminal")),
         },
+        ...(portOf(tree)
+          ? [
+              {
+                label: `Open localhost:${portOf(tree)}`,
+                run: () => void openUrl(`http://localhost:${portOf(tree)}`).catch(fail("open the browser")),
+              },
+            ]
+          : []),
         {
           label: "Copy path",
           run: () => void navigator.clipboard.writeText(tree.path).catch(fail("copy the path")),
@@ -202,6 +217,7 @@ export function WorktreesPage(props: { path: string }) {
           <span role="columnheader">Session</span>
           <span role="columnheader">Changes</span>
           <span role="columnheader">Compared to {mainBranch()}</span>
+          <span role="columnheader">Port</span>
           <span role="columnheader">Size</span>
           <span role="columnheader">Last active</span>
           <span role="columnheader" />
@@ -271,6 +287,9 @@ export function WorktreesPage(props: { path: string }) {
                 <span role="cell" classList={{ muted: tree.main || tree.missing }}>
                   {comparedText(tree)}
                 </span>
+                <span role="cell" classList={{ muted: !portOf(tree), "wt-port": !!portOf(tree) }}>
+                  {portOf(tree) ?? "—"}
+                </span>
                 <span role="cell" class="muted">
                   {tree.missing ? "—" : tree.path in sizes ? formatSize(sizes[tree.path]) : "…"}
                 </span>
@@ -315,6 +334,20 @@ export function WorktreesPage(props: { path: string }) {
               {(text) => text()}
             </Show>
           </pre>
+        </section>
+        <section class="wt-box">
+          <h3>Ports</h3>
+          <p>Each worktree gets the next free one as PORT.</p>
+          <div class="wt-value">
+            <Show when={ports()} fallback="—">
+              {(range) => (
+                <>
+                  {range().first} – {range().last}
+                  <span class="wt-in-use">{range().inUse} in use</span>
+                </>
+              )}
+            </Show>
+          </div>
         </section>
         <section class="wt-box">
           <h3>Location</h3>

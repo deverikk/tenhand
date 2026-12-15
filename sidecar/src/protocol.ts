@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -29,6 +29,7 @@ export type Command =
       permissionMode?: SessionMode;
       model?: string;
       effort?: EffortLevel;
+      port?: number;
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.history"; sessionId: string; cwd: string }
@@ -159,6 +160,7 @@ export function parseCommand(line: string): Command {
       if (command.permissionMode !== undefined) requireMode(command.permissionMode);
       if (command.model !== undefined) requireString(command, "model");
       if (command.effort !== undefined) requireEffort(command.effort);
+      if (command.port !== undefined) requirePort(command.port);
       return command;
     case "session.setMode":
       requireString(command, "sessionId");
@@ -204,6 +206,12 @@ export function parseCommand(line: string): Command {
 
 function requireMode(mode: unknown) {
   if (!SESSION_MODES.includes(mode as SessionMode)) throw new Error(`mode must be one of ${SESSION_MODES.join(", ")}`);
+}
+
+function requirePort(port: unknown) {
+  if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) {
+    throw new Error("port must be a whole number from 1 to 65535");
+  }
 }
 
 function requireEffort(effort: unknown) {

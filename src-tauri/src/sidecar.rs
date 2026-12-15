@@ -28,7 +28,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 11;
+const PROTOCOL_VERSION: u64 = 12;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -55,6 +55,8 @@ pub enum Command {
         model: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         effort: Option<EffortLevel>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
@@ -129,6 +131,7 @@ pub struct StartRequest {
     cwd: Option<String>,
     worktree: Option<String>,
     worktree_base: Option<String>,
+    port: Option<u16>,
     prompt: String,
     resume: bool,
     permission_mode: Option<SessionMode>,
@@ -330,12 +333,14 @@ pub fn start_session(
     app: AppHandle,
     sidecar: State<'_, Sidecar>,
     database: State<'_, Database>,
+    reserved: State<'_, crate::ports::Reserved>,
 ) -> Result<(), String> {
     let StartRequest {
         session_id,
         cwd,
         worktree,
         worktree_base,
+        port,
         prompt,
         resume,
         permission_mode,
@@ -343,12 +348,13 @@ pub fn start_session(
         effort,
     } = request;
     let folder = cwd.clone();
-    let worktree = worktree.or_else(|| {
-        sessions::saved(&database.lock(), &session_id)
-            .ok()
-            .flatten()
-            .and_then(|saved| saved.worktree)
-    });
+    let earlier = sessions::saved(&database.lock(), &session_id)
+        .ok()
+        .flatten();
+    let (worktree, port) = match worktree {
+        Some(worktree) => (Some(worktree), port),
+        None => earlier.map_or((None, None), |saved| (saved.worktree, saved.port)),
+    };
     let cwd = match worktree.clone().or(cwd) {
         Some(cwd) if !Path::new(&cwd).is_dir() => {
             return Err(format!("The folder {cwd} doesn't exist anymore."));
@@ -375,9 +381,13 @@ pub fn start_session(
             db::now(),
         )?;
         match &worktree {
-            Some(worktree) => {
-                sessions::set_worktree(connection, &session_id, worktree, worktree_base.as_deref())
-            }
+            Some(worktree) => sessions::set_worktree(
+                connection,
+                &session_id,
+                worktree,
+                worktree_base.as_deref(),
+                port,
+            ),
             None => Ok(()),
         }
     });
@@ -389,7 +399,11 @@ pub fn start_session(
         permission_mode,
         model,
         effort,
+        port,
     });
+    if let Some(port) = port {
+        reserved.release(port);
+    }
     if sent.is_err() && saved {
         remember(&database, &session_id, |connection| {
             sessions::ended(connection, &session_id, Some("failed"), db::now()).map(drop)
@@ -409,6 +423,7 @@ pub struct OpenedSession {
     worktree: Option<String>,
     worktree_base: Option<String>,
     worktree_gone: bool,
+    port: Option<u16>,
     model: Option<String>,
     effort: Option<String>,
     outcome: Option<String>,
@@ -437,6 +452,7 @@ pub fn open_session(
             .is_some_and(|path| !std::path::Path::new(path).is_dir()),
         worktree: saved.worktree,
         worktree_base: saved.worktree_base,
+        port: saved.port,
         model: saved.model,
         effort: saved.effort,
         outcome: saved.outcome,
@@ -808,6 +824,7 @@ mod tests {
             permission_mode: None,
             model: None,
             effort: None,
+            port: None,
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
@@ -822,8 +839,10 @@ mod tests {
             permission_mode: Some(SessionMode::AcceptEdits),
             model: Some("sonnet".into()),
             effort: Some(EffortLevel::XHigh),
+            port: Some(5174),
         };
         let planned = serde_json::to_value(&planned).unwrap();
+        assert_eq!(planned["port"], json!(5174));
         assert_eq!(planned["permissionMode"], json!("acceptEdits"));
         assert_eq!(planned["model"], json!("sonnet"));
         assert_eq!(planned["effort"], json!("xhigh"));

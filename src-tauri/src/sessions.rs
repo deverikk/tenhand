@@ -58,12 +58,22 @@ pub fn set_worktree(
     id: &str,
     worktree: &str,
     base: Option<&str>,
+    port: Option<u16>,
 ) -> rusqlite::Result<()> {
     connection.execute(
-        "UPDATE sessions SET worktree = ?2, worktree_base = ?3 WHERE id = ?1 AND worktree IS NULL",
-        params![id, worktree, base],
+        "UPDATE sessions SET worktree = ?2, worktree_base = ?3, port = ?4 WHERE id = ?1 AND worktree IS NULL",
+        params![id, worktree, base, port],
     )?;
     Ok(())
+}
+
+pub fn worktree_ports(connection: &Connection) -> rusqlite::Result<Vec<(u16, String)>> {
+    connection
+        .prepare(
+            "SELECT port, worktree FROM sessions WHERE port IS NOT NULL AND worktree IS NOT NULL",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
 }
 
 const TITLE_LENGTH: usize = 60;
@@ -109,6 +119,7 @@ pub struct Summary {
     pub title: Option<String>,
     pub folder: Option<String>,
     pub worktree: Option<String>,
+    pub port: Option<u16>,
     pub outcome: Option<String>,
     pub pinned: bool,
     pub updated_at: i64,
@@ -122,7 +133,7 @@ pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, Stri
 pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
-            "SELECT id, title, folder, worktree, outcome, pinned, updated_at FROM sessions
+            "SELECT id, title, folder, worktree, port, outcome, pinned, updated_at FROM sessions
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
@@ -132,9 +143,10 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 title: row.get(1)?,
                 folder: row.get(2)?,
                 worktree: row.get(3)?,
-                outcome: row.get(4)?,
-                pinned: row.get(5)?,
-                updated_at: row.get(6)?,
+                port: row.get(4)?,
+                outcome: row.get(5)?,
+                pinned: row.get(6)?,
+                updated_at: row.get(7)?,
             })
         })?
         .collect()
@@ -240,6 +252,7 @@ pub struct Saved {
     pub folder: Option<String>,
     pub worktree: Option<String>,
     pub worktree_base: Option<String>,
+    pub port: Option<u16>,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub outcome: Option<String>,
@@ -249,7 +262,7 @@ pub struct Saved {
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
-            "SELECT folder, worktree, worktree_base, model, effort, outcome, imported
+            "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port
              FROM sessions WHERE id = ?1",
             [id],
             |row| {
@@ -261,6 +274,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     effort: row.get(4)?,
                     outcome: row.get(5)?,
                     imported: row.get(6)?,
+                    port: row.get(7)?,
                 })
             },
         )
@@ -456,12 +470,24 @@ mod tests {
     fn keeps_the_first_worktree_a_session_ran_in() {
         let connection = db::in_memory();
         started(&connection, "s1", Some(r"C:\work"), "Fix it", &OPUS, 100).unwrap();
-        set_worktree(&connection, "s1", r"C:\work-wt\fix-it", Some("main")).unwrap();
-        set_worktree(&connection, "s1", r"C:\elsewhere", None).unwrap();
+        set_worktree(
+            &connection,
+            "s1",
+            r"C:\work-wt\fix-it",
+            Some("main"),
+            Some(5174),
+        )
+        .unwrap();
+        set_worktree(&connection, "s1", r"C:\elsewhere", None, Some(5175)).unwrap();
         let saved = saved(&connection, "s1").unwrap().unwrap();
         assert_eq!(saved.folder.as_deref(), Some(r"C:\work"));
         assert_eq!(saved.worktree.as_deref(), Some(r"C:\work-wt\fix-it"));
         assert_eq!(saved.worktree_base.as_deref(), Some("main"));
+        assert_eq!(saved.port, Some(5174));
+        assert_eq!(
+            worktree_ports(&connection).unwrap(),
+            [(5174, r"C:\work-wt\fix-it".to_string())]
+        );
     }
 
     #[test]
@@ -618,6 +644,7 @@ mod tests {
                 folder: Some(r"C:\work".into()),
                 worktree: None,
                 worktree_base: None,
+                port: None,
                 model: Some("opus".into()),
                 effort: Some("high".into()),
                 outcome: Some("stopped".into()),
@@ -703,6 +730,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: Some(r"C:\work".into()),
                     worktree: None,
+                    port: None,
                     outcome: Some("failed".into()),
                     pinned: false,
                     updated_at: 300,
@@ -712,6 +740,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    port: None,
                     outcome: None,
                     pinned: false,
                     updated_at: 250,
@@ -721,6 +750,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    port: None,
                     outcome: None,
                     pinned: false,
                     updated_at: 200,

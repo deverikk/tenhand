@@ -41,11 +41,23 @@ export interface StartSession {
   cwd: string | null;
   worktree?: string;
   worktreeBase?: string;
+  port?: number;
   prompt: string;
   resume: boolean;
   permissionMode?: SessionMode;
   model?: string;
   effort?: EffortLevel;
+}
+
+export interface AllocatedPort {
+  port: number;
+  busy: number[];
+}
+
+export interface PortRange {
+  first: number;
+  last: number;
+  inUse: number;
 }
 
 export interface OpenedSession {
@@ -54,6 +66,7 @@ export interface OpenedSession {
   worktree: string | null;
   worktreeBase: string | null;
   worktreeGone: boolean;
+  port: number | null;
   model: string | null;
   effort: EffortLevel | null;
   outcome: Outcome | null;
@@ -251,7 +264,20 @@ export const sessionFeature: Feature = {
       id: "project.runSetup",
       title: "Run a project's setup script in a worktree",
       category: "Project",
-      run: (args: { repo: string; worktree: string; onOutput: Channel<string> }) => invoke<number>("run_setup", args),
+      run: (args: { repo: string; worktree: string; port: number | null; onOutput: Channel<string> }) =>
+        invoke<number>("run_setup", args),
+    });
+    ctx.registerCommand({
+      id: "project.allocatePort",
+      title: "Pick a free port for a worktree",
+      category: "Project",
+      run: () => invoke<AllocatedPort>("allocate_port"),
+    });
+    ctx.registerCommand({
+      id: "project.portRange",
+      title: "Read the worktree port range",
+      category: "Project",
+      run: () => invoke<PortRange>("port_range"),
     });
     ctx.registerCommand({
       id: "project.worktreeStatus",
