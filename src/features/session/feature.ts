@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
@@ -228,6 +228,30 @@ export const sessionFeature: Feature = {
       title: "Create a worktree on a new branch",
       category: "Project",
       run: (args: { repo: string; branch: string; startFrom: string }) => invoke<Worktree>("create_worktree", args),
+    });
+    ctx.registerCommand({
+      id: "project.readSetupScript",
+      title: "Read a project's worktree setup script",
+      category: "Project",
+      run: ({ repo }: { repo: string }) => invoke<string | null>("read_setup_script", { repo }),
+    });
+    ctx.registerCommand({
+      id: "project.editSetupScript",
+      title: "Edit a project's worktree setup script",
+      category: "Project",
+      run: ({ repo }: { repo: string }) => invoke("edit_setup_script", { repo }),
+    });
+    ctx.registerCommand({
+      id: "project.copyEnvFiles",
+      title: "Copy a project's .env files into a worktree",
+      category: "Project",
+      run: (args: { repo: string; worktree: string }) => invoke<string[]>("copy_env_files", args),
+    });
+    ctx.registerCommand({
+      id: "project.runSetup",
+      title: "Run a project's setup script in a worktree",
+      category: "Project",
+      run: (args: { repo: string; worktree: string; onOutput: Channel<string> }) => invoke<number>("run_setup", args),
     });
     ctx.registerCommand({
       id: "project.worktreeStatus",

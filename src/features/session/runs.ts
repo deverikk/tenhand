@@ -4,6 +4,7 @@ import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
 import type { PermissionMode, PermissionRequest } from "./protocol";
+import type { WorktreeSetup } from "./setup";
 import { nextUsage, type SessionUsage } from "./usage";
 
 export interface SessionRun {
@@ -18,6 +19,7 @@ export interface SessionRun {
   answering: boolean;
   usage: SessionUsage | null;
   notice: Notice | null;
+  setup: WorktreeSetup | null;
 }
 
 const emptyRun = (): SessionRun => ({
@@ -32,6 +34,7 @@ const emptyRun = (): SessionRun => ({
   answering: false,
   usage: null,
   notice: null,
+  setup: null,
 });
 
 const failure = (message: string): Notice => ({ source: "session", tone: "error", message });
@@ -131,6 +134,10 @@ export function createRuns() {
         finish(run, "failed", message);
         run.notice = failure(message);
       });
+    },
+    startSetup: (id: string, setup: WorktreeSetup) => change(id, (run) => (run.setup = setup)),
+    editSetup(id: string, edit: (setup: WorktreeSetup) => void) {
+      change(id, (run) => run.setup && edit(run.setup));
     },
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
     setStopping: (id: string, stopping: boolean) => change(id, (run) => (run.stopping = stopping)),

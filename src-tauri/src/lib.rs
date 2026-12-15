@@ -6,6 +6,7 @@ mod notify;
 mod projects;
 mod search;
 mod sessions;
+mod setup;
 mod sidecar;
 mod taskbar;
 mod tray;
@@ -57,7 +58,11 @@ pub fn run() {
             worktree::list_worktrees,
             worktree::count_worktrees,
             worktree::folder_size,
-            worktree::remove_worktree
+            worktree::remove_worktree,
+            setup::read_setup_script,
+            setup::edit_setup_script,
+            setup::copy_env_files,
+            setup::run_setup
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {
