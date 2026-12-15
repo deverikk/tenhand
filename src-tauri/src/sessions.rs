@@ -58,11 +58,13 @@ pub fn set_worktree(
     id: &str,
     worktree: &str,
     base: Option<&str>,
+    branch: Option<&str>,
     port: Option<u16>,
 ) -> rusqlite::Result<()> {
     connection.execute(
-        "UPDATE sessions SET worktree = ?2, worktree_base = ?3, port = ?4 WHERE id = ?1 AND worktree IS NULL",
-        params![id, worktree, base, port],
+        "UPDATE sessions SET worktree = ?2, worktree_base = ?3, worktree_branch = ?4, port = ?5
+         WHERE id = ?1 AND worktree IS NULL",
+        params![id, worktree, base, branch, port],
     )?;
     Ok(())
 }
@@ -252,6 +254,7 @@ pub struct Saved {
     pub folder: Option<String>,
     pub worktree: Option<String>,
     pub worktree_base: Option<String>,
+    pub worktree_branch: Option<String>,
     pub port: Option<u16>,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -262,7 +265,8 @@ pub struct Saved {
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
-            "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port
+            "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port,
+                    worktree_branch
              FROM sessions WHERE id = ?1",
             [id],
             |row| {
@@ -275,6 +279,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     outcome: row.get(5)?,
                     imported: row.get(6)?,
                     port: row.get(7)?,
+                    worktree_branch: row.get(8)?,
                 })
             },
         )
@@ -475,15 +480,17 @@ mod tests {
             "s1",
             r"C:\work-wt\fix-it",
             Some("main"),
+            Some("fix/it"),
             Some(5174),
         )
         .unwrap();
-        set_worktree(&connection, "s1", r"C:\elsewhere", None, Some(5175)).unwrap();
+        set_worktree(&connection, "s1", r"C:\elsewhere", None, None, Some(5175)).unwrap();
         let saved = saved(&connection, "s1").unwrap().unwrap();
         assert_eq!(saved.folder.as_deref(), Some(r"C:\work"));
         assert_eq!(saved.worktree.as_deref(), Some(r"C:\work-wt\fix-it"));
         assert_eq!(saved.worktree_base.as_deref(), Some("main"));
         assert_eq!(saved.port, Some(5174));
+        assert_eq!(saved.worktree_branch.as_deref(), Some("fix/it"));
         assert_eq!(
             worktree_ports(&connection).unwrap(),
             [(5174, r"C:\work-wt\fix-it".to_string())]
@@ -644,6 +651,7 @@ mod tests {
                 folder: Some(r"C:\work".into()),
                 worktree: None,
                 worktree_base: None,
+                worktree_branch: None,
                 port: None,
                 model: Some("opus".into()),
                 effort: Some("high".into()),

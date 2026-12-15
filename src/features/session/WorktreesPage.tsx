@@ -120,6 +120,13 @@ export function WorktreesPage(props: { path: string }) {
     });
     if (sure) await removeTrees(chosen);
   };
+  const keep = async (tree: ListedWorktree, kept: boolean) => {
+    setError("");
+    await executeCommand("project.keepWorktree", { repo: props.path, path: tree.path, keep: kept }).catch(
+      fail(kept ? `keep ${branchName(tree)}` : `stop keeping ${branchName(tree)}`),
+    );
+    refresh();
+  };
   const openSession = (tree: ListedWorktree) => {
     const session = sessionOf(tree);
     if (session) current.open(session.id);
@@ -162,12 +169,22 @@ export function WorktreesPage(props: { path: string }) {
       );
     }
     if (!tree.main) {
-      items.push({
-        label: "Remove worktree…",
-        danger: true,
-        disabledReason: busy(tree) ? "Its session is still working" : undefined,
-        run: () => void remove(tree),
-      });
+      items.push(
+        {
+          label: tree.locked ? "Stop keeping" : "Keep worktree",
+          run: () => void keep(tree, !tree.locked),
+        },
+        {
+          label: "Remove worktree…",
+          danger: true,
+          disabledReason: tree.locked
+            ? "It's kept. Stop keeping it first"
+            : busy(tree)
+              ? "Its session is still working"
+              : undefined,
+          run: () => void remove(tree),
+        },
+      );
     }
     return items;
   };
@@ -262,7 +279,10 @@ export function WorktreesPage(props: { path: string }) {
                   <b data-tip-cut data-tip={tree.path}>
                     {branchName(tree)}
                   </b>
-                  <small>{tree.main ? "Main checkout · yours" : (session()?.title ?? "No session")}</small>
+                  <small>
+                    {tree.main ? "Main checkout · yours" : (session()?.title ?? "No session")}
+                    {tree.locked ? " · Kept" : ""}
+                  </small>
                 </span>
                 <span role="cell" classList={{ muted: state() === "none" || state() === "idle" }} data-state={state()}>
                   {

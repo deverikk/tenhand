@@ -61,6 +61,7 @@ pub fn run() {
             worktree::count_worktrees,
             worktree::folder_size,
             worktree::remove_worktree,
+            worktree::keep_worktree,
             setup::read_setup_script,
             setup::edit_setup_script,
             setup::copy_env_files,

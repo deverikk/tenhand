@@ -5,7 +5,7 @@ import { LimitBanner, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
-import { SessionHeader } from "./SessionHeader";
+import { SessionHeader, type WorktreePlace } from "./SessionHeader";
 import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
@@ -148,16 +148,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const branchName = () => typedBranch() ?? branchFromMessage(draft());
   const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
   const inWorktree = () => !locked() && !!branches() && where() === "worktree";
-  const [madeWorktree, setMadeWorktree] = createSignal<{
-    path: string;
-    base: string | null;
-    port: number | null;
-  } | null>(null);
-  const worktree = () => {
+  const [madeWorktree, setMadeWorktree] = createSignal<WorktreePlace | null>(null);
+  const worktree = (): WorktreePlace | null => {
     const saved = opened();
-    return (
-      madeWorktree() ?? (saved?.worktree ? { path: saved.worktree, base: saved.worktreeBase, port: saved.port } : null)
-    );
+    if (madeWorktree() || !saved?.worktree) return madeWorktree();
+    return { path: saved.worktree, base: saved.worktreeBase, branch: saved.worktreeBranch, port: saved.port };
   };
 
   createEffect(
@@ -386,9 +381,10 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       const made = newWorktree && (await executeCommand<Worktree>("project.createWorktree", newWorktree));
       let port: number | null = null;
       if (made) {
-        setMadeWorktree({ path: made.path, base: newWorktree.startFrom, port: null });
+        const place = { path: made.path, base: newWorktree.startFrom, branch: made.branch };
+        setMadeWorktree({ ...place, port: null });
         port = await prepareWorktree(sessionId, newWorktree.repo, made);
-        setMadeWorktree({ path: made.path, base: newWorktree.startFrom, port });
+        setMadeWorktree({ ...place, port });
       }
       const worktree = made ? made.path : undefined;
       await executeCommand("session.start", {
@@ -396,6 +392,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
         cwd: folder() || null,
         worktree,
         worktreeBase: newWorktree ? newWorktree.startFrom : undefined,
+        worktreeBranch: made ? made.branch : undefined,
         port: port ?? undefined,
         prompt: sent,
         resume,

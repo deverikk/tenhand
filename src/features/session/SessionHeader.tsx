@@ -21,10 +21,17 @@ const icon = (d: string) => (
   </svg>
 );
 
+export interface WorktreePlace {
+  path: string;
+  base: string | null;
+  branch: string | null;
+  port: number | null;
+}
+
 export function SessionHeader(props: {
   sessionId: string;
   fallbackTitle: string;
-  worktree: { path: string; base: string | null; port: number | null };
+  worktree: WorktreePlace;
   onError(message: string): void;
   onContinue(from: { title: string; branch: string }): void;
 }) {
@@ -41,7 +48,8 @@ export function SessionHeader(props: {
   );
 
   const [status, { refetch: refetchStatus }] = createResource(
-    () => props.worktree.base && { path: props.worktree.path, base: props.worktree.base },
+    () =>
+      props.worktree.base && { path: props.worktree.path, base: props.worktree.base, branch: props.worktree.branch },
     (args) => executeCommand<WorktreeStatus | null>("project.worktreeStatus", args).catch(() => null),
   );
 
