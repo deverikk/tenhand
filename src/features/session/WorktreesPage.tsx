@@ -9,6 +9,7 @@ import { timeAgo, type SessionSummary } from "./history";
 import { baseName, comparablePath } from "./paths";
 import { runs } from "./runs";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { SETUP_SCRIPT } from "./setup";
 import {
   branchName,
   canCleanUp,
@@ -32,6 +33,10 @@ export function WorktreesPage(props: { path: string }) {
   const [sessions, { refetch: refetchSessions }] = createResource(() =>
     executeCommand<SessionSummary[]>("session.list"),
   );
+  const [script, { refetch: refetchScript }] = createResource(
+    () => props.path,
+    (repo) => executeCommand<string | null>("project.readSetupScript", { repo }),
+  );
   const [sizes, setSizes] = createStore<Record<string, number>>({});
   const [menu, setMenu] = createSignal<{ tree: ListedWorktree; at: { x: number; y: number }; trigger: HTMLElement }>();
   const [error, setError] = createSignal("");
@@ -50,6 +55,7 @@ export function WorktreesPage(props: { path: string }) {
   const refresh = () => {
     void refetch();
     void refetchSessions();
+    void refetchScript();
     setNow(Date.now());
   };
   const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -111,6 +117,11 @@ export function WorktreesPage(props: { path: string }) {
     const session = sessionOf(tree);
     if (session) current.open(session.id);
   };
+  const editScript = () =>
+    void executeCommand("project.editSetupScript", { repo: props.path }).then(
+      () => refetchScript(),
+      fail("open the setup script"),
+    );
   const newWorktree = () => {
     currentProject.set(props.path);
     current.startNew();
@@ -289,6 +300,22 @@ export function WorktreesPage(props: { path: string }) {
       </div>
 
       <div class="wt-boxes">
+        <section class="wt-box">
+          <div class="wt-box-head">
+            <h3>Setup script</h3>
+            <button type="button" class="wt-button quiet" onClick={editScript}>
+              {script.latest == null ? "Add" : "Edit"}
+            </button>
+          </div>
+          <p>Runs in every new worktree, before the agent starts. Your .env files are copied first.</p>
+          <pre class="wt-script">
+            <span class="muted"># {SETUP_SCRIPT}</span>
+            {"\n"}
+            <Show when={script.latest?.trim()} fallback={<span class="muted">Nothing yet</span>}>
+              {(text) => text()}
+            </Show>
+          </pre>
+        </section>
         <section class="wt-box">
           <h3>Location</h3>
           <p>Next to your project, never inside it.</p>

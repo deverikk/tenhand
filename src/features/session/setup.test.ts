@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { appendLog, clock, copiedText, failureText, scriptLabel, seconds, type WorktreeSetup } from "./setup";
+
+describe("scriptLabel", () => {
+  it("names a one-command script after its command", () => {
+    expect(scriptLabel("# Runs in every new worktree\n\nnpm ci\r\n")).toBe("npm ci");
+  });
+
+  it("falls back to a generic name for longer scripts", () => {
+    expect(scriptLabel("npm ci\nnpm run build")).toBe("Setup script");
+    expect(scriptLabel("# only comments")).toBe("Setup script");
+  });
+});
+
+describe("copiedText", () => {
+  it("lists the copied files", () => {
+    expect(copiedText([".env"])).toBe("Copied .env");
+    expect(copiedText([".env", ".env.local"])).toBe("Copied .env and .env.local");
+    expect(copiedText([".env", ".env.local", ".env.test"])).toBe("Copied .env, .env.local and .env.test");
+  });
+});
+
+describe("durations", () => {
+  it("shows seconds, then minutes", () => {
+    expect(seconds(52_400)).toBe("52 s");
+    expect(seconds(64_000)).toBe("1 min 4 s");
+  });
+
+  it("ticks like a clock", () => {
+    expect(clock(41_900)).toBe("0:41");
+    expect(clock(125_000)).toBe("2:05");
+  });
+});
+
+describe("failureText", () => {
+  const failed: WorktreeSetup = {
+    branch: "feat/x",
+    startedAt: 0,
+    copied: [],
+    script: "npm ci",
+    scriptStartedAt: 1_000,
+    status: "failed",
+    code: 1,
+    error: null,
+    log: [],
+    endedAt: 23_000,
+  };
+
+  it("says which command stopped, how and when", () => {
+    expect(failureText(failed)).toBe("npm ci stopped with exit code 1 after 22 s.");
+  });
+
+  it("says when the script couldn't run at all", () => {
+    expect(failureText({ ...failed, code: null, error: "not found" })).toBe(
+      "Couldn't run .tenhand/setup.ps1: not found",
+    );
+  });
+});
+
+describe("appendLog", () => {
+  it("keeps only the latest lines", () => {
+    const full = Array.from({ length: 2000 }, (_, i) => String(i));
+    const next = appendLog(full, "new");
+    expect(next).toHaveLength(2000);
+    expect(next[0]).toBe("1");
+    expect(next.at(-1)).toBe("new");
+  });
+});

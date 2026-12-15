@@ -6,6 +6,8 @@ import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
 import { SessionHeader } from "./SessionHeader";
+import { SetupCard } from "./SetupCard";
+import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { current, type ContinueFrom, type SessionStart } from "./current";
@@ -131,6 +133,10 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const locked = () => saved || hasHistory() || running();
   const folder = () => run()?.folder ?? (saved ? (opened()?.folder ?? "") : folders.folder());
   const sessionPath = () => workingIn() || folder();
+  const settingUp = () => {
+    const status = run()?.setup?.status;
+    return status === "running" || status === "failed";
+  };
 
   const [branches] = createResource(
     () => !locked() && folder(),
@@ -372,7 +378,10 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     const current = mode();
     try {
       const made = newWorktree && (await executeCommand<Worktree>("project.createWorktree", newWorktree));
-      if (made) setMadeWorktree({ path: made.path, base: newWorktree.startFrom });
+      if (made) {
+        setMadeWorktree({ path: made.path, base: newWorktree.startFrom });
+        await prepareWorktree(sessionId, newWorktree.repo, made);
+      }
       const worktree = made ? made.path : undefined;
       await executeCommand("session.start", {
         sessionId,
@@ -419,7 +428,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   };
 
   const stop = async () => {
-    if (!running() || stopping()) return;
+    if (!running() || stopping() || settingUp()) return;
     runs.setStopping(sessionId, true);
     try {
       await executeCommand("session.stop", { sessionId } satisfies StopSession);
@@ -437,7 +446,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       keybinding: "Ctrl+.",
       palette: true,
       icon: StopIcon,
-      enabled: () => running() && !stopping(),
+      enabled: () => running() && !stopping() && !settingUp(),
       run: stop,
     },
     {
@@ -541,6 +550,9 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
           )}
         </Show>
         <div class="column">
+          <Show when={run()?.setup}>
+            {(setup) => <SetupCard setup={setup()} onChoice={(choice) => answerSetup(sessionId, choice)} />}
+          </Show>
           <Show
             when={turns().length}
             fallback={
@@ -635,7 +647,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
             <Composer
               value={draft()}
               busy={running()}
-              stopping={stopping()}
+              stopping={stopping() || settingUp()}
               held={Boolean(plan.blocking())}
               onInput={setDraft}
               onSend={send}
