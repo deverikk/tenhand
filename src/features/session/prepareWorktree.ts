@@ -9,7 +9,12 @@ const waiting = new Map<string, (choice: SetupChoice) => void>();
 
 export const answerSetup = (sessionId: string, choice: SetupChoice) => waiting.get(sessionId)?.(choice);
 
-export async function prepareWorktree(sessionId: string, repo: string, made: Worktree): Promise<number | null> {
+export async function prepareWorktree(
+  sessionId: string,
+  repo: string,
+  made: Worktree,
+  save: (port: number | null) => Promise<unknown>,
+): Promise<number | null> {
   const edit = (change: (setup: WorktreeSetup) => void) => runs.editSetup(sessionId, change);
   const script = await executeCommand<string | null>("project.readSetupScript", { repo }).catch(() => null);
   runs.startSetup(sessionId, {
@@ -39,6 +44,7 @@ export async function prepareWorktree(sessionId: string, repo: string, made: Wor
     (error) => ({ number: null, busy: [], error: String(error) }),
   );
   edit((setup) => (setup.port = port));
+  await save(port.number).catch((error) => edit((setup) => (setup.log = appendLog(setup.log, String(error)))));
 
   while (script !== null) {
     edit((setup) => {

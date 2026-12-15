@@ -357,6 +357,9 @@ pub fn start_session(
         Some(worktree) => (Some(worktree), port),
         None => earlier.map_or((None, None), |saved| (saved.worktree, saved.port)),
     };
+    if let Some(port) = port {
+        reserved.release(port);
+    }
     let cwd = match worktree.clone().or(cwd) {
         Some(cwd) if !Path::new(&cwd).is_dir() => {
             return Err(format!("The folder {cwd} doesn't exist anymore."));
@@ -371,28 +374,19 @@ pub fn start_session(
         effort: saved_effort.as_deref(),
     };
     let saved = remember(&database, &session_id, |connection| {
-        if let Some(folder) = &folder {
-            crate::projects::restore(connection, folder)?;
-        }
-        sessions::started(
+        record_start(
             connection,
-            &session_id,
-            folder.as_deref(),
-            &prompt,
-            &settings,
-            db::now(),
-        )?;
-        match &worktree {
-            Some(worktree) => sessions::set_worktree(
-                connection,
-                &session_id,
-                worktree,
-                worktree_base.as_deref(),
-                worktree_branch.as_deref(),
+            &Record {
+                session_id: &session_id,
+                folder: folder.as_deref(),
+                prompt: &prompt,
+                settings: &settings,
+                worktree: worktree.as_deref(),
+                worktree_base: worktree_base.as_deref(),
+                worktree_branch: worktree_branch.as_deref(),
                 port,
-            ),
-            None => Ok(()),
-        }
+            },
+        )
     });
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
@@ -404,9 +398,6 @@ pub fn start_session(
         effort,
         port,
     });
-    if let Some(port) = port {
-        reserved.release(port);
-    }
     if sent.is_err() && saved {
         remember(&database, &session_id, |connection| {
             sessions::ended(connection, &session_id, Some("failed"), db::now()).map(drop)
@@ -591,6 +582,90 @@ pub fn set_effort(
 }
 
 // The command has reached Claude Code either way; a lost history entry isn't worth failing it for.
+struct Record<'a> {
+    session_id: &'a str,
+    folder: Option<&'a str>,
+    prompt: &'a str,
+    settings: &'a sessions::Settings<'a>,
+    worktree: Option<&'a str>,
+    worktree_base: Option<&'a str>,
+    worktree_branch: Option<&'a str>,
+    port: Option<u16>,
+}
+
+fn record_start(connection: &Connection, record: &Record) -> rusqlite::Result<()> {
+    if let Some(folder) = record.folder {
+        crate::projects::restore(connection, folder)?;
+    }
+    sessions::started(
+        connection,
+        record.session_id,
+        record.folder,
+        record.prompt,
+        record.settings,
+        db::now(),
+    )?;
+    match record.worktree {
+        Some(worktree) => sessions::set_worktree(
+            connection,
+            record.session_id,
+            worktree,
+            record.worktree_base,
+            record.worktree_branch,
+            record.port,
+        ),
+        None => Ok(()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeSession {
+    session_id: String,
+    folder: Option<String>,
+    worktree: String,
+    worktree_base: Option<String>,
+    worktree_branch: Option<String>,
+    port: Option<u16>,
+    prompt: String,
+    model: Option<String>,
+    effort: Option<EffortLevel>,
+}
+
+// Saved during worktree setup, so the session is listed and can be reopened before it starts.
+#[tauri::command(async)]
+pub fn save_worktree_session(
+    request: WorktreeSession,
+    app: AppHandle,
+    database: State<'_, Database>,
+    reserved: State<'_, crate::ports::Reserved>,
+) -> Result<(), String> {
+    let effort = request.effort.map(wire_name);
+    let settings = sessions::Settings {
+        model: request.model.as_deref(),
+        effort: effort.as_deref(),
+    };
+    let result = record_start(
+        &database.lock(),
+        &Record {
+            session_id: &request.session_id,
+            folder: request.folder.as_deref(),
+            prompt: &request.prompt,
+            settings: &settings,
+            worktree: Some(&request.worktree),
+            worktree_base: request.worktree_base.as_deref(),
+            worktree_branch: request.worktree_branch.as_deref(),
+            port: request.port,
+        },
+    );
+    if let Some(port) = request.port {
+        reserved.release(port);
+    }
+    result.map_err(|error| format!("Couldn't save this session: {error}"))?;
+    sessions_changed(&app);
+    Ok(())
+}
+
 fn remember(
     database: &Database,
     session_id: &str,

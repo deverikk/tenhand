@@ -45,8 +45,8 @@ pub fn allocate_port(
     database: State<'_, Database>,
     reserved: State<'_, Reserved>,
 ) -> Result<Allocated, String> {
-    let assigned = assigned(&database)?;
     let mut reserved = reserved.0.lock().unwrap_or_else(|e| e.into_inner());
+    let assigned = assigned(&database)?;
     let allocated = pick(
         |port| assigned.contains(&port) || reserved.contains(&port),
         is_free,

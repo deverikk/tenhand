@@ -58,6 +58,9 @@ export function createRuns() {
     if (last) finishTurn(last, status, detail);
   };
 
+  const needsYou = (run: SessionRun | undefined) =>
+    !!run && (run.permissions.length > 0 || run.setup?.status === "failed");
+
   const isRunning = (id: string) => all[id]?.turns.at(-1)?.status === "running";
 
   function handle(event: ChannelEvent) {
@@ -113,8 +116,8 @@ export function createRuns() {
   return {
     get: (id: string): SessionRun | undefined => all[id],
     running: isRunning,
-    needsYou: (id: string) => (all[id]?.permissions.length ?? 0) > 0,
-    waiting: () => Object.values(all).filter((run) => run.permissions.length > 0).length,
+    needsYou: (id: string) => needsYou(all[id]),
+    waiting: () => Object.values(all).filter(needsYou).length,
     handle,
     begin(id: string, prompt: string, folder: string | null) {
       change(id, (run) => {

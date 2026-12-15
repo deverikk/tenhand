@@ -50,6 +50,18 @@ export interface StartSession {
   effort?: EffortLevel;
 }
 
+export interface SaveWorktreeSession {
+  sessionId: string;
+  folder: string | null;
+  worktree: string;
+  worktreeBase: string;
+  worktreeBranch: string;
+  port: number | null;
+  prompt: string;
+  model?: string;
+  effort?: EffortLevel;
+}
+
 export interface AllocatedPort {
   port: number;
   busy: number[];
@@ -268,6 +280,12 @@ export const sessionFeature: Feature = {
       category: "Project",
       run: (args: { repo: string; worktree: string; port: number | null; onOutput: Channel<string> }) =>
         invoke<number>("run_setup", args),
+    });
+    ctx.registerCommand({
+      id: "session.saveWorktree",
+      title: "Save a session that is getting its worktree ready",
+      category: "Session",
+      run: (request: SaveWorktreeSession) => invoke("save_worktree_session", { request }),
     });
     ctx.registerCommand({
       id: "project.allocatePort",

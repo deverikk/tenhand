@@ -35,9 +35,16 @@ describe("current view", () => {
   it("keeps the session it is showing when opened again", () => {
     current.startNew({ prompt: "Write the docs" });
     const shown = current.session();
-    current.showHome("C:\\code\\Tenhand");
     current.open(shown.id);
     expect(current.session()).toBe(shown);
+  });
+
+  it("reopens a new session as saved after a page, so its first prompt isn't sent again", () => {
+    current.startNew({ prompt: "Write the docs" });
+    const id = current.id();
+    current.showHome("C:\\code\\Tenhand");
+    current.open(id);
+    expect(current.session()).toEqual({ id, saved: true });
     expect(current.home()).toBeNull();
   });
 });
