@@ -176,3 +176,23 @@
   color: var(--syn-comment);
   font-style: italic;
 }
+
+.merge-diff .merge-host .cm-lineNumbers .cm-gutterElement {
+  position: relative;
+  cursor: pointer;
+}
+
+.merge-diff .merge-host .cm-lineNumbers .cm-gutterElement:hover::before {
+  content: "+";
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 12px/1 var(--font-sans);
+}

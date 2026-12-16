@@ -1,24 +1,209 @@
-import { MergeView, unifiedMergeView } from "@codemirror/merge";
+import { getChunks, getOriginalDoc, MergeView, unifiedMergeView } from "@codemirror/merge";
 import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, lineNumbers } from "@codemirror/view";
+import {
+  Compartment,
+  EditorState,
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+  type Extension,
+  type Text,
+} from "@codemirror/state";
+import { Decoration, EditorView, keymap, lineNumbers, WidgetType, type DecorationSet } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
-import { onCleanup, onMount, Show } from "solid-js";
+import { createEffect, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { render } from "solid-js/web";
+import {
+  clampLine,
+  newLineFor,
+  pairedLine,
+  threadKey,
+  threadLine,
+  threadSide,
+  threadVersion,
+  type Chunk,
+  type CommentSide,
+  type CommentTarget,
+  type Thread,
+} from "./comments";
 import type { DiffLayout } from "./review";
 import "./MergeDiff.css";
 
 const COLLAPSE = { margin: 3, minSize: 6 };
 
-function shared(language: Compartment): Extension[] {
+const disposers = new WeakMap<HTMLElement, () => void>();
+
+/** A comment on an unchanged line makes one side taller, so the other side gets an empty block of the same height. */
+class Heights {
+  private sizes = new Map<string, number>();
+  private ghosts = new Map<string, Set<{ dom: HTMLElement; view: EditorView }>>();
+
+  set(key: string, height: number) {
+    if (this.sizes.get(key) === height) return;
+    this.sizes.set(key, height);
+    for (const ghost of this.ghosts.get(key) ?? []) {
+      ghost.dom.style.height = `${height}px`;
+      ghost.view.requestMeasure();
+    }
+  }
+
+  watch(key: string, dom: HTMLElement, view: EditorView) {
+    dom.style.height = `${this.sizes.get(key) ?? 0}px`;
+    const entry = { dom, view };
+    const set = this.ghosts.get(key) ?? new Set();
+    set.add(entry);
+    this.ghosts.set(key, set);
+    return () => set.delete(entry);
+  }
+}
+
+class ThreadWidget extends WidgetType {
+  constructor(
+    readonly thread: Thread,
+    readonly show: (thread: Thread) => JSX.Element,
+    readonly heights: Heights,
+  ) {
+    super();
+  }
+
+  eq(other: ThreadWidget) {
+    return (
+      threadKey(other.thread) === threadKey(this.thread) && threadVersion(other.thread) === threadVersion(this.thread)
+    );
+  }
+
+  toDOM(view: EditorView) {
+    const dom = document.createElement("div");
+    dom.className = "comment-thread";
+    const unrender = render(() => this.show(this.thread), dom);
+    // CodeMirror doesn't see a widget change size, and the merge view lines the sides up from its heights.
+    const resize = new ResizeObserver(() => {
+      view.requestMeasure();
+      this.heights.set(threadKey(this.thread), dom.offsetHeight);
+    });
+    resize.observe(dom);
+    disposers.set(dom, () => {
+      resize.disconnect();
+      unrender();
+    });
+    return dom;
+  }
+
+  destroy(dom: HTMLElement) {
+    disposers.get(dom)?.();
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+class GhostWidget extends WidgetType {
+  constructor(
+    readonly key: string,
+    readonly heights: Heights,
+  ) {
+    super();
+  }
+
+  eq(other: GhostWidget) {
+    return other.key === this.key;
+  }
+
+  toDOM(view: EditorView) {
+    const dom = document.createElement("div");
+    dom.className = "comment-ghost";
+    dom.setAttribute("aria-hidden", "true");
+    disposers.set(dom, this.heights.watch(this.key, dom, view));
+    return dom;
+  }
+
+  destroy(dom: HTMLElement) {
+    disposers.get(dom)?.();
+  }
+}
+
+interface Placed {
+  line: number;
+  thread: Thread;
+  ghost?: boolean;
+}
+
+const setThreads = StateEffect.define<Placed[]>();
+
+function threadField(show: (thread: Thread) => JSX.Element, heights: Heights) {
+  return StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(decorations, tr) {
+      for (const effect of tr.effects) {
+        if (!effect.is(setThreads)) continue;
+        const builder = new RangeSetBuilder<Decoration>();
+        const placed = [...effect.value].sort(
+          (a, b) => a.line - b.line || threadOrder(a.thread) - threadOrder(b.thread),
+        );
+        placed.forEach(({ line, thread, ghost }, index) => {
+          const at = tr.state.doc.line(clampLine(line, tr.state.doc.lines)).to;
+          const widget = ghost ? new GhostWidget(threadKey(thread), heights) : new ThreadWidget(thread, show, heights);
+          builder.add(at, at, Decoration.widget({ widget, block: true, side: 1 + index }));
+        });
+        return builder.finish();
+      }
+      return decorations.map(tr.changes);
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  });
+}
+
+const threadOrder = (thread: Thread) => (thread.kind === "comment" ? thread.comment.id : Number.MAX_SAFE_INTEGER);
+
+function targetFrom(state: EditorState, side: CommentSide, fromLine: number, toLine: number): CommentTarget {
+  const doc = state.doc;
+  const line = clampLine(Math.min(fromLine, toLine), doc.lines);
+  const endLine = clampLine(Math.max(fromLine, toLine), doc.lines);
+  const snippet = doc.sliceString(doc.line(line).from, doc.line(endLine).to);
+  return { side, line, endLine, snippet };
+}
+
+function commenting(side: CommentSide, onStart: (target: CommentTarget) => void): Extension {
   return [
-    EditorState.readOnly.of(true),
-    EditorView.editable.of(false),
-    EditorState.phrases.of({ "$ unchanged lines": "Show $ unchanged lines" }),
-    lineNumbers(),
-    syntaxHighlighting(classHighlighter),
-    language.of([]),
+    lineNumbers({
+      domEventHandlers: {
+        mousedown(view, block, event) {
+          if ((event as MouseEvent).button !== 0) return false;
+          const line = view.state.doc.lineAt(block.from).number;
+          onStart(targetFrom(view.state, side, line, line));
+          return true;
+        },
+      },
+    }),
+    keymap.of([
+      {
+        key: "c",
+        run(view) {
+          const { from, to, empty } = view.state.selection.main;
+          if (empty) return false;
+          const doc = view.state.doc;
+          onStart(targetFrom(view.state, side, doc.lineAt(from).number, doc.lineAt(Math.max(from, to - 1)).number));
+          return true;
+        },
+      },
+    ]),
   ];
+}
+
+function lineChunks(state: EditorState, original: Text): Chunk[] {
+  const doc = state.doc;
+  const lineOf = (text: Text, from: number, to: number) => {
+    const first = text.lineAt(Math.min(from, text.length)).number;
+    const last = to > from ? text.lineAt(Math.min(to - 1, text.length)).number : first - 1;
+    return [first, last] as const;
+  };
+  return (getChunks(state)?.chunks ?? []).map((chunk) => {
+    const [fromA, toA] = lineOf(original, chunk.fromA, chunk.toA);
+    const [fromB, toB] = lineOf(doc, chunk.fromB, chunk.toB);
+    return { fromA, toA, fromB, toB };
+  });
 }
 
 export function MergeDiff(props: {
@@ -28,24 +213,72 @@ export function MergeDiff(props: {
   layout: DiffLayout;
   beforeLabel: string;
   afterLabel: string;
+  threads: Thread[];
+  showThread(thread: Thread): JSX.Element;
+  onComment(target: CommentTarget): void;
 }) {
   let host!: HTMLDivElement;
   const language = new Compartment();
-  let views: EditorView[] = [];
+  // The merge view drops height changes that land while a measure of its own is pending, unless told it must measure.
+  let remeasure = () => {};
+  const heights = new Heights();
+  const threads = threadField((thread) => props.showThread(thread), heights);
+  let views: { view: EditorView; side: CommentSide | "unified" }[] = [];
+  let pairChunks = (): Chunk[] => [];
   let destroy = () => {};
   let gone = false;
+
+  const base = (side: CommentSide) => [
+    // Read-only but still focusable, so a selection can take the comment key.
+    EditorState.readOnly.of(true),
+    EditorState.phrases.of({ "$ unchanged lines": "Show $ unchanged lines" }),
+    commenting(side, (target) => props.onComment(target)),
+    syntaxHighlighting(classHighlighter),
+    language.of([]),
+    threads,
+    EditorView.updateListener.of((update) => {
+      if (update.heightChanged) remeasure();
+    }),
+  ];
+
+  const placeThreads = () => {
+    const chunks = pairChunks();
+    for (const { view, side } of views) {
+      const placed = props.threads.flatMap((thread): Placed[] => {
+        const on = threadSide(thread);
+        const line = threadLine(thread);
+        if (side === "unified") {
+          return [
+            {
+              line: on === "new" ? line : newLineFor(line, lineChunks(view.state, getOriginalDoc(view.state))),
+              thread,
+            },
+          ];
+        }
+        if (on === side) return [{ line, thread }];
+        const paired = pairedLine(line, on, chunks);
+        return paired === null ? [] : [{ line: paired, thread, ghost: true }];
+      });
+      view.dispatch({ effects: setThreads.of(placed) });
+    }
+  };
 
   onMount(() => {
     if (props.layout === "split") {
       const merge = new MergeView({
-        a: { doc: props.before, extensions: [shared(language), EditorView.lineWrapping] },
-        b: { doc: props.after, extensions: [shared(language), EditorView.lineWrapping] },
+        a: { doc: props.before, extensions: [base("old"), EditorView.lineWrapping] },
+        b: { doc: props.after, extensions: [base("new"), EditorView.lineWrapping] },
         parent: host,
         gutter: false,
         highlightChanges: true,
         collapseUnchanged: COLLAPSE,
       });
-      views = [merge.a, merge.b];
+      views = [
+        { view: merge.a, side: "old" },
+        { view: merge.b, side: "new" },
+      ];
+      pairChunks = () => lineChunks(merge.b.state, merge.a.state.doc);
+      remeasure = () => merge.reconfigure({});
       destroy = () => merge.destroy();
     } else {
       const view = new EditorView({
@@ -53,7 +286,7 @@ export function MergeDiff(props: {
         state: EditorState.create({
           doc: props.after,
           extensions: [
-            ...shared(language),
+            base("new"),
             unifiedMergeView({
               original: props.before,
               gutter: false,
@@ -64,16 +297,22 @@ export function MergeDiff(props: {
           ],
         }),
       });
-      views = [view];
+      views = [{ view, side: "unified" }];
       destroy = () => view.destroy();
     }
 
     const description = LanguageDescription.matchFilename(languages, props.path);
     void description?.load().then((support) => {
       if (gone) return;
-      for (const view of views) view.dispatch({ effects: language.reconfigure(support) });
+      for (const { view } of views) view.dispatch({ effects: language.reconfigure(support) });
     });
   });
+
+  createEffect(() => {
+    void props.threads;
+    placeThreads();
+  });
+
   onCleanup(() => {
     gone = true;
     destroy();

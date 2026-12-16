@@ -1,9 +1,29 @@
-import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  type JSX,
+} from "solid-js";
 import { events, executeCommand, storedSettings } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import type { OpenedSession } from "./feature";
 import { MergeDiff } from "./MergeDiff";
+import { CommentCard, CommentComposer, type CommentActions } from "./ReviewComments";
+import {
+  countByFile,
+  threadsFor,
+  type CommentTarget,
+  type NewComment,
+  type ReviewComment,
+  type Thread,
+} from "./comments";
 import { sessionTitle, type SessionSummary } from "./history";
 import {
   binaryLabel,
@@ -60,6 +80,12 @@ const BranchIcon = () => (
 const SearchIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5" />
+  </svg>
+);
+
+const CommentIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11A1.5 1.5 0 0 1 3 9.5z" />
   </svg>
 );
 
@@ -146,6 +172,46 @@ export function ReviewPage(props: { sessionId: string }) {
     removeEventListener("focus", refresh);
   });
 
+  const [comments, { mutate: setComments, refetch: refetchComments }] = createResource(
+    () => props.sessionId,
+    (sessionId) => executeCommand<ReviewComment[]>("review.listComments", { sessionId }),
+  );
+  const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
+  const commentCounts = () => countByFile(comments.latest ?? []);
+  const commentActions: CommentActions = {
+    async add(target, body) {
+      const file = draft()?.file;
+      if (!file) return;
+      const added = await executeCommand<ReviewComment>("review.addComment", {
+        sessionId: props.sessionId,
+        file,
+        ...target,
+        body,
+      } satisfies NewComment);
+      setComments((list) => [...(list ?? []), added]);
+      setDraft(null);
+    },
+    async edit(comment, body) {
+      await executeCommand("review.editComment", { id: comment.id, body });
+      setComments((list) => list?.map((c) => (c.id === comment.id ? { ...c, body: body.trim() } : c)));
+    },
+    async remove(comment) {
+      await executeCommand("review.deleteComment", { id: comment.id }).catch(() => refetchComments());
+      setComments((list) => list?.filter((c) => c.id !== comment.id));
+    },
+    cancelDraft: () => setDraft(null),
+  };
+  const showThread = (thread: Thread) =>
+    thread.kind === "comment" ? (
+      <CommentCard comment={thread.comment} actions={commentActions} />
+    ) : (
+      <CommentComposer
+        action="Add comment"
+        onSave={(body) => commentActions.add(thread.target, body)}
+        onCancel={commentActions.cancelDraft}
+      />
+    );
+
   const narrow = createNarrow();
   const layout = (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
   const [filter, setFilter] = createSignal("");
@@ -211,6 +277,14 @@ export function ReviewPage(props: { sessionId: string }) {
         </span>
         <span class="review-name">{fileName(rowProps.file.path)}</span>
         <span class="review-counts">
+          <Show when={commentCounts().get(rowProps.file.path)}>
+            {(count) => (
+              <span class="review-cc" aria-label={`${count()} ${count() === 1 ? "comment" : "comments"}`}>
+                <CommentIcon />
+                {count()}
+              </span>
+            )}
+          </Show>
           <Show when={!isGenerated(rowProps.file)} fallback={<span class="review-muted">hidden</span>}>
             <Counts file={rowProps.file} />
           </Show>
@@ -342,6 +416,9 @@ export function ReviewPage(props: { sessionId: string }) {
                   afterLabel={changes.latest!.branch ?? "This folder"}
                   viewed={isViewed(file)}
                   onViewed={(on) => markViewed(file, on)}
+                  threads={threadsFor(comments.latest ?? [], file.path, draft())}
+                  showThread={showThread}
+                  onComment={(target) => setDraft({ ...target, file: file.path })}
                 />
               )}
             </Show>
@@ -371,6 +448,9 @@ function FileDiffPane(props: {
   afterLabel: string;
   viewed: boolean;
   onViewed(on: boolean): void;
+  threads: Thread[];
+  showThread(thread: Thread): JSX.Element;
+  onComment(target: CommentTarget): void;
 }) {
   const [showGenerated, setShowGenerated] = createSignal(false);
   const wanted = () => !isGenerated(props.file) || showGenerated();
@@ -472,6 +552,9 @@ function FileDiffPane(props: {
                     layout={layout}
                     beforeLabel={props.beforeLabel}
                     afterLabel={props.afterLabel}
+                    threads={props.threads}
+                    showThread={props.showThread}
+                    onComment={props.onComment}
                   />
                 )}
               </Show>

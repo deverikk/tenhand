@@ -1,0 +1,108 @@
+export type CommentSide = "old" | "new";
+
+export type CommentStatus = "pending" | "sent" | "addressed";
+
+export interface ReviewComment {
+  id: number;
+  sessionId: string;
+  file: string;
+  side: CommentSide;
+  line: number;
+  endLine: number;
+  snippet: string;
+  body: string;
+  status: CommentStatus;
+  createdAt: number;
+}
+
+export interface NewComment {
+  sessionId: string;
+  file: string;
+  side: CommentSide;
+  line: number;
+  endLine: number;
+  snippet: string;
+  body: string;
+}
+
+export interface CommentTarget {
+  side: CommentSide;
+  line: number;
+  endLine: number;
+  snippet: string;
+}
+
+export type Thread = { kind: "comment"; comment: ReviewComment } | { kind: "draft"; target: CommentTarget };
+
+export const lineLabel = (line: number, endLine: number) =>
+  endLine > line ? `on lines ${line}–${endLine}` : `on line ${line}`;
+
+export const STATUS_LABEL: Record<CommentStatus, string> = {
+  pending: "Not sent yet",
+  sent: "With the agent",
+  addressed: "Addressed",
+};
+
+export function countByFile(comments: ReviewComment[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const comment of comments) counts.set(comment.file, (counts.get(comment.file) ?? 0) + 1);
+  return counts;
+}
+
+export function threadsFor(
+  comments: ReviewComment[],
+  file: string,
+  draft: (CommentTarget & { file: string }) | null,
+): Thread[] {
+  const threads: Thread[] = comments
+    .filter((comment) => comment.file === file)
+    .map((comment) => ({ kind: "comment", comment }));
+  if (draft?.file === file) threads.push({ kind: "draft", target: draft });
+  return threads;
+}
+
+export const threadLine = (thread: Thread) =>
+  thread.kind === "comment" ? thread.comment.endLine : thread.target.endLine;
+
+export const threadSide = (thread: Thread) => (thread.kind === "comment" ? thread.comment.side : thread.target.side);
+
+export const threadKey = (thread: Thread) => (thread.kind === "comment" ? `c${thread.comment.id}` : "draft");
+
+export const threadVersion = (thread: Thread) =>
+  thread.kind === "comment" ? `${thread.comment.status}:${thread.comment.body}` : "";
+
+/** A line number from before the file last changed may point past its end. */
+export const clampLine = (line: number, lines: number) => Math.min(Math.max(1, line), Math.max(1, lines));
+
+export interface Chunk {
+  fromA: number;
+  toA: number;
+  fromB: number;
+  toB: number;
+}
+
+/**
+ * Where a line of the old file lands in the new one, for the unified view, which only has the new
+ * file's lines. Lines inside a change land on its last new line.
+ */
+export function newLineFor(oldLine: number, chunks: Chunk[]): number {
+  let shift = 0;
+  for (const chunk of chunks) {
+    if (oldLine < chunk.fromA) break;
+    if (oldLine <= chunk.toA) return Math.max(chunk.fromB, chunk.toB);
+    shift = chunk.toB - chunk.toA;
+  }
+  return oldLine + shift;
+}
+
+/** The same unchanged line on the other side of a split diff, or null when the line is part of a change. */
+export function pairedLine(line: number, side: CommentSide, chunks: Chunk[]): number | null {
+  let shift = 0;
+  for (const chunk of chunks) {
+    const [from, to] = side === "old" ? [chunk.fromA, chunk.toA] : [chunk.fromB, chunk.toB];
+    if (line < from) break;
+    if (line <= to) return null;
+    shift = side === "old" ? chunk.toB - chunk.toA : chunk.toA - chunk.toB;
+  }
+  return line + shift;
+}
