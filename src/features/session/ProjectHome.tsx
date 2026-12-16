@@ -91,6 +91,16 @@ export function ProjectHome(props: { path: string }) {
             </svg>
             Show in Explorer
           </button>
+          <button
+            type="button"
+            class="home-action"
+            onClick={() => void executeCommand("project.showRunning", { path: props.path })}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />
+            </svg>
+            Running now
+          </button>
           <Show when={git()}>
             <button
               type="button"

@@ -9,6 +9,7 @@ import { SessionHeader, type WorktreePlace } from "./SessionHeader";
 import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
+import { RunningPage } from "./RunningPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { current, type ContinueFrom, type SessionStart } from "./current";
 import {
@@ -66,7 +67,15 @@ export function CurrentSession() {
       when={current.home()}
       keyed
       fallback={
-        <Show when={current.worktrees()} keyed fallback={<SessionView />}>
+        <Show
+          when={current.worktrees()}
+          keyed
+          fallback={
+            <Show when={current.running()} keyed fallback={<SessionView />}>
+              {(path) => <RunningPage path={path} />}
+            </Show>
+          }
+        >
           {(path) => <WorktreesPage path={path} />}
         </Show>
       }

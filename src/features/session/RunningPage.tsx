@@ -1,0 +1,338 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { events, executeCommand } from "../../core";
+import { CheckIcon, EmptyState } from "../../ui/EmptyState";
+import { Segmented } from "../../ui/Segmented";
+import { Spinner } from "../../ui/Spinner";
+import { current } from "./current";
+import { activity, askOf, boardOf, boardSummary, shortDuration, type Board } from "./dashboard";
+import type { RespondPermission, StopSession } from "./feature";
+import { sessionTitle, type SessionSummary } from "./history";
+import { baseName, comparablePath } from "./paths";
+import { projectKey } from "./projects";
+import { runs } from "./runs";
+import type { ListedWorktree } from "./worktrees";
+import "./RunningPage.css";
+
+type Filter = "all" | "needs" | "running";
+
+interface Entry {
+  session: SessionSummary;
+  tree: ListedWorktree | undefined;
+  board: Board;
+}
+
+const SECTIONS: { board: Board; title: string }[] = [
+  { board: "needs", title: "Needs you" },
+  { board: "running", title: "Running" },
+  { board: "stopped", title: "Stopped" },
+  { board: "review", title: "Ready to review" },
+];
+
+export function RunningPage(props: { path: string }) {
+  const [sessions, { refetch }] = createResource(() => executeCommand<SessionSummary[]>("session.list"));
+  const [trees, { refetch: refetchTrees }] = createResource(
+    () => props.path,
+    (repo) => executeCommand<ListedWorktree[]>("project.listWorktrees", { repo }).catch(() => []),
+  );
+  const [filter, setFilter] = createSignal<Filter>("all");
+  const [now, setNow] = createSignal(Date.now());
+  const [error, setError] = createSignal("");
+
+  const refresh = () => {
+    void refetch();
+    void refetchTrees();
+    setNow(Date.now());
+  };
+  const timer = setInterval(() => {
+    setNow(Date.now());
+    if (entries().some((entry) => entry.board === "running")) void refetchTrees();
+  }, 15_000);
+  const sub = events.on("sidecar.event", ({ payload: event }) => {
+    if (event.type === "sessions.changed" || event.type === "session.ended") refresh();
+  });
+  addEventListener("focus", refresh);
+  onCleanup(() => {
+    clearInterval(timer);
+    sub.dispose();
+    removeEventListener("focus", refresh);
+  });
+
+  const key = () => projectKey(props.path);
+  const treeOf = (session: SessionSummary) =>
+    session.worktree
+      ? trees.latest?.find((tree) => comparablePath(tree.path) === comparablePath(session.worktree!))
+      : undefined;
+  const entries = (): Entry[] =>
+    (sessions.latest ?? [])
+      .filter((session) => projectKey(session.folder) === key())
+      .flatMap((session) => {
+        const tree = treeOf(session);
+        const board = boardOf(runs.get(session.id), !!tree && (tree.ahead > 0 || tree.changed > 0));
+        return board ? [{ session, tree, board }] : [];
+      });
+  const on = (board: Board) => entries().filter((entry) => entry.board === board);
+  const counts = () => ({
+    needs: on("needs").length,
+    running: on("running").length,
+    stopped: on("stopped").length,
+    review: on("review").length,
+  });
+  const shown = () =>
+    SECTIONS.filter(({ board }) => filter() === "all" || filter() === board).filter(({ board }) => on(board).length);
+
+  const fail = (what: string) => (reason: unknown) => setError(`Couldn't ${what}: ${String(reason)}`);
+  const actions: Actions = {
+    open: (id) => current.open(id),
+    stop(id) {
+      runs.setStopping(id, true);
+      void executeCommand("session.stop", { sessionId: id } satisfies StopSession).catch((reason) => {
+        runs.setStopping(id, false);
+        fail("stop the session")(reason);
+      });
+    },
+    answer(id, decision) {
+      const request = runs.get(id)?.permissions[0];
+      if (!request || runs.get(id)?.answering) return;
+      runs.setAnswering(id, true);
+      void executeCommand("session.respondPermission", {
+        sessionId: id,
+        requestId: request.requestId,
+        decision,
+      } satisfies RespondPermission).catch((reason) => {
+        runs.setAnswering(id, false);
+        fail("send your answer")(reason);
+      });
+    },
+    openPort: (port) => void openUrl(`http://localhost:${port}`).catch(fail("open the browser")),
+  };
+
+  return (
+    <div class="running">
+      <header class="run-head">
+        <div>
+          <div class="run-crumb">{baseName(props.path)}</div>
+          <h1>Running now</h1>
+          <p class="run-sub">{sessions.latest ? boardSummary(counts()) : "Reading sessions…"}</p>
+        </div>
+        <Segmented
+          label="Show"
+          value={filter()}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "needs", label: `Needs you · ${counts().needs}` },
+            { value: "running", label: `Running · ${counts().running}` },
+          ]}
+        />
+      </header>
+
+      <Show when={error()}>
+        <p class="run-error" role="alert">
+          {error()}
+        </p>
+      </Show>
+
+      <Show
+        when={shown().length}
+        fallback={
+          <Show when={sessions.latest}>
+            <EmptyState
+              icon={<CheckIcon />}
+              title={filter() === "all" ? "Nothing running" : "Nothing here"}
+              body="Sessions in this project show up here while they work, wait for you or have work to review."
+            />
+          </Show>
+        }
+      >
+        <div class="run-sections">
+          <For each={shown()}>
+            {(section) => (
+              <section class="run-section" aria-label={section.title}>
+                <h2>
+                  <Show when={section.board === "needs"}>
+                    <span class="run-dot" aria-hidden="true" />
+                  </Show>
+                  {section.title}
+                </h2>
+                <Show
+                  when={section.board === "review"}
+                  fallback={
+                    <div class="run-grid">
+                      <For each={on(section.board)}>
+                        {(entry) => <Tile entry={entry} now={now()} actions={actions} />}
+                      </For>
+                    </div>
+                  }
+                >
+                  <div class="run-list">
+                    <For each={on("review")}>{(entry) => <ReviewRow entry={entry} actions={actions} />}</For>
+                  </div>
+                </Show>
+              </section>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+interface Actions {
+  open(id: string): void;
+  stop(id: string): void;
+  answer(id: string, decision: "allow" | "deny"): void;
+  openPort(port: number): void;
+}
+
+const Diff = (props: { tree: ListedWorktree | undefined }) => (
+  <Show when={props.tree && (props.tree.added || props.tree.removed)}>
+    <span class="run-diff">
+      <span class="run-added">+{props.tree!.added}</span> <span class="run-removed">−{props.tree!.removed}</span>
+    </span>
+  </Show>
+);
+
+function Tile(props: { entry: Entry; now: number; actions: Actions }) {
+  const id = () => props.entry.session.id;
+  const run = () => runs.get(id());
+  const cwd = () => run()?.workingIn || props.entry.session.worktree || props.entry.session.folder || "";
+  const ask = () => (run() ? askOf(run()!, cwd()) : null);
+  const doing = () => (run() ? activity(run()!) : null);
+  const since = () => {
+    const started = run()?.turns.at(-1)?.startedAt;
+    const live = props.entry.board === "running" || props.entry.board === "needs";
+    return shortDuration(props.now - (live && started ? started : props.entry.session.updatedAt));
+  };
+
+  return (
+    <article class="run-tile" classList={{ needs: props.entry.board === "needs" }}>
+      <div class="run-top">
+        <Switch>
+          <Match when={props.entry.board === "needs"}>
+            <span class="run-dot" aria-hidden="true" />
+          </Match>
+          <Match when={props.entry.board === "running"}>
+            <Spinner />
+          </Match>
+          <Match when={props.entry.board === "stopped"}>
+            <span class="run-diamond" aria-hidden="true" />
+          </Match>
+        </Switch>
+        <b data-tip-cut>{sessionTitle(props.entry.session)}</b>
+        <time>{since()}</time>
+      </div>
+      <Show when={props.entry.session.port}>
+        {(port) => (
+          <div class="run-chips">
+            <button
+              type="button"
+              class="run-chip"
+              data-tip={`Open localhost:${port()}`}
+              onClick={() => props.actions.openPort(port())}
+            >
+              {port()}
+            </button>
+          </div>
+        )}
+      </Show>
+      <Switch>
+        <Match when={props.entry.board === "needs" && ask()}>
+          {(shownAsk) => (
+            <>
+              <Show when={shownAsk().preview}>
+                <div class="run-ask" data-tip-cut>
+                  {shownAsk().preview}
+                </div>
+              </Show>
+              <div class="run-foot">
+                <span class="run-asking">{shownAsk().label}</span>
+                <span class="run-gap" />
+                <Show
+                  when={run()?.permissions.length}
+                  fallback={
+                    <button type="button" class="run-button" onClick={() => props.actions.open(id())}>
+                      Open
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="run-button"
+                    disabled={run()?.answering}
+                    onClick={() => props.actions.answer(id(), "deny")}
+                  >
+                    Deny
+                  </button>
+                  <button
+                    type="button"
+                    class="run-button primary"
+                    disabled={run()?.answering}
+                    onClick={() => props.actions.answer(id(), "allow")}
+                  >
+                    Approve
+                  </button>
+                </Show>
+              </div>
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.board === "running"}>
+          <div class="run-now">
+            {doing()?.verb}
+            <Show when={doing()?.detail}>
+              <span class="run-mono" data-tip-cut>
+                {doing()!.detail}
+              </span>
+            </Show>
+          </div>
+          <div class="run-foot">
+            <Diff tree={props.entry.tree} />
+            <span class="run-gap" />
+            <button
+              type="button"
+              class="run-button quiet"
+              disabled={run()?.stopping || run()?.setup?.status === "running"}
+              onClick={() => props.actions.stop(id())}
+            >
+              Stop
+            </button>
+            <button type="button" class="run-button" onClick={() => props.actions.open(id())}>
+              Open
+            </button>
+          </div>
+        </Match>
+        <Match when={props.entry.board === "stopped"}>
+          <div class="run-now failed" data-tip-cut>
+            Stopped: {run()?.turns.at(-1)?.detail || "the reply failed"}
+          </div>
+          <div class="run-foot">
+            <span class="run-gap" />
+            <button type="button" class="run-button" onClick={() => props.actions.open(id())}>
+              Show error
+            </button>
+          </div>
+        </Match>
+      </Switch>
+    </article>
+  );
+}
+
+function ReviewRow(props: { entry: Entry; actions: Actions }) {
+  return (
+    <div class="run-row">
+      <svg class="run-done" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 8.5l3 3 6-7" />
+      </svg>
+      <b data-tip-cut>{sessionTitle(props.entry.session)}</b>
+      <Show when={props.entry.tree?.branch}>
+        <span class="run-mono muted">{props.entry.tree!.branch}</span>
+      </Show>
+      <Diff tree={props.entry.tree} />
+      <span class="run-gap" />
+      <button type="button" class="run-button" onClick={() => props.actions.open(props.entry.session.id)}>
+        Open
+      </button>
+    </div>
+  );
+}

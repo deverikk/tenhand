@@ -22,10 +22,12 @@ export interface CurrentSession {
   continueFrom?: ContinueFrom;
 }
 
+type PageKind = "home" | "worktrees" | "running";
+
 export const current = createRoot(() => {
   const [session, setSession] = createSignal<CurrentSession>({ id: crypto.randomUUID(), saved: false });
-  const [page, setPage] = createSignal<{ kind: "home" | "worktrees"; path: string } | null>(null);
-  const pagePath = (kind: "home" | "worktrees") => {
+  const [page, setPage] = createSignal<{ kind: PageKind; path: string } | null>(null);
+  const pagePath = (kind: PageKind) => {
     const shown = page();
     return shown?.kind === kind ? shown.path : null;
   };
@@ -39,11 +41,13 @@ export const current = createRoot(() => {
     id: () => session().id,
     home: () => pagePath("home"),
     worktrees: () => pagePath("worktrees"),
+    running: () => pagePath("running"),
     onPage: () => page() !== null,
     startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     open: (id: string) => show({ id, saved: true }),
     showHome: (path: string) => void setPage({ kind: "home", path }),
     showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),
+    showRunning: (path: string) => void setPage({ kind: "running", path }),
   };
 });
