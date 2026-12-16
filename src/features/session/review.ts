@@ -120,3 +120,33 @@ export function setViewed(place: string, file: ChangedFile, on: boolean) {
 }
 
 export const fileKey = (file: ChangedFile) => `${file.path}|${file.status}|${file.added}|${file.removed}`;
+
+export type DiffLayout = "split" | "unified";
+
+/** Below this pane width, side-by-side columns get too narrow to read. */
+export const SPLIT_MIN_WIDTH = 1100;
+
+const LARGE_CHANGE = 1500;
+
+export type DiffHold = { kind: "large"; lines: number } | { kind: "whitespace" };
+
+const squeeze = (text: string | null) => (text ?? "").replace(/\s+/g, "");
+
+export function diffHold(file: ChangedFile, versions: FileVersions): DiffHold | null {
+  const lines = (file.added ?? 0) + (file.removed ?? 0);
+  if (lines > LARGE_CHANGE) return { kind: "large", lines };
+  const { before, after } = versions;
+  if (before !== null && after !== null && before !== after && squeeze(before) === squeeze(after))
+    return { kind: "whitespace" };
+  return null;
+}
+
+export const parseReviewSettings = (raw: string | null): { layout: DiffLayout } => {
+  try {
+    const value: unknown = JSON.parse(raw ?? "{}");
+    const layout = (value as { layout?: unknown })?.layout;
+    return { layout: layout === "unified" ? "unified" : "split" };
+  } catch {
+    return { layout: "split" };
+  }
+};

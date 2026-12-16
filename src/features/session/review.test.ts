@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   binaryLabel,
   comparedText,
+  diffHold,
   fileTip,
   groupByFolder,
   isGenerated,
   matchesFilter,
+  parseReviewSettings,
   setViewed,
   totals,
   viewedFiles,
@@ -76,5 +78,23 @@ describe("review", () => {
     setViewed("wt", b, false);
     expect(viewedFiles("wt", [b]).size).toBe(0);
     expect(viewedFiles("other", [a]).size).toBe(0);
+  });
+
+  it("holds back huge changes and changes that only touch whitespace", () => {
+    const text = (before: string | null, after: string | null) => ({ before, after, binary: false, tooBig: false });
+    expect(diffHold(file("schema.sql", { added: 900, removed: 700 }), text("a", "b"))).toEqual({
+      kind: "large",
+      lines: 1600,
+    });
+    expect(diffHold(file("App.tsx"), text("a(b, c)\n", "a(b,\n  c)\n"))).toEqual({ kind: "whitespace" });
+    expect(diffHold(file("App.tsx"), text("a(b)\n", "a(c)\n"))).toBeNull();
+    expect(diffHold(file("new.ts", { status: "A" }), text(null, "  \n"))).toBeNull();
+  });
+
+  it("remembers the diff layout and falls back to split", () => {
+    expect(parseReviewSettings('{"layout":"unified"}')).toEqual({ layout: "unified" });
+    expect(parseReviewSettings('{"layout":"sideways"}')).toEqual({ layout: "split" });
+    expect(parseReviewSettings("not json")).toEqual({ layout: "split" });
+    expect(parseReviewSettings(null)).toEqual({ layout: "split" });
   });
 });
