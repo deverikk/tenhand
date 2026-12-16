@@ -143,7 +143,11 @@ export function WorktreesPage(props: { path: string }) {
 
   const actions = (tree: ListedWorktree): MenuAction[] => {
     const items: MenuAction[] = [];
-    if (sessionOf(tree)) items.push({ label: "Open session", shortcut: "Enter", run: () => openSession(tree) });
+    const session = sessionOf(tree);
+    if (session) {
+      items.push({ label: "Open session", shortcut: "Enter", run: () => openSession(tree) });
+      if (!tree.missing) items.push({ label: "Review changes", run: () => current.showReview(session.id) });
+    }
     if (!tree.missing) {
       items.push(
         {

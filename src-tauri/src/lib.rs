@@ -5,6 +5,7 @@ mod notifications;
 mod notify;
 mod ports;
 mod projects;
+mod review;
 mod search;
 mod sessions;
 mod setup;
@@ -36,6 +37,8 @@ pub fn run() {
             notifications::add_notification,
             notifications::read_notifications,
             projects::remove_project,
+            review::changed_files,
+            review::file_versions,
             sessions::list_sessions,
             search::search_sessions,
             sidecar::start_session,
