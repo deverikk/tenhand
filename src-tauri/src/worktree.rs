@@ -251,11 +251,7 @@ fn remove(repo: &Path, path: &str, force: bool) -> Result<(), String> {
 
 fn status(path: &Path, base: &str, started_on: Option<&str>) -> Result<WorktreeStatus, String> {
     let branch = git(path, &["branch", "--show-current"])?;
-    let moved = started_on.is_some_and(|started| started != branch);
-    let base = match moved.then(|| main_ref(path)).flatten() {
-        Some(main) => main,
-        None => base.to_string(),
-    };
+    let base = compared_to(path, &branch, base, started_on);
     let range = format!("{base}...HEAD");
     let counts = git(path, &["rev-list", "--left-right", "--count", &range])?;
     let (behind, ahead) = parse_counts(&counts);
@@ -265,6 +261,20 @@ fn status(path: &Path, base: &str, started_on: Option<&str>) -> Result<WorktreeS
         ahead,
         behind,
     })
+}
+
+/// A worktree moved to another branch no longer relates to the base it started from.
+pub(crate) fn compared_to(
+    path: &Path,
+    branch: &str,
+    base: &str,
+    started_on: Option<&str>,
+) -> String {
+    let moved = started_on.is_some_and(|started| started != branch);
+    match moved.then(|| main_ref(path)).flatten() {
+        Some(main) => main,
+        None => base.to_string(),
+    }
 }
 
 fn main_ref(path: &Path) -> Option<String> {
@@ -280,7 +290,11 @@ fn parse_counts(counts: &str) -> (u32, u32) {
     (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    git_bytes(dir, args).map(|out| String::from_utf8_lossy(&out).trim().to_string())
+}
+
+pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
@@ -293,7 +307,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|error| format!("Couldn't run git: {error}"))?;
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        Ok(output.stdout)
     } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
     }

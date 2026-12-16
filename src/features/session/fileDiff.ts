@@ -95,3 +95,7 @@ export function fileDiff(request: PermissionRequest): FileDiff | null {
     false,
   );
 }
+
+export function textDiff(before: string | null, after: string | null): FileDiff {
+  return summarize(hunks(before ?? "", after ?? ""), before === null, true);
+}

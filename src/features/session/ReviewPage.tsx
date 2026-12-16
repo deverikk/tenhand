@@ -1,0 +1,418 @@
+import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { events, executeCommand } from "../../core";
+import { CheckIcon, EmptyState } from "../../ui/EmptyState";
+import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
+import { DiffView } from "./DiffView";
+import type { OpenedSession } from "./feature";
+import { textDiff } from "./fileDiff";
+import { sessionTitle, type SessionSummary } from "./history";
+import {
+  binaryLabel,
+  comparedText,
+  fileKey,
+  fileName,
+  filesText,
+  fileTip,
+  folderOf,
+  groupByFolder,
+  isBinary,
+  isGenerated,
+  matchesFilter,
+  setViewed,
+  totals,
+  viewedFiles,
+  type ChangedFile,
+  type Changes,
+  type FileVersions,
+} from "./review";
+import "./ReviewPage.css";
+
+interface Place {
+  path: string;
+  base: string | null;
+  branch: string | null;
+}
+
+const BranchIcon = () => (
+  <svg class="review-chip-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="4.5" cy="3.5" r="1.6" />
+    <circle cx="4.5" cy="12.5" r="1.6" />
+    <circle cx="11.5" cy="4.5" r="1.6" />
+    <path d="M4.5 5.1v5.8M11.5 6.1c0 3.4-7 2.4-7 4.8" />
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5" />
+  </svg>
+);
+
+const Tick = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 8.5l3 3 6-7" />
+  </svg>
+);
+
+const GONE = "This session's worktree folder is gone, so there's nothing to compare.";
+
+function placeOf(opened: OpenedSession): Place {
+  return opened.worktree
+    ? { path: opened.worktree, base: opened.worktreeBase, branch: opened.worktreeBranch }
+    : { path: opened.cwd, base: null, branch: null };
+}
+
+function Counts(props: { file: ChangedFile }) {
+  return (
+    <Show when={!isBinary(props.file)} fallback={<span class="review-muted">{binaryLabel(props.file)}</span>}>
+      <Show when={props.file.added}>
+        <span class="review-added">+{props.file.added}</span>
+      </Show>
+      <Show when={props.file.removed}>
+        <span class="review-removed">−{props.file.removed}</span>
+      </Show>
+    </Show>
+  );
+}
+
+function ViewedBox(props: { on: boolean; label: string; onChange(on: boolean): void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      class="review-viewed"
+      aria-checked={props.on}
+      aria-label={props.label}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onChange(!props.on);
+      }}
+    >
+      <Show when={props.on}>
+        <Tick />
+      </Show>
+    </button>
+  );
+}
+
+export function ReviewPage(props: { sessionId: string }) {
+  const [opened, { refetch: refetchOpened }] = createResource(
+    () => props.sessionId,
+    (sessionId) => executeCommand<OpenedSession>("session.open", { sessionId }),
+  );
+  const [title, { refetch: refetchTitle }] = createResource(
+    () => props.sessionId,
+    async (id) => {
+      const sessions = await executeCommand<SessionSummary[]>("session.list").catch(() => []);
+      const found = sessions.find((session) => session.id === id);
+      return found ? sessionTitle(found) : null;
+    },
+  );
+  const place = createMemo(() => {
+    const session = opened();
+    return session && !session.worktreeGone ? placeOf(session) : null;
+  });
+  const gone = () => opened()?.worktreeGone ?? false;
+  const [changes, { refetch }] = createResource(place, (where) =>
+    executeCommand<Changes>("project.changedFiles", where),
+  );
+
+  const refresh = () => {
+    void refetchTitle();
+    if (!changes.loading) void refetch();
+  };
+  const sub = events.on("sidecar.event", ({ payload: event }) => {
+    if (event.type === "sessions.changed") void refetchTitle();
+    if (event.type === "session.ended" && event.payload.sessionId === props.sessionId) refresh();
+  });
+  addEventListener("focus", refresh);
+  onCleanup(() => {
+    sub.dispose();
+    removeEventListener("focus", refresh);
+  });
+
+  const [filter, setFilter] = createSignal("");
+  const [selected, setSelected] = createSignal<string | null>(null);
+  const [viewedTick, setViewedTick] = createSignal(0);
+
+  const files = () => changes.latest?.files ?? [];
+  const counted = () => files().filter((file) => !isGenerated(file));
+  const generated = () => files().filter(isGenerated);
+  const sum = () => totals(counted());
+  const placeKey = () => place()?.path ?? "";
+  const viewed = createMemo(() => {
+    viewedTick();
+    return viewedFiles(placeKey(), files());
+  });
+  const isViewed = (file: ChangedFile) => viewed().has(fileKey(file));
+  const markViewed = (file: ChangedFile, on: boolean) => {
+    setViewed(placeKey(), file, on);
+    setViewedTick((n) => n + 1);
+  };
+  const viewedCount = () => counted().filter(isViewed).length;
+
+  const shownGroups = () => groupByFolder(counted().filter((file) => matchesFilter(file, filter())));
+  const shownGenerated = () => generated().filter((file) => matchesFilter(file, filter()));
+  const order = () => [...shownGroups().flatMap((group) => group.files), ...shownGenerated()];
+  const current = () => files().find((file) => file.path === selected()) ?? null;
+
+  createEffect(() => {
+    const list = order();
+    if (!list.length) return;
+    if (!list.some((file) => file.path === selected())) setSelected(list[0].path);
+  });
+
+  let list!: HTMLDivElement;
+  const onListKeyDown = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const all = order();
+    const at = all.findIndex((file) => file.path === selected());
+    const next = all[Math.min(all.length - 1, Math.max(0, at + step))];
+    if (!next) return;
+    setSelected(next.path);
+    list.querySelector<HTMLButtonElement>(`[data-file="${CSS.escape(next.path)}"]`)?.focus();
+  };
+
+  const Row = (rowProps: { file: ChangedFile }) => (
+    <div
+      class="review-row"
+      classList={{ current: rowProps.file.path === selected(), generated: isGenerated(rowProps.file) }}
+    >
+      <button
+        type="button"
+        class="review-file"
+        data-file={rowProps.file.path}
+        aria-current={rowProps.file.path === selected() ? "true" : undefined}
+        tabIndex={rowProps.file.path === selected() ? 0 : -1}
+        data-tip={fileTip(rowProps.file)}
+        onClick={() => setSelected(rowProps.file.path)}
+      >
+        <span class={`review-status s-${rowProps.file.status}`} aria-label={fileTip(rowProps.file).split("\n")[1]}>
+          {rowProps.file.status}
+        </span>
+        <span class="review-name">{fileName(rowProps.file.path)}</span>
+        <span class="review-counts">
+          <Show when={!isGenerated(rowProps.file)} fallback={<span class="review-muted">hidden</span>}>
+            <Counts file={rowProps.file} />
+          </Show>
+        </span>
+      </button>
+      <ViewedBox
+        on={isViewed(rowProps.file)}
+        label={`Viewed ${rowProps.file.path}`}
+        onChange={(on) => markViewed(rowProps.file, on)}
+      />
+    </div>
+  );
+
+  return (
+    <section class="review">
+      <header class="review-head">
+        <div class="review-title">
+          <h1 data-tip-cut data-tip={title() ?? undefined}>
+            Review changes
+          </h1>
+          <div class="review-sub">
+            <Show when={changes.latest} fallback={<Skeleton width="260px" />}>
+              {(shown) => (
+                <>
+                  <span class="review-chip" data-tip={title() ?? undefined}>
+                    <BranchIcon />
+                    <b>{shown().branch ?? "Detached"}</b>
+                  </span>
+                  <span>{filesText(counted().length)}</span>
+                  <span class="review-mono">
+                    <span class="review-added">+{sum().added}</span>{" "}
+                    <span class="review-removed">−{sum().removed}</span>
+                  </span>
+                  <span>{comparedText(shown())}</span>
+                </>
+              )}
+            </Show>
+          </div>
+        </div>
+      </header>
+
+      <Switch>
+        <Match when={opened.error || gone() || (changes.error && !changes.latest)}>
+          <div class="review-note">
+            <LoadNote
+              failed
+              title="Couldn't read the changes"
+              body={gone() ? GONE : String(opened.error ?? changes.error)}
+              onRetry={() => void (opened.error ? refetchOpened() : refetch())}
+            />
+          </div>
+        </Match>
+        <Match when={changes.latest && !files().length}>
+          <EmptyState
+            class="review-empty"
+            icon={<CheckIcon />}
+            title="No changes yet"
+            body={`Nothing in this folder differs ${changes.latest?.base ? `from ${changes.latest.base}` : "from the last commit"}.`}
+          />
+        </Match>
+        <Match when={changes.latest}>
+          <div class="review-body">
+            <aside class="review-files" aria-label="Changed files">
+              <label class="review-filter">
+                <SearchIcon />
+                <input
+                  type="text"
+                  placeholder="Filter files"
+                  aria-label="Filter files"
+                  value={filter()}
+                  onInput={(e) => setFilter(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && filter()) {
+                      e.stopPropagation();
+                      setFilter("");
+                    }
+                  }}
+                />
+              </label>
+              <div class="review-list" ref={list} onKeyDown={onListKeyDown}>
+                <For each={shownGroups()}>
+                  {(group) => (
+                    <div role="group" aria-label={group.folder || "Project root"}>
+                      <div class="review-group" data-tip-cut data-tip={group.folder || undefined}>
+                        {group.folder || "/"}
+                      </div>
+                      <For each={group.files}>{(file) => <Row file={file} />}</For>
+                    </div>
+                  )}
+                </For>
+                <Show when={shownGenerated().length}>
+                  <div role="group" aria-label="Generated">
+                    <div class="review-group plain">Generated</div>
+                    <For each={shownGenerated()}>{(file) => <Row file={file} />}</For>
+                  </div>
+                </Show>
+                <Show when={!order().length}>
+                  <p class="review-none">No files match.</p>
+                </Show>
+              </div>
+              <footer class="review-progress">
+                <span>
+                  {viewedCount()} of {counted().length} viewed
+                </span>
+                <span class="review-bar" aria-hidden="true">
+                  <i style={{ width: `${counted().length ? (viewedCount() / counted().length) * 100 : 0}%` }} />
+                </span>
+              </footer>
+            </aside>
+            <Show when={current()} keyed>
+              {(file) => (
+                <FileDiffPane
+                  file={file}
+                  place={place()!}
+                  commit={changes.latest!.commit}
+                  viewed={isViewed(file)}
+                  onViewed={(on) => markViewed(file, on)}
+                />
+              )}
+            </Show>
+          </div>
+        </Match>
+        <Match when={true}>
+          <Busy label="Reading the changes" class="review-loading">
+            <div class="review-body">
+              <div class="review-files skeletons">
+                <For each={[70, 55, 80, 60, 45]}>{(width) => <Skeleton width={`${width}%`} />}</For>
+              </div>
+              <div />
+            </div>
+          </Busy>
+        </Match>
+      </Switch>
+    </section>
+  );
+}
+
+function FileDiffPane(props: {
+  file: ChangedFile;
+  place: Place;
+  commit: string;
+  viewed: boolean;
+  onViewed(on: boolean): void;
+}) {
+  const [showGenerated, setShowGenerated] = createSignal(false);
+  const wanted = () => !isGenerated(props.file) || showGenerated();
+  const [versions, { refetch }] = createResource(
+    () => wanted() && !isBinary(props.file) && { ...props.file, commit: props.commit },
+    (file) =>
+      executeCommand<FileVersions>("project.fileVersions", {
+        path: props.place.path,
+        commit: file.commit,
+        file: file.path,
+        oldFile: file.oldPath,
+        status: file.status,
+      }),
+  );
+  const diff = () => {
+    const text = versions();
+    return text && !text.binary && !text.tooBig ? textDiff(text.before, text.after) : null;
+  };
+  const folder = () => folderOf(props.file.path);
+
+  return (
+    <section class="review-diff" aria-label={`Diff of ${props.file.path}`}>
+      <header class="review-diff-head">
+        <span class="review-path" data-tip-cut data-tip={props.file.path}>
+          <Show when={folder()}>
+            <span>{folder()}/</span>
+          </Show>
+          {fileName(props.file.path)}
+        </span>
+        <span class="review-mono">
+          <Counts file={props.file} />
+        </span>
+        <span class="review-gap" />
+        <label class="review-viewed-label">
+          <ViewedBox on={props.viewed} label="Viewed" onChange={(on) => props.onViewed(on)} />
+          <span aria-hidden="true">Viewed</span>
+        </label>
+      </header>
+      <div class="review-diff-body">
+        <Switch>
+          <Match when={!wanted()}>
+            <div class="review-hold">
+              <span>Generated file. Its diff is hidden to keep the review short.</span>
+              <button type="button" class="review-button" onClick={() => setShowGenerated(true)}>
+                Show diff
+              </button>
+            </div>
+          </Match>
+          <Match when={isBinary(props.file) || versions()?.binary}>
+            <div class="review-hold">
+              <span>This is a {binaryLabel(props.file)} file, so there are no lines to compare.</span>
+            </div>
+          </Match>
+          <Match when={versions()?.tooBig}>
+            <div class="review-hold">
+              <span>This file is too big to show here.</span>
+            </div>
+          </Match>
+          <Match when={versions.error}>
+            <div class="review-note">
+              <LoadNote
+                failed
+                title="Couldn't read this file"
+                body={String(versions.error)}
+                onRetry={() => void refetch()}
+              />
+            </div>
+          </Match>
+          <Match when={diff()}>{(shown) => <DiffView diff={shown()} />}</Match>
+          <Match when={versions.loading}>
+            <Busy label="Reading the file" class="review-hold">
+              <Skeleton width="40%" />
+            </Busy>
+          </Match>
+        </Switch>
+      </div>
+    </section>
+  );
+}

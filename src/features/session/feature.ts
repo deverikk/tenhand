@@ -9,6 +9,7 @@ import { current } from "./current";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
+import type { Changes, FileStatus, FileVersions } from "./review";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -368,6 +369,33 @@ export const sessionFeature: Feature = {
         if (!path) return;
         current.showRunning(path);
         currentProject.set(path);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
+      id: "project.changedFiles",
+      title: "List the files a worktree changed",
+      category: "Project",
+      run: (args: { path: string; base: string | null; branch: string | null }) =>
+        invoke<Changes>("changed_files", args),
+    });
+    ctx.registerCommand({
+      id: "project.fileVersions",
+      title: "Read a changed file before and after",
+      category: "Project",
+      run: (args: { path: string; commit: string; file: string; oldFile: string | null; status: FileStatus }) =>
+        invoke<FileVersions>("file_versions", args),
+    });
+    ctx.registerCommand({
+      id: "session.review",
+      title: "Review changes",
+      category: "Session",
+      palette: true,
+      enabled: () => !!viewing(),
+      run: (args?: { sessionId?: string }) => {
+        const sessionId = args?.sessionId ?? viewing();
+        if (!sessionId) return;
+        current.showReview(sessionId);
         showPane();
       },
     });

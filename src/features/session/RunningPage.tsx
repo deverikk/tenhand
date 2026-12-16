@@ -84,6 +84,7 @@ export function RunningPage(props: { path: string }) {
   const fail = (what: string) => (reason: unknown) => setError(`Couldn't ${what}: ${String(reason)}`);
   const actions: Actions = {
     open: (id) => current.open(id),
+    review: (id) => current.showReview(id),
     stop(id) {
       runs.setStopping(id, true);
       void executeCommand("session.stop", { sessionId: id } satisfies StopSession).catch((reason) => {
@@ -180,6 +181,7 @@ export function RunningPage(props: { path: string }) {
 
 interface Actions {
   open(id: string): void;
+  review(id: string): void;
   stop(id: string): void;
   answer(id: string, decision: "allow" | "deny"): void;
   openPort(port: number): void;
@@ -330,8 +332,8 @@ function ReviewRow(props: { entry: Entry; actions: Actions }) {
       </Show>
       <Diff tree={props.entry.tree} />
       <span class="run-gap" />
-      <button type="button" class="run-button" onClick={() => props.actions.open(props.entry.session.id)}>
-        Open
+      <button type="button" class="run-button" onClick={() => props.actions.review(props.entry.session.id)}>
+        Review
       </button>
     </div>
   );

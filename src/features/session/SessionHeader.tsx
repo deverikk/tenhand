@@ -71,6 +71,11 @@ export function SessionHeader(props: {
 
   const actions = (): MenuAction[] => [
     {
+      label: "Review changes",
+      icon: icon("M2.5 3.5h11v9h-11zM8 3.5v9"),
+      run: () => void executeCommand("session.review", { sessionId: props.sessionId }).catch(fail("open the review")),
+    },
+    {
       label: "Open folder",
       icon: icon(
         "M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z",
