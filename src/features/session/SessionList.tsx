@@ -205,7 +205,8 @@ export function SessionList() {
       const showing = all().some(
         (session) => session.id === current.id() && projectKey(session.folder) === project.key,
       );
-      if (showing || projectKey(current.home() ?? current.worktrees()) === project.key) current.startNew();
+      if (showing || projectKey(current.home() ?? current.worktrees() ?? current.running()) === project.key)
+        current.startNew();
       mutate((list) => list?.filter((session) => projectKey(session.folder) !== project.key));
       currentProject.set("");
       await refetch();

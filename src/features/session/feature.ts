@@ -358,6 +358,20 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "project.showRunning",
+      title: "Show what's running now",
+      category: "Project",
+      palette: true,
+      enabled: () => !!currentProject.folder(),
+      run: (args?: { path?: string }) => {
+        const path = args?.path || currentProject.folder();
+        if (!path) return;
+        current.showRunning(path);
+        currentProject.set(path);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
       id: "project.openHome",
       title: "Open a project's home",
       category: "Project",
@@ -388,6 +402,7 @@ export const sessionFeature: Feature = {
         currentProject.setAll(false);
         currentProject.set(choice.path);
         if (current.worktrees() && choice.path) return current.showWorktrees(choice.path);
+        if (current.running() && choice.path) return current.showRunning(choice.path);
         if (!current.onPage()) return;
         if (choice.path) return executeCommand("project.openHome", { path: choice.path });
         current.startNew();

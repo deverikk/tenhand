@@ -15,6 +15,7 @@ export interface Turn {
   streaming: string;
   status: TurnStatus;
   detail: string;
+  startedAt: number;
 }
 
 type StreamEvent = Extract<SDKMessage, { type: "stream_event" }>["event"];
@@ -33,6 +34,7 @@ export const newTurn = (prompt: string): Turn => ({
   streaming: "",
   status: "running",
   detail: "",
+  startedAt: Date.now(),
 });
 
 const resultText = (content: ToolResultContent) =>
