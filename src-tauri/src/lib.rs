@@ -1,3 +1,4 @@
+mod comments;
 mod db;
 mod folders;
 mod git;
@@ -38,6 +39,10 @@ pub fn run() {
             notifications::read_notifications,
             projects::remove_project,
             review::changed_files,
+            comments::list_review_comments,
+            comments::add_review_comment,
+            comments::edit_review_comment,
+            comments::delete_review_comment,
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,

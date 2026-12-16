@@ -10,6 +10,7 @@ import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { Changes, FileStatus, FileVersions } from "./review";
+import type { NewComment, ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -385,6 +386,30 @@ export const sessionFeature: Feature = {
       category: "Project",
       run: (args: { path: string; commit: string; file: string; oldFile: string | null; status: FileStatus }) =>
         invoke<FileVersions>("file_versions", args),
+    });
+    ctx.registerCommand({
+      id: "review.listComments",
+      title: "List a session's review comments",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => invoke<ReviewComment[]>("list_review_comments", { sessionId }),
+    });
+    ctx.registerCommand({
+      id: "review.addComment",
+      title: "Comment on a line",
+      category: "Session",
+      run: (comment: NewComment) => invoke<ReviewComment>("add_review_comment", { comment }),
+    });
+    ctx.registerCommand({
+      id: "review.editComment",
+      title: "Edit a review comment",
+      category: "Session",
+      run: (args: { id: number; body: string }) => invoke("edit_review_comment", args),
+    });
+    ctx.registerCommand({
+      id: "review.deleteComment",
+      title: "Delete a review comment",
+      category: "Session",
+      run: ({ id }: { id: number }) => invoke("delete_review_comment", { id }),
     });
     ctx.registerCommand({
       id: "session.review",

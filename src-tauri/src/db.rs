@@ -100,6 +100,25 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE sessions ADD COLUMN worktree_base TEXT;",
     "ALTER TABLE sessions ADD COLUMN port INTEGER;",
     "ALTER TABLE sessions ADD COLUMN worktree_branch TEXT;",
+    "
+    CREATE TABLE review_comments (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        file TEXT NOT NULL,
+        side TEXT NOT NULL CHECK (side IN ('old', 'new')),
+        line INTEGER NOT NULL,
+        end_line INTEGER NOT NULL,
+        snippet TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'addressed')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX review_comments_by_session ON review_comments (session_id, file, line);
+    CREATE TRIGGER review_comments_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM review_comments WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
