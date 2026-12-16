@@ -1,14 +1,16 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { events, executeCommand } from "../../core";
+import { events, executeCommand, storedSettings } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
-import { DiffView } from "./DiffView";
 import type { OpenedSession } from "./feature";
-import { textDiff } from "./fileDiff";
+import { MergeDiff } from "./MergeDiff";
 import { sessionTitle, type SessionSummary } from "./history";
 import {
   binaryLabel,
   comparedText,
+  diffHold,
+  parseReviewSettings,
+  SPLIT_MIN_WIDTH,
   fileKey,
   fileName,
   filesText,
@@ -23,9 +25,22 @@ import {
   viewedFiles,
   type ChangedFile,
   type Changes,
+  type DiffLayout,
   type FileVersions,
 } from "./review";
+import { Segmented } from "../../ui/Segmented";
 import "./ReviewPage.css";
+
+const settings = storedSettings("tenhand.review", parseReviewSettings);
+
+function createNarrow() {
+  const query = matchMedia(`(max-width: ${SPLIT_MIN_WIDTH - 1}px)`);
+  const [narrow, setNarrow] = createSignal(query.matches);
+  const update = () => setNarrow(query.matches);
+  query.addEventListener("change", update);
+  onCleanup(() => query.removeEventListener("change", update));
+  return narrow;
+}
 
 interface Place {
   path: string;
@@ -131,6 +146,8 @@ export function ReviewPage(props: { sessionId: string }) {
     removeEventListener("focus", refresh);
   });
 
+  const narrow = createNarrow();
+  const layout = (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
   const [filter, setFilter] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
   const [viewedTick, setViewedTick] = createSignal(0);
@@ -233,6 +250,17 @@ export function ReviewPage(props: { sessionId: string }) {
             </Show>
           </div>
         </div>
+        <Show when={!narrow()}>
+          <Segmented
+            label="Diff layout"
+            value={settings.value().layout}
+            onChange={(next) => settings.update({ layout: next })}
+            options={[
+              { value: "split", label: "Split" },
+              { value: "unified", label: "Unified" },
+            ]}
+          />
+        </Show>
       </header>
 
       <Switch>
@@ -309,6 +337,9 @@ export function ReviewPage(props: { sessionId: string }) {
                   file={file}
                   place={place()!}
                   commit={changes.latest!.commit}
+                  layout={layout()}
+                  beforeLabel={changes.latest!.base ?? "Last commit"}
+                  afterLabel={changes.latest!.branch ?? "This folder"}
                   viewed={isViewed(file)}
                   onViewed={(on) => markViewed(file, on)}
                 />
@@ -335,6 +366,9 @@ function FileDiffPane(props: {
   file: ChangedFile;
   place: Place;
   commit: string;
+  layout: DiffLayout;
+  beforeLabel: string;
+  afterLabel: string;
   viewed: boolean;
   onViewed(on: boolean): void;
 }) {
@@ -351,9 +385,14 @@ function FileDiffPane(props: {
         status: file.status,
       }),
   );
-  const diff = () => {
-    const text = versions();
-    return text && !text.binary && !text.tooBig ? textDiff(text.before, text.after) : null;
+  const [showHeld, setShowHeld] = createSignal(false);
+  const text = () => {
+    const shown = versions();
+    return shown && !shown.binary && !shown.tooBig ? shown : null;
+  };
+  const held = () => {
+    const shown = text();
+    return shown && !showHeld() ? diffHold(props.file, shown) : null;
   };
   const folder = () => folderOf(props.file.path);
 
@@ -405,7 +444,39 @@ function FileDiffPane(props: {
               />
             </div>
           </Match>
-          <Match when={diff()}>{(shown) => <DiffView diff={shown()} />}</Match>
+          <Match when={held()}>
+            {(hold) => (
+              <div class="review-hold">
+                <span>
+                  {(() => {
+                    const shown = hold();
+                    return shown.kind === "large"
+                      ? `${shown.lines.toLocaleString()} lines changed. Big diffs wait for a click so the window stays quick.`
+                      : "Only whitespace changed in this file.";
+                  })()}
+                </span>
+                <button type="button" class="review-button" onClick={() => setShowHeld(true)}>
+                  {hold().kind === "large" ? "Load diff" : "Show"}
+                </button>
+              </div>
+            )}
+          </Match>
+          <Match when={text()} keyed>
+            {(shown) => (
+              <Show when={props.layout} keyed>
+                {(layout) => (
+                  <MergeDiff
+                    path={props.file.path}
+                    before={shown.before ?? ""}
+                    after={shown.after ?? ""}
+                    layout={layout}
+                    beforeLabel={props.beforeLabel}
+                    afterLabel={props.afterLabel}
+                  />
+                )}
+              </Show>
+            )}
+          </Match>
           <Match when={versions.loading}>
             <Busy label="Reading the file" class="review-hold">
               <Skeleton width="40%" />

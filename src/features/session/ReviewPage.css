@@ -316,6 +316,7 @@
 
 .review-diff {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -366,22 +367,7 @@
 
 .review-diff-body {
   min-height: 0;
-  overflow: auto;
-}
-
-.review-diff-body .diff {
-  border: 0;
-  border-radius: 0;
-}
-
-.review-diff-body .diff-stats {
-  display: none;
-}
-
-.review-diff-body .diff-body {
-  max-height: none;
-  overflow: visible;
-  font-size: 11.5px;
+  overflow: hidden;
 }
 
 .review-hold {
