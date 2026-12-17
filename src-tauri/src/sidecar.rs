@@ -86,6 +86,13 @@ pub enum Command {
     ModelsList,
     #[serde(rename = "plan.usage")]
     PlanUsage,
+    #[serde(rename = "commit.draft", rename_all = "camelCase")]
+    CommitDraft {
+        request_id: String,
+        cwd: String,
+        diff: String,
+        recent: Vec<String>,
+    },
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
         session_id: String,

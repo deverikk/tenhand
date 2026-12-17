@@ -20,6 +20,7 @@ import { isSessionMode } from "./modes";
 import { runs } from "./runs";
 import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
+import { CommitDialog } from "./CommitDialog";
 import { CommentCard, CommentComposer, type CommentActions } from "./ReviewComments";
 import {
   commentsMessage,
@@ -327,6 +328,17 @@ export function ReviewPage(props: { sessionId: string }) {
     setViewedTick((n) => n + 1);
   };
   const viewedCount = () => counted().filter(isViewed).length;
+  const [committing, setCommitting] = createSignal(false);
+  const [committed, setCommitted] = createSignal<string | null>(null);
+  let committedTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(committedTimer));
+  const onCommitted = (sha: string) => {
+    setCommitting(false);
+    setCommitted(sha);
+    clearTimeout(committedTimer);
+    committedTimer = setTimeout(() => setCommitted(null), 6000);
+    refresh();
+  };
 
   const shownGroups = () => groupByFolder(counted().filter((file) => matchesFilter(file, filter())));
   const shownGenerated = () => generated().filter((file) => matchesFilter(file, filter()));
@@ -419,6 +431,17 @@ export function ReviewPage(props: { sessionId: string }) {
               </Show>
             </div>
           </div>
+          <Show when={place() && files().length}>
+            <button
+              type="button"
+              class="review-button"
+              disabled={replying()}
+              data-tip={replying() ? "Claude is still replying in this session" : "Ctrl+Enter commits in the dialog"}
+              onClick={() => setCommitting(true)}
+            >
+              Commit…
+            </button>
+          </Show>
           <Show when={unsent().length && !(replying() && withAgent().length)}>
             <button
               type="button"
@@ -454,6 +477,17 @@ export function ReviewPage(props: { sessionId: string }) {
               Stop
             </button>
           </div>
+        </Show>
+        <Show when={committed()}>
+          {(sha) => (
+            <div class="review-banner" role="status">
+              <span class="review-added">✓</span>
+              <span>
+                Committed <code class="review-mono">{sha()}</code>
+                {changes.latest?.branch ? ` to ${changes.latest.branch}` : ""}. Nothing was pushed.
+              </span>
+            </div>
+          )}
         </Show>
         <Show when={sendError()}>
           <div class="review-banner error" role="alert">
@@ -564,6 +598,16 @@ export function ReviewPage(props: { sessionId: string }) {
           </Busy>
         </Match>
       </Switch>
+      <Show when={committing() && place()}>
+        {(where) => (
+          <CommitDialog
+            path={where().path}
+            unviewed={counted().length - viewedCount()}
+            onClose={() => setCommitting(false)}
+            onCommitted={onCommitted}
+          />
+        )}
+      </Show>
     </section>
   );
 }

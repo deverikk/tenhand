@@ -10,6 +10,7 @@ import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { Changes, FileStatus, FileVersions } from "./review";
+import { draftCommitMessage, type Uncommitted } from "./commit";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
@@ -430,6 +431,24 @@ export const sessionFeature: Feature = {
       title: "Edit a review comment",
       category: "Session",
       run: (args: { id: number; body: string }) => invoke("edit_review_comment", args),
+    });
+    ctx.registerCommand({
+      id: "project.uncommittedFiles",
+      title: "List the files a commit would include",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke<Uncommitted>("uncommitted_files", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.draftCommitMessage",
+      title: "Ask Claude to draft a commit message",
+      category: "Project",
+      run: ({ path }: { path: string }) => draftCommitMessage(ctx.events, path),
+    });
+    ctx.registerCommand({
+      id: "project.commit",
+      title: "Commit all changes",
+      category: "Project",
+      run: (args: { path: string; message: string }) => invoke<string>("commit_changes", args),
     });
     ctx.registerCommand({
       id: "review.sendComments",

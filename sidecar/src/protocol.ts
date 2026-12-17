@@ -42,6 +42,7 @@ export type Command =
   | { type: "sessions.index"; sessions: { sessionId: string; cwd: string }[] }
   | { type: "models.list" }
   | { type: "plan.usage" }
+  | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
   | {
       type: "permission.respond";
       sessionId: string;
@@ -114,6 +115,7 @@ export interface EventPayloads {
   "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
+  "commit.drafted": { requestId: string; message?: string; error?: string };
   error: { message: string; command?: Command | string };
 }
 
@@ -180,6 +182,14 @@ export function parseCommand(line: string): Command {
         !command.sessions.every((session) => isObject(session) && isText(session.sessionId) && isText(session.cwd))
       ) {
         throw new Error("sessions must be a list of sessionId and cwd");
+      }
+      return command;
+    case "commit.draft":
+      requireString(command, "requestId");
+      requireString(command, "cwd");
+      requireString(command, "diff");
+      if (!Array.isArray(command.recent) || !command.recent.every((subject) => typeof subject === "string")) {
+        throw new Error("recent must be a list of commit subjects");
       }
       return command;
     case "sessions.list":

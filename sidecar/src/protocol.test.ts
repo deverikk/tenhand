@@ -189,6 +189,13 @@ describe("parseCommand", () => {
     );
   });
 
+  it("parses a commit draft request", () => {
+    const draft = { type: "commit.draft", requestId: "r1", cwd: "C:\\a", diff: "diff --git", recent: ["fix: x"] };
+    assert.deepEqual(parseCommand(JSON.stringify(draft)), draft);
+    assert.throws(() => parseCommand(JSON.stringify({ ...draft, diff: "" })), /diff/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...draft, recent: [1] })), /recent/);
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);

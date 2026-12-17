@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { commitTitle, joinMessage, splitMessage, unviewedNote } from "./commit";
+
+describe("commit", () => {
+  it("splits a drafted message into a subject and details", () => {
+    expect(splitMessage("feat(search): add titles\r\n\r\nCapped at 20.\nHides archived.")).toEqual({
+      subject: "feat(search): add titles",
+      details: "Capped at 20.\nHides archived.",
+    });
+    expect(splitMessage("fix: typo")).toEqual({ subject: "fix: typo", details: "" });
+  });
+
+  it("joins them back with a blank line, leaving out empty details", () => {
+    expect(joinMessage(" feat: x ", "Why.")).toBe("feat: x\n\nWhy.");
+    expect(joinMessage("feat: x", "  ")).toBe("feat: x");
+  });
+
+  it("names how many files and how many weren't viewed", () => {
+    expect(commitTitle(1)).toBe("Commit 1 file");
+    expect(commitTitle(7)).toBe("Commit 7 files");
+    expect(unviewedNote(0)).toBeNull();
+    expect(unviewedNote(1)).toBe("1 file you haven't viewed is included.");
+    expect(unviewedNote(3)).toBe("3 files you haven't viewed are included.");
+  });
+});
