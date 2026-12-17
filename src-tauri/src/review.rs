@@ -70,7 +70,7 @@ pub async fn file_versions(
     .map_err(|error| error.to_string())?
 }
 
-fn root_of(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn root_of(path: &Path) -> Result<PathBuf, String> {
     if !path.is_dir() {
         return Err(format!(
             "The folder {} doesn't exist anymore.",

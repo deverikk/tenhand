@@ -1,0 +1,98 @@
+.commit-dialog {
+  width: min(480px, 100%);
+}
+
+.commit-fields {
+  display: grid;
+  gap: 12px;
+  padding: 14px 20px 0;
+}
+
+.commit-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.commit-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.commit-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.commit-note .spinner {
+  width: 9px;
+  height: 9px;
+  border-width: 1.4px;
+}
+
+.commit-input {
+  min-width: 0;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner);
+  outline: none;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.commit-input.mono {
+  height: 30px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.commit-input.area {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.commit-input:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.commit-error {
+  margin: 0;
+  padding: 10px 20px 0 !important;
+  color: var(--danger) !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commit-foot {
+  align-items: center;
+}
+
+.commit-hint {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.commit-unviewed {
+  color: var(--text-3);
+}
+
+.commit-foot .confirm-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -1,4 +1,5 @@
 mod comments;
+mod commit;
 mod db;
 mod folders;
 mod git;
@@ -45,6 +46,9 @@ pub fn run() {
             comments::delete_review_comment,
             comments::send_review_comments,
             comments::settle_review_comments,
+            commit::uncommitted_files,
+            commit::draft_commit_message,
+            commit::commit_changes,
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,

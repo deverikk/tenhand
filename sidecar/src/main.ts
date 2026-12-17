@@ -10,6 +10,7 @@ import {
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
 import { baseOptions } from "./claude.ts";
+import { draftCommitMessage } from "./commit.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { readPlanUsage } from "./plan.ts";
@@ -195,6 +196,13 @@ function handle(command: Command) {
       return void readPlanUsage(live)
         .then((usage) => emit("plan.usage", { usage }))
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "commit.draft": {
+      const { requestId } = command;
+      return void draftCommitMessage(command.cwd, command.diff, command.recent).then(
+        (message) => emit("commit.drafted", { requestId, message }),
+        (error: unknown) => emit("commit.drafted", { requestId, error: errorMessage(error) }),
+      );
     }
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
