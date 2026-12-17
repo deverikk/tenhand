@@ -21,7 +21,10 @@ import { runs } from "./runs";
 import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
-import { CommentCard, CommentComposer, type CommentActions } from "./ReviewComments";
+import { MergeDialog } from "./MergeDialog";
+import { mergedText, resolvePrompt, type MergeCheck, type Merged } from "./merge";
+import { SessionMenu } from "./SessionMenu";
+import { CommentCard, CommentComposer, MoreIcon, type CommentActions } from "./ReviewComments";
 import {
   commentsMessage,
   countByFile,
@@ -102,6 +105,7 @@ const Tick = () => (
   </svg>
 );
 
+const MERGED = "The branch was merged and its worktree folder removed, so there's nothing left to compare.";
 const GONE = "This session's worktree folder is gone, so there's nothing to compare.";
 
 function placeOf(opened: OpenedSession): Place {
@@ -227,6 +231,37 @@ export function ReviewPage(props: { sessionId: string }) {
   });
   onCleanup(() => commentsSub.dispose());
 
+  const beginTurn = async (session: OpenedSession, prompt: string) => {
+    runs.begin(props.sessionId, prompt, session.folder);
+    const mode = runs.get(props.sessionId)?.mode;
+    try {
+      await executeCommand("session.start", {
+        sessionId: props.sessionId,
+        cwd: session.folder,
+        prompt,
+        resume: true,
+        permissionMode: isSessionMode(mode) ? mode : undefined,
+        model: session.model ?? undefined,
+        effort: session.effort ?? undefined,
+      } satisfies StartSession);
+    } catch (error) {
+      runs.fail(props.sessionId, String(error));
+      throw error;
+    }
+  };
+
+  const askToResolve = async (check: MergeCheck) => {
+    setMerging(false);
+    const session = opened();
+    if (!session || replying()) return;
+    try {
+      await loadTranscript(props.sessionId, session);
+      await beginTurn(session, resolvePrompt(check));
+    } catch (error) {
+      setSendError(`Couldn't ask Claude: ${String(error)}`);
+    }
+  };
+
   const sendComments = async () => {
     const session = opened();
     const list = unsent();
@@ -238,21 +273,9 @@ export function ReviewPage(props: { sessionId: string }) {
       await loadTranscript(props.sessionId, session);
       await executeCommand("review.sendComments", { ids });
       setComments((all) => all?.map((c) => (ids.includes(c.id) ? { ...c, status: "sent" } : c)));
-      const prompt = commentsMessage(list);
-      runs.begin(props.sessionId, prompt, session.folder);
-      const mode = runs.get(props.sessionId)?.mode;
       try {
-        await executeCommand("session.start", {
-          sessionId: props.sessionId,
-          cwd: session.folder,
-          prompt,
-          resume: true,
-          permissionMode: isSessionMode(mode) ? mode : undefined,
-          model: session.model ?? undefined,
-          effort: session.effort ?? undefined,
-        } satisfies StartSession);
+        await beginTurn(session, commentsMessage(list));
       } catch (error) {
-        runs.fail(props.sessionId, String(error));
         await executeCommand("review.settleComments", { sessionId: props.sessionId });
         void refetchComments();
         throw error;
@@ -332,6 +355,33 @@ export function ReviewPage(props: { sessionId: string }) {
   const [committed, setCommitted] = createSignal<string | null>(null);
   let committedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(committedTimer));
+  const [merging, setMerging] = createSignal(false);
+  const [merged, setMerged] = createSignal<Merged | null>(null);
+  const [undoing, setUndoing] = createSignal(false);
+  const [moreMenu, setMoreMenu] = createSignal<{ at: { x: number; y: number }; trigger: HTMLElement }>();
+  const openMore = (trigger: HTMLElement) => {
+    const box = trigger.getBoundingClientRect();
+    setMoreMenu(moreMenu() ? undefined : { trigger, at: { x: box.right - 210, y: box.bottom + 4 } });
+  };
+  const onMerged = (result: Merged) => {
+    setMerging(false);
+    setMerged(result);
+    void refetchOpened();
+  };
+  const undoMerge = async () => {
+    const done = merged();
+    if (!done || undoing()) return;
+    setUndoing(true);
+    try {
+      await executeCommand("project.undoMerge", { merged: done });
+      setMerged(null);
+      void refetchOpened();
+    } catch (error) {
+      setSendError(`Couldn't undo the merge: ${String(error)}`);
+    } finally {
+      setUndoing(false);
+    }
+  };
   const onCommitted = (sha: string) => {
     setCommitting(false);
     setCommitted(sha);
@@ -442,6 +492,18 @@ export function ReviewPage(props: { sessionId: string }) {
               Commit…
             </button>
           </Show>
+          <Show when={place() && opened()?.worktree}>
+            <button
+              type="button"
+              class="review-button review-more"
+              aria-label="More review actions"
+              aria-haspopup="menu"
+              aria-expanded={!!moreMenu()}
+              onClick={(event) => openMore(event.currentTarget)}
+            >
+              <MoreIcon />
+            </button>
+          </Show>
           <Show when={unsent().length && !(replying() && withAgent().length)}>
             <button
               type="button"
@@ -489,6 +551,18 @@ export function ReviewPage(props: { sessionId: string }) {
             </div>
           )}
         </Show>
+        <Show when={merged()}>
+          {(done) => (
+            <div class="review-banner" role="status">
+              <span class="review-added">✓</span>
+              <span>{mergedText(done())} Nothing was pushed.</span>
+              <span class="review-gap" />
+              <button type="button" class="review-button quiet" disabled={undoing()} onClick={() => void undoMerge()}>
+                Undo
+              </button>
+            </div>
+          )}
+        </Show>
         <Show when={sendError()}>
           <div class="review-banner error" role="alert">
             <span>{sendError()}</span>
@@ -506,7 +580,7 @@ export function ReviewPage(props: { sessionId: string }) {
             <LoadNote
               failed
               title="Couldn't read the changes"
-              body={gone() ? GONE : String(opened.error ?? changes.error)}
+              body={gone() ? (merged() ? MERGED : GONE) : String(opened.error ?? changes.error)}
               onRetry={() => void (opened.error ? refetchOpened() : refetch())}
             />
           </div>
@@ -598,6 +672,41 @@ export function ReviewPage(props: { sessionId: string }) {
           </Busy>
         </Match>
       </Switch>
+      <Show when={moreMenu()}>
+        {(shown) => (
+          <SessionMenu
+            label="More review actions"
+            at={shown().at}
+            trigger={shown().trigger}
+            actions={[
+              {
+                label: "Merge into main…",
+                disabledReason: replying() ? "Claude is still replying in this session" : undefined,
+                run: () => setMerging(true),
+              },
+            ]}
+            onClose={(refocus) => {
+              const trigger = shown().trigger;
+              setMoreMenu(undefined);
+              if (refocus) trigger.focus();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={merging() && place()}>
+        {(where) => (
+          <MergeDialog
+            path={where().path}
+            onClose={() => setMerging(false)}
+            onMerged={onMerged}
+            onCommit={() => {
+              setMerging(false);
+              setCommitting(true);
+            }}
+            onResolve={opened() && !replying() ? (check) => void askToResolve(check) : undefined}
+          />
+        )}
+      </Show>
       <Show when={committing() && place()}>
         {(where) => (
           <CommitDialog

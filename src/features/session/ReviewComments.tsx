@@ -17,7 +17,7 @@ const CheckIcon = () => (
   </svg>
 );
 
-const MoreIcon = () => (
+export const MoreIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
   </svg>
