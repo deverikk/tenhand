@@ -48,7 +48,14 @@ pub struct Comment {
     snippet: String,
     body: String,
     status: String,
+    reply: Option<String>,
     created_at: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Reply {
+    id: i64,
+    text: String,
 }
 
 #[tauri::command(async)]
@@ -80,9 +87,32 @@ pub fn delete_review_comment(id: i64, database: State<'_, Database>) -> Result<(
     delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the comment: {error}"))
 }
 
+#[tauri::command(async)]
+pub fn send_review_comments(ids: Vec<i64>, database: State<'_, Database>) -> Result<(), String> {
+    mark_sent(&database.lock(), &ids, db::now())
+        .map_err(|error| format!("Couldn't send the comments: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn settle_review_comments(
+    session_id: String,
+    addressed: bool,
+    replies: Vec<Reply>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    settle(
+        &database.lock(),
+        &session_id,
+        addressed,
+        &replies,
+        db::now(),
+    )
+    .map_err(|error| format!("Couldn't update the comments: {error}"))
+}
+
 pub fn list(connection: &Connection, session_id: &str) -> rusqlite::Result<Vec<Comment>> {
     let mut statement = connection.prepare(
-        "SELECT id, session_id, file, side, line, end_line, snippet, body, status, created_at
+        "SELECT id, session_id, file, side, line, end_line, snippet, body, status, reply, created_at
          FROM review_comments WHERE session_id = ?1 ORDER BY file, line, id",
     )?;
     statement
@@ -97,7 +127,8 @@ pub fn list(connection: &Connection, session_id: &str) -> rusqlite::Result<Vec<C
                 snippet: row.get(6)?,
                 body: row.get(7)?,
                 status: row.get(8)?,
-                created_at: row.get(9)?,
+                reply: row.get(9)?,
+                created_at: row.get(10)?,
             })
         })?
         .collect()
@@ -130,6 +161,7 @@ pub fn add(connection: &Connection, new: New, now: i64) -> rusqlite::Result<Comm
         snippet: new.snippet,
         body: new.body.trim().to_string(),
         status: "pending".into(),
+        reply: None,
         created_at: now,
     })
 }
@@ -147,6 +179,58 @@ pub fn edit(connection: &Connection, id: i64, body: &str, now: i64) -> rusqlite:
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
     connection
         .execute("DELETE FROM review_comments WHERE id = ?1", [id])
+        .map(drop)
+}
+
+pub fn mark_sent(connection: &Connection, ids: &[i64], now: i64) -> rusqlite::Result<()> {
+    let mut statement = connection.prepare(
+        "UPDATE review_comments SET status = 'sent', updated_at = ?2 WHERE id = ?1 AND status = 'pending'",
+    )?;
+    for id in ids {
+        statement.execute(params![id, now])?;
+    }
+    Ok(())
+}
+
+/// Ends the agent's turn on the comments it was sent: addressed with its replies, or back to unsent if it stopped.
+pub fn settle(
+    connection: &Connection,
+    session_id: &str,
+    addressed: bool,
+    replies: &[Reply],
+    now: i64,
+) -> rusqlite::Result<()> {
+    if !addressed {
+        return connection
+            .execute(
+                "UPDATE review_comments SET status = 'pending', updated_at = ?2
+                 WHERE session_id = ?1 AND status = 'sent'",
+                params![session_id, now],
+            )
+            .map(drop);
+    }
+    let mut reply = connection.prepare(
+        "UPDATE review_comments SET reply = ?3 WHERE id = ?1 AND session_id = ?2 AND status = 'sent'",
+    )?;
+    for Reply { id, text } in replies {
+        reply.execute(params![id, session_id, text.trim()])?;
+    }
+    connection
+        .execute(
+            "UPDATE review_comments SET status = 'addressed', updated_at = ?2
+             WHERE session_id = ?1 AND status = 'sent'",
+            params![session_id, now],
+        )
+        .map(drop)
+}
+
+/// No reply outlives the app, so comments still out with the agent go back to unsent.
+pub fn unsend_all(connection: &Connection) -> rusqlite::Result<()> {
+    connection
+        .execute(
+            "UPDATE review_comments SET status = 'pending' WHERE status = 'sent'",
+            [],
+        )
         .map(drop)
 }
 
@@ -220,5 +304,47 @@ mod tests {
             .execute("DELETE FROM sessions WHERE id = 'a'", [])
             .unwrap();
         assert!(list(&connection, "a").unwrap().is_empty());
+    }
+
+    fn statuses(connection: &Connection) -> Vec<(String, Option<String>)> {
+        list(connection, "a")
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.status, c.reply))
+            .collect()
+    }
+
+    #[test]
+    fn sent_comments_are_addressed_with_the_agents_replies() {
+        let connection = db::in_memory();
+        let first = add(&connection, new("a.ts", 1, "one"), 1).unwrap();
+        let second = add(&connection, new("a.ts", 2, "two"), 1).unwrap();
+        add(&connection, new("a.ts", 3, "written later"), 1).unwrap();
+        mark_sent(&connection, &[first.id, second.id], 2).unwrap();
+        let replies = [Reply {
+            id: first.id,
+            text: " Capped at 20. ".into(),
+        }];
+        settle(&connection, "a", true, &replies, 3).unwrap();
+        assert_eq!(
+            statuses(&connection),
+            [
+                ("addressed".into(), Some("Capped at 20.".into())),
+                ("addressed".into(), None),
+                ("pending".into(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stopped_reply_leaves_the_comments_to_send_again() {
+        let connection = db::in_memory();
+        let comment = add(&connection, new("a.ts", 1, "one"), 1).unwrap();
+        mark_sent(&connection, &[comment.id], 2).unwrap();
+        settle(&connection, "a", false, &[], 3).unwrap();
+        assert_eq!(statuses(&connection), [("pending".into(), None)]);
+        mark_sent(&connection, &[comment.id], 4).unwrap();
+        unsend_all(&connection).unwrap();
+        assert_eq!(statuses(&connection), [("pending".into(), None)]);
     }
 }

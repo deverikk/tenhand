@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { clampLine, countByFile, lineLabel, newLineFor, pairedLine, threadsFor, type ReviewComment } from "./comments";
+import {
+  clampLine,
+  commentsMessage,
+  countByFile,
+  lineLabel,
+  newLineFor,
+  pairedLine,
+  parseReplies,
+  threadsFor,
+  type ReviewComment,
+} from "./comments";
 
 const comment = (id: number, file: string, line: number): ReviewComment => ({
   id,
@@ -11,6 +21,7 @@ const comment = (id: number, file: string, line: number): ReviewComment => ({
   snippet: "",
   body: `note ${id}`,
   status: "pending",
+  reply: null,
   createdAt: id,
 });
 
@@ -59,5 +70,29 @@ describe("comments", () => {
     expect(pairedLine(8, "old", chunks)).toBe(9);
     expect(pairedLine(6, "new", chunks)).toBeNull();
     expect(pairedLine(5, "old", chunks)).toBeNull();
+  });
+
+  it("puts every comment in one message the agent can answer line by line", () => {
+    const range = { ...comment(12, "src/search.ts", 9), endLine: 10, snippet: "return db.byTitle(q, 50);\n" };
+    const removed = { ...comment(14, "src/old.ts", 3), side: "old" as const, snippet: "" };
+    const message = commentsMessage([range, removed]);
+    expect(message).toContain("left 2 comments");
+    expect(message).toContain("1. [#12] src/search.ts, lines 9–10\n```\nreturn db.byTitle(q, 50);\n```\nnote 12");
+    expect(message).toContain("2. [#14] src/old.ts, line 3 of the old version (removed or changed)\nnote 14");
+    expect(message.endsWith("[#12] Capped the results at 20 and added a test.")).toBe(true);
+  });
+
+  it("fences code that has backticks in it", () => {
+    const message = commentsMessage([{ ...comment(1, "a.md", 1), snippet: "```js" }]);
+    expect(message).toContain("````\n```js\n````");
+  });
+
+  it("reads the agent's reply lines", () => {
+    const text =
+      "Done.\n\n[#12] Capped at 20.\n- [#14]   Removed it.  \nnot [#15] this\n[#12] Capped at 20 and tested.";
+    expect(parseReplies(text)).toEqual([
+      { id: 12, text: "Capped at 20 and tested." },
+      { id: 14, text: "Removed it." },
+    ]);
   });
 });

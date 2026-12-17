@@ -10,7 +10,7 @@ import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { Changes, FileStatus, FileVersions } from "./review";
-import type { NewComment, ReviewComment } from "./comments";
+import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
 import { SessionsIcon } from "./SessionsIcon";
@@ -35,6 +35,7 @@ declare module "../../core/events" {
     "sidecar.event": ChannelEvent;
     // The session on screen; null while a project's home is shown instead.
     "session.viewed": { sessionId: string | null };
+    "review.commentsChanged": { sessionId: string };
   }
 }
 
@@ -142,6 +143,31 @@ export const sessionFeature: Feature = {
     const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
+
+    // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
+    const lastReply = new Map<string, string>();
+    const settleComments = (sessionId: string, addressed: boolean) => {
+      const replies = addressed ? parseReplies(lastReply.get(sessionId) ?? "") : [];
+      lastReply.delete(sessionId);
+      invoke("settle_review_comments", { sessionId, addressed, replies }).then(
+        () => ctx.events.emit("review.commentsChanged", { sessionId }),
+        () => {},
+      );
+    };
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type === "session.message") {
+          const { sessionId, message } = event.payload;
+          if (message.type === "result") {
+            lastReply.set(sessionId, message.subtype === "success" ? message.result : "");
+          } else if (!lastReply.has(sessionId)) lastReply.set(sessionId, "");
+        } else if (event.type === "session.ended") {
+          settleComments(event.payload.sessionId, event.payload.reason === "completed");
+        } else if (event.type === "sidecar.exited") {
+          for (const sessionId of [...lastReply.keys()]) settleComments(sessionId, false);
+        }
+      }),
+    );
 
     const showPane = () => activePane.set("session");
     const viewing = () => (current.onPage() ? null : current.id());
@@ -404,6 +430,19 @@ export const sessionFeature: Feature = {
       title: "Edit a review comment",
       category: "Session",
       run: (args: { id: number; body: string }) => invoke("edit_review_comment", args),
+    });
+    ctx.registerCommand({
+      id: "review.sendComments",
+      title: "Mark review comments as sent to the agent",
+      category: "Session",
+      run: ({ ids }: { ids: number[] }) => invoke("send_review_comments", { ids }),
+    });
+    ctx.registerCommand({
+      id: "review.settleComments",
+      title: "Put review comments back to unsent",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) =>
+        invoke("settle_review_comments", { sessionId, addressed: false, replies: [] }),
     });
     ctx.registerCommand({
       id: "review.deleteComment",

@@ -119,6 +119,7 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM review_comments WHERE session_id = old.id;
     END;
 ",
+    "ALTER TABLE review_comments ADD COLUMN reply TEXT;",
 ];
 
 pub struct Database(Mutex<Connection>);

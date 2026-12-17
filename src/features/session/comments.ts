@@ -12,6 +12,7 @@ export interface ReviewComment {
   snippet: string;
   body: string;
   status: CommentStatus;
+  reply: string | null;
   createdAt: number;
 }
 
@@ -105,4 +106,40 @@ export function pairedLine(line: number, side: CommentSide, chunks: Chunk[]): nu
     shift = side === "old" ? chunk.toB - chunk.toA : chunk.toA - chunk.toB;
   }
   return line + shift;
+}
+
+const fence = (code: string) => {
+  const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length));
+  return "`".repeat(longest + 1);
+};
+
+const where = (comment: ReviewComment) =>
+  `${comment.file}, ${comment.endLine > comment.line ? `lines ${comment.line}–${comment.endLine}` : `line ${comment.line}`}` +
+  (comment.side === "old" ? " of the old version (removed or changed)" : "");
+
+/** One message for the agent, with each comment's place, the code it points at and the note. */
+export function commentsMessage(comments: ReviewComment[]): string {
+  const items = comments.map((comment, index) => {
+    const code = comment.snippet.trimEnd();
+    const quoted = code ? `\n${fence(code)}\n${code}\n${fence(code)}` : "";
+    return `${index + 1}. [#${comment.id}] ${where(comment)}${quoted}\n${comment.body}`;
+  });
+  return [
+    `I reviewed your changes and left ${comments.length === 1 ? "a comment" : `${comments.length} comments`}. Please address ${comments.length === 1 ? "it" : "each one"}.`,
+    "",
+    items.join("\n\n"),
+    "",
+    "When you're done, end your reply with one line per comment saying what you did, like this:",
+    "[#12] Capped the results at 20 and added a test.",
+  ].join("\n");
+}
+
+/** The agent's "[#id] what it did" lines; the last one wins when an id repeats. */
+export function parseReplies(text: string): { id: number; text: string }[] {
+  const replies = new Map<number, string>();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*(?:[-*]\s*)?\[#(\d+)\]\s*(.+?)\s*$/.exec(line);
+    if (match) replies.set(Number(match[1]), match[2]);
+  }
+  return [...replies].map(([id, reply]) => ({ id, text: reply }));
 }
