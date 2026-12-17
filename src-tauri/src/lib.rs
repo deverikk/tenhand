@@ -43,6 +43,8 @@ pub fn run() {
             comments::add_review_comment,
             comments::edit_review_comment,
             comments::delete_review_comment,
+            comments::send_review_comments,
+            comments::settle_review_comments,
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,
@@ -85,6 +87,7 @@ pub fn run() {
         })
         .setup(|app| {
             db::init(app.handle())?;
+            comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
             // Runs still open from a previous launch ended when Tenhand was killed.
             sidecar::interrupt_runs(app.handle(), "failed");

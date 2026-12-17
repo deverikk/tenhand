@@ -13,10 +13,16 @@ import {
 import { events, executeCommand, storedSettings } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
-import type { OpenedSession } from "./feature";
+import type { LoadHistory, OpenedSession, StartSession, StopSession } from "./feature";
+import { turnsFromHistory } from "./messages";
+import type { SessionMessage } from "./protocol";
+import { isSessionMode } from "./modes";
+import { runs } from "./runs";
+import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
 import { CommentCard, CommentComposer, type CommentActions } from "./ReviewComments";
 import {
+  commentsMessage,
   countByFile,
   threadsFor,
   type CommentTarget,
@@ -136,6 +142,37 @@ function ViewedBox(props: { on: boolean; label: string; onChange(on: boolean): v
   );
 }
 
+const commentsText = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
+const sendLabel = (count: number) => `Send ${commentsText(count)}`;
+
+/** A transcript sent to from here must already hold the session's history, or the session view would show only this turn. */
+async function loadTranscript(sessionId: string, session: OpenedSession) {
+  if (runs.get(sessionId)?.turns.length) return;
+  const history = await new Promise<SessionMessage[]>((resolve, reject) => {
+    const sub = events.on("sidecar.event", ({ payload: event }) => {
+      if (event.type === "session.history" && event.payload.sessionId === sessionId) {
+        sub.dispose();
+        resolve(event.payload.messages);
+      } else if (
+        event.type === "error" &&
+        typeof event.payload.command === "object" &&
+        event.payload.command.type === "session.history" &&
+        "sessionId" in event.payload.command &&
+        event.payload.command.sessionId === sessionId
+      ) {
+        sub.dispose();
+        reject(new Error(event.payload.message || "Couldn't load this session's messages."));
+      }
+    });
+    executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory).catch((error) => {
+      sub.dispose();
+      reject(error);
+    });
+  });
+  if (!runs.get(sessionId)?.turns.length)
+    runs.restore(sessionId, turnsFromHistory(history, session.cwd, session.outcome));
+}
+
 export function ReviewPage(props: { sessionId: string }) {
   const [opened, { refetch: refetchOpened }] = createResource(
     () => props.sessionId,
@@ -177,7 +214,64 @@ export function ReviewPage(props: { sessionId: string }) {
     (sessionId) => executeCommand<ReviewComment[]>("review.listComments", { sessionId }),
   );
   const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
-  const commentCounts = () => countByFile(comments.latest ?? []);
+  const commentCounts = () => countByFile((comments.latest ?? []).filter((c) => c.status !== "addressed"));
+  const unsent = () => (comments.latest ?? []).filter((c) => c.status === "pending");
+  const withAgent = () => (comments.latest ?? []).filter((c) => c.status === "sent");
+  const replying = () => runs.running(props.sessionId);
+  const stopping = () => runs.get(props.sessionId)?.stopping ?? false;
+  const [sending, setSending] = createSignal(false);
+  const [sendError, setSendError] = createSignal("");
+  const commentsSub = events.on("review.commentsChanged", ({ payload }) => {
+    if (payload.sessionId === props.sessionId) void refetchComments();
+  });
+  onCleanup(() => commentsSub.dispose());
+
+  const sendComments = async () => {
+    const session = opened();
+    const list = unsent();
+    if (!session || !list.length || replying() || sending()) return;
+    setSending(true);
+    setSendError("");
+    const ids = list.map((c) => c.id);
+    try {
+      await loadTranscript(props.sessionId, session);
+      await executeCommand("review.sendComments", { ids });
+      setComments((all) => all?.map((c) => (ids.includes(c.id) ? { ...c, status: "sent" } : c)));
+      const prompt = commentsMessage(list);
+      runs.begin(props.sessionId, prompt, session.folder);
+      const mode = runs.get(props.sessionId)?.mode;
+      try {
+        await executeCommand("session.start", {
+          sessionId: props.sessionId,
+          cwd: session.folder,
+          prompt,
+          resume: true,
+          permissionMode: isSessionMode(mode) ? mode : undefined,
+          model: session.model ?? undefined,
+          effort: session.effort ?? undefined,
+        } satisfies StartSession);
+      } catch (error) {
+        runs.fail(props.sessionId, String(error));
+        await executeCommand("review.settleComments", { sessionId: props.sessionId });
+        void refetchComments();
+        throw error;
+      }
+    } catch (error) {
+      setSendError(`Couldn't send the comments: ${String(error)}`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const stopReply = async () => {
+    if (!replying() || stopping()) return;
+    runs.setStopping(props.sessionId, true);
+    try {
+      await executeCommand("session.stop", { sessionId: props.sessionId } satisfies StopSession);
+    } catch {
+      runs.setStopping(props.sessionId, false);
+    }
+  };
   const commentActions: CommentActions = {
     async add(target, body) {
       const file = draft()?.file;
@@ -300,42 +394,77 @@ export function ReviewPage(props: { sessionId: string }) {
 
   return (
     <section class="review">
-      <header class="review-head">
-        <div class="review-title">
-          <h1 data-tip-cut data-tip={title() ?? undefined}>
-            Review changes
-          </h1>
-          <div class="review-sub">
-            <Show when={changes.latest} fallback={<Skeleton width="260px" />}>
-              {(shown) => (
-                <>
-                  <span class="review-chip" data-tip={title() ?? undefined}>
-                    <BranchIcon />
-                    <b>{shown().branch ?? "Detached"}</b>
-                  </span>
-                  <span>{filesText(counted().length)}</span>
-                  <span class="review-mono">
-                    <span class="review-added">+{sum().added}</span>{" "}
-                    <span class="review-removed">−{sum().removed}</span>
-                  </span>
-                  <span>{comparedText(shown())}</span>
-                </>
-              )}
-            </Show>
+      <div class="review-top">
+        <header class="review-head">
+          <div class="review-title">
+            <h1 data-tip-cut data-tip={title() ?? undefined}>
+              Review changes
+            </h1>
+            <div class="review-sub">
+              <Show when={changes.latest} fallback={<Skeleton width="260px" />}>
+                {(shown) => (
+                  <>
+                    <span class="review-chip" data-tip={title() ?? undefined}>
+                      <BranchIcon />
+                      <b>{shown().branch ?? "Detached"}</b>
+                    </span>
+                    <span>{filesText(counted().length)}</span>
+                    <span class="review-mono">
+                      <span class="review-added">+{sum().added}</span>{" "}
+                      <span class="review-removed">−{sum().removed}</span>
+                    </span>
+                    <span>{comparedText(shown())}</span>
+                  </>
+                )}
+              </Show>
+            </div>
           </div>
-        </div>
-        <Show when={!narrow()}>
-          <Segmented
-            label="Diff layout"
-            value={settings.value().layout}
-            onChange={(next) => settings.update({ layout: next })}
-            options={[
-              { value: "split", label: "Split" },
-              { value: "unified", label: "Unified" },
-            ]}
-          />
+          <Show when={unsent().length && !(replying() && withAgent().length)}>
+            <button
+              type="button"
+              class="review-send"
+              disabled={sending() || replying() || !opened()}
+              data-tip={replying() ? "Claude is still replying in this session" : undefined}
+              onClick={() => void sendComments()}
+            >
+              <Show when={sending()} fallback={<CommentIcon />}>
+                <Spinner />
+              </Show>
+              {sendLabel(unsent().length)}
+            </button>
+          </Show>
+          <Show when={!narrow()}>
+            <Segmented
+              label="Diff layout"
+              value={settings.value().layout}
+              onChange={(next) => settings.update({ layout: next })}
+              options={[
+                { value: "split", label: "Split" },
+                { value: "unified", label: "Unified" },
+              ]}
+            />
+          </Show>
+        </header>
+        <Show when={replying() && withAgent().length}>
+          <div class="review-banner" role="status">
+            <Spinner />
+            <b>{stopping() ? "Stopping Claude" : `Claude is working on ${commentsText(withAgent().length)}`}</b>
+            <span class="review-gap" />
+            <button type="button" class="review-button quiet" disabled={stopping()} onClick={() => void stopReply()}>
+              Stop
+            </button>
+          </div>
         </Show>
-      </header>
+        <Show when={sendError()}>
+          <div class="review-banner error" role="alert">
+            <span>{sendError()}</span>
+            <span class="review-gap" />
+            <button type="button" class="review-button quiet" onClick={() => setSendError("")}>
+              Dismiss
+            </button>
+          </div>
+        </Show>
+      </div>
 
       <Switch>
         <Match when={opened.error || gone() || (changes.error && !changes.latest)}>
