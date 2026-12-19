@@ -6,8 +6,9 @@ const MAX_SHOWN = 3;
 export interface InAppToast extends ToastText {
   id: string;
   sessionId: string;
-  kind: "finished" | "failed" | "permission";
+  kind: "finished" | "failed" | "permission" | "address";
   requestId?: string;
+  url?: string;
 }
 
 export function createInAppToasts() {
@@ -19,9 +20,9 @@ export function createInAppToasts() {
     add(toast: Omit<InAppToast, "id">) {
       setList((all) => {
         const next = [...all, { ...toast, id: crypto.randomUUID() }];
-        // Finished toasts make room first: a waiting permission stays until it is handled.
+        // Passing news makes room first: a waiting permission stays until it is handled.
         while (next.length > MAX_SHOWN) {
-          const oldest = next.findIndex((t) => t.kind === "finished");
+          const oldest = next.findIndex((t) => t.kind === "finished" || t.kind === "address");
           next.splice(oldest === -1 ? 0 : oldest, 1);
         }
         return next;

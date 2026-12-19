@@ -54,6 +54,13 @@
   stroke-linejoin: round;
 }
 
+.toast-icon .toast-globe {
+  width: 13px;
+  height: 13px;
+  color: var(--text-2);
+  stroke-width: 1.5;
+}
+
 .toast-dot {
   width: 8px;
   height: 8px;

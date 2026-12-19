@@ -4,8 +4,10 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
+import { events, executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import type { SessionPlace } from "../session/feature";
+import { watchAddresses } from "./addresses";
 import { lineCount, terminalKey } from "./keys";
 import { terminalTheme } from "./theme";
 import "@xterm/xterm/css/xterm.css";
@@ -56,6 +58,15 @@ function create(place: SessionPlace): SessionTerminal {
   const [finding, setFinding] = createSignal(false);
   const id = place.sessionId;
   let opened = false;
+
+  watchAddresses(term, {
+    port: place.port,
+    open: (url) => void executeCommand("terminal.openPreview", { url }).catch(report("could not open the preview")),
+    found(url) {
+      const onScreen = element.isConnected && element.offsetParent !== null;
+      if (!onScreen) events.emit("terminal.address", { sessionId: id, url, branch: place.branch });
+    },
+  });
 
   const start = () => {
     const events = new Channel<TerminalEvent>();

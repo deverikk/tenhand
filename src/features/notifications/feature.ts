@@ -56,7 +56,7 @@ export const notificationsFeature: Feature = {
     async function toast(
       where: ToastPlace,
       sessionId: string,
-      kind: InAppToast["kind"],
+      kind: Exclude<InAppToast["kind"], "address">,
       text: ToastText & { approvable?: boolean },
       requestId?: string,
     ) {
@@ -99,7 +99,17 @@ export const notificationsFeature: Feature = {
 
     ctx.registerOverlay({
       id: "notifications.toasts",
-      component: () => ToastStack({ toasts: inApp, onOpen: (toast) => open(toast.sessionId) }),
+      component: () =>
+        ToastStack({
+          toasts: inApp,
+          onOpen(toast) {
+            if (toast.kind !== "address" || !toast.url) return open(toast.sessionId);
+            inApp.dismiss(toast.id);
+            void executeCommand("terminal.openPreview", { url: toast.url }).catch((error) =>
+              console.error("[notifications] could not open the preview", error),
+            );
+          },
+        }),
     });
 
     ctx.registerTitleBarItem({
@@ -141,6 +151,19 @@ export const notificationsFeature: Feature = {
     ctx.track(
       ctx.events.on("plan.limit", ({ payload: notice }) =>
         report(inbox.add({ sessionId: null, kind: notice.kind, title: notice.title, body: notice.body, read: false })),
+      ),
+    );
+
+    ctx.track(
+      ctx.events.on("terminal.address", ({ payload: { sessionId, url, branch } }) =>
+        inApp.add({
+          sessionId,
+          kind: "address",
+          url,
+          title: "Dev server ready",
+          urgent: false,
+          body: branch ? `${url} · ${branch}` : url,
+        }),
       ),
     );
 
