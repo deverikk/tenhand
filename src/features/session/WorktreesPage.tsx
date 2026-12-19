@@ -165,7 +165,11 @@ export function WorktreesPage(props: { path: string }) {
     const session = sessionOf(tree);
     if (session) {
       items.push({ label: "Open session", shortcut: "Enter", run: () => openSession(tree) });
-      if (!tree.missing) items.push({ label: "Review changes", run: () => current.showReview(session.id) });
+      if (!tree.missing)
+        items.push({
+          label: "Review changes",
+          run: () => void executeCommand("session.review", { sessionId: session.id }),
+        });
     }
     if (!tree.missing) {
       items.push(

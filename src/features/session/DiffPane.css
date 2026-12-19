@@ -1,0 +1,5 @@
+.diff-pane-empty {
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-6);
+}

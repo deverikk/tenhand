@@ -24,7 +24,7 @@ export interface CurrentSession {
 
 type PageKind = "home" | "worktrees" | "running";
 
-type Page = { kind: PageKind; path: string } | { kind: "review"; sessionId: string };
+type Page = { kind: PageKind; path: string };
 
 export const current = createRoot(() => {
   const [session, setSession] = createSignal<CurrentSession>({ id: crypto.randomUUID(), saved: false });
@@ -32,10 +32,6 @@ export const current = createRoot(() => {
   const pagePath = (kind: PageKind) => {
     const shown = page();
     return shown?.kind === kind ? shown.path : null;
-  };
-  const reviewing = () => {
-    const shown = page();
-    return shown?.kind === "review" ? shown.sessionId : null;
   };
   const show = (next: CurrentSession) => {
     const fromPage = page() !== null;
@@ -48,7 +44,6 @@ export const current = createRoot(() => {
     home: () => pagePath("home"),
     worktrees: () => pagePath("worktrees"),
     running: () => pagePath("running"),
-    review: reviewing,
     onPage: () => page() !== null,
     startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
@@ -56,6 +51,5 @@ export const current = createRoot(() => {
     showHome: (path: string) => void setPage({ kind: "home", path }),
     showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),
     showRunning: (path: string) => void setPage({ kind: "running", path }),
-    showReview: (sessionId: string) => void setPage({ kind: "review", sessionId }),
   };
 });

@@ -10,14 +10,14 @@ import {
   type TabPartInitParameters,
 } from "dockview";
 import "dockview/dist/styles/dockview.css";
-import { panes, type PanePlace, type PaneType } from "./core";
+import { panes, workspace, type PanePlace, type PaneType } from "./core";
 import "./Workspace.css";
 
 const theme: DockviewTheme = {
   name: "tenhand",
   className: "dock-theme",
   gap: 4,
-  dndOverlayMounting: "relative",
+  dndOverlayMounting: "absolute",
   dndPanelOverlay: "content",
   dndTabIndicator: "line",
 };
@@ -56,7 +56,13 @@ class PaneContent implements IContentRenderer {
     const typeId = this.typeId;
     this.part.mount(() => (
       <Show when={panes.get(typeId)} fallback={<p class="pane-missing muted">This pane is no longer available.</p>}>
-        {(type) => <Dynamic component={type().component} params={params.params} />}
+        {(type) => (
+          <Dynamic
+            component={type().component}
+            params={params.params}
+            setTitle={(t: string) => params.api.setTitle(t)}
+          />
+        )}
       </Show>
     ));
   }
@@ -117,9 +123,10 @@ class PaneTab implements ITabRenderer {
 }
 
 function openPane(api: DockviewApi, type: PaneType) {
-  if (api.getPanel(type.id)) return;
+  const existing = api.getPanel(type.id);
+  if (existing) return existing;
   const place = type.place ?? "center";
-  api.addPanel({
+  return api.addPanel({
     id: type.id,
     component: type.id,
     tabComponent: "pane",
@@ -139,12 +146,27 @@ export function Workspace() {
       // Tauri's native file drop swallows HTML5 drag events on Windows.
       dndStrategy: "pointer",
       disableFloatingGroups: true,
+      // Panes go to the right or bottom by dropping on a pane's half; a whole-layout edge has no place in the design.
+      dndEdges: false,
       noPanelsOverlay: "emptyGroup",
       createComponent: ({ name }) => new PaneContent(name),
       createTabComponent: () => new PaneTab(),
     });
     api = dock;
+    const syncOpen = () => workspace.setOpen(dock.panels.map((panel) => panel.id));
+    const added = dock.onDidAddPanel(syncOpen);
+    const removed = dock.onDidRemovePanel(syncOpen);
+    const detach = workspace.attach({
+      open(typeId) {
+        const type = panes.get(typeId);
+        if (type) openPane(dock, type).api.setActive();
+      },
+      close: (typeId) => dock.getPanel(typeId)?.api.close(),
+    });
     onCleanup(() => {
+      detach();
+      added.dispose();
+      removed.dispose();
       api = undefined;
       dock.dispose();
     });

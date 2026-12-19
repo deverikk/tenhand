@@ -84,7 +84,7 @@ export function RunningPage(props: { path: string }) {
   const fail = (what: string) => (reason: unknown) => setError(`Couldn't ${what}: ${String(reason)}`);
   const actions: Actions = {
     open: (id) => current.open(id),
-    review: (id) => current.showReview(id),
+    review: (id) => void executeCommand("session.review", { sessionId: id }).catch(fail("open the review")),
     stop(id) {
       runs.setStopping(id, true);
       void executeCommand("session.stop", { sessionId: id } satisfies StopSession).catch((reason) => {

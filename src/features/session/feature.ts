@@ -3,7 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { activePage, executeCommand, fixedShortcuts, sidebarShown, toDisposable, type Feature } from "../../core";
+import {
+  activePage,
+  executeCommand,
+  workspace,
+  fixedShortcuts,
+  sidebarShown,
+  toDisposable,
+  type Feature,
+} from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
@@ -30,6 +38,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
+import { DiffIcon, DiffPane } from "./DiffPane";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -525,8 +534,9 @@ export const sessionFeature: Feature = {
       run: (args?: { sessionId?: string }) => {
         const sessionId = args?.sessionId ?? viewing();
         if (!sessionId) return;
-        current.showReview(sessionId);
+        if (sessionId !== current.id() || current.onPage()) current.open(sessionId);
         showPane();
+        workspace.open("diff");
       },
     });
     ctx.registerCommand({
@@ -670,6 +680,7 @@ export const sessionFeature: Feature = {
       closable: false,
       opensByDefault: true,
     });
+    ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
       if (activePage.get() === null) return sidebarShown.toggle();

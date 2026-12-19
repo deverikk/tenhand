@@ -124,7 +124,7 @@ export const fileKey = (file: ChangedFile) => `${file.path}|${file.status}|${fil
 export type DiffLayout = "split" | "unified";
 
 /** Below this pane width, side-by-side columns get too narrow to read. */
-export const SPLIT_MIN_WIDTH = 1100;
+export const SPLIT_MIN_WIDTH = 900;
 
 const LARGE_CHANGE = 1500;
 

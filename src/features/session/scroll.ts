@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 
 const PIN_THRESHOLD = 48;
 const SCROLL_UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -7,6 +7,7 @@ const SCROLL_DOWN_KEYS = new Set(["ArrowDown", "PageDown", "End", " "]);
 export function createFollowScroll() {
   let scroller: HTMLElement | undefined;
   let intent: "down" | "up" | "drag" = "down";
+  let lastTop = 0;
   const [pinned, setPinned] = createSignal(true);
 
   const distanceFromEnd = () => (scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0);
@@ -28,6 +29,7 @@ export function createFollowScroll() {
 
   const handlers = {
     onScroll: () => {
+      if (scroller?.clientHeight) lastTop = scroller.scrollTop;
       if (intent === "down") pinIfAtEnd();
     },
     onWheel: (e: WheelEvent) => {
@@ -50,7 +52,24 @@ export function createFollowScroll() {
   return {
     pinned,
     handlers,
-    ref: (el: HTMLElement) => (scroller = el),
+    ref(el: HTMLElement) {
+      scroller = el;
+      // Moving or hiding a pane takes it out of the page, which resets scrollTop without a scroll
+      // event, so the message list would keep drawing rows for a position it is no longer at.
+      let away = false;
+      const observer = new ResizeObserver(([entry]) => {
+        if (!entry.contentRect.height) {
+          away = true;
+          return;
+        }
+        if (!away) return;
+        away = false;
+        el.scrollTop = pinned() ? el.scrollHeight : lastTop;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      observer.observe(el);
+      onCleanup(() => observer.disconnect());
+    },
     scroller: () => scroller,
     jumpToEnd() {
       intent = "down";
