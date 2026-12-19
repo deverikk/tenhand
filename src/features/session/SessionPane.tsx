@@ -39,6 +39,7 @@ import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
+import { markerText, placeCheckpoints, type Checkpoints } from "./checkpoints";
 import { turnsFromHistory } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
@@ -300,6 +301,18 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
     }
   });
   onCleanup(() => sub.dispose());
+
+  const [checkpoints, { refetch: refetchCheckpoints }] = createResource(
+    () => (saved || turns().length) && sessionPath(),
+    (path) => executeCommand<Checkpoints>("session.checkpoints", { sessionId, path }).catch(() => null),
+  );
+  const placed = () => placeCheckpoints(turns(), checkpoints.latest?.checkpoints ?? []);
+  const checkpointSub = events.on("sidecar.event", ({ payload: event }) => {
+    if ((event.type === "session.started" || event.type === "session.ended") && event.payload.sessionId === sessionId) {
+      void refetchCheckpoints();
+    }
+  });
+  onCleanup(() => checkpointSub.dispose());
 
   function followMode(reported: PermissionMode) {
     setMode(reported);
@@ -637,7 +650,21 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
               </Show>
             }
           >
-            <MessageList turns={turns()} scroller={scroll.scroller} onLayout={scroll.followEnd} />
+            <MessageList
+              turns={turns()}
+              scroller={scroll.scroller}
+              onLayout={scroll.followEnd}
+              before={(turn) => (
+                <Show when={placed().get(turn.id)}>
+                  {(mark) => (
+                    <div class="checkpoint-mark" data-tip={mark().checkpoint.prompt.split("\n")[0]}>
+                      <span class="checkpoint-diamond" aria-hidden="true" />
+                      {markerText(mark())}
+                    </div>
+                  )}
+                </Show>
+              )}
+            />
           </Show>
         </div>
       </div>
