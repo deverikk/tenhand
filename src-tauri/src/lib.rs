@@ -1,3 +1,4 @@
+mod artifacts;
 mod checkpoints;
 mod comments;
 mod commit;
@@ -95,6 +96,8 @@ pub fn run() {
             setup::run_setup,
             ports::allocate_port,
             ports::port_range,
+            artifacts::list_artifacts,
+            artifacts::read_artifact,
             preview::open_preview,
             preview::place_preview,
             preview::close_preview,
