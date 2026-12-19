@@ -1,3 +1,4 @@
+mod checkpoints;
 mod comments;
 mod commit;
 mod db;
@@ -53,6 +54,7 @@ pub fn run() {
             merge::check_merge,
             merge::merge_worktree,
             merge::undo_merge,
+            checkpoints::list_checkpoints,
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,

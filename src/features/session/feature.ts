@@ -12,6 +12,7 @@ import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./workt
 import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
+import type { Checkpoints } from "./checkpoints";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
@@ -432,6 +433,12 @@ export const sessionFeature: Feature = {
       title: "Edit a review comment",
       category: "Session",
       run: (args: { id: number; body: string }) => invoke("edit_review_comment", args),
+    });
+    ctx.registerCommand({
+      id: "session.checkpoints",
+      title: "List a session's checkpoints",
+      category: "Session",
+      run: (args: { sessionId: string; path: string }) => invoke<Checkpoints>("list_checkpoints", args),
     });
     ctx.registerCommand({
       id: "project.checkMerge",

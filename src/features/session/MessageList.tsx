@@ -1,5 +1,5 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
@@ -69,6 +69,7 @@ interface MessageListProps {
   turns: Turn[];
   scroller(): HTMLElement | undefined;
   onLayout(): void;
+  before?(turn: Turn): JSX.Element;
 }
 
 export function MessageList(props: MessageListProps) {
@@ -111,6 +112,7 @@ export function MessageList(props: MessageListProps) {
                   ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
                   style={{ transform: `translateY(${row.start}px)` }}
                 >
+                  {props.before?.(turn)}
                   <TurnView turn={turn} enter={enter} first={row.index === 0} expanded={expanded()} onToggle={toggle} />
                 </li>
               );

@@ -395,6 +395,7 @@ pub fn start_session(
             },
         )
     });
+    crate::checkpoints::take(&app, &session_id, &cwd, &prompt);
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
@@ -524,6 +525,12 @@ fn remove_session(app: &AppHandle, session_id: &str) -> Result<(), String> {
     };
     if saved.is_some() {
         sessions_changed(app);
+    }
+    if let Some(folder) = saved
+        .as_ref()
+        .and_then(|row| row.worktree.as_ref().or(row.folder.as_ref()))
+    {
+        crate::checkpoints::forget(app, session_id, folder);
     }
     let transcript = app.state::<Sidecar>().send(&Command::SessionDelete {
         session_id: session_id.into(),

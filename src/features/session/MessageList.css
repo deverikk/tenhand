@@ -69,3 +69,32 @@
 .message .meta.error {
   color: var(--danger);
 }
+
+.checkpoint-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.checkpoint-mark::before,
+.checkpoint-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.checkpoint-diamond {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: -3px;
+  border-radius: 1.5px;
+  background: var(--text-2);
+  transform: rotate(45deg);
+}
