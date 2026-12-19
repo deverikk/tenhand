@@ -1,0 +1,448 @@
+.checkpoint-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.checkpoint-mark::before,
+.checkpoint-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.checkpoint-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner);
+}
+
+.checkpoint-mark:hover .checkpoint-in,
+.checkpoint-mark:focus-within .checkpoint-in {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.checkpoint-diamond {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: var(--text-2);
+  transform: rotate(45deg);
+}
+
+.checkpoint-rewind {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: -2px -6px -2px 2px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.checkpoint-mark:hover .checkpoint-rewind,
+.checkpoint-mark:focus-within .checkpoint-rewind {
+  display: inline-flex;
+}
+
+.checkpoint-rewind:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.session-frame {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.session-frame.with-panel {
+  grid-template-columns: minmax(0, 1fr) 288px;
+}
+
+.checkpoints {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.checkpoints-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.checkpoints-count {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.checkpoints-close {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.checkpoints-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.checkpoints-list {
+  margin: 0;
+  padding: 14px 12px;
+  list-style: none;
+  overflow: auto;
+}
+
+.checkpoints-list > li {
+  position: relative;
+}
+
+.checkpoints-list > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 12.5px;
+  top: 22px;
+  bottom: -8px;
+  width: 1px;
+  background: var(--line-strong);
+  pointer-events: none;
+}
+
+.checkpoint-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 8px 10px 4px;
+  border: 0;
+  border-radius: 9px;
+  corner-shape: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.checkpoint-item:not(:disabled) {
+  cursor: pointer;
+}
+
+button.checkpoint-item:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.checkpoint-item.selected,
+button.checkpoint-item.selected:hover {
+  background: var(--sel);
+}
+
+.checkpoint-mk {
+  display: grid;
+  place-items: center;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.checkpoint-item.now .checkpoint-mk i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+
+.checkpoint-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkpoint-body b {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.checkpoint-body span {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.checkpoints-note {
+  margin: 0;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.rewind-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.rewind-scrim {
+  position: absolute;
+  inset: 0;
+}
+
+.rewind {
+  position: absolute;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  corner-shape: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  outline: none;
+  animation: rewind-in var(--dur-fast) var(--ease-out);
+}
+
+@keyframes rewind-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-in-scale));
+  }
+}
+
+.rewind h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rewind-lead {
+  margin: -6px 0 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rewind-options {
+  display: grid;
+  gap: 2px;
+}
+
+.rewind-option {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  corner-shape: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rewind-option:not(.on, :disabled):hover {
+  background: var(--hover);
+}
+
+.rewind-option.on {
+  background: var(--sel);
+}
+
+.rewind-option:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.rewind-option b {
+  display: block;
+  font-weight: 500;
+}
+
+.rewind-option span span {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.rewind-radio {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.4px var(--line-strong);
+}
+
+.rewind-option.on .rewind-radio {
+  box-shadow: inset 0 0 0 4.5px var(--text);
+}
+
+.rewind-files {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ground);
+}
+
+.rewind-files-label {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rewind-files-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.rewind-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: 11.5px var(--font-mono);
+}
+
+.rewind-st {
+  flex: none;
+  width: 14px;
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.rewind-st.s-A {
+  color: var(--added);
+}
+
+.rewind-st.s-D {
+  color: var(--danger);
+}
+
+.rewind-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rewind-lines {
+  flex: none;
+}
+
+.rewind-lines .added {
+  color: var(--added);
+}
+
+.rewind-lines .removed {
+  color: var(--danger);
+}
+
+.rewind-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.rewind-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rewind-hint {
+  flex: 1;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.rewind-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rewind-btn.quiet {
+  background: none;
+  color: var(--text-2);
+}
+
+.rewind-btn.quiet:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.rewind-btn.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.rewind-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}

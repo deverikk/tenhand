@@ -30,6 +30,7 @@ export type Command =
       model?: string;
       effort?: EffortLevel;
       port?: number;
+      resumeAt?: string;
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.history"; sessionId: string; cwd: string }
@@ -163,6 +164,7 @@ export function parseCommand(line: string): Command {
       if (command.model !== undefined) requireString(command, "model");
       if (command.effort !== undefined) requireEffort(command.effort);
       if (command.port !== undefined) requirePort(command.port);
+      if (command.resumeAt !== undefined) requireString(command, "resumeAt");
       return command;
     case "session.setMode":
       requireString(command, "sessionId");

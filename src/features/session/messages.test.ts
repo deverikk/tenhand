@@ -174,6 +174,19 @@ describe("turnsFromHistory", () => {
   const result = (id: string, content: string) =>
     entry("user", { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] });
 
+  it("records each turn's last entry and stops at a rewind point", () => {
+    const at = (uuid: string, item: SessionMessage) => ({ ...item, uuid });
+    const history = [
+      at("p1", prompt("Fix the bug")),
+      at("a1", reply({ type: "text", text: "Fixed it." })),
+      at("p2", prompt("Now add a test")),
+      at("a2", reply({ type: "text", text: "Added." })),
+    ];
+    expect(turnsFromHistory(history, cwd, "stopped").map((turn) => turn.lastUuid)).toEqual(["a1", "a2"]);
+    const cut = turnsFromHistory(history, cwd, "stopped", "a1");
+    expect(cut.map((turn) => [turn.prompt, turn.status])).toEqual([["Fix the bug", "done"]]);
+  });
+
   it("starts a turn at each prompt and fills it with the replies", () => {
     const turns = turnsFromHistory(
       [

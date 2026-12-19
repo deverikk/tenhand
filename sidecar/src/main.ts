@@ -105,6 +105,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...(command.effort && { effort: command.effort }),
       ...(command.port && { env: { ...process.env, PORT: String(command.port) } }),
       ...(command.resume ? { resume: sessionId } : { sessionId }),
+      ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     };
     run.query = query({ prompt: command.prompt, options });
     for await (const message of run.query) {

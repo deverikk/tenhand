@@ -10,6 +10,13 @@ export interface Checkpoints {
   nowFiles: number;
 }
 
+export interface GoingBack {
+  path: string;
+  status: string;
+  added: number | null;
+  removed: number | null;
+}
+
 export interface Placed {
   number: number;
   checkpoint: Checkpoint;
@@ -35,6 +42,27 @@ export function placeCheckpoints(
     turn = found - 1;
   }
   return placed;
+}
+
+export type RewindChoice = "both" | "code" | "conversation";
+
+export const rewindLabel = (number: number) => `Before rewinding to checkpoint ${number}`;
+
+/**
+ * Rewinding the conversation to a checkpoint drops the turn it was taken before and every later
+ * one, so the chat continues from the end of the turn before. Returns why it can't, otherwise.
+ */
+export function conversationCut(
+  turns: readonly { id: string; lastUuid?: string }[],
+  placed: ReadonlyMap<string, Placed>,
+  checkpointId: string,
+): { keep: number; resumeAt: string } | { reason: string } {
+  const index = turns.findIndex((turn) => placed.get(turn.id)?.checkpoint.id === checkpointId);
+  if (index < 0) return { reason: "This checkpoint isn't tied to a message in this chat." };
+  if (index === 0) return { reason: "Nothing in the chat comes before the first message." };
+  const resumeAt = turns[index - 1].lastUuid;
+  if (!resumeAt) return { reason: "Couldn't find where the earlier reply ends." };
+  return { keep: index, resumeAt };
 }
 
 export function clockTime(at: number, now = Date.now()): string {

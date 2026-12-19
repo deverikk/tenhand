@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesChanged, markerText, placeCheckpoints, type Checkpoint } from "./checkpoints";
+import { conversationCut, filesChanged, markerText, placeCheckpoints, type Checkpoint } from "./checkpoints";
 
 const point = (prompt: string, files = 0, at = 0): Checkpoint => ({ id: prompt, prompt, files, at });
 const turn = (id: string, prompt: string) => ({ id, prompt });
@@ -39,5 +39,25 @@ describe("checkpoints", () => {
     expect(markerText({ number: 3, checkpoint: point("a", 4, at) }, at)).toMatch(/^Checkpoint 3 · 4 files · 2:14/);
     expect(filesChanged(0)).toBe("no changes");
     expect(filesChanged(1)).toBe("1 file");
+  });
+});
+
+describe("conversationCut", () => {
+  const point = (id: string, prompt: string) => ({ id, prompt, at: 0, files: 0 });
+  const turns = [
+    { id: "t1", prompt: "one", lastUuid: "a1" },
+    { id: "t2", prompt: "two", lastUuid: "a2" },
+    { id: "t3", prompt: "three" },
+  ];
+  const placed = placeCheckpoints(turns, [point("c1", "one"), point("c2", "two"), point("c3", "Before rewinding")]);
+
+  it("keeps the turns before the checkpoint and resumes after the last of them", () => {
+    expect(conversationCut(turns, placed, "c2")).toEqual({ keep: 1, resumeAt: "a1" });
+  });
+
+  it("says why when the conversation can't go back there", () => {
+    expect(conversationCut(turns, placed, "c1")).toHaveProperty("reason");
+    expect(conversationCut(turns, placed, "c3")).toHaveProperty("reason");
+    expect(conversationCut([turns[0], { id: "t2", prompt: "two" }, turns[2]], placed, "c3")).toHaveProperty("reason");
   });
 });
