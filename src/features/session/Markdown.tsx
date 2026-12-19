@@ -1,10 +1,12 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import MarkdownIt from "markdown-it";
+import { createEffect } from "solid-js";
 import { highlight } from "./highlight";
+import { copyLink, githubChips, hydrateChips } from "./linkChips";
 import "./Markdown.css";
 
 // Raw HTML off: replies are untrusted.
-const md = new MarkdownIt({ html: false, linkify: true });
+const md = new MarkdownIt({ html: false, linkify: true }).use(githubChips);
 const { escapeHtml } = md.utils;
 
 md.renderer.rules.fence = (tokens, idx) => {
@@ -33,7 +35,7 @@ const copyCode = async (button: HTMLButtonElement) => {
   setTimeout(() => (button.textContent = "Copy"), 1500);
 };
 
-const onClick = (e: MouseEvent) => {
+export const onLinkClick = (e: MouseEvent) => {
   const target = e.target as Element;
   const copy = target.closest<HTMLButtonElement>(".code-copy");
   if (copy) return void copyCode(copy);
@@ -45,6 +47,20 @@ const onClick = (e: MouseEvent) => {
   if (EXTERNAL.test(href)) void openUrl(href).catch((error) => console.error("[markdown] could not open link", error));
 };
 
-export function Markdown(props: { text: string }) {
-  return <div class="markdown" onClick={onClick} innerHTML={md.render(props.text)} />;
+// Right-click on a chip copies its link.
+export const onChipMenu = (e: MouseEvent) => {
+  const chip = (e.target as Element).closest<HTMLElement>(".gh-chip");
+  if (!chip) return;
+  e.preventDefault();
+  void copyLink(chip);
+};
+
+/** `repo` is the session's GitHub repository, so links into it read as just #123. */
+export function Markdown(props: { text: string; repo?: string | null }) {
+  let root!: HTMLDivElement;
+  createEffect(() => {
+    root.innerHTML = md.render(props.text, { repo: props.repo ?? null });
+    hydrateChips(root);
+  });
+  return <div class="markdown" ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }

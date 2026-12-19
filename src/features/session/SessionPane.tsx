@@ -38,6 +38,7 @@ import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
+import { composerDraft } from "./composerDraft";
 import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
 import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
 import { turnsFromHistory } from "./messages";
@@ -113,6 +114,13 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const scroll = createFollowScroll();
   const folders = createFolderState();
   const [draft, setDraft] = createSignal("");
+  createEffect(() => {
+    const text = composerDraft.text();
+    if (text === null || current.id() !== sessionId) return;
+    composerDraft.clear();
+    setDraft(text);
+    queueMicrotask(() => input?.focus());
+  });
   const [home, setHome] = createSignal("");
   const [savedCwd, setSavedCwd] = createSignal("");
   const [sidecarNotice, setSidecarNotice] = createSignal<Notice | null>(null);

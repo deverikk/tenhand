@@ -15,6 +15,8 @@ import {
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { diffFocus } from "./diffFocus";
+import { composerDraft } from "./composerDraft";
+import { LinkCard } from "./LinkCard";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
@@ -535,6 +537,16 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: ({ id }: { id: number }) => invoke("delete_review_comment", { id }),
     });
+    ctx.registerCommand({
+      id: "session.draft",
+      title: "Put text in the message box",
+      category: "Session",
+      run: ({ text }: { text: string }) => {
+        composerDraft.request(text);
+        showPane();
+      },
+    });
+    ctx.registerOverlay({ id: "session.linkCard", component: LinkCard });
     ctx.registerCommand({
       id: "session.review",
       title: "Review changes",
