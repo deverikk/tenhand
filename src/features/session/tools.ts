@@ -4,12 +4,27 @@ type Input = Record<string, unknown> | undefined;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-export const toolLabel = (name: string) => (name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name);
+export const SHOW_ARTIFACT = "mcp__tenhand__show_artifact";
+
+export const toolLabel = (name: string) => {
+  if (name === SHOW_ARTIFACT) return "Show artifact";
+  return name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name;
+};
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
+
+/** The file show_artifact put in .artifacts: the name its result reports, else the one it was asked for. */
+export function shownArtifact(input: Input, output?: string): string {
+  const reported = output?.match(/^Showing (.+) in the Artifacts pane\./)?.[1];
+  return reported ?? (text(input?.name) || fileName(text(input?.path)));
+}
 
 export function toolSummary(name: string, input: Input, cwd: string): string {
   if (!input) return "";
   const path = text(input.file_path) || text(input.notebook_path);
   switch (name) {
+    case SHOW_ARTIFACT:
+      return shownArtifact(input);
     case "Read":
     case "Write":
     case "Edit":
