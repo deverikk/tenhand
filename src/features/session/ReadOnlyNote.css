@@ -6,7 +6,6 @@
   background: var(--ground);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  corner-shape: var(--corner);
   color: var(--text-2);
   font-size: var(--text-sm);
 }

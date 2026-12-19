@@ -43,7 +43,6 @@
   padding: 6px 9px;
   border: 0;
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner);
   outline: none;
   background: var(--surface-sunk);
   color: var(--text);

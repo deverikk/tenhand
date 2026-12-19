@@ -15,7 +15,6 @@
   background: none;
   color: var(--text-2);
   cursor: pointer;
-  corner-shape: var(--corner);
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);

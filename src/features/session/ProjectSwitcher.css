@@ -16,7 +16,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  corner-shape: var(--corner);
 }
 
 .project-switch:hover,
@@ -94,6 +93,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-2);
 }
 
@@ -223,7 +223,6 @@
   color: var(--on-tone);
   font-size: var(--text-xs);
   font-weight: 600;
-  corner-shape: var(--corner);
 }
 
 .project-tile[data-tone="1"] {
@@ -266,7 +265,6 @@
 .all-projects-icon span {
   border-radius: 30%;
   background: var(--tone-0);
-  corner-shape: var(--corner);
 }
 
 .all-projects-icon [data-tone="1"] {

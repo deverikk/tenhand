@@ -7,7 +7,6 @@
   padding: 5px;
   background: var(--surface);
   border-radius: var(--radius-md);
-  corner-shape: var(--corner);
   box-shadow: var(--pop);
   outline: none;
   transform-origin: bottom left;

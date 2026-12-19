@@ -4,7 +4,6 @@
   margin-bottom: var(--space-6);
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  corner-shape: var(--corner);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -89,7 +88,6 @@
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-xs);
-  corner-shape: var(--corner);
   background: var(--surface-sunk);
   color: var(--text);
   font: inherit;

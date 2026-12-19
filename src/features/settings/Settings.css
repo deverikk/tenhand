@@ -25,7 +25,6 @@
   border-radius: 9px;
   background: var(--surface-sunk);
   color: var(--text-2);
-  corner-shape: var(--corner);
 }
 
 .settings-search:focus-within {
@@ -163,7 +162,6 @@
   padding: var(--space-2);
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px var(--line);
-  corner-shape: var(--corner);
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
@@ -213,6 +211,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
 }
 
 /* The previews show each theme as it looks, whatever theme is on now. */
@@ -313,6 +312,7 @@
   height: 16px;
   margin-top: -6px;
   border-radius: 50%;
+  corner-shape: round;
   background: #ffffff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   appearance: none;
@@ -357,6 +357,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--focus);
   box-shadow:
     0 0 0 2px var(--surface),

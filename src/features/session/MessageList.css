@@ -51,7 +51,6 @@
   padding: 9px 14px;
   background: var(--surface-sunk);
   border-radius: var(--radius-lg);
-  corner-shape: var(--corner);
 }
 
 .message.assistant {
