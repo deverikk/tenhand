@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { lineCount, terminalKey } from "./keys";
+
+const key = (key: string, mods: Partial<{ ctrl: boolean; shift: boolean; alt: boolean }> = {}, code = "") => ({
+  key,
+  code,
+  ctrlKey: !!mods.ctrl,
+  shiftKey: !!mods.shift,
+  altKey: !!mods.alt,
+  metaKey: false,
+});
+
+describe("terminalKey", () => {
+  it("lets the palette, the terminal toggle and F6 through to the app", () => {
+    expect(terminalKey(key("k", { ctrl: true }), false)).toBe("app");
+    expect(terminalKey(key("`", { ctrl: true }, "Backquote"), false)).toBe("app");
+    expect(terminalKey(key("F6"), false)).toBe("app");
+  });
+
+  it("copies with Ctrl+C only when text is selected, else stops the process", () => {
+    expect(terminalKey(key("c", { ctrl: true }), true)).toBe("copy");
+    expect(terminalKey(key("c", { ctrl: true }), false)).toBe("shell");
+    expect(terminalKey(key("C", { ctrl: true, shift: true }), false)).toBe("copy");
+  });
+
+  it("pastes and finds like Windows Terminal", () => {
+    expect(terminalKey(key("v", { ctrl: true }), false)).toBe("paste");
+    expect(terminalKey(key("f", { ctrl: true }), false)).toBe("find");
+  });
+
+  it("gives every other key to the shell", () => {
+    expect(terminalKey(key("n", { ctrl: true }), false)).toBe("shell");
+    expect(terminalKey(key("r", { ctrl: true }), false)).toBe("shell");
+    expect(terminalKey(key("a"), false)).toBe("shell");
+    expect(terminalKey(key("k", { ctrl: true, alt: true }), false)).toBe("shell");
+  });
+});
+
+describe("lineCount", () => {
+  it("ignores one trailing line break", () => {
+    expect(lineCount("npm test")).toBe(1);
+    expect(lineCount("npm test\n")).toBe(1);
+    expect(lineCount("cd app\r\nnpm test")).toBe(2);
+  });
+});

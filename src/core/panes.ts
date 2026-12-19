@@ -46,6 +46,25 @@ export function forgetLayout(scope: string) {
   localStorage.removeItem(LAYOUT_PREFIX + scope);
 }
 
+const SIZES_PREFIX = "tenhand.paneSizes:";
+
+/** The last height of each bottom pane and width of each right pane, so a reopened pane keeps it. */
+export function loadPaneSizes(scope: string): Record<string, number> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SIZES_PREFIX + scope) ?? "{}");
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function savePaneSizes(scope: string, sizes: Record<string, number>) {
+  localStorage.setItem(SIZES_PREFIX + scope, JSON.stringify(sizes));
+}
+
 // The pane layout on screen; features open and close panes through it.
 export const workspace = createRoot(() => {
   const [host, setHost] = createSignal<PaneHost | null>(null);

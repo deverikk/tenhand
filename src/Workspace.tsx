@@ -15,8 +15,10 @@ import {
   commands,
   forgetLayout,
   loadLayout,
+  loadPaneSizes,
   panes,
   saveLayout,
+  savePaneSizes,
   workspace,
   type PanePlace,
   type PaneType,
@@ -168,15 +170,48 @@ export function Workspace() {
     const syncOpen = () => workspace.setOpen(dock.panels.map((panel) => panel.id));
 
     let scope = workspace.scope();
+    let sizes = loadPaneSizes(scope);
     let restoring = false;
+    let opening = false;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(saveTimer);
       saveTimer = undefined;
       saveLayout(scope, dock.toJSON());
     };
+    const placeOf = (id: string) => panes.get(id)?.place ?? "center";
+    const recordSizes = () => {
+      let changed = false;
+      for (const panel of dock.panels) {
+        const place = placeOf(panel.id);
+        // A docked pane tabbed into the center group would record the center's size.
+        if (place === "center" || panel.group.panels.some((other) => placeOf(other.id) === "center")) continue;
+        const size = place === "bottom" ? panel.group.api.height : panel.group.api.width;
+        if (size > 0 && sizes[panel.id] !== size) {
+          sizes[panel.id] = size;
+          changed = true;
+        }
+      }
+      if (changed) savePaneSizes(scope, sizes);
+    };
+    const open = (type: PaneType) => {
+      const existing = dock.getPanel(type.id);
+      if (existing) return existing;
+      opening = true;
+      try {
+        const panel = openPane(dock, type);
+        const size = sizes[type.id];
+        if (size && type.place === "bottom") panel.group.api.setSize({ height: size });
+        else if (size && type.place === "right") panel.group.api.setSize({ width: size });
+        return panel;
+      } finally {
+        opening = false;
+        scheduleSave();
+      }
+    };
     const scheduleSave = () => {
-      if (restoring) return;
+      if (restoring || opening) return;
+      recordSizes();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, SAVE_DELAY_MS);
     };
@@ -206,6 +241,7 @@ export function Workspace() {
           if (next === scope) return;
           if (saveTimer !== undefined) save();
           scope = next;
+          sizes = loadPaneSizes(next);
           restore(loadLayout(next));
         },
         { defer: true },
@@ -214,7 +250,7 @@ export function Workspace() {
     const detach = workspace.attach({
       open(typeId) {
         const type = panes.get(typeId);
-        if (type) openPane(dock, type).api.setActive();
+        if (type) open(type).api.setActive();
       },
       close: (typeId) => dock.getPanel(typeId)?.api.close(),
       reset() {

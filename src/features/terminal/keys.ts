@@ -1,0 +1,21 @@
+export type TerminalKey = "app" | "copy" | "paste" | "find" | "shell";
+
+type KeyLike = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;
+
+/**
+ * Who handles a key while the terminal has focus. The shell gets everything except the palette,
+ * the terminal toggle and F6, plus copy, paste and find as in Windows Terminal.
+ */
+export function terminalKey(e: KeyLike, hasSelection: boolean): TerminalKey {
+  if (e.key === "F6") return "app";
+  if (!e.ctrlKey || e.altKey || e.metaKey) return "shell";
+  if (e.code === "Backquote") return "app";
+  const key = e.key.toLowerCase();
+  if (key === "k" && !e.shiftKey) return "app";
+  if (key === "c") return e.shiftKey || hasSelection ? "copy" : "shell";
+  if (key === "v") return "paste";
+  if (key === "f" && !e.shiftKey) return "find";
+  return "shell";
+}
+
+export const lineCount = (text: string) => text.replace(/\r?\n$/, "").split(/\r?\n/).length;

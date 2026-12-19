@@ -78,6 +78,14 @@ export interface SaveWorktreeSession {
   effort?: EffortLevel;
 }
 
+// Where the session on screen works, for panes that open things there.
+export interface SessionPlace {
+  sessionId: string;
+  cwd: string | null;
+  branch: string | null;
+  port: number | null;
+}
+
 export interface AllocatedPort {
   port: number;
   busy: number[];
@@ -634,6 +642,21 @@ export const sessionFeature: Feature = {
       title: "Read how a saved session was set up",
       category: "Session",
       run: ({ sessionId }: { sessionId: string }) => invoke<OpenedSession>("open_session", { sessionId }),
+    });
+    ctx.registerCommand({
+      id: "session.place",
+      title: "Read where the session on screen works",
+      category: "Session",
+      async run(): Promise<SessionPlace | null> {
+        const sessionId = viewing();
+        if (!sessionId) return null;
+        if (current.session().saved) {
+          const opened = await invoke<OpenedSession>("open_session", { sessionId });
+          return { sessionId, cwd: opened.cwd, branch: opened.worktreeBranch, port: opened.port };
+        }
+        const cwd = runs.get(sessionId)?.workingIn || currentProject.folder() || null;
+        return { sessionId, cwd, branch: null, port: null };
+      },
     });
     ctx.registerCommand({
       id: "session.loadHistory",
