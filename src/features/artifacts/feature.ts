@@ -1,7 +1,7 @@
 import { activePage, executeCommand, workspace, type Feature } from "../../core";
 import type { SessionPlace } from "../session/feature";
 import { ArtifactIcon, ArtifactPane } from "./ArtifactPane";
-import { watchFolder } from "./artifacts";
+import { folderFor, watchFolder } from "./artifacts";
 
 export const artifactsFeature: Feature = {
   id: "artifacts",
@@ -20,9 +20,14 @@ export const artifactsFeature: Feature = {
       description: "Pages, pictures and documents Claude made for this session",
       category: "Session",
       palette: true,
-      run() {
+      async run(args?: { name?: string }) {
         activePage.showWorkspace();
         workspace.open("artifacts");
+        if (!args?.name) return;
+        const place = await executeCommand<SessionPlace | null>("session.place").catch(() => null);
+        if (!place?.cwd) return;
+        const folder = folderFor(place.cwd);
+        folder.pick(args.name === folder.files()[0]?.name ? null : args.name);
       },
     });
 

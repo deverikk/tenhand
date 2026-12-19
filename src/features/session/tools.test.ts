@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolLabel, toolSummary } from "./tools";
+import { SHOW_ARTIFACT, shownArtifact, toolLabel, toolSummary } from "./tools";
 
 const cwd = "C:\\work\\app";
 
@@ -7,6 +7,7 @@ describe("toolLabel", () => {
   it("shortens MCP tool names", () => {
     expect(toolLabel("mcp__github__create_issue")).toBe("github create_issue");
     expect(toolLabel("Read")).toBe("Read");
+    expect(toolLabel(SHOW_ARTIFACT)).toBe("Show artifact");
   });
 });
 
@@ -41,5 +42,13 @@ describe("toolSummary", () => {
 
   it("is empty without input", () => {
     expect(toolSummary("Read", undefined, cwd)).toBe("");
+  });
+});
+
+describe("shownArtifact", () => {
+  it("prefers the name the tool reports", () => {
+    expect(shownArtifact({ name: "notes" }, "Showing notes.md in the Artifacts pane.")).toBe("notes.md");
+    expect(shownArtifact({ path: "docs\\flow.svg" })).toBe("flow.svg");
+    expect(toolSummary(SHOW_ARTIFACT, { name: "report.html", content: "<p>" }, "C:/p")).toBe("report.html");
   });
 });

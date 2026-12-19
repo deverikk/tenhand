@@ -2,7 +2,8 @@ import { createEffect, Match, Show, Switch } from "solid-js";
 import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { highlight } from "./highlight";
-import { toolLabel } from "./tools";
+import { executeCommand } from "../../core";
+import { SHOW_ARTIFACT, shownArtifact, toolLabel } from "./tools";
 import "./ToolCard.css";
 
 export type ToolStatus = "running" | "done" | "failed";
@@ -84,9 +85,22 @@ function ToolDetails(props: { tool: ToolCall }) {
 }
 
 export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): void }) {
+  // A shown artifact's card brings its pane forward instead of expanding.
+  const showsArtifact = () => props.tool.name === SHOW_ARTIFACT && props.tool.status === "done";
+  const click = () => {
+    if (!showsArtifact()) return props.onToggle();
+    const name = shownArtifact(props.tool.input, props.tool.output);
+    void executeCommand("artifacts.show", { name }).catch((error) => console.error("[artifacts]", error));
+  };
   return (
-    <div class="tool" classList={{ open: props.open }} data-status={props.tool.status}>
-      <button type="button" class="tool-head" aria-expanded={props.open} onClick={() => props.onToggle()}>
+    <div class="tool" classList={{ open: props.open && !showsArtifact() }} data-status={props.tool.status}>
+      <button
+        type="button"
+        class="tool-head"
+        aria-expanded={showsArtifact() ? undefined : props.open}
+        data-tip={showsArtifact() ? "Show in the Artifacts pane" : undefined}
+        onClick={click}
+      >
         <StatusIcon id={props.tool.id} status={props.tool.status} />
         <span class="tool-name">{toolLabel(props.tool.name)}</span>
         <span class="tool-summary" data-tip-cut data-tip={props.tool.summary}>
@@ -96,7 +110,7 @@ export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): voi
           <path d="M6 4l4 4-4 4" />
         </svg>
       </button>
-      <Show when={props.open}>
+      <Show when={props.open && !showsArtifact()}>
         <ToolDetails tool={props.tool} />
       </Show>
     </div>

@@ -9,6 +9,7 @@ import {
   type PermissionResult,
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
+import { ARTIFACT_SERVER, ARTIFACT_TOOL, artifactServer } from "./artifacts.ts";
 import { baseOptions } from "./claude.ts";
 import { draftCommitMessage } from "./commit.ts";
 import { currentContent } from "./files.ts";
@@ -100,6 +101,9 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       abortController,
       includePartialMessages: true,
       canUseTool: askPermission(sessionId, run),
+      mcpServers: { [ARTIFACT_SERVER]: artifactServer(command.cwd) },
+      // It only writes into the session's own .artifacts folder, so it never needs asking.
+      allowedTools: [ARTIFACT_TOOL],
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),

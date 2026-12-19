@@ -1,0 +1,37 @@
+import { strict as assert } from "node:assert";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { artifactName, showArtifact } from "./artifacts.ts";
+
+test("artifact names are plain files with an extension for their type", () => {
+  assert.equal(artifactName({ name: "notes", type: "markdown", content: "" }), "notes.md");
+  assert.equal(artifactName({ name: "../../etc/passwd", content: "" }), "passwd.txt");
+  assert.equal(artifactName({ name: "a:b?.html", content: "" }), "a-b-.html");
+  assert.equal(artifactName({ name: ".hidden", type: "html", content: "" }), "hidden.html");
+  assert.equal(artifactName({ path: "docs/flow.svg" }), "flow.svg");
+  assert.equal(artifactName({ content: "", type: "svg" }), "artifact.svg");
+});
+
+test("shows written content and project files, but nothing from outside", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "tenhand-artifacts-"));
+  const outside = await mkdtemp(join(tmpdir(), "tenhand-outside-"));
+  try {
+    assert.equal(await showArtifact(cwd, { content: "# Hi", name: "notes", type: "markdown" }), "notes.md");
+    assert.equal(await readFile(join(cwd, ".artifacts", "notes.md"), "utf8"), "# Hi");
+    assert.equal(await readFile(join(cwd, ".artifacts", ".gitignore"), "utf8"), "*\n");
+
+    await writeFile(join(cwd, "chart.svg"), "<svg/>");
+    assert.equal(await showArtifact(cwd, { path: "chart.svg" }), "chart.svg");
+    assert.equal(await readFile(join(cwd, ".artifacts", "chart.svg"), "utf8"), "<svg/>");
+
+    await writeFile(join(outside, "secret.txt"), "no");
+    await assert.rejects(showArtifact(cwd, { path: join(outside, "secret.txt") }), /not a file in this project/);
+    await assert.rejects(showArtifact(cwd, { path: "../x" }));
+    await assert.rejects(showArtifact(cwd, {}), /either path or content/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
