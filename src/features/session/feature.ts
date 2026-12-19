@@ -14,6 +14,7 @@ import {
 } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
+import { diffFocus } from "./diffFocus";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
@@ -540,9 +541,10 @@ export const sessionFeature: Feature = {
       category: "Session",
       palette: true,
       enabled: () => !!viewing(),
-      run: (args?: { sessionId?: string }) => {
+      run: (args?: { sessionId?: string; path?: string }) => {
         const sessionId = args?.sessionId ?? viewing();
         if (!sessionId) return;
+        if (args?.path) diffFocus.request(args.path);
         if (sessionId !== current.id() || current.onPage()) current.open(sessionId);
         showPane();
         workspace.open("diff");

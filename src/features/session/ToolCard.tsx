@@ -4,6 +4,7 @@ import { Spinner } from "../../ui/Spinner";
 import { highlight } from "./highlight";
 import { executeCommand } from "../../core";
 import { SHOW_ARTIFACT, shownArtifact, toolLabel } from "./tools";
+import type { EditPatch } from "./turnFiles";
 import "./ToolCard.css";
 
 export type ToolStatus = "running" | "done" | "failed";
@@ -16,6 +17,7 @@ export interface ToolCall {
   status: ToolStatus;
   input?: Record<string, unknown>;
   output?: string;
+  patch?: EditPatch;
 }
 
 const STATUS_LABEL: Record<ToolStatus, string> = { running: "Running", done: "Done", failed: "Failed" };
