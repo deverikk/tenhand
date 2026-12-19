@@ -51,12 +51,25 @@ export type Command =
       decision: PermissionDecision;
       input?: Record<string, unknown>;
       always?: boolean;
-    };
+    }
+  | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
 
 export type PermissionReply = Omit<
   Extract<Command, { type: "permission.respond" }>,
   "type" | "sessionId" | "requestId"
 >;
+
+export type PreviewAction = "open" | "screenshot" | "read" | "click" | "type" | "press" | "eval";
+
+/** Claude asking the app to use the session's preview pane. */
+export interface PreviewRequest {
+  sessionId: string;
+  requestId: string;
+  action: PreviewAction;
+  args: Record<string, unknown>;
+}
+
+export type PreviewReply = Omit<Extract<Command, { type: "preview.respond" }>, "type" | "requestId">;
 
 export interface PermissionRequest {
   sessionId: string;
@@ -112,6 +125,7 @@ export interface EventPayloads {
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
+  "preview.requested": PreviewRequest;
   "models.listed": { models: ModelOption[] };
   "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
@@ -209,6 +223,12 @@ export function parseCommand(line: string): Command {
       }
       if (command.always !== undefined && (command.always !== true || command.decision !== "allow" || command.input)) {
         throw new Error("always only comes as true with allow and no edited input");
+      }
+      return command;
+    case "preview.respond":
+      requireString(command, "requestId");
+      for (const key of ["text", "image", "error"] as const) {
+        if (command[key] !== undefined) requireString(command, key);
       }
       return command;
     default:

@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import {
+  createSdkMcpServer,
   deleteSession,
   getSessionMessages,
   listSessions,
@@ -9,7 +10,8 @@ import {
   type PermissionResult,
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
-import { ARTIFACT_SERVER, ARTIFACT_TOOL, artifactServer } from "./artifacts.ts";
+import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
+import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { draftCommitMessage } from "./commit.ts";
 import { currentContent } from "./files.ts";
@@ -101,9 +103,18 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       abortController,
       includePartialMessages: true,
       canUseTool: askPermission(sessionId, run),
-      mcpServers: { [ARTIFACT_SERVER]: artifactServer(command.cwd) },
-      // It only writes into the session's own .artifacts folder, so it never needs asking.
-      allowedTools: [ARTIFACT_TOOL],
+      mcpServers: {
+        tenhand: createSdkMcpServer({
+          name: "tenhand",
+          tools: [
+            artifactTool(command.cwd),
+            ...previewTools(sessionId, (request) => emit("preview.requested", request)),
+          ],
+        }),
+      },
+      // These only touch the session's own .artifacts folder and its own preview, which the
+      // user watches and can take back, so they never need asking.
+      allowedTools: [ARTIFACT_TOOL, ...PREVIEW_TOOLS],
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
@@ -121,6 +132,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
     else emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
   } finally {
     denyAll(run);
+    cancelPreview(sessionId);
     sessions.delete(sessionId);
   }
 }
@@ -213,6 +225,13 @@ function handle(command: Command) {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
       return answer({ decision: command.decision, input: command.input, always: command.always });
+    }
+    case "preview.respond": {
+      const { requestId, text, image, error } = command;
+      if (!answerPreview(requestId, { text, image, error })) {
+        emit("error", { message: `no such preview request: ${requestId}`, command });
+      }
+      return;
     }
   }
 }

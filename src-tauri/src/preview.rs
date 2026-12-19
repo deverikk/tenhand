@@ -28,7 +28,30 @@ pub enum PreviewEvent {
     Failed {
         url: String,
     },
+    /// The user clicked or typed in the page themselves.
+    User,
 }
+
+/// What Claude may do to a preview over the DevTools protocol: look, read, click and type.
+const DRIVE_METHODS: [&str; 5] = [
+    "Page.captureScreenshot",
+    "Runtime.evaluate",
+    "Input.dispatchMouseEvent",
+    "Input.dispatchKeyEvent",
+    "Input.insertText",
+];
+
+/// Tells the app about the user's own clicks and keys; input Tenhand sends while driving is skipped.
+const USER_INPUT_SCRIPT: &str = r#"(() => {
+  if (window.__tenhandWatching) return;
+  window.__tenhandWatching = true;
+  const tell = (e) => {
+    if (!e.isTrusted || window.__tenhandDriving) return;
+    try { __tenhandUser(e.type); } catch {}
+  };
+  addEventListener("pointerdown", tell, true);
+  addEventListener("keydown", tell, true);
+})();"#;
 
 /// Where the pane is, in physical pixels of the window.
 #[derive(Clone, Copy, Deserialize)]
@@ -277,6 +300,32 @@ mod native {
                 Ok(())
             }
         };
+        let user_events = events.clone();
+        let user = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, _| {
+            let _ = user_events.send(PreviewEvent::User);
+            Ok(())
+        }));
+        if let Ok(receiver) = unsafe {
+            webview.GetDevToolsProtocolEventReceiver(&HSTRING::from("Runtime.bindingCalled"))
+        } {
+            let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&user, &mut token) };
+        }
+        call(&webview, "Runtime.enable", serde_json::json!({}));
+        call(
+            &webview,
+            "Runtime.addBinding",
+            serde_json::json!({ "name": "__tenhandUser" }),
+        );
+        call(
+            &webview,
+            "Page.addScriptToEvaluateOnNewDocument",
+            serde_json::json!({ "source": super::USER_INPUT_SCRIPT }),
+        );
+        call(
+            &webview,
+            "Runtime.evaluate",
+            serde_json::json!({ "expression": super::USER_INPUT_SCRIPT }),
+        );
         unsafe {
             // Only the preview gets DevTools; the app's own webview keeps them off in release builds.
             if let Ok(settings) = webview.Settings() {
@@ -337,6 +386,36 @@ mod native {
                 &handler,
             )
         };
+    }
+
+    pub fn cdp(
+        platform: &PlatformWebview,
+        method: &str,
+        params: String,
+        done: std::sync::mpsc::Sender<std::result::Result<String, String>>,
+    ) {
+        let webview = match core(platform) {
+            Ok(webview) => webview,
+            Err(error) => {
+                let _ = done.send(Err(error.to_string()));
+                return;
+            }
+        };
+        let reply = done.clone();
+        let handler =
+            CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+                let _ = reply.send(result.map(|_| json).map_err(|error| error.to_string()));
+                Ok(())
+            }));
+        if let Err(error) = unsafe {
+            webview.CallDevToolsProtocolMethod(
+                &HSTRING::from(method),
+                &HSTRING::from(params),
+                &handler,
+            )
+        } {
+            let _ = done.send(Err(error.to_string()));
+        }
     }
 
     /// Frees the hidden page's CPU and much of its memory; the page itself is kept.
@@ -454,6 +533,37 @@ pub fn resume_preview(app: AppHandle, id: String) -> Result<(), String> {
         #[cfg(windows)]
         native::resume(platform);
     })
+}
+
+/// Runs one DevTools protocol method on the preview, for Claude driving it.
+#[tauri::command]
+pub async fn preview_cdp(
+    app: AppHandle,
+    id: String,
+    method: String,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    if !DRIVE_METHODS.contains(&method.as_str()) {
+        return Err(format!("{method} isn't allowed on the preview"));
+    }
+    if app.get_webview(&label(&id)).is_none() {
+        return Err("The preview isn't open".into());
+    }
+    let (done, reply) = std::sync::mpsc::channel();
+    with_native(&app, &id, move |platform| {
+        #[cfg(windows)]
+        native::cdp(platform, &method, params.to_string(), done);
+        #[cfg(not(windows))]
+        drop((platform, method, params, done));
+    })?;
+    let json = tauri::async_runtime::spawn_blocking(move || {
+        reply
+            .recv_timeout(std::time::Duration::from_secs(15))
+            .unwrap_or_else(|_| Err("The page didn't answer in time".to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    serde_json::from_str(&json).map_err(|e| e.to_string())
 }
 
 /// A still of the preview, or `None` if the page didn't give one in time.

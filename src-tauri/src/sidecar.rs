@@ -105,6 +105,16 @@ pub enum Command {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         always: bool,
     },
+    #[serde(rename = "preview.respond", rename_all = "camelCase")]
+    PreviewRespond {
+        request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        image: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -865,6 +875,23 @@ pub fn respond_permission(
         decision,
         input,
         always: always.unwrap_or(false),
+    })
+}
+
+/// Answers Claude's request to use the preview: text, a PNG screenshot as base64, or an error.
+#[tauri::command(async)]
+pub fn respond_preview(
+    request_id: String,
+    text: Option<String>,
+    image: Option<String>,
+    error: Option<String>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::PreviewRespond {
+        request_id,
+        text,
+        image,
+        error,
     })
 }
 

@@ -2,7 +2,8 @@ import { createEffect, createRoot, on, onCleanup } from "solid-js";
 import { activePage, executeCommand, workspace, type Feature } from "../../core";
 import type { SessionPlace } from "../session/feature";
 import { PreviewIcon, PreviewPane } from "./PreviewPane";
-import { closeAllPreviews, want } from "./previews";
+import { answerRequest } from "./agent";
+import { closeAllPreviews, handBack, want } from "./previews";
 
 const CLOSE_GRACE_MS = 1000;
 
@@ -30,6 +31,14 @@ export const previewFeature: Feature = {
         workspace.open("preview");
       },
     });
+
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type === "preview.requested") void answerRequest(event.payload);
+        // The user's next message hands the preview back to Claude.
+        else if (event.type === "session.started") handBack(event.payload.sessionId);
+      }),
+    );
 
     // Closing the pane frees the webviews. The wait lets a layout being swapped in reopen it.
     createRoot((dispose) => {
