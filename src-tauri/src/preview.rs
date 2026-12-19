@@ -9,9 +9,25 @@ const PROFILE: &str = "preview-profile";
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PreviewEvent {
-    Loading { url: String },
-    Loaded { url: String },
-    Blocked { url: String },
+    Loading {
+        url: String,
+    },
+    Loaded {
+        url: String,
+    },
+    Blocked {
+        url: String,
+    },
+    /// The address shown changed, by a load or by the page's own script.
+    History {
+        url: String,
+        back: bool,
+        forward: bool,
+    },
+    /// Nothing answered at the address.
+    Failed {
+        url: String,
+    },
 }
 
 /// Where the pane is, in physical pixels of the window.
@@ -96,6 +112,7 @@ pub async fn open_preview(
         .map_err(|e| e.to_string())?
         .join(PROFILE);
     let navigation_events = on_event.clone();
+    let history_events = on_event.clone();
     let opener = app.clone();
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .data_directory(profile)
@@ -122,14 +139,228 @@ pub async fn open_preview(
                 PageLoadEvent::Finished => PreviewEvent::Loaded { url },
             });
         });
-    window
+    let webview = window
         .add_child(
             builder,
             PhysicalPosition::new(bounds.x, bounds.y),
             PhysicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)),
         )
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    webview
+        .with_webview(move |platform| native::watch(&platform, history_events))
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    drop((webview, history_events));
+    Ok(())
+}
+
+/// Back, forward, reload, stop or devtools.
+#[tauri::command]
+pub fn preview_action(app: AppHandle, id: String, action: String) -> Result<(), String> {
+    let webview = app
+        .get_webview(&label(&id))
+        .ok_or("The preview is closed")?;
+    #[cfg(windows)]
+    {
+        let action =
+            native::Action::parse(&action).ok_or(format!("Unknown preview action {action}"))?;
+        webview
+            .with_webview(move |platform| native::act(&platform, action))
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (webview, action);
+        Err("The preview's controls need Windows".into())
+    }
+}
+
+/// Zooms the page, and makes it look like a phone (user agent and touch) when `phone` is set.
+#[tauri::command]
+pub fn preview_emulate(app: AppHandle, id: String, zoom: f64, phone: bool) -> Result<(), String> {
+    let webview = app
+        .get_webview(&label(&id))
+        .ok_or("The preview is closed")?;
+    webview
+        .set_zoom(zoom.clamp(0.1, 5.0))
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    webview
+        .with_webview(move |platform| native::emulate(&platform, phone))
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let _ = phone;
+    Ok(())
+}
+
+#[cfg(windows)]
+mod native {
+    use super::PreviewEvent;
+    use tauri::ipc::Channel;
+    use tauri::webview::PlatformWebview;
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::*;
+    use windows::core::{BOOL, HSTRING, PWSTR};
+
+    const PHONE_AGENT: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+    #[derive(Clone, Copy)]
+    pub enum Action {
+        Back,
+        Forward,
+        Reload,
+        Stop,
+        DevTools,
+    }
+
+    impl Action {
+        pub fn parse(text: &str) -> Option<Self> {
+            Some(match text {
+                "back" => Self::Back,
+                "forward" => Self::Forward,
+                "reload" => Self::Reload,
+                "stop" => Self::Stop,
+                "devtools" => Self::DevTools,
+                _ => return None,
+            })
+        }
+    }
+
+    fn core(platform: &PlatformWebview) -> windows::core::Result<ICoreWebView2> {
+        unsafe { platform.controller().CoreWebView2() }
+    }
+
+    fn source(webview: &ICoreWebView2) -> windows::core::Result<String> {
+        let mut uri = PWSTR::null();
+        unsafe { webview.Source(&mut uri)? };
+        Ok(take_pwstr(uri))
+    }
+
+    fn history(webview: &ICoreWebView2) -> windows::core::Result<PreviewEvent> {
+        let mut back = BOOL::default();
+        let mut forward = BOOL::default();
+        unsafe {
+            webview.CanGoBack(&mut back)?;
+            webview.CanGoForward(&mut forward)?;
+        }
+        Ok(PreviewEvent::History {
+            url: source(webview)?,
+            back: back.as_bool(),
+            forward: forward.as_bool(),
+        })
+    }
+
+    fn unreachable(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> bool {
+        [
+            COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET,
+            COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE,
+            COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT,
+        ]
+        .contains(&status)
+    }
+
+    pub fn watch(platform: &PlatformWebview, events: Channel<PreviewEvent>) {
+        let Ok(webview) = core(platform) else {
+            return;
+        };
+        let mut token = Default::default();
+        let on_history = |events: Channel<PreviewEvent>| {
+            move |webview: Option<ICoreWebView2>| {
+                if let Some(event) = webview.and_then(|webview| history(&webview).ok()) {
+                    let _ = events.send(event);
+                }
+                Ok(())
+            }
+        };
+        unsafe {
+            // Only the preview gets DevTools; the app's own webview keeps them off in release builds.
+            if let Ok(settings) = webview.Settings() {
+                let _ = settings.SetAreDevToolsEnabled(true);
+            }
+            let changed = on_history(events.clone());
+            let _ = webview.add_HistoryChanged(
+                &HistoryChangedEventHandler::create(Box::new(move |webview, _| changed(webview))),
+                &mut token,
+            );
+            let moved = on_history(events.clone());
+            let _ = webview.add_SourceChanged(
+                &SourceChangedEventHandler::create(Box::new(move |webview, _| moved(webview))),
+                &mut token,
+            );
+            let _ = webview.add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(move |webview, args| {
+                    let (Some(webview), Some(args)) = (webview, args) else {
+                        return Ok(());
+                    };
+                    let mut success = BOOL::default();
+                    let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+                    args.IsSuccess(&mut success)?;
+                    args.WebErrorStatus(&mut status)?;
+                    if !success.as_bool() && unreachable(status) {
+                        let _ = events.send(PreviewEvent::Failed {
+                            url: source(&webview)?,
+                        });
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
+    }
+
+    pub fn act(platform: &PlatformWebview, action: Action) {
+        let Ok(webview) = core(platform) else {
+            return;
+        };
+        let _ = unsafe {
+            match action {
+                Action::Back => webview.GoBack(),
+                Action::Forward => webview.GoForward(),
+                Action::Reload => webview.Reload(),
+                Action::Stop => webview.Stop(),
+                Action::DevTools => webview.OpenDevToolsWindow(),
+            }
+        };
+    }
+
+    fn call(webview: &ICoreWebView2, method: &str, params: serde_json::Value) {
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = unsafe {
+            webview.CallDevToolsProtocolMethod(
+                &HSTRING::from(method),
+                &HSTRING::from(params.to_string()),
+                &handler,
+            )
+        };
+    }
+
+    pub fn emulate(platform: &PlatformWebview, phone: bool) {
+        let Ok(webview) = core(platform) else {
+            return;
+        };
+        // An empty override goes back to the webview's own user agent.
+        let agent = if phone { PHONE_AGENT } else { "" };
+        call(
+            &webview,
+            "Emulation.setUserAgentOverride",
+            serde_json::json!({ "userAgent": agent }),
+        );
+        call(
+            &webview,
+            "Emulation.setTouchEmulationEnabled",
+            serde_json::json!({ "enabled": phone, "maxTouchPoints": if phone { 5 } else { 1 } }),
+        );
+        call(
+            &webview,
+            "Emulation.setEmitTouchEventsForMouse",
+            serde_json::json!({ "enabled": phone, "configuration": "mobile" }),
+        );
+    }
 }
 
 /// Moves the preview over its pane, or hides it when `bounds` is `None`.

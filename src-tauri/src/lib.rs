@@ -98,6 +98,8 @@ pub fn run() {
             preview::open_preview,
             preview::place_preview,
             preview::close_preview,
+            preview::preview_action,
+            preview::preview_emulate,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,

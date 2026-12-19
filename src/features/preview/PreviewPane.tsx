@@ -1,9 +1,20 @@
-import { createEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { activePage, events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
+import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import type { SessionPlace } from "../session/feature";
-import { overlayOpen, previewFor, takeWanted, wantRequests, type Bounds } from "./previews";
+import { DEVICES, frame, isLocal, resolveAddress } from "./address";
+import {
+  overlayOpen,
+  previewFor,
+  screenScale,
+  takeWanted,
+  wantRequests,
+  type Bounds,
+  type PreviewAction,
+  type SessionPreview,
+} from "./previews";
 import "./PreviewPane.css";
 
 export function PreviewIcon() {
@@ -53,11 +64,135 @@ const split = (url: string) => {
   };
 };
 
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5];
+const RETRY_MS = 2000;
+const report = (error: unknown) => console.error("[preview] could not open the browser", error);
+
+function Tool(props: { label: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="preview-tool"
+      aria-label={props.label}
+      data-tip={props.label}
+      disabled={props.disabled}
+      onClick={() => props.onClick()}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {props.children}
+      </svg>
+    </button>
+  );
+}
+
+function AddressBar(props: { preview: SessionPreview; url: string; onOpen(url: string): void }) {
+  const [editing, setEditing] = createSignal(false);
+  const [invalid, setInvalid] = createSignal(false);
+  let input: HTMLInputElement | undefined;
+
+  const start = () => {
+    setEditing(true);
+    queueMicrotask(() => input?.select());
+  };
+  const commit = () => {
+    const next = resolveAddress(input?.value ?? "", props.url);
+    if (!next) {
+      setInvalid(true);
+      return;
+    }
+    setEditing(false);
+    props.onOpen(next);
+  };
+
+  return (
+    <div
+      class="preview-address"
+      classList={{ loading: props.preview.loading(), editing: editing(), invalid: invalid() }}
+      onClick={() => !editing() && start()}
+    >
+      <PreviewIcon />
+      <Show
+        when={editing()}
+        fallback={
+          <>
+            <span class="preview-url" title={props.url}>
+              <span class="preview-origin">{split(props.url).origin}</span>
+              {split(props.url).rest}
+            </span>
+            <Show when={!isLocal(props.url)}>
+              <span class="preview-foreign">Not your dev server</span>
+            </Show>
+          </>
+        }
+      >
+        <input
+          ref={input}
+          class="preview-input"
+          aria-label="Address"
+          value={props.url}
+          spellcheck={false}
+          onInput={() => setInvalid(false)}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            else if (e.key === "Escape") {
+              e.stopPropagation();
+              setEditing(false);
+            }
+          }}
+        />
+      </Show>
+    </div>
+  );
+}
+
+function SizeMenu(props: { preview: SessionPreview; page: { width: number; height: number } }) {
+  const { preview } = props;
+  const options = (): SelectOption<string>[] => [
+    ...DEVICES.map((device) => ({
+      value: device.id,
+      label: device.label,
+      detail: device.id === "responsive" ? "Fits the pane" : `${device.width} × ${device.height}`,
+    })),
+    { value: "rotate", label: preview.rotated() ? "Rotate back" : "Rotate" },
+    ...ZOOMS.map((zoom) => ({ value: `zoom:${zoom}`, label: `${Math.round(zoom * 100)}%`, extra: true })),
+  ];
+  const text = () =>
+    [
+      `${preview.device().label} · ${props.page.width} × ${props.page.height}`,
+      preview.zoom() !== 1 ? `${Math.round(preview.zoom() * 100)}%` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+  return (
+    <span class="preview-size">
+      <SelectMenu
+        label="Size"
+        value={preview.device().id}
+        text={text()}
+        below
+        moreLabel="Zoom"
+        options={options()}
+        onSelect={(value) => {
+          if (value === "rotate") preview.setRotated(!preview.rotated());
+          else if (value.startsWith("zoom:")) preview.setZoom(Number(value.slice(5)));
+          else {
+            const device = DEVICES.find((d) => d.id === value);
+            if (device) preview.setDevice(device);
+          }
+        }}
+      />
+    </span>
+  );
+}
+
 function SessionPreviewView(props: { place: SessionPlace }) {
   const preview = previewFor(props.place.sessionId);
   const home = props.place.port ? `http://localhost:${props.place.port}/` : null;
   const asked = takeWanted(props.place.sessionId);
   const [target, setTarget] = createSignal(asked ?? preview.url() ?? home);
+  const [page, setPage] = createSignal({ width: 0, height: 0 });
   // Set when an address is asked for, so it loads even if the page is already on it.
   let force = asked !== undefined;
   let host!: HTMLDivElement;
@@ -67,13 +202,18 @@ function SessionPreviewView(props: { place: SessionPlace }) {
     if (!host.isConnected || overlayOpen() || activePage.get() !== null) return null;
     const rect = host.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return null;
+    const shown = frame(preview.device(), preview.rotated(), rect.width, rect.height);
+    setPage(shown.page);
+    // The page lays out in the app's own CSS pixels, at its real size even when shrunk to fit.
+    const appZoom = window.devicePixelRatio / screenScale();
+    preview.emulate(appZoom * shown.scale * preview.zoom(), preview.device().phone);
     // The native webview is placed in physical pixels, which also covers the app's own zoom.
     const scale = window.devicePixelRatio;
     return {
-      x: Math.round(rect.left * scale),
-      y: Math.round(rect.top * scale),
-      width: Math.round(rect.width * scale),
-      height: Math.round(rect.height * scale),
+      x: Math.round((rect.left + shown.left) * scale),
+      y: Math.round((rect.top + shown.top) * scale),
+      width: Math.round(shown.width * scale),
+      height: Math.round(shown.height * scale),
     };
   };
 
@@ -85,19 +225,42 @@ function SessionPreviewView(props: { place: SessionPlace }) {
       if (!where) return;
       force = false;
       preview.open(url, where);
-    } else preview.place(preview.blocked() ? null : where);
+    } else preview.place(preview.blocked() || preview.failed() ? null : where);
+  };
+
+  const go = (url: string) => {
+    force = true;
+    setTarget(url);
+    sync();
   };
 
   createEffect(
     on(wantRequests, () => {
       const url = takeWanted(props.place.sessionId);
-      if (!url) return;
-      force = true;
-      setTarget(url);
-      sync();
+      if (url) go(url);
     }),
   );
-  createEffect(on([overlayOpen, preview.blocked, activePage.get], () => sync()));
+  createEffect(
+    on(
+      [
+        overlayOpen,
+        preview.blocked,
+        preview.failed,
+        activePage.get,
+        preview.device,
+        preview.rotated,
+        preview.zoom,
+        screenScale,
+      ],
+      () => sync(),
+    ),
+  );
+  // Keeps trying an address nothing answered at, so the page shows up once the server starts.
+  createEffect(() => {
+    if (!preview.failed()) return;
+    const retry = setInterval(() => preview.act("reload"), RETRY_MS);
+    onCleanup(() => clearInterval(retry));
+  });
 
   onMount(() => {
     const observer = new ResizeObserver(() => sync());
@@ -111,34 +274,41 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   });
 
   const shown = () => preview.url() ?? target();
+  const act = (action: PreviewAction) => preview.act(action);
 
   return (
     <div class="preview-pane">
       <div class="preview-bar" role="toolbar" aria-label="Preview">
-        <Show when={shown()}>
-          {(url) => (
-            <div class="preview-address" title={url()} classList={{ loading: preview.loading() }}>
-              <PreviewIcon />
-              <span class="preview-url">
-                <span class="preview-origin">{split(url()).origin}</span>
-                {split(url()).rest}
-              </span>
-            </div>
-          )}
+        <Tool label="Back" disabled={!preview.canGoBack()} onClick={() => act("back")}>
+          <path d="M9.5 3.5 5 8l4.5 4.5" />
+        </Tool>
+        <Tool label="Forward" disabled={!preview.canGoForward()} onClick={() => act("forward")}>
+          <path d="M6.5 3.5 11 8l-4.5 4.5" />
+        </Tool>
+        <Show
+          when={preview.loading()}
+          fallback={
+            <Tool label="Reload" disabled={!preview.url()} onClick={() => act("reload")}>
+              <path d="M12.75 8A4.75 4.75 0 1 1 11.3 4.6M12.5 2.5v2.75H9.75" />
+            </Tool>
+          }
+        >
+          <Tool label="Stop" onClick={() => act("stop")}>
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+          </Tool>
         </Show>
+        <Show when={shown()} fallback={<div class="preview-address" />}>
+          {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
+        </Show>
+        <SizeMenu preview={preview} page={page()} />
+        <Tool label="DevTools" disabled={!preview.url()} onClick={() => act("devtools")}>
+          <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5 7 12.5" />
+        </Tool>
         <Show when={shown()}>
           {(url) => (
-            <button
-              type="button"
-              class="preview-tool"
-              aria-label="Open in your browser"
-              data-tip="Open in your browser"
-              onClick={() => void openUrl(url()).catch((error) => console.error("[preview] could not open", error))}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
-              </svg>
-            </button>
+            <Tool label="Open in your browser" onClick={() => void openUrl(url()).catch(report)}>
+              <path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
+            </Tool>
           )}
         </Show>
       </div>
@@ -151,6 +321,25 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                 icon={<PreviewIcon />}
                 title="This address can't open here"
                 body={`${url()} is Tenhand's own address or not a web page, so the preview won't load it.`}
+              />
+            )}
+          </Match>
+          <Match when={preview.failed()}>
+            {(url) => (
+              <EmptyState
+                class="preview-empty"
+                icon={<PreviewIcon />}
+                title={`Can't reach ${split(url()).origin}`}
+                body={
+                  isLocal(url())
+                    ? "Nothing is running at this address yet. Start the dev server, and the preview loads it by itself."
+                    : "Nothing answered at this address. Check it, then try again."
+                }
+                action={
+                  <button type="button" class="empty-state-button" onClick={() => act("reload")}>
+                    Try again
+                  </button>
+                }
               />
             )}
           </Match>
