@@ -33,6 +33,22 @@ describe("in-app toasts", () => {
     expect(titles(toasts)).toEqual(["a needs your OK", "c finished", "d finished"]);
   });
 
+  it("lets a dev server toast make room before a waiting permission", () => {
+    const toasts = setup();
+    toasts.add(asking("a", "r1"));
+    toasts.add({
+      sessionId: "b",
+      kind: "address",
+      url: "http://localhost:5174/",
+      title: "b server",
+      body: "",
+      urgent: false,
+    });
+    toasts.add(asking("c", "r2"));
+    toasts.add(asking("d", "r3"));
+    expect(titles(toasts)).toEqual(["a needs your OK", "c needs your OK", "d needs your OK"]);
+  });
+
   it("clears a session's toasts once you open it", () => {
     const toasts = setup();
     toasts.add(asking("a", "r1"));

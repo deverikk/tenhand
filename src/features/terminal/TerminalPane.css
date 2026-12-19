@@ -139,3 +139,38 @@
   height: 100%;
   padding: var(--space-6);
 }
+
+.terminal-address {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 500 11px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.terminal-address:hover {
+  filter: brightness(1.15);
+}
+
+.terminal-address.other {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.terminal-address svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}

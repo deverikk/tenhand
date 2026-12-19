@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import type { InAppToast, InAppToasts } from "./inApp";
 import "./ToastStack.css";
 
@@ -11,21 +11,31 @@ interface ToastProps {
 function Toast(props: ToastProps) {
   const finished = () => props.toast.kind === "finished";
   const failed = () => props.toast.kind === "failed";
+  const address = () => props.toast.kind === "address";
+  const timed = () => finished() || address();
   return (
     <div class="toast" classList={{ needs: props.toast.kind === "permission" }}>
       <span class="toast-icon" aria-hidden="true">
-        <Show when={finished()} fallback={<span classList={{ "toast-dot": true, failed: failed() }} />}>
-          <svg viewBox="0 0 16 16">
-            <path d="M3 8.5l3 3 7-7" />
-          </svg>
-        </Show>
+        <Switch fallback={<span classList={{ "toast-dot": true, failed: failed() }} />}>
+          <Match when={finished()}>
+            <svg viewBox="0 0 16 16">
+              <path d="M3 8.5l3 3 7-7" />
+            </svg>
+          </Match>
+          <Match when={address()}>
+            <svg viewBox="0 0 16 16" class="toast-globe">
+              <circle cx="8" cy="8" r="5.75" />
+              <path d="M2.5 8h11M8 2.25c1.7 1.7 2.4 3.6 2.4 5.75S9.7 12.05 8 13.75C6.3 12.05 5.6 10.15 5.6 8S6.3 3.95 8 2.25z" />
+            </svg>
+          </Match>
+        </Switch>
       </span>
       <div class="toast-text">
         <b>{props.toast.title}</b>
         <span>{props.toast.body}</span>
         <div class="toast-actions">
           <button type="button" class="toast-button" onClick={() => props.onOpen()}>
-            {finished() ? "Review" : "Open"}
+            {finished() ? "Review" : address() ? "Open preview" : "Open"}
           </button>
           <button type="button" class="toast-button ghost" onClick={() => props.onDismiss()}>
             Dismiss
@@ -37,7 +47,7 @@ function Toast(props: ToastProps) {
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>
       </button>
-      <Show when={finished()}>
+      <Show when={timed()}>
         <span class="toast-timer" aria-hidden="true">
           <i onAnimationEnd={() => props.onDismiss()} />
         </span>
