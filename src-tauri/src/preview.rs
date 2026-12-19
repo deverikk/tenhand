@@ -201,7 +201,7 @@ mod native {
     use tauri::webview::PlatformWebview;
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::*;
-    use windows::core::{BOOL, HSTRING, PWSTR};
+    use windows::core::{BOOL, HSTRING, Interface, PWSTR};
 
     const PHONE_AGENT: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 
@@ -339,6 +339,50 @@ mod native {
         };
     }
 
+    /// Frees the hidden page's CPU and much of its memory; the page itself is kept.
+    pub fn suspend(platform: &PlatformWebview) {
+        let Ok(webview) = core(platform).and_then(|w| w.cast::<ICoreWebView2_3>()) else {
+            return;
+        };
+        let handler = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = unsafe { webview.TrySuspend(&handler) };
+    }
+
+    pub fn resume(platform: &PlatformWebview) {
+        if let Ok(webview) = core(platform).and_then(|w| w.cast::<ICoreWebView2_3>()) {
+            let _ = unsafe { webview.Resume() };
+        }
+    }
+
+    /// A still of what the page shows, as a data URL, for the pane to show while it wakes.
+    pub fn snapshot(platform: &PlatformWebview, done: std::sync::mpsc::Sender<Option<String>>) {
+        let Ok(webview) = core(platform) else {
+            let _ = done.send(None);
+            return;
+        };
+        let handler =
+            CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+                let data = result
+                    .ok()
+                    .and_then(|_| serde_json::from_str::<serde_json::Value>(&json).ok())
+                    .and_then(|value| {
+                        value["data"]
+                            .as_str()
+                            .map(|d| format!("data:image/jpeg;base64,{d}"))
+                    });
+                let _ = done.send(data);
+                Ok(())
+            }));
+        let params = serde_json::json!({ "format": "jpeg", "quality": 70 }).to_string();
+        let _ = unsafe {
+            webview.CallDevToolsProtocolMethod(
+                &HSTRING::from("Page.captureScreenshot"),
+                &HSTRING::from(params),
+                &handler,
+            )
+        };
+    }
+
     pub fn emulate(platform: &PlatformWebview, phone: bool) {
         let Ok(webview) = core(platform) else {
             return;
@@ -373,6 +417,61 @@ pub fn place_preview(app: AppHandle, id: String, bounds: Option<Bounds>) -> Resu
         Some(bounds) => place(&webview, bounds),
         None => webview.hide(),
     }
+    .map_err(|e| e.to_string())
+}
+
+fn with_native(
+    app: &AppHandle,
+    id: &str,
+    #[cfg_attr(not(windows), allow(unused_variables))] run: impl FnOnce(
+        &tauri::webview::PlatformWebview,
+    ) + Send
+    + 'static,
+) -> Result<(), String> {
+    let Some(webview) = app.get_webview(&label(id)) else {
+        return Ok(());
+    };
+    #[cfg(windows)]
+    return webview
+        .with_webview(move |platform| run(&platform))
+        .map_err(|e| e.to_string());
+    #[cfg(not(windows))]
+    Ok(drop(webview))
+}
+
+/// Puts a hidden preview to sleep. It wakes with `resume_preview`.
+#[tauri::command]
+pub fn suspend_preview(app: AppHandle, id: String) -> Result<(), String> {
+    with_native(&app, &id, |platform| {
+        #[cfg(windows)]
+        native::suspend(platform);
+    })
+}
+
+#[tauri::command]
+pub fn resume_preview(app: AppHandle, id: String) -> Result<(), String> {
+    with_native(&app, &id, |platform| {
+        #[cfg(windows)]
+        native::resume(platform);
+    })
+}
+
+/// A still of the preview, or `None` if the page didn't give one in time.
+#[tauri::command]
+pub async fn snapshot_preview(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    let (done, shot) = std::sync::mpsc::channel();
+    with_native(&app, &id, move |platform| {
+        #[cfg(windows)]
+        native::snapshot(platform, done);
+        #[cfg(not(windows))]
+        drop((platform, done));
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        shot.recv_timeout(std::time::Duration::from_millis(300))
+            .ok()
+            .flatten()
+    })
+    .await
     .map_err(|e| e.to_string())
 }
 

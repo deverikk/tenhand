@@ -66,6 +66,7 @@ const split = (url: string) => {
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5];
 const RETRY_MS = 2000;
+const WAKE_CHIP_MS = 200;
 const report = (error: unknown) => console.error("[preview] could not open the browser", error);
 
 function Tool(props: { label: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
@@ -193,6 +194,8 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   const asked = takeWanted(props.place.sessionId);
   const [target, setTarget] = createSignal(asked ?? preview.url() ?? home);
   const [page, setPage] = createSignal({ width: 0, height: 0 });
+  const [box, setBox] = createSignal({ left: 0, top: 0, width: 0, height: 0 });
+  const [slowWake, setSlowWake] = createSignal(false);
   // Set when an address is asked for, so it loads even if the page is already on it.
   let force = asked !== undefined;
   let host!: HTMLDivElement;
@@ -204,6 +207,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
     if (rect.width < 1 || rect.height < 1) return null;
     const shown = frame(preview.device(), preview.rotated(), rect.width, rect.height);
     setPage(shown.page);
+    setBox({ left: shown.left, top: shown.top, width: shown.width, height: shown.height });
     // The page lays out in the app's own CSS pixels, at its real size even when shrunk to fit.
     const appZoom = window.devicePixelRatio / screenScale();
     preview.emulate(appZoom * shown.scale * preview.zoom(), preview.device().phone);
@@ -255,6 +259,12 @@ function SessionPreviewView(props: { place: SessionPlace }) {
       () => sync(),
     ),
   );
+  // A quick wake shows nothing; a slow one says so.
+  createEffect(() => {
+    if (!preview.waking()) return setSlowWake(false);
+    const slow = setTimeout(() => setSlowWake(true), WAKE_CHIP_MS);
+    onCleanup(() => clearTimeout(slow));
+  });
   // Keeps trying an address nothing answered at, so the page shows up once the server starts.
   createEffect(() => {
     if (!preview.failed()) return;
@@ -269,7 +279,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
     onCleanup(() => {
       observer.disconnect();
       window.removeEventListener("resize", sync);
-      preview.place(null);
+      preview.hide();
     });
   });
 
@@ -313,6 +323,26 @@ function SessionPreviewView(props: { place: SessionPlace }) {
         </Show>
       </div>
       <div class="preview-host" ref={host}>
+        <Show when={preview.waking() && preview.snapshot()}>
+          {(shot) => (
+            <img
+              class="preview-snapshot"
+              src={shot()}
+              alt=""
+              style={{
+                left: `${box().left}px`,
+                top: `${box().top}px`,
+                width: `${box().width}px`,
+                height: `${box().height}px`,
+              }}
+            />
+          )}
+        </Show>
+        <Show when={slowWake()}>
+          <span class="preview-waking" role="status">
+            Waking
+          </span>
+        </Show>
         <Switch>
           <Match when={preview.blocked()}>
             {(url) => (

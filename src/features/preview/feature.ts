@@ -1,7 +1,10 @@
+import { createEffect, createRoot, on, onCleanup } from "solid-js";
 import { activePage, executeCommand, workspace, type Feature } from "../../core";
 import type { SessionPlace } from "../session/feature";
 import { PreviewIcon, PreviewPane } from "./PreviewPane";
-import { want } from "./previews";
+import { closeAllPreviews, want } from "./previews";
+
+const CLOSE_GRACE_MS = 1000;
 
 export const previewFeature: Feature = {
   id: "preview",
@@ -26,6 +29,22 @@ export const previewFeature: Feature = {
         activePage.showWorkspace();
         workspace.open("preview");
       },
+    });
+
+    // Closing the pane frees the webviews. The wait lets a layout being swapped in reopen it.
+    createRoot((dispose) => {
+      ctx.track({ dispose });
+      createEffect(
+        on(
+          () => workspace.isOpen("preview"),
+          (open) => {
+            if (open) return;
+            const later = setTimeout(() => !workspace.isOpen("preview") && closeAllPreviews(), CLOSE_GRACE_MS);
+            onCleanup(() => clearTimeout(later));
+          },
+          { defer: true },
+        ),
+      );
     });
   },
 };
