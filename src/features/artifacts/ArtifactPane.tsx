@@ -5,7 +5,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Markdown } from "../session/Markdown";
 import type { SessionPlace } from "../session/feature";
-import { folderFor, readArtifact, type ArtifactFile, type ArtifactFolder } from "./artifacts";
+import { folderFor, pageUrl, readArtifact, type ArtifactFile, type ArtifactFolder } from "./artifacts";
 import { isKnownText, kindOf } from "./kinds";
 import "./ArtifactPane.css";
 
@@ -71,6 +71,7 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
   const { folder } = props;
   const info = kindOf(props.file.name);
   const following = () => folder.picked() === null;
+  const [reloads, setReloads] = createSignal(0);
 
   return (
     <div class="artifact-pane">
@@ -101,6 +102,25 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
             Updates live
           </Show>
         </span>
+        <Show when={info.kind === "html"}>
+          <span class="artifact-sandbox" tabindex="0" data-tip={SANDBOX} aria-label={`Sandboxed. ${SANDBOX}`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.4-5 6.6-2.8-1.2-5-3.4-5-6.6v-4z" />
+            </svg>
+            Sandboxed
+          </span>
+          <button
+            type="button"
+            class="artifact-tool"
+            aria-label="Reload"
+            data-tip="Reload"
+            onClick={() => setReloads((n) => n + 1)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M12.75 8A4.75 4.75 0 1 1 11.3 4.6M12.5 2.5v2.75H9.75" />
+            </svg>
+          </button>
+        </Show>
         <button
           type="button"
           class="artifact-tool"
@@ -116,9 +136,49 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
         </button>
       </div>
       <div class="artifact-body">
-        <Content cwd={folder.cwd} file={props.file} />
+        <Show when={info.kind === "html"} fallback={<Content cwd={folder.cwd} file={props.file} />}>
+          <Page cwd={folder.cwd} file={props.file} reloads={reloads()} />
+        </Show>
       </div>
     </div>
+  );
+}
+
+const SANDBOX = "Its own scripts run. It can't reach Tenhand, your files, other sites or the network.";
+
+/**
+ * An HTML artifact on its own origin, sandboxed without same-origin. The server's policy blocks the
+ * network and frames, and the app's frame-src keeps it from navigating anywhere else.
+ */
+function Page(props: { cwd: string; file: ArtifactFile; reloads: number }) {
+  const [base] = createResource(
+    () => props.file.name,
+    (name) => pageUrl(props.cwd, name),
+  );
+  // A query that changes with each save or Reload makes the frame load the page again.
+  const src = () => (base() ? `${base()}?v=${props.file.modified}-${props.reloads}` : undefined);
+  return (
+    <Show
+      when={!base.error}
+      fallback={
+        <EmptyState
+          class="artifact-empty failed"
+          icon={<ArtifactIcon />}
+          title={`Couldn't show ${props.file.name}`}
+          body={String(base.error)}
+        />
+      }
+    >
+      <Show when={src()}>
+        <iframe
+          class="artifact-page"
+          src={src()}
+          title={props.file.name}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+        />
+      </Show>
+    </Show>
   );
 }
 

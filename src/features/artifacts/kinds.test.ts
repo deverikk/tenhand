@@ -7,6 +7,7 @@ describe("kindOf", () => {
     expect(kindOf("pane-layout.SVG").kind).toBe("svg");
     expect(kindOf("shot.png")).toEqual({ kind: "image", label: "Image", mime: "image/png" });
     expect(kindOf("spec.pdf").kind).toBe("pdf");
+    expect(kindOf("dashboard.HTM").kind).toBe("html");
   });
 
   it("shows anything else as text, named by its extension", () => {
