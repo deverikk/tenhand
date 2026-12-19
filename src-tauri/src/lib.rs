@@ -8,6 +8,7 @@ mod merge;
 mod notifications;
 mod notify;
 mod ports;
+mod preview;
 mod projects;
 mod review;
 mod search;
@@ -94,6 +95,9 @@ pub fn run() {
             setup::run_setup,
             ports::allocate_port,
             ports::port_range,
+            preview::open_preview,
+            preview::place_preview,
+            preview::close_preview,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
