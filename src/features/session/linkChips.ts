@@ -3,9 +3,11 @@ import type { MarkdownIt, Token } from "markdown-it";
 import {
   chipLabel,
   createLinkCache,
+  findRefs,
   parseGithubLink,
   refLabel,
   shortTitle,
+  shownKind,
   type GithubRef,
   type LinkState,
 } from "./githubLinks";
@@ -39,34 +41,62 @@ export function iconSvg(kind: GithubRef["kind"], state: string): string {
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export function chipHtml(ref: GithubRef, here: string | null): string {
+const titleOf = (state?: LinkState) =>
+  state && state.state !== "unknown" && state.title ? shortTitle(state.title) : "";
+
+/** A state already read is drawn in, so the chip doesn't grow once it's on screen. */
+export function chipHtml(ref: GithubRef, here: string | null, state?: LinkState): string {
+  const shown = state?.state ?? "unknown";
+  const kind = shownKind(ref, state);
   return (
-    `<a class="gh-chip" href="${escape(ref.url)}" data-gh="${escape(ref.url)}" data-state="unknown"` +
-    ` aria-label="${escape(chipLabel(ref))}">${iconSvg(ref.kind, "unknown")}` +
-    `<b>${escape(refLabel(ref, here))}</b><span class="gh-title"></span></a>`
+    `<a class="gh-chip" href="${escape(ref.url)}" data-gh="${escape(ref.url)}" data-state="${shown}"` +
+    ` data-kind="${kind}" aria-label="${escape(chipLabel(ref, state))}">${iconSvg(kind, shown)}` +
+    `<b>${escape(refLabel(ref, here))}</b><span class="gh-title">${escape(titleOf(state))}</span></a>`
   );
 }
 
-/** Turns GitHub pull request, issue and commit links into chips; code spans and blocks never hold links. */
+const knownChip = (ref: GithubRef, here: string | null) => chipHtml(ref, here, linkStates.known(ref));
+
+/**
+ * Turns GitHub pull request, issue and commit links, and references like #123, into chips.
+ * Code spans and blocks are tokens of their own, so they keep their text.
+ */
 export function githubChips(md: MarkdownIt) {
   md.core.ruler.push("github_chips", (state) => {
-    const here = (state.env as { repo?: string | null }).repo ?? null;
+    const env = state.env as { repo?: string | null; chips?: boolean };
+    if (env.chips === false) return;
+    const here = env.repo ?? null;
+    const chip = (ref: GithubRef) =>
+      Object.assign(new state.Token("html_inline", "", 0), { content: knownChip(ref, here) });
+    const text = (content: string) => Object.assign(new state.Token("text", "", 0), { content });
     for (const block of state.tokens) {
       if (block.type !== "inline" || !block.children) continue;
       const out: Token[] = [];
       const children = block.children;
+      let inLink = 0;
       for (let i = 0; i < children.length; i++) {
         const token = children[i];
         const ref = token.type === "link_open" ? parseGithubLink(String(token.attrGet("href") ?? "")) : null;
         const end = ref ? children.findIndex((t, j) => j > i && t.type === "link_close") : -1;
-        if (!ref || end < 0) {
+        if (ref && end >= 0) {
+          out.push(chip(ref));
+          i = end;
+          continue;
+        }
+        if (token.type === "link_open") inLink++;
+        if (token.type === "link_close") inLink--;
+        const refs = token.type === "text" && !inLink ? findRefs(token.content, here) : [];
+        if (!refs.length) {
           out.push(token);
           continue;
         }
-        const chip = new state.Token("html_inline", "", 0);
-        chip.content = chipHtml(ref, here);
-        out.push(chip);
-        i = end;
+        let last = 0;
+        for (const found of refs) {
+          if (found.index > last) out.push(text(token.content.slice(last, found.index)));
+          out.push(chip(found.ref));
+          last = found.index + found.length;
+        }
+        if (last < token.content.length) out.push(text(token.content.slice(last)));
       }
       block.children = out;
     }
@@ -75,7 +105,17 @@ export function githubChips(md: MarkdownIt) {
 
 const URL_IN_TEXT = /https:\/\/github\.com\/[^\s<>"')\]]+/g;
 
-/** A sent message stays plain text apart from its GitHub links. */
+function refsHtml(text: string, here: string | null): string {
+  let html = "";
+  let last = 0;
+  for (const found of findRefs(text, here)) {
+    html += escape(text.slice(last, found.index)) + knownChip(found.ref, here);
+    last = found.index + found.length;
+  }
+  return html + escape(text.slice(last));
+}
+
+/** A sent message stays plain text apart from its GitHub links and references. */
 export function promptHtml(text: string, here: string | null): string {
   let html = "";
   let last = 0;
@@ -83,10 +123,10 @@ export function promptHtml(text: string, here: string | null): string {
     const url = match[0].replace(/[.,;:!?]+$/, "");
     const ref = parseGithubLink(url);
     if (!ref) continue;
-    html += escape(text.slice(last, match.index)) + chipHtml(ref, here);
+    html += refsHtml(text.slice(last, match.index), here) + knownChip(ref, here);
     last = match.index + url.length;
   }
-  return html + escape(text.slice(last));
+  return html + refsHtml(text.slice(last), here);
 }
 
 const repos = new Map<string, Promise<string | null>>();
@@ -105,22 +145,33 @@ export function githubRepo(path: string): Promise<string | null> {
   return repos.get(path)!;
 }
 
-export const linkStates = createLinkCache((ref) =>
-  invoke<LinkState>("github_link", { owner: ref.owner, repo: ref.repo, kind: ref.kind, id: ref.id }),
+const SAVED = "tenhand.linkStates";
+
+export const linkStates = createLinkCache(
+  (ref) => invoke<LinkState>("github_link", { owner: ref.owner, repo: ref.repo, kind: ref.kind, id: ref.id }),
+  {
+    store: {
+      load: () => globalThis.localStorage?.getItem(SAVED) ?? null,
+      save: (text) => globalThis.localStorage?.setItem(SAVED, text),
+    },
+  },
 );
 
 export const chipRef = (chip: HTMLElement) => parseGithubLink(chip.dataset.gh ?? "");
 
 function paint(chip: HTMLElement, ref: GithubRef, state: LinkState) {
-  const shown = state.state === "unknown" ? "unknown" : state.state;
-  if (chip.dataset.state !== shown) {
-    chip.dataset.state = shown;
-    chip
-      .querySelector(".gh-icon")
-      ?.replaceWith(Object.assign(document.createElement("template"), { innerHTML: iconSvg(ref.kind, shown) }).content);
+  const kind = shownKind(ref, state);
+  if (chip.dataset.state !== state.state || chip.dataset.kind !== kind) {
+    // A state that changes under the reader cross-fades; the first fill doesn't need to.
+    const fade = chip.dataset.state !== "unknown";
+    chip.dataset.state = state.state;
+    chip.dataset.kind = kind;
+    const icon = Object.assign(document.createElement("template"), { innerHTML: iconSvg(kind, state.state) }).content;
+    if (fade) icon.firstElementChild?.classList.add("fade");
+    chip.querySelector(".gh-icon")?.replaceWith(icon);
   }
   const title = chip.querySelector<HTMLElement>(".gh-title");
-  if (title) title.textContent = state.state === "unknown" || !state.title ? "" : shortTitle(state.title);
+  if (title && title.textContent !== titleOf(state)) title.textContent = titleOf(state);
   chip.setAttribute("aria-label", chipLabel(ref, state));
 }
 
@@ -131,52 +182,68 @@ export async function refreshChip(chip: HTMLElement) {
   if (chip.isConnected) paint(chip, ref, state);
 }
 
-// State is read when a chip comes into view and when the window regains focus; nothing polls.
+const BATCH_WAIT = 1500;
+
+/**
+ * Reads every chip in a message, then fills them in one frame, so the text reflows once
+ * instead of once per chip. A slow read doesn't hold the rest past BATCH_WAIT.
+ */
+async function loadChips(root: HTMLElement) {
+  const ready = new Map<HTMLElement, [GithubRef, LinkState]>();
+  let flushed = false;
+  const reads = [...root.querySelectorAll<HTMLElement>(".gh-chip")].map(async (chip) => {
+    const ref = chipRef(chip);
+    if (!ref) return;
+    const state = await linkStates.get(ref);
+    if (!flushed) ready.set(chip, [ref, state]);
+    else if (chip.isConnected) paint(chip, ref, state);
+  });
+  if (!reads.length) return;
+  await Promise.race([Promise.all(reads), new Promise((done) => setTimeout(done, BATCH_WAIT))]);
+  flushed = true;
+  requestAnimationFrame(() => {
+    for (const [chip, [ref, state]] of ready) if (chip.isConnected) paint(chip, ref, state);
+  });
+}
+
+// State is read when a message comes into view and when the window regains focus; nothing polls.
 const visible = new Set<HTMLElement>();
 const observed = new Set<HTMLElement>();
 let observer: IntersectionObserver | undefined;
 
 function refreshVisible() {
-  for (const chip of visible) {
-    if (chip.isConnected) void refreshChip(chip);
-    else visible.delete(chip);
+  for (const root of visible) if (root.isConnected) void loadChips(root);
+}
+
+// Scrolled-away turns unmount, so let go of messages that left the page.
+function prune() {
+  for (const root of observed) {
+    if (root.isConnected) continue;
+    observer?.unobserve(root);
+    observed.delete(root);
+    visible.delete(root);
   }
 }
 
-function watch(chip: HTMLElement) {
+/** Call after a message's HTML changes. */
+export function hydrateChips(root: HTMLElement) {
+  prune();
   if (!observer) addEventListener("focus", refreshVisible);
   observer ??= new IntersectionObserver((entries) => {
     for (const entry of entries) {
-      const chip = entry.target as HTMLElement;
-      if (!entry.isIntersecting) {
-        visible.delete(chip);
-        continue;
+      const root = entry.target as HTMLElement;
+      if (!entry.isIntersecting) visible.delete(root);
+      else if (!visible.has(root)) {
+        visible.add(root);
+        void loadChips(root);
       }
-      visible.add(chip);
-      void refreshChip(chip);
     }
   });
-  observer.observe(chip);
-  observed.add(chip);
-}
-
-// Scrolled-away turns unmount, so let go of chips that left the page.
-function prune() {
-  for (const chip of observed) {
-    if (chip.isConnected) continue;
-    observer?.unobserve(chip);
-    observed.delete(chip);
-    visible.delete(chip);
-  }
-}
-
-export function hydrateChips(root: HTMLElement) {
-  prune();
-  for (const chip of root.querySelectorAll<HTMLElement>(".gh-chip")) {
-    const ref = chipRef(chip);
-    const known = ref && linkStates.peek(ref);
-    if (ref && known) void known.then((state) => chip.isConnected && paint(chip, ref, state));
-    watch(chip);
+  if (!observed.has(root)) {
+    observed.add(root);
+    observer.observe(root);
+  } else if (visible.has(root)) {
+    void loadChips(root);
   }
 }
 

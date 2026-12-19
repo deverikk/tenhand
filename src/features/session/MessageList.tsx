@@ -61,7 +61,8 @@ function TurnView(props: TurnViewProps) {
           }}
         </For>
         <Show when={streaming()}>
-          <Markdown text={streaming()} repo={props.repo} />
+          {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
+          <Markdown text={streaming()} repo={props.repo} chips={false} />
         </Show>
         <FilesCard turn={props.turn} cwd={props.cwd} />
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>

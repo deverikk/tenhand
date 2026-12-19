@@ -15,8 +15,10 @@ pub struct Checks {
 #[derive(Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkState {
-    /// open, draft, merged, closed or unknown.
+    /// open, draft, merged, closed, commit or unknown.
     pub state: String,
+    /// pull or issue, once GitHub has said which a number is.
+    pub kind: Option<String>,
     pub title: Option<String>,
     pub head: Option<String>,
     pub base: Option<String>,
@@ -107,6 +109,7 @@ fn pull_state(pull: &Value) -> LinkState {
     };
     LinkState {
         state: state.into(),
+        kind: Some("pull".into()),
         title: str_of(&pull["title"]),
         head: str_of(&pull["head"]["ref"]),
         base: str_of(&pull["base"]["ref"]),
@@ -124,6 +127,7 @@ fn issue_state(issue: &Value) -> LinkState {
             "open"
         }
         .into(),
+        kind: Some("issue".into()),
         title: str_of(&issue["title"]),
         ..LinkState::default()
     }
@@ -139,25 +143,35 @@ fn commit_state(commit: &Value) -> LinkState {
     }
 }
 
+fn read_pull(slug: &str, id: &str) -> Result<LinkState, String> {
+    let pull = gh(&["api", &format!("repos/{slug}/pulls/{id}")])?;
+    let mut state = pull_state(&pull);
+    // Checks only matter while the pull request can still change.
+    let sha = pull["head"]["sha"].as_str();
+    if let (true, Some(sha)) = (matches!(state.state.as_str(), "open" | "draft"), sha) {
+        let runs = gh(&[
+            "api",
+            &format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"),
+        ]);
+        state.checks = runs.ok().map(|runs| checks_of(&runs));
+    }
+    Ok(state)
+}
+
+/// A bare #123 may be either, and GitHub numbers issues and pull requests together.
+fn read_issue(slug: &str, id: &str) -> Result<LinkState, String> {
+    let issue = gh(&["api", &format!("repos/{slug}/issues/{id}")])?;
+    if issue["pull_request"].is_object() {
+        return read_pull(slug, id);
+    }
+    Ok(issue_state(&issue))
+}
+
 fn read(owner: &str, repo: &str, kind: &str, id: &str) -> LinkState {
     let slug = format!("{owner}/{repo}");
     let found = match kind {
-        "pull" => gh(&["api", &format!("repos/{slug}/pulls/{id}")]).map(|pull| {
-            let mut state = pull_state(&pull);
-            // Checks only matter while the pull request can still change.
-            let sha = pull["head"]["sha"].as_str();
-            if let (true, Some(sha)) = (matches!(state.state.as_str(), "open" | "draft"), sha) {
-                let runs = gh(&[
-                    "api",
-                    &format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"),
-                ]);
-                state.checks = runs.ok().map(|runs| checks_of(&runs));
-            }
-            state
-        }),
-        "issue" => {
-            gh(&["api", &format!("repos/{slug}/issues/{id}")]).map(|issue| issue_state(&issue))
-        }
+        "pull" => read_pull(&slug, id),
+        "issue" => read_issue(&slug, id),
         "commit" => {
             gh(&["api", &format!("repos/{slug}/commits/{id}")]).map(|commit| commit_state(&commit))
         }
@@ -224,6 +238,7 @@ mod tests {
             "head": { "ref": "feat/x" }, "base": { "ref": "main" }, "changed_files": 3 });
         let state = pull_state(&open);
         assert_eq!(state.state, "open");
+        assert_eq!(state.kind.as_deref(), Some("pull"));
         assert_eq!(state.head.as_deref(), Some("feat/x"));
         assert_eq!(state.files, Some(3));
         assert_eq!(
@@ -261,10 +276,9 @@ mod tests {
 
     #[test]
     fn reads_issues_and_commits() {
-        assert_eq!(
-            issue_state(&json!({ "state": "closed", "title": "bug" })).state,
-            "closed"
-        );
+        let issue = issue_state(&json!({ "state": "closed", "title": "bug" }));
+        assert_eq!(issue.state, "closed");
+        assert_eq!(issue.kind.as_deref(), Some("issue"));
         let commit = commit_state(
             &json!({ "commit": { "message": "fix: thing\n\nbody" }, "files": [{}, {}] }),
         );

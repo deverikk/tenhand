@@ -56,10 +56,10 @@ export const onChipMenu = (e: MouseEvent) => {
 };
 
 /** `repo` is the session's GitHub repository, so links into it read as just #123. */
-export function Markdown(props: { text: string; repo?: string | null }) {
+export function Markdown(props: { text: string; repo?: string | null; chips?: boolean }) {
   let root!: HTMLDivElement;
   createEffect(() => {
-    root.innerHTML = md.render(props.text, { repo: props.repo ?? null });
+    root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips });
     hydrateChips(root);
   });
   return <div class="markdown" ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;

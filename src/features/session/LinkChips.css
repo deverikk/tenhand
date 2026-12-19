@@ -53,6 +53,9 @@
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.gh-icon.fade {
   animation: gh-icon-in 120ms var(--ease-out);
 }
 
@@ -67,7 +70,7 @@
   }
 }
 
-:root[data-motion="reduce"] .gh-icon {
+:root[data-motion="reduce"] .gh-icon.fade {
   animation: none;
 }
 

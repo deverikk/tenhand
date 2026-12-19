@@ -17,6 +17,8 @@ export interface LinkChecks {
 
 export interface LinkState {
   state: "open" | "draft" | "merged" | "closed" | "commit" | "unknown";
+  /** Which a number turned out to be; GitHub numbers issues and pull requests together. */
+  kind?: "pull" | "issue" | null;
   title: string | null;
   head: string | null;
   base: string | null;
@@ -36,6 +38,31 @@ export function parseGithubLink(href: string): GithubRef | null {
   const kind: LinkKind = match[3] ? "pull" : match[5] ? "issue" : "commit";
   const id = match[4] ?? match[6] ?? match[8].toLowerCase();
   return { owner, repo, kind, id, url: href };
+}
+
+// #123 or owner/repo#123 standing on its own: not in a word, a URL path or an entity like &#39;.
+const REFERENCE = /(^|[^\w/#&@.-])(?:([\w-]+)\/([\w.-]+))?#([1-9]\d*)(?![\w-])/g;
+
+export interface FoundRef {
+  index: number;
+  length: number;
+  ref: GithubRef;
+}
+
+/** Issue and pull request references in plain text; a bare #123 needs the session's repository. */
+export function findRefs(text: string, here: string | null): FoundRef[] {
+  const found: FoundRef[] = [];
+  const [hereOwner, hereRepo] = here?.split("/") ?? [];
+  for (const match of text.matchAll(REFERENCE)) {
+    const [whole, lead, owner = hereOwner, repo = hereRepo, id] = match;
+    if (!owner || !repo) continue;
+    found.push({
+      index: match.index + lead.length,
+      length: whole.length - lead.length,
+      ref: { owner, repo, kind: "issue", id, url: `https://github.com/${owner}/${repo}/issues/${id}` },
+    });
+  }
+  return found;
 }
 
 const sameRepo = (ref: GithubRef, here: string | null) =>
@@ -62,8 +89,11 @@ export const STATE_WORD: Record<LinkState["state"], string> = {
   unknown: "Unknown",
 };
 
+export const shownKind = (ref: GithubRef, state?: LinkState | null): LinkKind => state?.kind ?? ref.kind;
+
 export function chipLabel(ref: GithubRef, state?: LinkState | null): string {
-  const name = ref.kind === "commit" ? `${KIND_WORD.commit} ${ref.id.slice(0, 7)}` : `${KIND_WORD[ref.kind]} ${ref.id}`;
+  const kind = shownKind(ref, state);
+  const name = kind === "commit" ? `${KIND_WORD.commit} ${ref.id.slice(0, 7)}` : `${KIND_WORD[kind]} ${ref.id}`;
   if (!state || state.state === "unknown") return name;
   const word = state.state === "commit" ? "" : `, ${STATE_WORD[state.state].toLowerCase()}`;
   return state.title ? `${name}${word}: ${shortTitle(state.title)}` : `${name}${word}`;
@@ -79,30 +109,80 @@ export function fixPrompt(ref: GithubRef, state: LinkState): string {
 }
 
 const FRESH_FOR = 60_000;
+const SAVED_MAX = 500;
 
-/** One read per link per minute, shared by every chip showing it. */
-export function createLinkCache(read: (ref: GithubRef) => Promise<LinkState>, now = () => Date.now()) {
-  const entries = new Map<string, { at: number; value: Promise<LinkState> }>();
+/** A merged pull request or a commit can't change again. */
+export const isFinal = (state: LinkState) => state.state === "merged" || state.state === "commit";
+
+const unknownState = (reason: string): LinkState => ({
+  state: "unknown",
+  title: null,
+  head: null,
+  base: null,
+  files: null,
+  checks: null,
+  mergedAt: null,
+  reason,
+});
+
+export interface LinkStore {
+  load(): string | null;
+  save(text: string): void;
+}
+
+type Known = { at: number; state: LinkState };
+
+/**
+ * One read per link per minute, shared by every chip showing it. What is known is
+ * kept so a chip can be drawn complete; final states outlive the app through `store`.
+ */
+export function createLinkCache(
+  read: (ref: GithubRef) => Promise<LinkState>,
+  { now = () => Date.now(), store }: { now?: () => number; store?: LinkStore } = {},
+) {
   const key = (ref: GithubRef) => `${ref.owner}/${ref.repo}/${ref.kind}/${ref.id}`.toLowerCase();
+  const known = new Map<string, Known>();
+  const pending = new Map<string, Promise<LinkState>>();
+
+  try {
+    const saved = JSON.parse(store?.load() ?? "{}") as Record<string, Known>;
+    for (const [k, entry] of Object.entries(saved)) if (entry?.state && isFinal(entry.state)) known.set(k, entry);
+  } catch {
+    // A broken save only costs one read per link.
+  }
+
+  const persist = () => {
+    if (!store) return;
+    const finals = [...known].filter(([, entry]) => isFinal(entry.state)).slice(-SAVED_MAX);
+    try {
+      store.save(JSON.stringify(Object.fromEntries(finals)));
+    } catch (error) {
+      console.error("[links] could not save link states", error);
+    }
+  };
+
   return {
     get(ref: GithubRef): Promise<LinkState> {
-      const hit = entries.get(key(ref));
-      if (hit && now() - hit.at < FRESH_FOR) return hit.value;
-      const value = read(ref).catch((error): LinkState => ({
-        state: "unknown",
-        title: null,
-        head: null,
-        base: null,
-        files: null,
-        checks: null,
-        mergedAt: null,
-        reason: String(error),
-      }));
-      entries.set(key(ref), { at: now(), value });
+      const k = key(ref);
+      const hit = known.get(k);
+      if (hit && (isFinal(hit.state) || now() - hit.at < FRESH_FOR)) return Promise.resolve(hit.state);
+      const waiting = pending.get(k);
+      if (waiting) return waiting;
+      const value = read(ref)
+        .catch((error) => unknownState(String(error)))
+        .then((state) => {
+          pending.delete(k);
+          known.delete(k);
+          known.set(k, { at: now(), state });
+          if (isFinal(state)) persist();
+          return state;
+        });
+      pending.set(k, value);
       return value;
     },
-    peek(ref: GithubRef) {
-      return entries.get(key(ref))?.value;
+    /** The last state read for a link, however old, to draw a chip without waiting. */
+    known(ref: GithubRef): LinkState | undefined {
+      return known.get(key(ref))?.state;
     },
   };
 }
