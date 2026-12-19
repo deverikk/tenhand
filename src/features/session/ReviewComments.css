@@ -22,7 +22,6 @@
   min-width: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  corner-shape: var(--corner);
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -63,6 +62,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--tone-3);
   color: var(--on-tone);
   font-size: 9.5px;
@@ -167,7 +167,6 @@
   padding: 0 9px;
   border: 0;
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner);
   background: var(--surface-sunk);
   color: var(--text);
   font: inherit;
@@ -240,7 +239,6 @@
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  corner-shape: var(--corner);
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text-2);

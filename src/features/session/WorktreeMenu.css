@@ -7,6 +7,7 @@
   padding: 0 9px;
   border: 0;
   border-radius: 999px;
+  corner-shape: round;
   background: none;
   color: var(--text-2);
   font: inherit;
@@ -57,7 +58,6 @@
   background: var(--surface-sunk);
   color: var(--text);
   font: 11.5px var(--font-mono);
-  corner-shape: var(--corner);
 }
 
 .worktree-field .select-menu .menu-trigger > span {
@@ -100,7 +100,6 @@
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
   color: var(--text-2);
-  corner-shape: var(--corner);
 }
 
 .worktree-input:focus-within {

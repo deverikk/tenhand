@@ -24,7 +24,6 @@
   min-height: 30px;
   padding: 3px 10px;
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner);
 }
 
 .checkpoint-mark:hover .checkpoint-in,
@@ -51,7 +50,6 @@
   padding: 0 9px;
   border: 0;
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner);
   background: var(--surface-sunk);
   color: var(--text);
   font: inherit;
@@ -158,7 +156,6 @@
   padding: 8px 8px 10px 4px;
   border: 0;
   border-radius: 9px;
-  corner-shape: var(--corner);
   background: none;
   color: inherit;
   font: inherit;
@@ -189,6 +186,7 @@ button.checkpoint-item.selected:hover {
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text);
   box-shadow: 0 0 0 3px var(--surface);
 }
@@ -238,7 +236,6 @@ button.checkpoint-item.selected:hover {
   gap: 12px;
   padding: 16px;
   border-radius: 14px;
-  corner-shape: var(--corner);
   background: var(--surface);
   box-shadow: var(--pop);
   color: var(--text);
@@ -283,7 +280,6 @@ button.checkpoint-item.selected:hover {
   padding: 8px 10px;
   border: 0;
   border-radius: 9px;
-  corner-shape: var(--corner);
   background: none;
   color: inherit;
   font: inherit;
@@ -319,6 +315,7 @@ button.checkpoint-item.selected:hover {
   height: 14px;
   margin-top: 2px;
   border-radius: 50%;
+  corner-shape: round;
   box-shadow: inset 0 0 0 1.4px var(--line-strong);
 }
 
@@ -419,7 +416,6 @@ button.checkpoint-item.selected:hover {
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;

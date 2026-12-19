@@ -46,6 +46,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--knob);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
   transition: transform var(--dur-base) var(--ease-out);

@@ -6,7 +6,6 @@
   background: var(--accent-tint);
   border: 1px solid var(--accent-line);
   border-radius: var(--radius-md);
-  corner-shape: var(--corner);
   animation: permission-in var(--dur-base) var(--ease-out);
 }
 

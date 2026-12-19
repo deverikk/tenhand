@@ -75,6 +75,7 @@
   height: 28px;
   padding: 0 9px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--accent-tint);
   color: var(--accent-text);
   font-size: var(--text-xs);

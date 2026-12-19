@@ -20,7 +20,6 @@
   background: var(--surface);
   border-radius: var(--radius-md);
   box-shadow: var(--pop);
-  corner-shape: var(--corner);
   transform-origin: top center;
   animation: pop-in var(--dur-base) var(--ease-out);
 }
@@ -153,6 +152,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--focus);
 }
 

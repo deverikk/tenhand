@@ -189,12 +189,10 @@ body {
   box-sizing: border-box;
 }
 
-/* Continuous corners; circles and pills stay round. */
-button,
-input,
-textarea,
-.menu,
-.main {
+/* Continuous corners everywhere; circles and pills opt out with corner-shape: round. */
+*,
+*::before,
+*::after {
   corner-shape: var(--corner);
 }
 

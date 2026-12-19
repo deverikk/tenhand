@@ -3,7 +3,6 @@
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  corner-shape: var(--corner);
   overflow: hidden;
 }
 
