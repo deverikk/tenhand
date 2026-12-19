@@ -190,6 +190,7 @@ export const sessionFeature: Feature = {
     createRoot((dispose) => {
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
+      createEffect(() => workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder())));
       ctx.track(toDisposable(dispose));
     });
 
