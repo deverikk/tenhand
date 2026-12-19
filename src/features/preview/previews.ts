@@ -38,6 +38,11 @@ export interface SessionPreview {
   act(action: PreviewAction): void;
   /** Sets the webview's zoom and phone emulation, sending only what changed. */
   emulate(zoom: number, phone: boolean): void;
+  /** Hides it, keeping a still of the page to show while it wakes again. */
+  hide(): void;
+  /** True while a sleeping preview is being woken to show again. */
+  waking: Accessor<boolean>;
+  snapshot: Accessor<string | null>;
 }
 
 const previews = new Map<string, SessionPreview>();
@@ -47,6 +52,12 @@ const report = (what: string) => (error: unknown) => console.error(`[preview] ${
 
 // A failed load also reports that it finished, just before saying it failed.
 const FAILED_GRACE = 100;
+// Each preview is a renderer process of its own, so one hidden this long is put to sleep.
+const SLEEP_MS = 30_000;
+// Hiding waits at most this long for a still of the page.
+const SNAPSHOT_MS = 150;
+
+const nextFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
 function create(id: string): SessionPreview {
   const [url, setUrl] = createSignal<string | null>(null);
@@ -58,6 +69,13 @@ function create(id: string): SessionPreview {
   const [device, setDevice] = createSignal(DEVICES[0]);
   const [rotated, setRotated] = createSignal(false);
   const [zoom, setZoom] = createSignal(1);
+  const [waking, setWaking] = createSignal(false);
+  const [snapshot, setSnapshot] = createSignal<string | null>(null);
+  let asleep = false;
+  let wakingUp = false;
+  let latest: Bounds | null = null;
+  let moves = 0;
+  let sleepTimer: ReturnType<typeof setTimeout> | undefined;
   let requested: string | null = null;
   let created = false;
   let desired = { zoom: 1, phone: false };
@@ -104,9 +122,44 @@ function create(id: string): SessionPreview {
     }
   };
 
+  const place = (bounds: Bounds | null) => {
+    moves++;
+    latest = bounds;
+    clearTimeout(sleepTimer);
+    if (!bounds) {
+      invoke("place_preview", { id, bounds: null }).catch(report("could not hide"));
+      if (created && !asleep) {
+        sleepTimer = setTimeout(() => {
+          asleep = true;
+          invoke("suspend_preview", { id }).catch(report("could not put to sleep"));
+        }, SLEEP_MS);
+      }
+      return;
+    }
+    if (wakingUp) return;
+    if (!asleep) {
+      invoke("place_preview", { id, bounds }).catch(report("could not move"));
+      return;
+    }
+    // Woken while still hidden, then shown once it has drawn, so it never flashes blank.
+    asleep = false;
+    wakingUp = true;
+    setWaking(true);
+    invoke("resume_preview", { id })
+      .catch(report("could not wake"))
+      .then(nextFrames)
+      .then(() => {
+        wakingUp = false;
+        setWaking(false);
+        place(latest);
+      });
+  };
+
   return {
     url,
     loading,
+    waking,
+    snapshot,
     blocked,
     failed,
     canGoBack,
@@ -119,6 +172,9 @@ function create(id: string): SessionPreview {
     setZoom,
     requested: () => requested,
     open(next, bounds) {
+      // Loading a page wakes the webview, and it's shown at once.
+      clearTimeout(sleepTimer);
+      asleep = false;
       requested = next;
       setBlocked(null);
       setUrl(next);
@@ -130,8 +186,16 @@ function create(id: string): SessionPreview {
         })
         .catch(report("could not open"));
     },
-    place(bounds) {
-      invoke("place_preview", { id, bounds }).catch(report("could not move"));
+    place,
+    hide() {
+      if (!created || asleep) return place(null);
+      const at = ++moves;
+      const timeout = new Promise<null>((done) => setTimeout(() => done(null), SNAPSHOT_MS));
+      Promise.race([invoke<string | null>("snapshot_preview", { id }), timeout])
+        .then((shot) => shot && setSnapshot(shot))
+        .catch(report("could not keep a still"))
+        // Shown again meanwhile: leave it be.
+        .finally(() => at === moves && place(null));
     },
     act(action) {
       if (action === "reload") setLoading(true);
@@ -168,6 +232,11 @@ export const wantRequests = requests;
 export function closePreview(sessionId: string) {
   if (!previews.delete(sessionId)) return;
   invoke("close_preview", { id: sessionId }).catch(report("could not close"));
+}
+
+/** Frees every preview's webview, for when the Preview pane is closed. */
+export function closeAllPreviews() {
+  for (const sessionId of [...previews.keys()]) closePreview(sessionId);
 }
 
 /** Windows' display scale, without the app's own zoom that `devicePixelRatio` also holds. */
