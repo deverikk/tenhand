@@ -29,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .register_asynchronous_uri_scheme_protocol(artifacts::SCHEME, artifacts::protocol)
         .manage(sidecar::Sidecar::default())
         .manage(tray::Tray::default())
         .manage(notify::Asking::default())
@@ -98,6 +99,7 @@ pub fn run() {
             ports::port_range,
             artifacts::list_artifacts,
             artifacts::read_artifact,
+            artifacts::stage_artifacts,
             preview::open_preview,
             preview::place_preview,
             preview::close_preview,

@@ -1,5 +1,5 @@
 import { createRoot, createSignal } from "solid-js";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 export interface ArtifactFile {
   name: string;
@@ -48,6 +48,15 @@ export function folderFor(cwd: string): Folder {
   let folder = folders.get(cwd);
   if (!folder) folders.set(cwd, (folder = createRoot(() => create(cwd))));
   return folder;
+}
+
+/**
+ * Where an HTML artifact is served from: its own origin, so the page can load files next to it in
+ * `.artifacts` but never reach Tenhand.
+ */
+export async function pageUrl(cwd: string, name: string) {
+  const token = await invoke<string>("stage_artifacts", { cwd });
+  return `${convertFileSrc("", "artifact")}${token}/${encodeURIComponent(name)}`;
 }
 
 export const readArtifact = (cwd: string, name: string) => invoke<ArrayBuffer>("read_artifact", { cwd, name });
