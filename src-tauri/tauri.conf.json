@@ -26,13 +26,15 @@
         "default-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost",
         "img-src": "'self' data:",
-        "style-src": "'self' 'unsafe-inline'"
+        "style-src": "'self' 'unsafe-inline'",
+        "frame-ancestors": "'none'"
       },
       "devCsp": {
         "default-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost ws://localhost:1420",
         "img-src": "'self' data:",
-        "style-src": "'self' 'unsafe-inline'"
+        "style-src": "'self' 'unsafe-inline'",
+        "frame-ancestors": "'none'"
       }
     }
   },
