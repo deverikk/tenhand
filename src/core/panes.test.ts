@@ -1,11 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { workspace } from "./panes";
+import { describe, expect, it, vi } from "vitest";
+import { forgetLayout, loadLayout, saveLayout, workspace } from "./panes";
+
+vi.hoisted(() => {
+  const store = new Map<string, string>();
+  globalThis.localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  } as Storage;
+});
 
 describe("workspace", () => {
   it("opens panes asked for before the layout is ready, once it attaches", () => {
     const opened: string[] = [];
     workspace.open("diff");
-    const detach = workspace.attach({ open: (id) => opened.push(id), close: () => {} });
+    const detach = workspace.attach({ open: (id) => opened.push(id), close: () => {}, reset: () => {} });
     expect(opened).toEqual(["diff"]);
     workspace.open("terminal");
     expect(opened).toEqual(["diff", "terminal"]);
@@ -16,5 +25,31 @@ describe("workspace", () => {
     workspace.setOpen(["chat", "diff"]);
     expect(workspace.isOpen("diff")).toBe(true);
     expect(workspace.isOpen("terminal")).toBe(false);
+  });
+
+  it("hands reset to the layout on screen", () => {
+    let resets = 0;
+    const detach = workspace.attach({ open: () => {}, close: () => {}, reset: () => resets++ });
+    workspace.reset();
+    expect(resets).toBe(1);
+    detach();
+  });
+});
+
+describe("saved layouts", () => {
+  it("keeps one layout per scope", () => {
+    saveLayout("c:/code/a", { grid: "a" });
+    saveLayout("c:/code/b", { grid: "b" });
+    expect(loadLayout("c:/code/a")).toEqual({ grid: "a" });
+    expect(loadLayout("c:/code/b")).toEqual({ grid: "b" });
+  });
+
+  it("treats a missing, forgotten or damaged layout as none", () => {
+    expect(loadLayout("c:/code/never")).toBeNull();
+    saveLayout("c:/code/gone", { grid: 1 });
+    forgetLayout("c:/code/gone");
+    expect(loadLayout("c:/code/gone")).toBeNull();
+    localStorage.setItem("tenhand.layout:c:/code/broken", "{not json");
+    expect(loadLayout("c:/code/broken")).toBeNull();
   });
 });

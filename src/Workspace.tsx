@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Dynamic, render } from "solid-js/web";
 import {
   createDockview,
@@ -7,10 +7,20 @@ import {
   type GroupPanelPartInitParameters,
   type IContentRenderer,
   type ITabRenderer,
+  type SerializedDockview,
   type TabPartInitParameters,
 } from "dockview";
 import "dockview/dist/styles/dockview.css";
-import { panes, workspace, type PanePlace, type PaneType } from "./core";
+import {
+  commands,
+  forgetLayout,
+  loadLayout,
+  panes,
+  saveLayout,
+  workspace,
+  type PanePlace,
+  type PaneType,
+} from "./core";
 import "./Workspace.css";
 
 const theme: DockviewTheme = {
@@ -21,6 +31,8 @@ const theme: DockviewTheme = {
   dndPanelOverlay: "content",
   dndTabIndicator: "line",
 };
+
+const SAVE_DELAY_MS = 300;
 
 const DIRECTION: Record<Exclude<PanePlace, "center">, "right" | "below"> = { right: "right", bottom: "below" };
 
@@ -154,19 +166,77 @@ export function Workspace() {
     });
     api = dock;
     const syncOpen = () => workspace.setOpen(dock.panels.map((panel) => panel.id));
+
+    let scope = workspace.scope();
+    let restoring = false;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
+      saveLayout(scope, dock.toJSON());
+    };
+    const scheduleSave = () => {
+      if (restoring) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, SAVE_DELAY_MS);
+    };
+    const restore = (layout: unknown) => {
+      restoring = true;
+      try {
+        if (layout) dock.fromJSON(layout as SerializedDockview);
+        else dock.clear();
+      } catch (error) {
+        console.error("[workspace] could not restore the saved layout", error);
+        dock.clear();
+      } finally {
+        for (const type of panes.all()) if (type.opensByDefault) openPane(dock, type);
+        restoring = false;
+        syncOpen();
+      }
+    };
+
+    restore(loadLayout(scope));
     const added = dock.onDidAddPanel(syncOpen);
     const removed = dock.onDidRemovePanel(syncOpen);
+    const changed = dock.onDidLayoutChange(scheduleSave);
+    createEffect(
+      on(
+        workspace.scope,
+        (next) => {
+          if (next === scope) return;
+          if (saveTimer !== undefined) save();
+          scope = next;
+          restore(loadLayout(next));
+        },
+        { defer: true },
+      ),
+    );
     const detach = workspace.attach({
       open(typeId) {
         const type = panes.get(typeId);
         if (type) openPane(dock, type).api.setActive();
       },
       close: (typeId) => dock.getPanel(typeId)?.api.close(),
+      reset() {
+        forgetLayout(scope);
+        restore(null);
+      },
+    });
+    const resetCommand = commands.register({
+      id: "layout.reset",
+      title: "Reset layout",
+      description: "Put this project's panes back where they start",
+      category: "Project",
+      palette: true,
+      run: () => workspace.reset(),
     });
     onCleanup(() => {
+      if (saveTimer !== undefined) save();
+      resetCommand.dispose();
       detach();
       added.dispose();
       removed.dispose();
+      changed.dispose();
       api = undefined;
       dock.dispose();
     });
