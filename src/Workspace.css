@@ -1,0 +1,185 @@
+.main.workspace-host {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Inset so the outer cards' 1px ring isn't clipped by the main area. */
+.workspace-layer {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1px;
+}
+
+.workspace {
+  height: 100%;
+  overflow: hidden;
+}
+
+.dock-theme {
+  --dv-tabs-and-actions-container-height: 38px;
+  --dv-tabs-and-actions-container-font-size: var(--text-xs);
+  --dv-tabs-and-actions-container-background-color: var(--surface);
+  --dv-group-view-background-color: var(--surface);
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-2);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-2);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--line);
+  --dv-tabs-container-scrollbar-color: var(--line-strong);
+  --dv-icon-hover-background-color: var(--hover);
+  --dv-drag-over-background-color: var(--hover);
+  --dv-drag-over-border-color: var(--line-strong);
+  --dv-drag-over-border: 1.5px solid var(--line-strong);
+  --dv-edge-dock-indicator-color: var(--line-strong);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--text);
+  --dv-active-sash-transition-duration: var(--dur-fast);
+  --dv-active-sash-transition-delay: 150ms;
+  --dv-transition-duration: var(--dur-base);
+  --dv-border-radius: var(--radius-md);
+  --dv-tab-margin: 0;
+  --dv-tab-font-size: var(--text-xs);
+  --dv-overlay-z-index: 20;
+  --dv-dropdown-border-radius: var(--radius-md);
+  color-scheme: inherit;
+  font-family: var(--font-sans);
+  color: var(--text);
+}
+
+/* The root paints the surface colour, which shows as square corners behind the rounded groups. */
+.dock-theme.dv-dockview,
+.dock-theme .dv-dockview {
+  background: none;
+}
+
+.dock-theme .dv-drop-target-selection,
+.dock-theme .dv-drop-target-anchor,
+.dock-theme .dv-tabs-overflow-container {
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+}
+
+.dock-theme .dv-groupview {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  corner-shape: var(--corner);
+}
+
+.dock-theme .dv-tabs-and-actions-container {
+  align-items: center;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dock-theme .dv-tabs-container {
+  gap: 2px;
+}
+
+.dock-theme .dv-tab {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  corner-shape: var(--corner);
+}
+
+.dock-theme .dv-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.dock-theme .dv-tab:focus-visible::after {
+  display: none;
+}
+
+.pane-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border-radius: inherit;
+  corner-shape: inherit;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.pane-tab > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dv-tab:hover .pane-tab {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dv-active-tab .pane-tab,
+.dv-active-tab:hover .pane-tab {
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.pane-tab-close {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  corner-shape: var(--corner);
+  background: none;
+  color: var(--text-2);
+  visibility: hidden;
+  cursor: pointer;
+}
+
+.pane-tab-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.pane-tab-close svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.dv-active-tab .pane-tab-close,
+.dv-tab:hover .pane-tab-close {
+  visibility: visible;
+}
+
+.pane-body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane-missing {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+}

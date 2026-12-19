@@ -1,0 +1,161 @@
+import { createEffect, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { Dynamic, render } from "solid-js/web";
+import {
+  createDockview,
+  type DockviewApi,
+  type DockviewTheme,
+  type GroupPanelPartInitParameters,
+  type IContentRenderer,
+  type ITabRenderer,
+  type TabPartInitParameters,
+} from "dockview";
+import "dockview/dist/styles/dockview.css";
+import { panes, type PanePlace, type PaneType } from "./core";
+import "./Workspace.css";
+
+const theme: DockviewTheme = {
+  name: "tenhand",
+  className: "dock-theme",
+  gap: 4,
+  dndOverlayMounting: "relative",
+  dndPanelOverlay: "content",
+  dndTabIndicator: "line",
+};
+
+const DIRECTION: Record<Exclude<PanePlace, "center">, "right" | "below"> = { right: "right", bottom: "below" };
+
+class SolidPart {
+  readonly element = document.createElement("div");
+  private dispose?: () => void;
+
+  constructor(className: string) {
+    this.element.className = className;
+  }
+
+  mount(view: () => JSX.Element) {
+    this.dispose?.();
+    this.dispose = render(view, this.element);
+  }
+
+  unmount() {
+    this.dispose?.();
+    this.dispose = undefined;
+  }
+}
+
+class PaneContent implements IContentRenderer {
+  private readonly part = new SolidPart("pane-body");
+
+  constructor(private readonly typeId: string) {}
+
+  get element() {
+    return this.part.element;
+  }
+
+  init(params: GroupPanelPartInitParameters) {
+    const typeId = this.typeId;
+    this.part.mount(() => (
+      <Show when={panes.get(typeId)} fallback={<p class="pane-missing muted">This pane is no longer available.</p>}>
+        {(type) => <Dynamic component={type().component} params={params.params} />}
+      </Show>
+    ));
+  }
+
+  dispose() {
+    this.part.unmount();
+  }
+}
+
+class PaneTab implements ITabRenderer {
+  private readonly part = new SolidPart("pane-tab");
+
+  get element() {
+    return this.part.element;
+  }
+
+  init(params: TabPartInitParameters) {
+    const { api } = params;
+    const [title, setTitle] = createSignal(api.title ?? "");
+    const sub = api.onDidTitleChange((e) => setTitle(e.title));
+    const type = () => panes.get(params.params?.type as string);
+    const closable = () => type()?.closable !== false;
+
+    this.part.element.addEventListener("auxclick", (e) => {
+      if (e.button === 1 && closable()) api.close();
+    });
+    this.part.mount(() => {
+      onCleanup(() => sub.dispose());
+      return (
+        <>
+          <Show when={type()}>{(t) => <Dynamic component={t().icon} />}</Show>
+          <span class="pane-tab-title">{title()}</span>
+          <Show when={closable()}>
+            <button
+              type="button"
+              class="pane-tab-close"
+              aria-label={`Close ${title()}`}
+              tabIndex={-1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                api.close();
+              }}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+              </svg>
+            </button>
+          </Show>
+        </>
+      );
+    });
+  }
+
+  dispose() {
+    this.part.unmount();
+  }
+}
+
+function openPane(api: DockviewApi, type: PaneType) {
+  if (api.getPanel(type.id)) return;
+  const place = type.place ?? "center";
+  api.addPanel({
+    id: type.id,
+    component: type.id,
+    tabComponent: "pane",
+    title: type.title,
+    params: { type: type.id },
+    ...(place === "center" ? {} : { position: { direction: DIRECTION[place] } }),
+  });
+}
+
+export function Workspace() {
+  let host!: HTMLDivElement;
+  let api: DockviewApi | undefined;
+
+  onMount(() => {
+    const dock = createDockview(host, {
+      theme,
+      // Tauri's native file drop swallows HTML5 drag events on Windows.
+      dndStrategy: "pointer",
+      disableFloatingGroups: true,
+      noPanelsOverlay: "emptyGroup",
+      createComponent: ({ name }) => new PaneContent(name),
+      createTabComponent: () => new PaneTab(),
+    });
+    api = dock;
+    onCleanup(() => {
+      api = undefined;
+      dock.dispose();
+    });
+  });
+
+  createEffect(() => {
+    const types = panes.all();
+    if (!api) return;
+    for (const type of types) if (type.opensByDefault) openPane(api, type);
+    for (const panel of [...api.panels]) if (!panes.get(panel.id)) panel.api.close();
+  });
+
+  return <div class="workspace" ref={host} />;
+}

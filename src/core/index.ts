@@ -2,6 +2,7 @@ export * from "./disposable";
 export * from "./registry";
 export * from "./events";
 export * from "./commands";
+export * from "./pages";
 export * from "./panes";
 export * from "./sidebar";
 export * from "./activityBar";
