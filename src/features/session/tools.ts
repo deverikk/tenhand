@@ -6,8 +6,19 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export const SHOW_ARTIFACT = "mcp__tenhand__show_artifact";
 
+const LABELS: Record<string, string> = {
+  [SHOW_ARTIFACT]: "Show artifact",
+  mcp__tenhand__preview_open: "Open preview",
+  mcp__tenhand__preview_screenshot: "Preview screenshot",
+  mcp__tenhand__preview_read: "Read preview",
+  mcp__tenhand__preview_click: "Click in preview",
+  mcp__tenhand__preview_type: "Type in preview",
+  mcp__tenhand__preview_press: "Press key in preview",
+  mcp__tenhand__preview_eval: "Run in preview",
+};
+
 export const toolLabel = (name: string) => {
-  if (name === SHOW_ARTIFACT) return "Show artifact";
+  if (LABELS[name]) return LABELS[name];
   return name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name;
 };
 

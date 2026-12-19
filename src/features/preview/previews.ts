@@ -5,7 +5,8 @@ import { DEVICES, type Device } from "./address";
 
 type PreviewEvent =
   | { kind: "loading" | "loaded" | "blocked" | "failed"; url: string }
-  | { kind: "history"; url: string; back: boolean; forward: boolean };
+  | { kind: "history"; url: string; back: boolean; forward: boolean }
+  | { kind: "user" };
 
 export type PreviewAction = "back" | "forward" | "reload" | "stop" | "devtools";
 
@@ -113,6 +114,9 @@ function create(id: string): SessionPreview {
         setBlocked(null);
         setUrl(event.url);
         setLoading(true);
+        return;
+      case "user":
+        if (driving()?.sessionId === id) takeBack(id);
         return;
       case "loaded":
         setUrl(event.url);
@@ -238,6 +242,45 @@ export function closePreview(sessionId: string) {
 export function closeAllPreviews() {
   for (const sessionId of [...previews.keys()]) closePreview(sessionId);
 }
+
+export interface Driving {
+  sessionId: string;
+  /** What Claude is doing right now, e.g. "Clicking New session". */
+  label: string;
+}
+
+// The frame stays up between Claude's steps instead of flickering off and on.
+const DRIVING_LINGER_MS = 1500;
+
+const driveState = createRoot(() => {
+  const [driving, setDriving] = createSignal<Driving | null>(null);
+  return { driving, setDriving };
+});
+export const driving = driveState.driving;
+const tookBack = new Set<string>();
+let lingering: ReturnType<typeof setTimeout> | undefined;
+
+export function startDriving(sessionId: string, label: string) {
+  clearTimeout(lingering);
+  driveState.setDriving({ sessionId, label });
+}
+
+export function stopDriving(sessionId: string) {
+  clearTimeout(lingering);
+  lingering = setTimeout(() => {
+    if (driving()?.sessionId === sessionId) driveState.setDriving(null);
+  }, DRIVING_LINGER_MS);
+}
+
+/** The user takes the preview back; Claude is refused it until the user's next message. */
+export function takeBack(sessionId: string) {
+  tookBack.add(sessionId);
+  clearTimeout(lingering);
+  if (driving()?.sessionId === sessionId) driveState.setDriving(null);
+}
+
+export const tookBackFrom = (sessionId: string) => tookBack.has(sessionId);
+export const handBack = (sessionId: string) => tookBack.delete(sessionId);
 
 /** Windows' display scale, without the app's own zoom that `devicePixelRatio` also holds. */
 export const screenScale = createRoot(() => {

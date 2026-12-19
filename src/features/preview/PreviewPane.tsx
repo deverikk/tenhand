@@ -6,8 +6,10 @@ import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import type { SessionPlace } from "../session/feature";
 import { DEVICES, frame, isLocal, resolveAddress } from "./address";
 import {
+  driving,
   overlayOpen,
   previewFor,
+  takeBack,
   screenScale,
   takeWanted,
   wantRequests,
@@ -67,6 +69,8 @@ const split = (url: string) => {
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5];
 const RETRY_MS = 2000;
 const WAKE_CHIP_MS = 200;
+const BANNER_PX = 30;
+const FRAME_PX = 2;
 const report = (error: unknown) => console.error("[preview] could not open the browser", error);
 
 function Tool(props: { label: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
@@ -199,15 +203,24 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   // Set when an address is asked for, so it loads even if the page is already on it.
   let force = asked !== undefined;
   let host!: HTMLDivElement;
+  const drivingHere = () => (driving()?.sessionId === props.place.sessionId ? driving() : null);
 
   const bounds = (): Bounds | null => {
     // A page such as Settings covers the panes without unmounting them.
     if (!host.isConnected || overlayOpen() || activePage.get() !== null) return null;
-    const rect = host.getBoundingClientRect();
+    const full = host.getBoundingClientRect();
+    // While Claude drives, the page steps in to leave room for the banner and the brass frame.
+    const inset = drivingHere() ? { top: BANNER_PX, side: FRAME_PX } : { top: 0, side: 0 };
+    const rect = {
+      left: full.left + inset.side,
+      top: full.top + inset.top,
+      width: full.width - inset.side * 2,
+      height: full.height - inset.top - inset.side,
+    };
     if (rect.width < 1 || rect.height < 1) return null;
     const shown = frame(preview.device(), preview.rotated(), rect.width, rect.height);
     setPage(shown.page);
-    setBox({ left: shown.left, top: shown.top, width: shown.width, height: shown.height });
+    setBox({ left: inset.side + shown.left, top: inset.top + shown.top, width: shown.width, height: shown.height });
     // The page lays out in the app's own CSS pixels, at its real size even when shrunk to fit.
     const appZoom = window.devicePixelRatio / screenScale();
     preview.emulate(appZoom * shown.scale * preview.zoom(), preview.device().phone);
@@ -255,6 +268,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
         preview.rotated,
         preview.zoom,
         screenScale,
+        drivingHere,
       ],
       () => sync(),
     ),
@@ -287,7 +301,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   const act = (action: PreviewAction) => preview.act(action);
 
   return (
-    <div class="preview-pane">
+    <div class="preview-pane" classList={{ driving: drivingHere() !== null }}>
       <div class="preview-bar" role="toolbar" aria-label="Preview">
         <Tool label="Back" disabled={!preview.canGoBack()} onClick={() => act("back")}>
           <path d="M9.5 3.5 5 8l4.5 4.5" />
@@ -323,6 +337,18 @@ function SessionPreviewView(props: { place: SessionPlace }) {
         </Show>
       </div>
       <div class="preview-host" ref={host}>
+        <Show when={drivingHere()}>
+          {(now) => (
+            <div class="preview-driving" role="status">
+              <span class="preview-driving-text">
+                <b>Claude is using this preview</b> · {now().label}
+              </span>
+              <button type="button" onClick={() => takeBack(props.place.sessionId)}>
+                Take back control
+              </button>
+            </div>
+          )}
+        </Show>
         <Show when={preview.waking() && preview.snapshot()}>
           {(shot) => (
             <img

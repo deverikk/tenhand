@@ -1,10 +1,9 @@
 import { copyFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
-export const ARTIFACT_SERVER = "tenhand";
-export const ARTIFACT_TOOL = `mcp__${ARTIFACT_SERVER}__show_artifact`;
+export const ARTIFACT_TOOL = "mcp__tenhand__show_artifact";
 
 const FOLDER = ".artifacts";
 const MAX_BYTES = 64 * 1024 * 1024;
@@ -80,30 +79,25 @@ Pass \`path\` to show a file from the project (HTML, Markdown, SVG, PNG/JPEG/GIF
 HTML runs sandboxed with no network access: inline every script, style and image (or keep them as separate artifacts next to it), and don't load anything from a CDN.
 Showing the same name again replaces it, and the pane updates live. Use it for reports, diagrams, mockups and previews the user should look at; don't use it for ordinary code changes.`;
 
-export function artifactServer(cwd: string) {
-  return createSdkMcpServer({
-    name: ARTIFACT_SERVER,
-    tools: [
-      tool(
-        "show_artifact",
-        DESCRIPTION,
-        {
-          path: z.string().optional().describe("A file in the project to show, relative to the working directory."),
-          content: z.string().optional().describe("The text of the artifact, when it isn't a file yet."),
-          name: z.string().optional().describe("The file name to show it as, e.g. release-notes.md."),
-          type: z.enum(Object.keys(EXTENSIONS) as [ArtifactType, ...ArtifactType[]]).optional(),
-        },
-        async (args) => {
-          try {
-            const name = await showArtifact(cwd, args);
-            return { content: [{ type: "text", text: `Showing ${name} in the Artifacts pane.` }] };
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            return { content: [{ type: "text", text: message }], isError: true };
-          }
-        },
-        { annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
-      ),
-    ],
-  });
+export function artifactTool(cwd: string) {
+  return tool(
+    "show_artifact",
+    DESCRIPTION,
+    {
+      path: z.string().optional().describe("A file in the project to show, relative to the working directory."),
+      content: z.string().optional().describe("The text of the artifact, when it isn't a file yet."),
+      name: z.string().optional().describe("The file name to show it as, e.g. release-notes.md."),
+      type: z.enum(Object.keys(EXTENSIONS) as [ArtifactType, ...ArtifactType[]]).optional(),
+    },
+    async (args) => {
+      try {
+        const name = await showArtifact(cwd, args);
+        return { content: [{ type: "text", text: `Showing ${name} in the Artifacts pane.` }] };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: "text", text: message }], isError: true };
+      }
+    },
+    { annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
+  );
 }

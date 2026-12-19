@@ -184,3 +184,49 @@
   color: var(--text-2);
   font-size: var(--text-xs);
 }
+
+/* Claude driving: the toolbar pauses and a brass frame and banner say so. */
+.preview-pane.driving .preview-bar {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.preview-pane.driving .preview-host {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.preview-driving {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  background: var(--focus);
+  color: var(--on-primary);
+  font-size: var(--text-xs);
+}
+
+.preview-driving-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-driving button {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: rgb(255 255 255 / 0.18);
+  color: inherit;
+  font: 500 var(--text-xs) var(--font-sans);
+}
+
+.preview-driving button:hover {
+  background: rgb(255 255 255 / 0.28);
+}
