@@ -15,6 +15,7 @@ mod sessions;
 mod setup;
 mod sidecar;
 mod taskbar;
+mod terminal;
 mod tray;
 mod worktree;
 
@@ -30,6 +31,7 @@ pub fn run() {
         .manage(tray::Tray::default())
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
+        .manage(terminal::Terminals::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
@@ -91,7 +93,11 @@ pub fn run() {
             setup::copy_env_files,
             setup::run_setup,
             ports::allocate_port,
-            ports::port_range
+            ports::port_range,
+            terminal::spawn_terminal,
+            terminal::write_terminal,
+            terminal::resize_terminal,
+            terminal::kill_terminal
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(true) = event {
@@ -112,6 +118,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 sidecar::kill(app);
+                terminal::kill_all(app);
             }
         });
 }

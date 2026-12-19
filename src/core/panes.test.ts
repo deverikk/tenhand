@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { forgetLayout, loadLayout, saveLayout, workspace } from "./panes";
+import { forgetLayout, loadLayout, loadPaneSizes, saveLayout, savePaneSizes, workspace } from "./panes";
 
 vi.hoisted(() => {
   const store = new Map<string, string>();
@@ -51,5 +51,13 @@ describe("saved layouts", () => {
     expect(loadLayout("c:/code/gone")).toBeNull();
     localStorage.setItem("tenhand.layout:c:/code/broken", "{not json");
     expect(loadLayout("c:/code/broken")).toBeNull();
+  });
+
+  it("remembers docked pane sizes per scope and drops unusable ones", () => {
+    savePaneSizes("c:/code/a", { terminal: 180 });
+    expect(loadPaneSizes("c:/code/a")).toEqual({ terminal: 180 });
+    expect(loadPaneSizes("c:/code/b")).toEqual({});
+    localStorage.setItem("tenhand.paneSizes:c:/code/c", JSON.stringify({ terminal: "tall", diff: 0, preview: 420 }));
+    expect(loadPaneSizes("c:/code/c")).toEqual({ preview: 420 });
   });
 });
