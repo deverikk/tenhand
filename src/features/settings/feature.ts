@@ -1,4 +1,4 @@
-import { activePane, toDisposable, type Feature } from "../../core";
+import { activePage, toDisposable, type Feature } from "../../core";
 import { appearance, applyAppearance, THEME_LABELS, THEMES, zoomShortcuts, type Theme } from "./appearance";
 import { AppearanceSection } from "./AppearanceSection";
 import { GearIcon, KeyboardIcon, PaletteIcon } from "./icons";
@@ -12,15 +12,15 @@ export const settingsFeature: Feature = {
     ctx.track(toDisposable(applyAppearance()));
     ctx.track(toDisposable(zoomShortcuts()));
 
-    let returnTo = "session";
-    const shown = () => activePane.get() === "settings";
+    let returnTo: string | null = null;
+    const shown = () => activePage.get() === "settings";
     const open = () => {
       if (shown()) return;
-      returnTo = activePane.get();
-      activePane.set("settings");
+      returnTo = activePage.get();
+      activePage.set("settings");
     };
     const close = () => {
-      if (shown()) activePane.set(returnTo);
+      if (shown()) activePage.set(returnTo);
     };
 
     ctx.registerCommand({
@@ -84,7 +84,7 @@ export const settingsFeature: Feature = {
       enabled: () => appearance.value().zoom !== 1,
       run: appearance.resetZoom,
     });
-    ctx.registerPane({ id: "settings", title: "Settings", component: SettingsPane, hidesSidebar: true });
+    ctx.registerPage({ id: "settings", title: "Settings", component: SettingsPane, hidesSidebar: true });
     ctx.registerActivityBarItem({
       id: "settings",
       title: "Settings",

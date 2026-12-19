@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { activePane, executeCommand, fixedShortcuts, sidebarShown, toDisposable, type Feature } from "../../core";
+import { activePage, executeCommand, fixedShortcuts, sidebarShown, toDisposable, type Feature } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current } from "./current";
 import { runs } from "./runs";
@@ -29,6 +29,7 @@ import { noteViewed, switchOrder } from "./switcher";
 import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
+import { ChatIcon } from "./ChatIcon";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
@@ -173,7 +174,7 @@ export const sessionFeature: Feature = {
       }),
     );
 
-    const showPane = () => activePane.set("session");
+    const showPane = () => activePage.showWorkspace();
     const viewing = () => (current.onPage() ? null : current.id());
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
@@ -660,10 +661,18 @@ export const sessionFeature: Feature = {
         return true;
       },
     });
-    ctx.registerPane({ id: "session", title: "Session", component: CurrentSession });
+    ctx.registerPane({
+      id: "chat",
+      title: "Chat",
+      icon: ChatIcon,
+      component: CurrentSession,
+      place: "center",
+      closable: false,
+      opensByDefault: true,
+    });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
-      if (activePane.get() === "session") return sidebarShown.toggle();
+      if (activePage.get() === null) return sidebarShown.toggle();
       showPane();
       sidebarShown.set(true);
     };
@@ -681,7 +690,7 @@ export const sessionFeature: Feature = {
       title: "Sessions",
       icon: SessionsIcon,
       command: "session.toggleList",
-      active: () => sidebarShown.get() && activePane.get() === "session",
+      active: () => sidebarShown.get() && activePage.get() === null,
       badge: () => {
         const waiting = runs.waiting();
         return waiting ? `${waiting} waiting on you` : null;

@@ -1,0 +1,18 @@
+import { createRoot, createSignal, type Component } from "solid-js";
+import { Registry } from "./registry";
+
+// A page takes over the whole main area, in place of the pane workspace.
+export interface Page {
+  id: string;
+  title: string;
+  component: Component;
+  hidesSidebar?: boolean;
+}
+
+export const pages = new Registry<Page>("page");
+
+// null is the pane workspace.
+export const activePage = createRoot(() => {
+  const [id, setId] = createSignal<string | null>(null);
+  return { get: id, set: setId, showWorkspace: () => setId(null) };
+});

@@ -1,13 +1,17 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { activePane, overlays, panes, sidebar, sidebarShown } from "./core";
+import { activePage, overlays, pages, sidebar, sidebarShown } from "./core";
 import { ActivityBar } from "./ActivityBar";
 import { TitleBar } from "./TitleBar";
+import { Workspace } from "./Workspace";
 import "./App.css";
 
 function App() {
-  const active = () => panes.get(activePane.get()) ?? panes.get("session") ?? panes.all()[0];
-  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0 && !active()?.hidesSidebar;
+  const page = () => {
+    const id = activePage.get();
+    return id ? pages.get(id) : undefined;
+  };
+  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0 && !page()?.hidesSidebar;
 
   return (
     <div class="frame">
@@ -19,10 +23,11 @@ function App() {
             <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
           </aside>
         </Show>
-        <main class="main">
-          <Show when={active()} fallback={<p class="muted">No panes registered.</p>}>
-            {(pane) => <Dynamic component={pane().component} />}
-          </Show>
+        <main class="main" classList={{ "workspace-host": !page() }}>
+          <div class="workspace-layer" hidden={!!page()}>
+            <Workspace />
+          </div>
+          <Show when={page()}>{(shown) => <Dynamic component={shown().component} />}</Show>
         </main>
       </div>
       <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>

@@ -1,5 +1,6 @@
 import { combineDisposables, type Disposable } from "./disposable";
 import { commands, type Command } from "./commands";
+import { pages, type Page } from "./pages";
 import { panes, type PaneType } from "./panes";
 import { sidebar, type SidebarSection } from "./sidebar";
 import { activityBar, type ActivityBarItem } from "./activityBar";
@@ -11,6 +12,7 @@ import { events } from "./events";
 export interface FeatureContext {
   readonly featureId: string;
   registerCommand(command: Command): void;
+  registerPage(page: Page): void;
   registerPane(pane: PaneType): void;
   registerSidebarSection(section: SidebarSection): void;
   registerActivityBarItem(item: ActivityBarItem): void;
@@ -31,6 +33,7 @@ export function activateFeature(feature: Feature): Disposable {
   const ctx: FeatureContext = {
     featureId: feature.id,
     registerCommand: (c) => void owned.push(commands.register(c)),
+    registerPage: (p) => void owned.push(pages.register(p)),
     registerPane: (p) => void owned.push(panes.register(p)),
     registerSidebarSection: (s) => void owned.push(sidebar.register(s)),
     registerActivityBarItem: (i) => void owned.push(activityBar.register(i)),
