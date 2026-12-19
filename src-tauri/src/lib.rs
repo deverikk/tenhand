@@ -3,6 +3,7 @@ mod commit;
 mod db;
 mod folders;
 mod git;
+mod merge;
 mod notifications;
 mod notify;
 mod ports;
@@ -49,6 +50,9 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            merge::check_merge,
+            merge::merge_worktree,
+            merge::undo_merge,
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,

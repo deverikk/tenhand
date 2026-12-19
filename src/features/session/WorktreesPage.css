@@ -353,3 +353,16 @@
   color: var(--text-2);
   font: 11.5px var(--font-sans);
 }
+
+.wt-merged {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 36px 12px;
+  font-size: 12.5px;
+}
+
+.wt-merged span {
+  flex: 1;
+  min-width: 0;
+}

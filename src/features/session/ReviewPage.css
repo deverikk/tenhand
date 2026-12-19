@@ -520,3 +520,26 @@
 .review-banner.error {
   color: var(--danger);
 }
+
+.review-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+  background: none;
+  color: var(--text-2);
+}
+
+.review-more[aria-expanded="true"] {
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.review-more svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}

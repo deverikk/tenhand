@@ -10,6 +10,8 @@ import { timeAgo, type SessionSummary } from "./history";
 import { baseName, comparablePath } from "./paths";
 import { runs } from "./runs";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { MergeDialog } from "./MergeDialog";
+import { mergedText, type Merged } from "./merge";
 import type { PortRange } from "./feature";
 import { SETUP_SCRIPT } from "./setup";
 import {
@@ -45,6 +47,23 @@ export function WorktreesPage(props: { path: string }) {
   const [sizes, setSizes] = createStore<Record<string, number>>({});
   const [menu, setMenu] = createSignal<{ tree: ListedWorktree; at: { x: number; y: number }; trigger: HTMLElement }>();
   const [error, setError] = createSignal("");
+  const [merging, setMerging] = createSignal<ListedWorktree>();
+  const [merged, setMerged] = createSignal<Merged | null>(null);
+  const [undoing, setUndoing] = createSignal(false);
+  const undoMerge = async () => {
+    const done = merged();
+    if (!done || undoing()) return;
+    setUndoing(true);
+    try {
+      await executeCommand("project.undoMerge", { merged: done });
+      setMerged(null);
+      void refetch();
+    } catch (reason) {
+      setError(`Couldn't undo the merge: ${String(reason)}`);
+    } finally {
+      setUndoing(false);
+    }
+  };
   const [now, setNow] = createSignal(Date.now());
 
   const measuring = new Set<string>();
@@ -172,6 +191,13 @@ export function WorktreesPage(props: { path: string }) {
         },
       );
     }
+    if (!tree.main && !tree.missing && tree.branch) {
+      items.push({
+        label: `Merge into ${mainBranch()}…`,
+        disabledReason: busy(tree) ? "Its session is still working" : undefined,
+        run: () => setMerging(tree),
+      });
+    }
     if (!tree.main) {
       items.push(
         {
@@ -225,6 +251,16 @@ export function WorktreesPage(props: { path: string }) {
         </div>
       </header>
 
+      <Show when={merged()}>
+        {(done) => (
+          <div class="wt-merged" role="status">
+            <span>{mergedText(done())} Nothing was pushed.</span>
+            <button type="button" class="wt-button" disabled={undoing()} onClick={() => void undoMerge()}>
+              Undo
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={error() || trees.error}>
         <p class="wt-error" role="alert">
           {error() || `Couldn't read the worktrees: ${String(trees.error)}`}
@@ -382,6 +418,20 @@ export function WorktreesPage(props: { path: string }) {
         </section>
       </div>
 
+      <Show when={merging()}>
+        {(tree) => (
+          <MergeDialog
+            path={tree().path}
+            onClose={() => setMerging(undefined)}
+            onMerged={(result) => {
+              setMerging(undefined);
+              setError("");
+              setMerged(result);
+              void refetch();
+            }}
+          />
+        )}
+      </Show>
       <Show when={menu()}>
         {(open) => (
           <SessionMenu

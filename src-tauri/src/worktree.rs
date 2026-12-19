@@ -184,7 +184,7 @@ fn list(repo: &Path) -> Result<Vec<Listed>, String> {
         .collect())
 }
 
-fn parse_worktrees(porcelain: &str) -> Vec<(String, Option<String>, bool)> {
+pub(crate) fn parse_worktrees(porcelain: &str) -> Vec<(String, Option<String>, bool)> {
     porcelain
         .split("\n\n")
         .filter_map(|block| {
@@ -295,6 +295,15 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let output = git_output(dir, args)?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
@@ -303,14 +312,9 @@ pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command
+    command
         .output()
-        .map_err(|error| format!("Couldn't run git: {error}"))?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
+        .map_err(|error| format!("Couldn't run git: {error}"))
 }
 
 fn branches(repo: &Path) -> Result<Branches, String> {

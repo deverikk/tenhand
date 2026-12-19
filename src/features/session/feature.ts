@@ -11,6 +11,7 @@ import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type Uncommitted } from "./commit";
+import type { MergeCheck, Merged } from "./merge";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
@@ -431,6 +432,24 @@ export const sessionFeature: Feature = {
       title: "Edit a review comment",
       category: "Session",
       run: (args: { id: number; body: string }) => invoke("edit_review_comment", args),
+    });
+    ctx.registerCommand({
+      id: "project.checkMerge",
+      title: "Check whether a worktree can merge into main",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke<MergeCheck>("check_merge", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.merge",
+      title: "Merge a worktree's branch into main",
+      category: "Project",
+      run: ({ path }: { path: string }) => invoke<Merged>("merge_worktree", { path }),
+    });
+    ctx.registerCommand({
+      id: "project.undoMerge",
+      title: "Undo a merge into main",
+      category: "Project",
+      run: ({ merged }: { merged: Merged }) => invoke<void>("undo_merge", { merged }),
     });
     ctx.registerCommand({
       id: "project.uncommittedFiles",
