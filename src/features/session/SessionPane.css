@@ -89,6 +89,7 @@
 .scroller {
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
+  container: chat / inline-size;
 }
 
 .dock {

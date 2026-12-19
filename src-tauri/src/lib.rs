@@ -5,6 +5,7 @@ mod commit;
 mod db;
 mod folders;
 mod git;
+mod github;
 mod merge;
 mod notifications;
 mod notify;
@@ -40,6 +41,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             folders::folders_exist,
             git::git_status,
+            github::github_link,
+            github::github_repo,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,

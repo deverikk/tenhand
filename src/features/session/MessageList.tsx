@@ -1,7 +1,8 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { FilesCard } from "./FilesCard";
-import { Markdown } from "./Markdown";
+import { githubRepo, hydrateChips, promptHtml } from "./linkChips";
+import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
 import { Thinking } from "./Thinking";
@@ -21,10 +22,20 @@ const showsProgress = (turn: Turn) => {
 interface TurnViewProps {
   turn: Turn;
   cwd: string;
+  repo: string | null;
   enter: boolean;
   first: boolean;
   expanded: ReadonlyMap<string, boolean>;
   onToggle(id: string, open: boolean): void;
+}
+
+function Prompt(props: { text: string; repo: string | null }) {
+  let root!: HTMLParagraphElement;
+  createEffect(() => {
+    root.innerHTML = promptHtml(props.text, props.repo);
+    hydrateChips(root);
+  });
+  return <p ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }
 
 function TurnView(props: TurnViewProps) {
@@ -33,12 +44,12 @@ function TurnView(props: TurnViewProps) {
   return (
     <div class="turn" classList={{ enter: props.enter, first: props.first }}>
       <div class="message user">
-        <p>{props.turn.prompt}</p>
+        <Prompt text={props.turn.prompt} repo={props.repo} />
       </div>
       <div class="message assistant">
         <For each={props.turn.items}>
           {(item) => {
-            if (item.kind === "text") return <Markdown text={item.text} />;
+            if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} />;
             // Thinking stays open while it streams unless the reader closes it.
             const open = () => props.expanded.get(item.id) ?? (item.kind === "thinking" && item.live);
             const toggle = () => props.onToggle(item.id, !open());
@@ -50,7 +61,8 @@ function TurnView(props: TurnViewProps) {
           }}
         </For>
         <Show when={streaming()}>
-          <Markdown text={streaming()} />
+          {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
+          <Markdown text={streaming()} repo={props.repo} chips={false} />
         </Show>
         <FilesCard turn={props.turn} cwd={props.cwd} />
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
@@ -87,6 +99,8 @@ export function MessageList(props: MessageListProps) {
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
 
+  const [repo] = createResource(() => props.cwd || false, githubRepo);
+
   const virtualizer = createVirtualizer({
     get count() {
       return props.turns.length;
@@ -121,6 +135,7 @@ export function MessageList(props: MessageListProps) {
                   <TurnView
                     turn={turn}
                     cwd={props.cwd}
+                    repo={repo() ?? null}
                     enter={enter}
                     first={row.index === 0}
                     expanded={expanded()}
