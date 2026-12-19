@@ -1,5 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { FilesCard } from "./FilesCard";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
@@ -19,6 +20,7 @@ const showsProgress = (turn: Turn) => {
 
 interface TurnViewProps {
   turn: Turn;
+  cwd: string;
   enter: boolean;
   first: boolean;
   expanded: ReadonlyMap<string, boolean>;
@@ -50,6 +52,7 @@ function TurnView(props: TurnViewProps) {
         <Show when={streaming()}>
           <Markdown text={streaming()} />
         </Show>
+        <FilesCard turn={props.turn} cwd={props.cwd} />
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
           <p class="meta" role="status">
             Working…
@@ -67,6 +70,8 @@ function TurnView(props: TurnViewProps) {
 
 interface MessageListProps {
   turns: Turn[];
+  /** The folder the session works in; the chat shows file paths relative to it. */
+  cwd: string;
   scroller(): HTMLElement | undefined;
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
@@ -113,7 +118,14 @@ export function MessageList(props: MessageListProps) {
                   style={{ transform: `translateY(${row.start}px)` }}
                 >
                   {props.before?.(turn)}
-                  <TurnView turn={turn} enter={enter} first={row.index === 0} expanded={expanded()} onToggle={toggle} />
+                  <TurnView
+                    turn={turn}
+                    cwd={props.cwd}
+                    enter={enter}
+                    first={row.index === 0}
+                    expanded={expanded()}
+                    onToggle={toggle}
+                  />
                 </li>
               );
             }}

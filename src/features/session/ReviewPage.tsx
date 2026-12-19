@@ -19,6 +19,7 @@ import { turnsFromHistory } from "./messages";
 import type { SessionMessage } from "./protocol";
 import { isSessionMode } from "./modes";
 import { runs } from "./runs";
+import { diffFocus, matchFocus } from "./diffFocus";
 import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
@@ -403,6 +404,15 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const shownGenerated = () => generated().filter((file) => matchesFilter(file, filter()));
   const order = () => [...shownGroups().flatMap((group) => group.files), ...shownGenerated()];
   const current = () => files().find((file) => file.path === selected()) ?? null;
+
+  createEffect(() => {
+    const wanted = diffFocus.path();
+    const file = wanted ? matchFocus(files(), wanted) : undefined;
+    if (!file) return;
+    diffFocus.clear();
+    setFilter("");
+    setSelected(file.path);
+  });
 
   createEffect(() => {
     const list = order();

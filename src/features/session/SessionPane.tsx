@@ -685,6 +685,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
             >
               <MessageList
                 turns={turns()}
+                cwd={workingIn()}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
                 before={(turn) => (

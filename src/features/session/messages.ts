@@ -3,6 +3,7 @@ import type { SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
+import type { EditPatch } from "./turnFiles";
 
 export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
@@ -118,15 +119,32 @@ function applyAssistant(turn: Turn, message: AssistantMessage, cwd: string) {
   }
 }
 
+// Live tool results carry the edit's patch; saved transcripts don't.
+function editPatch(result: unknown): EditPatch | undefined {
+  if (!isRecord(result) || !Array.isArray(result.structuredPatch)) return undefined;
+  let added = 0;
+  let removed = 0;
+  for (const hunk of result.structuredPatch) {
+    for (const line of isRecord(hunk) && Array.isArray(hunk.lines) ? hunk.lines : []) {
+      if (typeof line !== "string") continue;
+      if (line.startsWith("+")) added++;
+      else if (line.startsWith("-")) removed++;
+    }
+  }
+  return { added, removed, created: result.type === "create" };
+}
+
 function applyToolResults(turn: Turn, message: UserMessage) {
   const { content } = message.message;
   if (typeof content === "string") return;
+  const single = content.filter((block) => block.type === "tool_result").length === 1;
   for (const block of content) {
     if (block.type !== "tool_result") continue;
     const tool = findTool(turn, block.tool_use_id);
     if (!tool) continue;
     tool.status = block.is_error ? "failed" : "done";
     tool.output = resultText(block.content);
+    if (!block.is_error && single) tool.patch = editPatch(message.tool_use_result);
   }
 }
 
