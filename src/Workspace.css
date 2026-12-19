@@ -73,25 +73,35 @@
 }
 
 .dock-theme .dv-tabs-and-actions-container {
-  align-items: center;
-  padding: 0 6px;
+  align-items: stretch;
+  padding: 0;
   border-bottom: 1px solid var(--line);
 }
 
+/* Each tab spans the full strip height with no gaps, so anywhere over the strip is a tab drop. */
+.dock-theme .dv-tabs-and-actions-container .dv-scrollable,
 .dock-theme .dv-tabs-container {
-  gap: 2px;
+  height: 100%;
+  gap: 0;
 }
 
 .dock-theme .dv-tab {
   display: flex;
   align-items: center;
-  height: 26px;
-  padding: 0;
-  border-radius: var(--radius-xs);
-  corner-shape: var(--corner);
+  height: 100%;
+  padding: 0 1px;
+  border-radius: 0;
+}
+
+.dock-theme .dv-tab:first-child {
+  padding-left: 6px;
 }
 
 .dock-theme .dv-tab:focus-visible {
+  outline: none;
+}
+
+.dock-theme .dv-tab:focus-visible .pane-tab {
   outline: 2px solid var(--focus);
   outline-offset: 0;
 }
@@ -106,8 +116,8 @@
   gap: 6px;
   height: 26px;
   padding: 0 8px 0 10px;
-  border-radius: inherit;
-  corner-shape: inherit;
+  border-radius: var(--radius-xs);
+  corner-shape: var(--corner);
   color: var(--text-2);
   font-size: var(--text-xs);
   font-weight: 500;
@@ -176,6 +186,85 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Drop highlights snap rather than glide, so it's always clear where the pane goes right now. */
+.dock-theme .dv-drop-target-container {
+  --dv-transition-duration: var(--dur-fast);
+}
+
+.dock-theme .dv-drop-target-anchor.dv-drop-target-content,
+.dock-theme .dv-drop-target-anchor.dv-drop-target-edge {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--focus);
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+}
+
+.dock-theme .dv-drop-target-anchor.dv-drop-target-content::after {
+  padding: 4px 10px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--text);
+  font: 500 12px/1.4 var(--font-sans);
+  white-space: nowrap;
+}
+
+.dock-theme .dv-drop-target-content.dv-drop-target-center::after {
+  content: "Add as a tab";
+}
+
+.dock-theme .dv-drop-target-content.dv-drop-target-left::after {
+  content: "Dock on the left";
+}
+
+.dock-theme .dv-drop-target-content.dv-drop-target-right::after {
+  content: "Dock on the right";
+}
+
+.dock-theme .dv-drop-target-content.dv-drop-target-top::after {
+  content: "Dock at the top";
+}
+
+.dock-theme .dv-drop-target-content.dv-drop-target-bottom::after {
+  content: "Dock at the bottom";
+}
+
+/* In the tab strip the drop shows where the tab lands as a 2px brass bar, never a filled area. */
+.dock-theme .dv-drop-target-anchor:not(.dv-drop-target-content, .dv-drop-target-edge) {
+  border: 0;
+  border-radius: 1px;
+  background: linear-gradient(var(--focus), var(--focus)) left center / 2px 26px no-repeat;
+}
+
+.dock-theme .dv-drop-target-anchor.dv-drop-target-anchor-line {
+  background-position: center;
+}
+
+/* The lifted tab follows the cursor from document.body, outside the theme. dockview copies every
+   computed style of the tab onto it inline, hence !important. It sits centred on the cursor like a
+   held tab, instead of dockview's fixed offset below and to the right. */
+.dv-tab-ghost-drag {
+  height: 26px !important;
+  padding: 0 !important;
+  opacity: 1 !important;
+  background: none !important;
+  translate: 0 -23px !important;
+  rotate: -1.5deg !important;
+  scale: 1.04 !important;
+  font-family: var(--font-sans);
+}
+
+.dv-tab-ghost-drag::after {
+  display: none;
+}
+
+.dv-tab-ghost-drag .pane-tab {
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--text);
 }
 
 .pane-missing {

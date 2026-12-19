@@ -47,14 +47,4 @@ describe("current view", () => {
     expect(current.session()).toEqual({ id, saved: true });
     expect(current.home()).toBeNull();
   });
-
-  it("reviews a session's changes on a page and goes back to it", () => {
-    const id = current.id();
-    current.showReview(id);
-    expect(current.review()).toBe(id);
-    expect(current.onPage()).toBe(true);
-    current.open(id);
-    expect(current.review()).toBeNull();
-    expect(current.id()).toBe(id);
-  });
 });

@@ -10,7 +10,6 @@ import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
-import { ReviewPage } from "./ReviewPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { current, type ContinueFrom, type SessionStart } from "./current";
 import {
@@ -74,15 +73,7 @@ export function CurrentSession() {
           when={current.worktrees()}
           keyed
           fallback={
-            <Show
-              when={current.running()}
-              keyed
-              fallback={
-                <Show when={current.review()} keyed fallback={<SessionView />}>
-                  {(sessionId) => <ReviewPage sessionId={sessionId} />}
-                </Show>
-              }
-            >
+            <Show when={current.running()} keyed fallback={<SessionView />}>
               {(path) => <RunningPage path={path} />}
             </Show>
           }

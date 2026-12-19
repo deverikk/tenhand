@@ -6,6 +6,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
   type JSX,
@@ -63,12 +64,18 @@ import "./ReviewPage.css";
 
 const settings = storedSettings("tenhand.review", parseReviewSettings);
 
-function createNarrow() {
-  const query = matchMedia(`(max-width: ${SPLIT_MIN_WIDTH - 1}px)`);
-  const [narrow, setNarrow] = createSignal(query.matches);
-  const update = () => setNarrow(query.matches);
-  query.addEventListener("change", update);
-  onCleanup(() => query.removeEventListener("change", update));
+function createNarrow(element: () => HTMLElement | undefined) {
+  const [narrow, setNarrow] = createSignal(false);
+  onMount(() => {
+    const el = element();
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      // A hidden pane measures 0; keep the last layout until it shows again.
+      if (entry.contentRect.width > 0) setNarrow(entry.contentRect.width < SPLIT_MIN_WIDTH);
+    });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  });
   return narrow;
 }
 
@@ -178,7 +185,8 @@ async function loadTranscript(sessionId: string, session: OpenedSession) {
     runs.restore(sessionId, turnsFromHistory(history, session.cwd, session.outcome));
 }
 
-export function ReviewPage(props: { sessionId: string }) {
+export function ReviewPage(props: { sessionId: string; onFileCount?: (count: number | null) => void }) {
+  let root: HTMLElement | undefined;
   const [opened, { refetch: refetchOpened }] = createResource(
     () => props.sessionId,
     (sessionId) => executeCommand<OpenedSession>("session.open", { sessionId }),
@@ -330,7 +338,7 @@ export function ReviewPage(props: { sessionId: string }) {
       />
     );
 
-  const narrow = createNarrow();
+  const narrow = createNarrow(() => root);
   const layout = (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
   const [filter, setFilter] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -338,6 +346,7 @@ export function ReviewPage(props: { sessionId: string }) {
 
   const files = () => changes.latest?.files ?? [];
   const counted = () => files().filter((file) => !isGenerated(file));
+  createEffect(() => props.onFileCount?.(changes.latest ? counted().length : null));
   const generated = () => files().filter(isGenerated);
   const sum = () => totals(counted());
   const placeKey = () => place()?.path ?? "";
@@ -455,7 +464,7 @@ export function ReviewPage(props: { sessionId: string }) {
   );
 
   return (
-    <section class="review">
+    <section class="review" ref={root}>
       <div class="review-top">
         <header class="review-head">
           <div class="review-title">

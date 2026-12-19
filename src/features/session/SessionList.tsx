@@ -304,11 +304,7 @@ export function SessionList() {
               type="button"
               class="session-row"
               data-session={session().id}
-              aria-current={
-                (session().id === current.id() && !current.onPage()) || session().id === current.review()
-                  ? "true"
-                  : undefined
-              }
+              aria-current={session().id === current.id() && !current.onPage() ? "true" : undefined}
               data-tip-cut=".session-title"
               data-tip={sessionTitle(session())}
               onClick={() => current.open(session().id)}
