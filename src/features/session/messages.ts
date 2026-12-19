@@ -16,6 +16,8 @@ export interface Turn {
   status: TurnStatus;
   detail: string;
   startedAt: number;
+  /** The turn's last transcript entry, where a rewound conversation picks up again. */
+  lastUuid?: string;
 }
 
 type StreamEvent = Extract<SDKMessage, { type: "stream_event" }>["event"];
@@ -129,6 +131,9 @@ function applyToolResults(turn: Turn, message: UserMessage) {
 }
 
 export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
+  if ((message.type === "assistant" || message.type === "user") && !message.parent_tool_use_id && message.uuid) {
+    turn.lastUuid = message.uuid;
+  }
   if (message.type === "stream_event") applyStreamEvent(turn, message.event, cwd);
   else if (message.type === "assistant") applyAssistant(turn, message, cwd);
   else if (message.type === "user") applyToolResults(turn, message);
@@ -152,15 +157,27 @@ function promptOf(entry: SessionMessage): string | null {
   return text && !INJECTED.test(text) ? text : null;
 }
 
-export function turnsFromHistory(history: SessionMessage[], cwd: string, outcome: Outcome | null): Turn[] {
+/** `until` is a rewind point: the conversation continues from that entry, so later ones are left out. */
+export function turnsFromHistory(
+  history: SessionMessage[],
+  cwd: string,
+  outcome: Outcome | null,
+  until?: string | null,
+): Turn[] {
   const turns: Turn[] = [];
   for (const entry of history) {
     if (entry.parent_tool_use_id) continue;
     const prompt = promptOf(entry);
-    const turn = turns.at(-1);
     if (prompt !== null) turns.push(newTurn(prompt));
-    else if (turn && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
-    else if (turn && entry.type === "user") applyToolResults(turn, entry as UserMessage);
+    const turn = turns.at(-1);
+    if (!turn) continue;
+    turn.lastUuid = entry.uuid;
+    if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
+    else if (prompt === null && entry.type === "user") applyToolResults(turn, entry as UserMessage);
+    if (entry.uuid === until) {
+      outcome = null;
+      break;
+    }
   }
   turns.forEach((turn, index) => {
     const last = index === turns.length - 1;

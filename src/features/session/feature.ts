@@ -12,7 +12,7 @@ import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./workt
 import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
-import type { Checkpoints } from "./checkpoints";
+import type { Checkpoints, GoingBack } from "./checkpoints";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { SessionList } from "./SessionList";
@@ -91,6 +91,7 @@ export interface OpenedSession {
   effort: EffortLevel | null;
   outcome: Outcome | null;
   imported: boolean;
+  resumeAt: string | null;
 }
 
 export interface GitStatus {
@@ -439,6 +440,25 @@ export const sessionFeature: Feature = {
       title: "List a session's checkpoints",
       category: "Session",
       run: (args: { sessionId: string; path: string }) => invoke<Checkpoints>("list_checkpoints", args),
+    });
+    ctx.registerCommand({
+      id: "session.checkpointChanges",
+      title: "List the files a rewind would put back",
+      category: "Session",
+      run: (args: { path: string; checkpoint: string }) => invoke<GoingBack[]>("checkpoint_changes", args),
+    });
+    ctx.registerCommand({
+      id: "session.rewindCode",
+      title: "Put a session's files back to a checkpoint",
+      category: "Session",
+      run: (args: { sessionId: string; path: string; checkpoint: string; label: string }) =>
+        invoke<string>("rewind_code", args),
+    });
+    ctx.registerCommand({
+      id: "session.rewindConversation",
+      title: "Continue a session's conversation from an earlier point",
+      category: "Session",
+      run: (args: { sessionId: string; resumeAt: string | null }) => invoke("rewind_conversation", args),
     });
     ctx.registerCommand({
       id: "project.checkMerge",

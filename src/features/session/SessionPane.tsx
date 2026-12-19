@@ -39,7 +39,8 @@ import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
-import { markerText, placeCheckpoints, type Checkpoints } from "./checkpoints";
+import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
+import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
 import { turnsFromHistory } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
@@ -238,7 +239,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   }
 
   function showHistory(history: SessionMessage[]) {
-    const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null);
+    const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null, opened()?.resumeAt);
     runs.restore(sessionId, restored);
     setLoading(false);
     scroll.jumpToEnd();
@@ -302,10 +303,42 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   });
   onCleanup(() => sub.dispose());
 
+  const [checkedAt, setCheckedAt] = createSignal(Date.now());
   const [checkpoints, { refetch: refetchCheckpoints }] = createResource(
     () => (saved || turns().length) && sessionPath(),
-    (path) => executeCommand<Checkpoints>("session.checkpoints", { sessionId, path }).catch(() => null),
+    (path) =>
+      executeCommand<Checkpoints>("session.checkpoints", { sessionId, path })
+        .catch(() => null)
+        .finally(() => setCheckedAt(Date.now())),
   );
+  const [showCheckpoints, setShowCheckpoints] = createSignal(false);
+  const [rewinding, setRewinding] = createSignal<RewindTarget | null>(null);
+  const canRewind = () => !running() && !loading() && !readOnly() && !!sessionPath();
+
+  async function rewind(target: RewindTarget, choice: RewindChoice) {
+    const path = sessionPath();
+    const cut = choice === "code" ? null : conversationCut(turns(), placed(), target.checkpoint.id);
+    if (cut && "reason" in cut) throw new Error(cut.reason);
+    try {
+      if (choice !== "conversation") {
+        await executeCommand("session.rewindCode", {
+          sessionId,
+          path,
+          checkpoint: target.checkpoint.id,
+          label: rewindLabel(target.number),
+        });
+      }
+      if (cut) {
+        await executeCommand("session.rewindConversation", { sessionId, resumeAt: cut.resumeAt });
+        const dropped = turns()[cut.keep]?.prompt ?? "";
+        runs.truncate(sessionId, cut.keep);
+        if (!draft().trim()) setDraft(dropped);
+        input?.focus();
+      }
+    } finally {
+      void refetchCheckpoints();
+    }
+  }
   const placed = () => placeCheckpoints(turns(), checkpoints.latest?.checkpoints ?? []);
   const checkpointSub = events.on("sidecar.event", ({ payload: event }) => {
     if ((event.type === "session.started" || event.type === "session.ended") && event.payload.sessionId === sessionId) {
@@ -569,6 +602,14 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       run: selectEffort,
     },
     {
+      id: "session.current.checkpoints",
+      title: "Show checkpoints",
+      category: "Session",
+      palette: true,
+      enabled: () => !!checkpoints.latest?.checkpoints.length,
+      run: () => setShowCheckpoints((shown) => !shown),
+    },
+    {
       id: "session.current.revealFolder",
       title: "Show the working folder in File Explorer",
       category: "Session",
@@ -582,207 +623,238 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   onCleanup(() => registered.forEach((command) => command.dispose()));
 
   return (
-    <section
-      class="session"
-      classList={{ empty: !turns().length && !loading(), "first-launch": firstLaunch() }}
-      ref={pane}
-    >
-      <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
-        <Show when={worktree()}>
-          {(place) => (
-            <SessionHeader
-              sessionId={sessionId}
-              fallbackTitle={turns()[0]?.prompt.split("\n")[0] ?? "New session"}
-              worktree={place()}
-              onError={sessionFailed}
-              onContinue={(from) => current.continueIn({ ...from, project: folder() })}
-            />
-          )}
-        </Show>
-        <div class="column">
-          <Show when={run()?.setup}>
-            {(setup) => <SetupCard setup={setup()} onChoice={(choice) => answerSetup(sessionId, choice)} />}
-          </Show>
-          <Show
-            when={turns().length}
-            fallback={
-              <Show
-                when={loading()}
-                fallback={
-                  <Show
-                    when={!firstLaunch()}
-                    fallback={
-                      <EmptyState
-                        icon={<FolderOpenIcon />}
-                        title="Open a project to start"
-                        body="Each session works inside a folder on this computer."
-                        action={
-                          <>
-                            <button type="button" class="empty-state-button primary" onClick={chooseFolder}>
-                              Open folder
-                            </button>
-                            <span class="empty-state-hint">
-                              {dropFolder()
-                                ? `Drop to open ${baseName(dropFolder())}`
-                                : "or drop a folder on this window"}
-                            </span>
-                          </>
-                        }
-                      />
-                    }
-                  >
-                    <h1 class="intro" ref={intro}>
-                      <Show when={props.continueFrom} fallback="What should Claude work on?">
-                        {(from) => (
-                          <>
-                            Continue “{from().title}”
-                            <small class="intro-note">
-                              A new worktree starts from {from().branch}, so its work is already there.
-                            </small>
-                          </>
-                        )}
-                      </Show>
-                    </h1>
-                  </Show>
-                }
-              >
-                <HistorySkeleton phase={loadPhase()} onRetry={() => void openSaved()} />
-              </Show>
-            }
-          >
-            <MessageList
-              turns={turns()}
-              scroller={scroll.scroller}
-              onLayout={scroll.followEnd}
-              before={(turn) => (
-                <Show when={placed().get(turn.id)}>
-                  {(mark) => (
-                    <div class="checkpoint-mark" data-tip={mark().checkpoint.prompt.split("\n")[0]}>
-                      <span class="checkpoint-diamond" aria-hidden="true" />
-                      {markerText(mark())}
-                    </div>
-                  )}
-                </Show>
-              )}
-            />
-          </Show>
-        </div>
-      </div>
-      <div class="dock" ref={dock}>
-        <Show when={turns().length && !scroll.pinned()}>
-          <button type="button" class="jump" onClick={scroll.jumpToEnd}>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-            Jump to latest
-          </button>
-        </Show>
-        <div class="column">
-          <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
-          <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
-          <Show when={permissions()[0]} keyed>
-            {(request) => (
-              <PermissionPrompt
-                request={request}
-                cwd={sessionPath()}
-                queued={permissions().length}
-                answering={answering()}
-                onAnswer={(reply) => answerPermission(request, reply)}
-                onReady={setPrompt}
-                onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
+    <div class="session-frame" classList={{ "with-panel": showCheckpoints() && !!checkpoints.latest }}>
+      <section
+        class="session"
+        classList={{ empty: !turns().length && !loading(), "first-launch": firstLaunch() }}
+        ref={pane}
+      >
+        <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
+          <Show when={worktree()}>
+            {(place) => (
+              <SessionHeader
+                sessionId={sessionId}
+                fallbackTitle={turns()[0]?.prompt.split("\n")[0] ?? "New session"}
+                worktree={place()}
+                onError={sessionFailed}
+                onContinue={(from) => current.continueIn({ ...from, project: folder() })}
               />
             )}
           </Show>
-          <Show
-            when={!readOnly() && !opened()?.worktreeGone}
-            fallback={
-              opened()?.worktreeGone ? (
-                <WorktreeGoneNote
-                  onNew={() => {
-                    if (folder()) currentProject.set(folder());
-                    current.startNew();
-                  }}
-                />
-              ) : (
-                <ReadOnlyNote onContinue={continueHere} />
-              )
-            }
-          >
-            <Composer
-              value={draft()}
-              busy={running()}
-              stopping={stopping() || settingUp()}
-              held={Boolean(plan.blocking())}
-              onInput={setDraft}
-              onSend={send}
-              onStop={stop}
-              textareaRef={(el) => (input = el)}
-              formRef={(el) => (composer = el)}
-              dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
-              lead={
-                <>
-                  <PermissionMenu mode={mode()} onMode={selectMode} />
-                  <Show when={!locked()}>
-                    <FolderMenu
-                      folder={folder()}
-                      pinned={folders.pinned()}
-                      recent={folders.recent()}
-                      home={home()}
-                      locked={locked()}
-                      sessionPath={sessionPath()}
-                      checkFolders={checkFolders}
-                      onSelect={selectFolder}
-                      onClear={() => {
-                        folders.clear();
-                        input?.focus();
-                      }}
-                      onBrowse={chooseFolder}
-                      onForget={folders.forget}
-                      onTogglePin={folders.togglePin}
-                      onClearRecent={folders.clearRecent}
-                      onReveal={revealFolder}
-                      onCopy={copyFolder}
-                    />
-                  </Show>
-                  <Show when={!locked() && branches()}>
-                    {(found) => (
-                      <WorktreeMenu
-                        project={folder()}
-                        where={where()}
-                        branch={branchName()}
-                        startFrom={startFrom()}
-                        branches={found().all}
-                        onWhere={setWhere}
-                        onBranch={setTypedBranch}
-                        onStartFrom={setChosenBase}
+          <div class="column">
+            <Show when={run()?.setup}>
+              {(setup) => <SetupCard setup={setup()} onChoice={(choice) => answerSetup(sessionId, choice)} />}
+            </Show>
+            <Show
+              when={turns().length}
+              fallback={
+                <Show
+                  when={loading()}
+                  fallback={
+                    <Show
+                      when={!firstLaunch()}
+                      fallback={
+                        <EmptyState
+                          icon={<FolderOpenIcon />}
+                          title="Open a project to start"
+                          body="Each session works inside a folder on this computer."
+                          action={
+                            <>
+                              <button type="button" class="empty-state-button primary" onClick={chooseFolder}>
+                                Open folder
+                              </button>
+                              <span class="empty-state-hint">
+                                {dropFolder()
+                                  ? `Drop to open ${baseName(dropFolder())}`
+                                  : "or drop a folder on this window"}
+                              </span>
+                            </>
+                          }
+                        />
+                      }
+                    >
+                      <h1 class="intro" ref={intro}>
+                        <Show when={props.continueFrom} fallback="What should Claude work on?">
+                          {(from) => (
+                            <>
+                              Continue “{from().title}”
+                              <small class="intro-note">
+                                A new worktree starts from {from().branch}, so its work is already there.
+                              </small>
+                            </>
+                          )}
+                        </Show>
+                      </h1>
+                    </Show>
+                  }
+                >
+                  <HistorySkeleton phase={loadPhase()} onRetry={() => void openSaved()} />
+                </Show>
+              }
+            >
+              <MessageList
+                turns={turns()}
+                scroller={scroll.scroller}
+                onLayout={scroll.followEnd}
+                before={(turn) => (
+                  <Show when={placed().get(turn.id)}>
+                    {(mark) => (
+                      <CheckpointMark
+                        placed={mark()}
+                        canRewind={canRewind()}
+                        onRewind={(anchor) => setRewinding({ ...mark(), anchor })}
                       />
                     )}
                   </Show>
-                </>
-              }
-              tools={
-                <div class="composer-tools">
-                  <SessionOptions
-                    models={models()}
-                    model={model() ?? "default"}
-                    effort={effort()}
-                    levels={models().length ? levels() : []}
-                    folder={
-                      locked() && sessionPath()
-                        ? { path: sessionPath(), onReveal: revealFolder, onCopy: copyFolder }
-                        : undefined
-                    }
-                    usage={usage()}
-                    onModel={selectModel}
-                    onEffort={selectEffort}
-                  />
-                </div>
-              }
-            />
-          </Show>
+                )}
+              />
+            </Show>
+          </div>
         </div>
-      </div>
-    </section>
+        <div class="dock" ref={dock}>
+          <Show when={turns().length && !scroll.pinned()}>
+            <button type="button" class="jump" onClick={scroll.jumpToEnd}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4 6l4 4 4-4" />
+              </svg>
+              Jump to latest
+            </button>
+          </Show>
+          <div class="column">
+            <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
+            <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
+            <Show when={permissions()[0]} keyed>
+              {(request) => (
+                <PermissionPrompt
+                  request={request}
+                  cwd={sessionPath()}
+                  queued={permissions().length}
+                  answering={answering()}
+                  onAnswer={(reply) => answerPermission(request, reply)}
+                  onReady={setPrompt}
+                  onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
+                />
+              )}
+            </Show>
+            <Show
+              when={!readOnly() && !opened()?.worktreeGone}
+              fallback={
+                opened()?.worktreeGone ? (
+                  <WorktreeGoneNote
+                    onNew={() => {
+                      if (folder()) currentProject.set(folder());
+                      current.startNew();
+                    }}
+                  />
+                ) : (
+                  <ReadOnlyNote onContinue={continueHere} />
+                )
+              }
+            >
+              <Composer
+                value={draft()}
+                busy={running()}
+                stopping={stopping() || settingUp()}
+                held={Boolean(plan.blocking())}
+                onInput={setDraft}
+                onSend={send}
+                onStop={stop}
+                textareaRef={(el) => (input = el)}
+                formRef={(el) => (composer = el)}
+                dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
+                lead={
+                  <>
+                    <PermissionMenu mode={mode()} onMode={selectMode} />
+                    <Show when={!locked()}>
+                      <FolderMenu
+                        folder={folder()}
+                        pinned={folders.pinned()}
+                        recent={folders.recent()}
+                        home={home()}
+                        locked={locked()}
+                        sessionPath={sessionPath()}
+                        checkFolders={checkFolders}
+                        onSelect={selectFolder}
+                        onClear={() => {
+                          folders.clear();
+                          input?.focus();
+                        }}
+                        onBrowse={chooseFolder}
+                        onForget={folders.forget}
+                        onTogglePin={folders.togglePin}
+                        onClearRecent={folders.clearRecent}
+                        onReveal={revealFolder}
+                        onCopy={copyFolder}
+                      />
+                    </Show>
+                    <Show when={!locked() && branches()}>
+                      {(found) => (
+                        <WorktreeMenu
+                          project={folder()}
+                          where={where()}
+                          branch={branchName()}
+                          startFrom={startFrom()}
+                          branches={found().all}
+                          onWhere={setWhere}
+                          onBranch={setTypedBranch}
+                          onStartFrom={setChosenBase}
+                        />
+                      )}
+                    </Show>
+                  </>
+                }
+                tools={
+                  <div class="composer-tools">
+                    <SessionOptions
+                      models={models()}
+                      model={model() ?? "default"}
+                      effort={effort()}
+                      levels={models().length ? levels() : []}
+                      folder={
+                        locked() && sessionPath()
+                          ? { path: sessionPath(), onReveal: revealFolder, onCopy: copyFolder }
+                          : undefined
+                      }
+                      usage={usage()}
+                      onModel={selectModel}
+                      onEffort={selectEffort}
+                    />
+                  </div>
+                }
+              />
+            </Show>
+          </div>
+        </div>
+      </section>
+      <Show when={showCheckpoints() && checkpoints.latest}>
+        {(found) => (
+          <CheckpointsPanel
+            checkpoints={found().checkpoints}
+            nowFiles={found().nowFiles}
+            nowPrompt={turns().at(-1)?.prompt ?? null}
+            checkedAt={checkedAt()}
+            selected={rewinding()?.checkpoint.id ?? null}
+            canRewind={canRewind()}
+            onSelect={setRewinding}
+            onClose={() => setShowCheckpoints(false)}
+          />
+        )}
+      </Show>
+      <Show when={rewinding()}>
+        {(target) => (
+          <RewindPopover
+            target={target()}
+            path={sessionPath()}
+            conversationBlocked={(() => {
+              const cut = conversationCut(turns(), placed(), target().checkpoint.id);
+              return "reason" in cut ? cut.reason : null;
+            })()}
+            onClose={() => setRewinding(null)}
+            onRewind={(choice) => rewind(target(), choice)}
+          />
+        )}
+      </Show>
+    </div>
   );
 }
 

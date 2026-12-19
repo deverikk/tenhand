@@ -260,13 +260,14 @@ pub struct Saved {
     pub effort: Option<String>,
     pub outcome: Option<String>,
     pub imported: bool,
+    pub resume_at: Option<String>,
 }
 
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
             "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port,
-                    worktree_branch
+                    worktree_branch, resume_at
              FROM sessions WHERE id = ?1",
             [id],
             |row| {
@@ -280,10 +281,18 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     imported: row.get(6)?,
                     port: row.get(7)?,
                     worktree_branch: row.get(8)?,
+                    resume_at: row.get(9)?,
                 })
             },
         )
         .optional()
+}
+
+/// Where the next resume continues the conversation from, after a rewind; None resumes at the end.
+pub fn set_resume_at(connection: &Connection, id: &str, at: Option<&str>) -> rusqlite::Result<()> {
+    connection
+        .execute("UPDATE sessions SET resume_at = ?2 WHERE id = ?1", (id, at))
+        .map(drop)
 }
 
 pub fn title(connection: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
@@ -657,6 +666,7 @@ mod tests {
                 effort: Some("high".into()),
                 outcome: Some("stopped".into()),
                 imported: false,
+                resume_at: None,
             })
         );
         assert_eq!(saved(&connection, "unknown").unwrap(), None);

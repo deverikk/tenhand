@@ -57,6 +57,8 @@ pub enum Command {
         effort: Option<EffortLevel>,
         #[serde(skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resume_at: Option<String>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
@@ -360,6 +362,10 @@ pub fn start_session(
     let earlier = sessions::saved(&database.lock(), &session_id)
         .ok()
         .flatten();
+    let resume_at = earlier
+        .as_ref()
+        .and_then(|saved| saved.resume_at.clone())
+        .filter(|_| resume);
     let (worktree, port) = match worktree {
         Some(worktree) => (Some(worktree), port),
         None => earlier.map_or((None, None), |saved| (saved.worktree, saved.port)),
@@ -405,7 +411,13 @@ pub fn start_session(
         model,
         effort,
         port,
+        resume_at: resume_at.clone(),
     });
+    if sent.is_ok() && resume_at.is_some() {
+        remember(&database, &session_id, |connection| {
+            sessions::set_resume_at(connection, &session_id, None)
+        });
+    }
     if sent.is_err() && saved {
         remember(&database, &session_id, |connection| {
             sessions::ended(connection, &session_id, Some("failed"), db::now()).map(drop)
@@ -431,6 +443,17 @@ pub struct OpenedSession {
     effort: Option<String>,
     outcome: Option<String>,
     imported: bool,
+    resume_at: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn rewind_conversation(
+    session_id: String,
+    resume_at: Option<String>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    sessions::set_resume_at(&database.lock(), &session_id, resume_at.as_deref())
+        .map_err(|error| format!("Couldn't rewind the conversation: {error}"))
 }
 
 #[tauri::command(async)]
@@ -461,6 +484,7 @@ pub fn open_session(
         effort: saved.effort,
         outcome: saved.outcome,
         imported: saved.imported,
+        resume_at: saved.resume_at,
     })
 }
 
@@ -919,6 +943,7 @@ mod tests {
             model: None,
             effort: None,
             port: None,
+            resume_at: None,
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
@@ -934,9 +959,11 @@ mod tests {
             model: Some("sonnet".into()),
             effort: Some(EffortLevel::XHigh),
             port: Some(5174),
+            resume_at: Some("u7".into()),
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
+        assert_eq!(planned["resumeAt"], json!("u7"));
         assert_eq!(planned["permissionMode"], json!("acceptEdits"));
         assert_eq!(planned["model"], json!("sonnet"));
         assert_eq!(planned["effort"], json!("xhigh"));

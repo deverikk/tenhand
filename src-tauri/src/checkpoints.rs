@@ -58,6 +58,44 @@ pub fn take(app: &AppHandle, session_id: &str, cwd: &str, prompt: &str) {
     }
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoingBack {
+    path: String,
+    status: String,
+    added: Option<u32>,
+    removed: Option<u32>,
+}
+
+#[tauri::command(async)]
+pub fn checkpoint_changes(
+    path: String,
+    checkpoint: String,
+    app: AppHandle,
+) -> Result<Vec<GoingBack>, String> {
+    open_required(&app, &path)?.going_back(&checkpoint)
+}
+
+/// Saves where the files are now as a checkpoint of its own, then puts them back as they were.
+#[tauri::command(async)]
+pub fn rewind_code(
+    session_id: String,
+    path: String,
+    checkpoint: String,
+    label: String,
+    app: AppHandle,
+) -> Result<String, String> {
+    let shadow = open_required(&app, &path)?;
+    let saved = shadow.snapshot(&session_id, &label)?;
+    shadow.restore(&checkpoint)?;
+    Ok(saved)
+}
+
+fn open_required(app: &AppHandle, path: &str) -> Result<Shadow, String> {
+    Shadow::open(&store_root(app)?, Path::new(path))?
+        .ok_or_else(|| "This folder isn't in a git project, so it has no checkpoints.".into())
+}
+
 pub fn forget(app: &AppHandle, session_id: &str, cwd: &str) {
     if let Ok(Some(shadow)) = store_root(app).and_then(|root| Shadow::open(&root, Path::new(cwd))) {
         let _ = shadow.run(&["update-ref", "-d", &session_ref(session_id)]);
@@ -209,6 +247,65 @@ impl Shadow {
     }
 }
 
+impl Shadow {
+    fn going_back(&self, checkpoint: &str) -> Result<Vec<GoingBack>, String> {
+        self.run(&["add", "-A", "--", "."])?;
+        let status = self.run(&[
+            "diff",
+            "--cached",
+            "-R",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            checkpoint,
+        ])?;
+        let counts = self.run(&[
+            "diff",
+            "--cached",
+            "-R",
+            "--no-renames",
+            "--numstat",
+            "-z",
+            checkpoint,
+        ])?;
+        Ok(parse_going_back(&status, &counts))
+    }
+
+    fn restore(&self, checkpoint: &str) -> Result<(), String> {
+        let commit = format!("{checkpoint}^{{commit}}");
+        self.run(&["rev-parse", "--verify", "--quiet", &commit])
+            .map_err(|_| "That checkpoint isn't there anymore.".to_string())?;
+        self.run(&["read-tree", "--reset", "-u", checkpoint])
+            .map(drop)
+            .map_err(|error| format!("Couldn't put the files back: {error}"))
+    }
+}
+
+/// `--name-status -z` gives status and path pairs; `--numstat -z` gives "added\tremoved\tpath",
+/// with "-" for binary files.
+fn parse_going_back(status: &str, counts: &str) -> Vec<GoingBack> {
+    let mut lines = std::collections::HashMap::new();
+    for entry in counts.split('\0').filter(|entry| !entry.is_empty()) {
+        let mut parts = entry.splitn(3, '\t');
+        if let (Some(added), Some(removed), Some(path)) = (parts.next(), parts.next(), parts.next())
+        {
+            lines.insert(path.to_string(), (added.parse().ok(), removed.parse().ok()));
+        }
+    }
+    let mut fields = status.split('\0').filter(|field| !field.is_empty());
+    let mut files = Vec::new();
+    while let (Some(code), Some(path)) = (fields.next(), fields.next()) {
+        let (added, removed) = lines.get(path).copied().unwrap_or((None, None));
+        files.push(GoingBack {
+            path: path.to_string(),
+            status: code.chars().next().unwrap_or('M').to_string(),
+            added,
+            removed,
+        });
+    }
+    files
+}
+
 /// Records start with \x1e; fields end with \x1f; the files the commit changed follow, NUL-separated.
 fn parse_log(out: &str) -> Vec<Checkpoint> {
     out.split('\x1e')
@@ -272,6 +369,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_files_that_go_back() {
+        let files = parse_going_back(
+            "M\x00a.ts\x00D\x00new.ts\x00A\x00logo.png\x00",
+            "2\t9\ta.ts\x000\t3\tnew.ts\x00-\t-\tlogo.png\x00",
+        );
+        let summary: Vec<_> = files
+            .iter()
+            .map(|f| (f.status.as_str(), f.path.as_str(), f.added, f.removed))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("M", "a.ts", Some(2), Some(9)),
+                ("D", "new.ts", Some(0), Some(3)),
+                ("A", "logo.png", None, None),
+            ]
+        );
+    }
+
+    #[test]
     fn snapshots_outside_the_project_git() {
         let base = std::env::temp_dir().join(format!("tenhand-checkpoints-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -309,6 +426,28 @@ mod tests {
         assert_eq!(git(&repo, &["for-each-ref"]).unwrap(), "");
         assert_eq!(git(&repo, &["stash", "list"]).unwrap(), "");
         assert!(shadow.list("other").unwrap().checkpoints.is_empty());
+
+        let first = listed.checkpoints[0].id.clone();
+        let back: Vec<_> = shadow
+            .going_back(&first)
+            .unwrap()
+            .into_iter()
+            .map(|f| (f.status, f.path))
+            .collect();
+        assert_eq!(
+            back,
+            [
+                ("M".to_string(), "a.ts".to_string()),
+                ("D".to_string(), "b.ts".to_string()),
+                ("D".to_string(), "c.ts".to_string()),
+            ]
+        );
+        shadow.snapshot("s1", "Before rewinding").unwrap();
+        shadow.restore(&first).unwrap();
+        assert_eq!(std::fs::read_to_string(repo.join("a.ts")).unwrap(), "one\n");
+        assert!(!repo.join("b.ts").exists() && !repo.join("c.ts").exists());
+        assert!(repo.join("dist/big.js").exists());
+        assert_eq!(shadow.list("s1").unwrap().checkpoints.len(), 3);
         std::fs::remove_dir_all(&base).unwrap();
     }
 }

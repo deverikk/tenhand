@@ -120,6 +120,7 @@ const MIGRATIONS: &[&str] = &[
     END;
 ",
     "ALTER TABLE review_comments ADD COLUMN reply TEXT;",
+    "ALTER TABLE sessions ADD COLUMN resume_at TEXT;",
 ];
 
 pub struct Database(Mutex<Connection>);

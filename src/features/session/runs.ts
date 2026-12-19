@@ -132,6 +132,9 @@ export function createRuns() {
         run.hasHistory = turns.length > 0;
       });
     },
+    truncate(id: string, keep: number) {
+      change(id, (run) => void run.turns.splice(keep));
+    },
     fail(id: string, message: string) {
       change(id, (run) => {
         finish(run, "failed", message);
