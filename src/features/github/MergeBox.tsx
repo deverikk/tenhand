@@ -9,6 +9,7 @@ import { AttentionIcon, CheckMarkIcon, ChevronIcon } from "./icons";
 import {
   allowedMethods,
   boxOf,
+  canUpdate,
   commitTitle,
   firstFailed,
   isSettling,
@@ -17,11 +18,14 @@ import {
   methodDetail,
   outcomeLines,
   pickMethod,
+  updatedLines,
   type CleanUp,
   type Mark,
   type MergeState,
   type Method,
   type Outcome,
+  type Pulled,
+  type Updated,
 } from "./merge";
 import { CheckIcon } from "./PullChecks";
 import { explain } from "./pulls";
@@ -68,6 +72,7 @@ export function MergeBox(props: {
   onRerun(runs: number[]): void;
   onShowChecks(): void;
   onMerged(): void;
+  onUpdated(): void;
 }) {
   const [merge, { refetch }] = createResource(
     () => ({ repo: props.repo, number: props.pull.number }),
@@ -108,6 +113,9 @@ export function MergeBox(props: {
   const [confirming, setConfirming] = createSignal(false);
   const [busy, setBusy] = createSignal<string>();
   const [error, setError] = createSignal<string>();
+  const [updateMenu, setUpdateMenu] = createSignal(false);
+  const [confirmRebase, setConfirmRebase] = createSignal(false);
+  const [updated, setUpdated] = createSignal<Updated>();
   const outcome = () => justMerged(props.repo, props.pull.number);
   createEffect(
     on(
@@ -115,6 +123,9 @@ export function MergeBox(props: {
       () => {
         setConfirming(false);
         setMenu(false);
+        setUpdateMenu(false);
+        setConfirmRebase(false);
+        setUpdated(undefined);
         setError(undefined);
       },
     ),
@@ -137,6 +148,69 @@ export function MergeBox(props: {
       await invoke("github_auto_merge", { id: shown()!.id, method: on ? method() : null });
       await refetch();
     });
+
+  const updateBranch = (rebase: boolean) => {
+    setUpdateMenu(false);
+    setConfirmRebase(false);
+    const current = shown();
+    if (!current) return;
+    void act(rebase ? "Rebasing…" : "Updating…", async () => {
+      const oldSha = current.headSha;
+      const newSha = await invoke<string>("github_update_branch", { id: current.id, sha: oldSha, rebase });
+      const done: Updated = { base: current.base, rebase, pulled: null };
+      if (current.sameRepo && newSha && newSha !== oldSha) {
+        try {
+          done.pulled = await invoke<Pulled>("pull_updated_branch", {
+            repo: props.project,
+            branch: current.head,
+            oldSha,
+            newSha,
+          });
+        } catch (reason) {
+          done.pullError = String(reason);
+        }
+      }
+      setUpdated(done);
+      await refetch();
+      props.onUpdated();
+    });
+  };
+
+  const updateButton = (primary: boolean) => (
+    <span class={`mg-split ${primary ? "primary" : ""}`}>
+      <button
+        type="button"
+        class="mg-split-main"
+        disabled={!!busy()}
+        data-tip={`Merge ${shown()!.base} into ${shown()!.head}`}
+        onClick={() => updateBranch(false)}
+      >
+        {busy() === "Updating…" || busy() === "Rebasing…" ? busy() : "Update branch"}
+      </button>
+      <button
+        type="button"
+        class="mg-split-more"
+        aria-label="How to update"
+        aria-haspopup="menu"
+        aria-expanded={updateMenu()}
+        disabled={!!busy()}
+        onClick={() => setUpdateMenu(!updateMenu())}
+      >
+        <ChevronIcon />
+      </button>
+      <Show when={updateMenu()}>
+        <UpdateMenu
+          base={shown()!.base}
+          onMerge={() => updateBranch(false)}
+          onRebase={() => {
+            setUpdateMenu(false);
+            setConfirmRebase(true);
+          }}
+          onClose={() => setUpdateMenu(false)}
+        />
+      </Show>
+    </span>
+  );
 
   const askClaude = () => {
     const failed = firstFailed(props.checks);
@@ -201,6 +275,17 @@ export function MergeBox(props: {
                     </div>
                   )}
                 </For>
+                <Show when={updated()}>
+                  {(done) => (
+                    <div class="mg-row" role="status">
+                      <RowMark mark="ok" />
+                      <span class="mg-row-text" data-tip={updatedLines(done()).detail ?? undefined} data-tip-cut>
+                        {[updatedLines(done()).title, updatedLines(done()).detail].filter(Boolean).join(" · ")}
+                      </span>
+                      <span />
+                    </div>
+                  )}
+                </Show>
                 <Show when={error()}>
                   {(message) => (
                     <p class="mg-error" role="alert">
@@ -208,8 +293,23 @@ export function MergeBox(props: {
                     </p>
                   )}
                 </Show>
-                <div class="mg-actions">
+                <Show when={confirmRebase()}>
+                  <p class="mg-note">
+                    Rebasing rewrites the commits already on GitHub. Anyone else with a copy of {shown()!.head} will
+                    have to reset it.
+                  </p>
+                  <div class="mg-actions">
+                    <button type="button" class="pr-button quiet" onClick={() => setConfirmRebase(false)}>
+                      Cancel
+                    </button>
+                    <button type="button" class="pr-button primary small" onClick={() => updateBranch(true)}>
+                      Rebase on {shown()!.base}
+                    </button>
+                  </div>
+                </Show>
+                <div class="mg-actions" hidden={confirmRebase()}>
                   <Switch>
+                    <Match when={current().primary === "update"}>{updateButton(true)}</Match>
                     <Match when={current().primary === "fix"}>
                       <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={askClaude}>
                         {busy() ?? "Ask Claude to fix"}
@@ -250,6 +350,7 @@ export function MergeBox(props: {
                       </button>
                     </Match>
                   </Switch>
+                  <Show when={current().primary !== "update" && canUpdate(shown()!)}>{updateButton(false)}</Show>
                 </div>
                 <Show when={current().primary !== "cancelAutoMerge" && allowedMethods(shown()!.methods).length}>
                   <div class="mg-actions">
@@ -331,18 +432,10 @@ function MethodMenu(props: {
   onClose(): void;
 }) {
   let menu!: HTMLDivElement;
-  const outside = (event: PointerEvent) => {
-    if (!menu.parentElement?.contains(event.target as Node)) props.onClose();
-  };
-  const keys = (event: KeyboardEvent) => {
-    if (event.key === "Escape") props.onClose();
-  };
-  addEventListener("pointerdown", outside, true);
-  addEventListener("keydown", keys);
-  onCleanup(() => {
-    removeEventListener("pointerdown", outside, true);
-    removeEventListener("keydown", keys);
-  });
+  dismissOnOutside(
+    () => menu,
+    () => props.onClose(),
+  );
   queueMicrotask(() =>
     menu.querySelector<HTMLElement>("[aria-checked=true], [role=menuitemradio]:not(:disabled)")?.focus(),
   );
@@ -378,6 +471,47 @@ function MethodMenu(props: {
           </Show>
         )}
       </For>
+    </div>
+  );
+}
+
+function dismissOnOutside(menu: () => HTMLElement, onClose: () => void) {
+  const outside = (event: PointerEvent) => {
+    if (!menu().parentElement?.contains(event.target as Node)) onClose();
+  };
+  const keys = (event: KeyboardEvent) => {
+    if (event.key === "Escape") onClose();
+  };
+  addEventListener("pointerdown", outside, true);
+  addEventListener("keydown", keys);
+  onCleanup(() => {
+    removeEventListener("pointerdown", outside, true);
+    removeEventListener("keydown", keys);
+  });
+}
+
+function UpdateMenu(props: { base: string; onMerge(): void; onRebase(): void; onClose(): void }) {
+  let menu!: HTMLDivElement;
+  dismissOnOutside(
+    () => menu,
+    () => props.onClose(),
+  );
+  queueMicrotask(() => menu.querySelector<HTMLElement>("[role=menuitem]")?.focus());
+  return (
+    <div class="menu mg-menu" role="menu" aria-label="How to update" ref={menu}>
+      <button type="button" class="menu-item mg-menu-item" role="menuitem" onClick={() => props.onMerge()}>
+        <span class="mg-menu-check" />
+        <span class="mg-menu-text">
+          Merge {props.base} in
+          <span>Adds a merge commit to the branch</span>
+        </span>
+      </button>
+      <button type="button" class="menu-item mg-menu-item" role="menuitem" onClick={() => props.onRebase()}>
+        <span class="mg-menu-check" />
+        <span class="mg-menu-text">
+          Rebase on {props.base}…<span>Rewrites the branch's commits · asks first</span>
+        </span>
+      </button>
     </div>
   );
 }

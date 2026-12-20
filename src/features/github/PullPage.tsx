@@ -231,6 +231,7 @@ export function PullPage() {
                                 onRerun={(runs) => void rerunFailed(runs)}
                                 onShowChecks={() => setTab("checks")}
                                 onMerged={() => void afterMerge()}
+                                onUpdated={() => void afterMerge()}
                               />
                             </aside>
                           </Show>

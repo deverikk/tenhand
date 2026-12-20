@@ -31,6 +31,13 @@ mutation($id: ID!) {
   disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId }
 }"#;
 
+const UPDATE_BRANCH: &str = r#"
+mutation($id: ID!, $sha: GitObjectID!, $method: PullRequestBranchUpdateMethod!) {
+  updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $sha, updateMethod: $method }) {
+    pullRequest { headRefOid }
+  }
+}"#;
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Methods {
@@ -247,6 +254,33 @@ pub async fn github_auto_merge(id: String, method: Option<String>) -> Result<(),
             None => github_api::graphql(DISABLE_AUTO_MERGE, json!({ "id": id }))?,
         };
         graphql_error(&reply).map_or(Ok(()), Err)
+    })
+    .await
+}
+
+/// Brings the base branch into the pull request's branch on GitHub; refuses if the branch moved
+/// since `sha`. Returns the branch's new head.
+#[tauri::command]
+pub async fn github_update_branch(
+    id: String,
+    sha: String,
+    rebase: bool,
+) -> Result<String, ApiError> {
+    github_api::blocking(move || {
+        let method = if rebase { "REBASE" } else { "MERGE" };
+        let reply = github_api::graphql(
+            UPDATE_BRANCH,
+            json!({ "id": id, "sha": sha, "method": method }),
+        )?;
+        if let Some(error) = graphql_error(&reply) {
+            return Err(error);
+        }
+        Ok(
+            reply["data"]["updatePullRequestBranch"]["pullRequest"]["headRefOid"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        )
     })
     .await
 }

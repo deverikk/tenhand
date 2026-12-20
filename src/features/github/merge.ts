@@ -40,7 +40,7 @@ export interface CleanUp {
 
 export type Tone = "ok" | "wait" | "warn" | "bad";
 export type Mark = "ok" | "bad" | "run" | "wait";
-export type Primary = "merge" | "autoMerge" | "cancelAutoMerge" | "fix" | "none";
+export type Primary = "merge" | "autoMerge" | "cancelAutoMerge" | "fix" | "update" | "none";
 
 export interface Row {
   mark: Mark;
@@ -137,6 +137,7 @@ export function boxOf(state: MergeState, checks: PullChecks | undefined): Box | 
     return box(
       "warn",
       state.behindBy ? `Behind ${state.base} by ${plural(state.behindBy, "commit")}` : `Behind ${state.base}`,
+      "update",
     );
   if (state.autoMerge) return box("wait", "Merges when ready", "cancelAutoMerge");
   if (running) return box("wait", "Waiting for checks", state.methods.autoMerge ? "autoMerge" : "none");
@@ -156,6 +157,33 @@ export function boxOf(state: MergeState, checks: PullChecks | undefined): Box | 
 /** Whether the box should look again soon: something on GitHub's side is still moving. */
 export const isSettling = (box: Box | null) =>
   Boolean(box && (box.checking || box.primary === "cancelAutoMerge" || box.title === "Waiting for checks"));
+
+/** Whether bringing the base in is worth offering: the branch is behind and it would go in cleanly. */
+export const canUpdate = (state: MergeState) =>
+  state.state === "OPEN" && state.mergeable !== "CONFLICTING" && (state.status === "BEHIND" || Boolean(state.behindBy));
+
+export interface Pulled {
+  path: string | null;
+  moved: boolean;
+  kept: string | null;
+}
+
+export interface Updated {
+  base: string;
+  rebase: boolean;
+  pulled: Pulled | null;
+  pullError?: string;
+}
+
+/** What updating the branch did on GitHub, and whether your copy followed. */
+export function updatedLines(updated: Updated) {
+  const title = updated.rebase ? `Rebased on ${updated.base}` : `Brought ${updated.base} in`;
+  const { pulled } = updated;
+  if (updated.pullError) return { title, detail: `Your copy wasn't updated: ${lowerFirst(updated.pullError)}` };
+  if (pulled?.kept) return { title, detail: `Your copy wasn't updated: ${lowerFirst(pulled.kept)}` };
+  if (pulled?.moved) return { title, detail: pulled.path ? "worktree updated" : "local branch updated" };
+  return { title, detail: null };
+}
 
 export const allowedMethods = (methods: Methods) => METHODS.filter((method) => methods[method]);
 
