@@ -134,18 +134,6 @@ fn state_of(repo: &Value) -> MergeState {
     }
 }
 
-fn graphql_error(reply: &Value) -> Option<ApiError> {
-    let first = &reply["errors"][0];
-    if first.is_null() {
-        return None;
-    }
-    Some(match (first["type"].as_str(), first["message"].as_str()) {
-        (Some("NOT_FOUND" | "FORBIDDEN"), _) => ApiError::NoAccess,
-        (_, Some(message)) => ApiError::failed(message),
-        _ => ApiError::failed("GitHub refused."),
-    })
-}
-
 fn fetch(repo: &str, number: u64) -> Result<MergeState, ApiError> {
     let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
     let reply = github_api::graphql(
@@ -154,7 +142,7 @@ fn fetch(repo: &str, number: u64) -> Result<MergeState, ApiError> {
     )?;
     let found = &reply["data"]["repository"];
     if found["pullRequest"].is_null() {
-        return Err(graphql_error(&reply).unwrap_or(ApiError::NoAccess));
+        return Err(github_api::graphql_error(&reply).unwrap_or(ApiError::NoAccess));
     }
     let mut state = state_of(found);
     if state.state == "OPEN" && !state.base.is_empty() && !state.head_sha.is_empty() {
@@ -253,7 +241,7 @@ pub async fn github_auto_merge(id: String, method: Option<String>) -> Result<(),
             )?,
             None => github_api::graphql(DISABLE_AUTO_MERGE, json!({ "id": id }))?,
         };
-        graphql_error(&reply).map_or(Ok(()), Err)
+        github_api::graphql_error(&reply).map_or(Ok(()), Err)
     })
     .await
 }
@@ -272,7 +260,7 @@ pub async fn github_update_branch(
             UPDATE_BRANCH,
             json!({ "id": id, "sha": sha, "method": method }),
         )?;
-        if let Some(error) = graphql_error(&reply) {
+        if let Some(error) = github_api::graphql_error(&reply) {
             return Err(error);
         }
         Ok(
@@ -352,16 +340,16 @@ mod tests {
             branch_path("feat/ünï code#1"),
             "feat/%C3%BCn%C3%AF%20code%231"
         );
-        assert_eq!(graphql_error(&json!({ "data": {} })), None);
+        assert_eq!(github_api::graphql_error(&json!({ "data": {} })), None);
         let refused =
             json!({ "errors": [{ "message": "Auto merge is not allowed for this repository" }] });
         assert_eq!(
-            graphql_error(&refused),
+            github_api::graphql_error(&refused),
             Some(ApiError::failed(
                 "Auto merge is not allowed for this repository"
             ))
         );
         let hidden = json!({ "errors": [{ "type": "NOT_FOUND", "message": "x" }] });
-        assert_eq!(graphql_error(&hidden), Some(ApiError::NoAccess));
+        assert_eq!(github_api::graphql_error(&hidden), Some(ApiError::NoAccess));
     }
 }

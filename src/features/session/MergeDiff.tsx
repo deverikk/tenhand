@@ -20,6 +20,7 @@ import {
   pairedLine,
   threadKey,
   threadLine,
+  threadOrder,
   threadSide,
   threadVersion,
   type Chunk,
@@ -154,8 +155,6 @@ function threadField(show: (thread: Thread) => JSX.Element, heights: Heights) {
     provide: (field) => EditorView.decorations.from(field),
   });
 }
-
-const threadOrder = (thread: Thread) => (thread.kind === "comment" ? thread.comment.id : Number.MAX_SAFE_INTEGER);
 
 function targetFrom(state: EditorState, side: CommentSide, fromLine: number, toLine: number): CommentTarget {
   const doc = state.doc;

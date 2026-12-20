@@ -311,3 +311,9 @@
     border-left: 0;
   }
 }
+
+.pr-thread-count {
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+}

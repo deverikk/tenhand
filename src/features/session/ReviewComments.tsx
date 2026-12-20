@@ -26,6 +26,8 @@ export const MoreIcon = () => (
 export function CommentComposer(props: {
   initial?: string;
   action: string;
+  placeholder?: string;
+  hint?: string;
   onSave(body: string): Promise<void>;
   onCancel(): void;
 }) {
@@ -46,7 +48,7 @@ export function CommentComposer(props: {
     try {
       await props.onSave(body());
     } catch (reason) {
-      setError(String(reason));
+      setError(reason instanceof Error ? reason.message : String(reason));
       setSaving(false);
     }
   };
@@ -57,7 +59,7 @@ export function CommentComposer(props: {
         ref={input}
         class="comment-input"
         aria-label="Comment"
-        placeholder="Leave a note for the agent"
+        placeholder={props.placeholder ?? "Leave a note for the agent"}
         rows={2}
         value={body()}
         onInput={(e) => {
@@ -82,7 +84,9 @@ export function CommentComposer(props: {
         </p>
       </Show>
       <div class="comment-foot">
-        <span class="comment-hint">Ctrl+Enter {props.initial === undefined ? "adds it" : "saves"} · Esc cancels</span>
+        <span class="comment-hint">
+          {props.hint ?? `Ctrl+Enter ${props.initial === undefined ? "adds it" : "saves"} · Esc cancels`}
+        </span>
         <button type="button" class="comment-button quiet" onClick={() => props.onCancel()}>
           Cancel
         </button>

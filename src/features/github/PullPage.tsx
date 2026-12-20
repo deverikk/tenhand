@@ -11,6 +11,7 @@ import { CheckIcon, PullChecks } from "./PullChecks";
 import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
+import type { ReviewThread, Threads } from "./threads";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
 
@@ -42,6 +43,48 @@ export function PullPage() {
     },
     async (key) => ({ number: key.number, checks: await invoke<Checks>("github_pull_checks", key) }),
   );
+  const [threads, { refetch: refetchThreads, mutate: setThreads }] = createResource(
+    () => {
+      const repo = pullStore.repo();
+      const number = pullStore.selected();
+      return repo && number ? { repo, number } : null;
+    },
+    async (key) => ({ number: key.number, threads: await invoke<Threads>("github_review_threads", key) }),
+  );
+  const shownThreads = () => (threads.latest?.number === pullStore.selected() ? threads.latest.threads : undefined);
+  const openThreads = () => shownThreads()?.threads.filter((thread) => !thread.resolved).length ?? 0;
+  const replyTo = async (thread: ReviewThread, body: string) => {
+    await invoke("github_reply_thread", {
+      repo: pullStore.repo(),
+      number: pullStore.selected(),
+      commentId: thread.comments[0].id,
+      body,
+    });
+    await refetchThreads();
+  };
+  const resolveThread = async (thread: ReviewThread, resolved: boolean) => {
+    await invoke("github_resolve_thread", { id: thread.id, resolved });
+    const current = threads.latest;
+    if (current)
+      setThreads({
+        ...current,
+        threads: {
+          ...current.threads,
+          threads: current.threads.threads.map((other) =>
+            other.id === thread.id
+              ? {
+                  ...other,
+                  resolved,
+                  resolvedBy: resolved ? current.threads.viewer : null,
+                  canResolve: !resolved,
+                  canUnresolve: resolved,
+                }
+              : other,
+          ),
+        },
+      });
+    void refetchThreads();
+  };
   const shownChecks = () => (checks.latest?.number === pullStore.selected() ? checks.latest.checks : undefined);
   const [rerunning, setRerunning] = createSignal(false);
   const [rerunError, setRerunError] = createSignal<string>();
@@ -178,6 +221,14 @@ export function PullPage() {
                   </button>
                 </span>
               </Show>
+              <Show when={tab() === "files" && openThreads()}>
+                <span class="pr-tabs-gap" />
+                <span class="pr-tabs-tools">
+                  <span class="pr-thread-count">
+                    {openThreads()} open {openThreads() === 1 ? "thread" : "threads"}
+                  </span>
+                </span>
+              </Show>
             </nav>
             <div class="pr-tab-body">
               <Switch>
@@ -238,7 +289,14 @@ export function PullPage() {
                         </div>
                       }
                     >
-                      <PullFiles repo={pullStore.repo()!} pull={full()} focus={focusFile()} />
+                      <PullFiles
+                        repo={pullStore.repo()!}
+                        pull={full()}
+                        focus={focusFile()}
+                        threads={shownThreads()}
+                        onReply={replyTo}
+                        onResolve={resolveThread}
+                      />
                     </Show>
                   )}
                 </Match>

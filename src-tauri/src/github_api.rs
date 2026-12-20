@@ -139,6 +139,19 @@ pub fn send(method: &str, path: &str, body: Option<Value>) -> Result<Value, ApiE
     Ok(read)
 }
 
+/// GitHub's first GraphQL error, if it refused.
+pub fn graphql_error(reply: &Value) -> Option<ApiError> {
+    let first = &reply["errors"][0];
+    if first.is_null() {
+        return None;
+    }
+    Some(match (first["type"].as_str(), first["message"].as_str()) {
+        (Some("NOT_FOUND" | "FORBIDDEN"), _) => ApiError::NoAccess,
+        (_, Some(message)) => ApiError::failed(message),
+        _ => ApiError::failed("GitHub refused."),
+    })
+}
+
 pub fn graphql(query: &str, variables: Value) -> Result<Value, ApiError> {
     agent()
         .post("https://api.github.com/graphql")
