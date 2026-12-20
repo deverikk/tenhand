@@ -46,6 +46,37 @@ export interface Row {
   mark: Mark;
   text: string;
   detail?: string;
+  /** Shown on hover, when the text is shortened. */
+  tip?: string;
+  mono?: boolean;
+}
+
+export interface ConflictFile {
+  path: string;
+  hunks: number;
+  kind: string;
+}
+
+const CONFLICT_KIND: Record<string, string> = {
+  "modify/delete": "deleted on one side",
+  "rename/delete": "renamed and deleted",
+  "rename/rename": "renamed both ways",
+  "add/add": "added on both sides",
+  "file/directory": "file and folder",
+  binary: "binary file",
+};
+
+/** One row per file a dry-run merge stopped on. */
+export function conflictRows(files: ConflictFile[]): Row[] {
+  return files.map((file) => ({
+    mark: "bad",
+    text: file.path.split("/").pop() ?? file.path,
+    tip: file.path,
+    mono: true,
+    detail: file.hunks
+      ? plural(file.hunks, "conflict")
+      : (CONFLICT_KIND[file.kind] ?? (file.kind && file.kind !== "contents" ? file.kind : "conflict")),
+  }));
 }
 
 export interface Box {
@@ -116,9 +147,17 @@ function rowsOf(state: MergeState, checks: PullChecks | undefined, openThreads: 
 }
 
 /** What stands between the pull request and its base, in one title and the one step that moves it on. */
-export function boxOf(state: MergeState, checks: PullChecks | undefined, openThreads = 0): Box | null {
+export function boxOf(
+  state: MergeState,
+  checks: PullChecks | undefined,
+  openThreads = 0,
+  conflicts?: ConflictFile[],
+): Box | null {
   if (state.state !== "OPEN") return null;
-  const rows = rowsOf(state, checks, openThreads);
+  const rows =
+    state.mergeable === "CONFLICTING" && conflicts?.length
+      ? conflictRows(conflicts)
+      : rowsOf(state, checks, openThreads);
   const canMerge = !state.draft && state.mergeable === "MERGEABLE" && MERGEABLE.has(state.status);
   const box = (tone: Tone, title: string, primary: Primary = "none", checking = false): Box => ({
     tone,
