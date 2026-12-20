@@ -3,7 +3,8 @@ import type { SettingsSectionProps } from "../../core";
 import { Segmented } from "../../ui/Segmented";
 import { matchesQuery, SettingRow, Switch } from "../../ui/SettingRow";
 import { BellIcon } from "./InboxPanel";
-import { NOTIFIED_EVENTS, preferences, type Delivery, type NotifiedEvent } from "./preferences";
+import { GITHUB_EVENTS, type GithubEvent } from "../github/githubEvents";
+import { NOTIFIED_EVENTS, preferences, type Delivery, type GithubMode, type NotifiedEvent } from "./preferences";
 import "./NotificationsSection.css";
 
 const EVENTS: Record<NotifiedEvent, { label: string; description: string }> = {
@@ -11,6 +12,24 @@ const EVENTS: Record<NotifiedEvent, { label: string; description: string }> = {
   finished: { label: "Finished", description: "With a short summary" },
   failed: { label: "Failed", description: "A run stopped with an error" },
 };
+
+const GITHUB: Record<GithubEvent, { label: string; description: string }> = {
+  checksFailed: { label: "Checks failed", description: "On your pull requests" },
+  reviewRequested: { label: "Review requested", description: "Someone asks for your review" },
+  changesRequested: { label: "Changes requested", description: "On your pull requests" },
+  newComment: { label: "New comment", description: "On your pull requests, from someone else" },
+  readyToMerge: { label: "Ready to merge", description: "Checks passed and nothing blocks it" },
+  conflict: { label: "Conflict appeared", description: "Your branch no longer merges cleanly" },
+};
+
+const GITHUB_OPTIONS: { value: GithubMode; label: string }[] = [
+  { value: "on", label: "On" },
+  { value: "silent", label: "Silent" },
+  { value: "off", label: "Off" },
+];
+
+const GITHUB_NOTE =
+  "Silent keeps it in the inbox without a toast. A pull request you're looking at shows a banner instead.";
 
 const DELIVERY_OPTIONS: { value: Delivery; label: string }[] = [
   { value: "toast", label: "Toast" },
@@ -64,6 +83,44 @@ export function NotificationsSection(props: SettingsSectionProps) {
       </SettingRow>
       <Show when={matchesQuery(props.query, DND_NOTE)}>
         <p class="notify-note muted">{DND_NOTE}</p>
+      </Show>
+      <Show
+        when={
+          !props.query ||
+          GITHUB_EVENTS.some((kind) =>
+            matchesQuery(props.query, `GitHub ${GITHUB[kind].label} ${GITHUB[kind].description}`),
+          )
+        }
+      >
+        <h2 class="settings-cap notify-cap">GitHub</h2>
+      </Show>
+      <For each={GITHUB_EVENTS}>
+        {(kind) => (
+          <SettingRow query={props.query} label={GITHUB[kind].label} description={GITHUB[kind].description}>
+            <span class="notify-controls">
+              <Segmented
+                label={`GitHub: ${GITHUB[kind].label}`}
+                value={value().github[kind].mode}
+                options={GITHUB_OPTIONS}
+                onChange={(mode) => preferences.updateGithub(kind, { mode })}
+              />
+              <button
+                type="button"
+                class="notify-sound"
+                aria-label={`Sound for ${GITHUB[kind].label}`}
+                data-tip="Sound"
+                aria-pressed={value().github[kind].sound}
+                disabled={value().github[kind].mode !== "on"}
+                onClick={() => preferences.updateGithub(kind, { sound: !value().github[kind].sound })}
+              >
+                <BellIcon />
+              </button>
+            </span>
+          </SettingRow>
+        )}
+      </For>
+      <Show when={matchesQuery(props.query, GITHUB_NOTE)}>
+        <p class="notify-note muted">{GITHUB_NOTE}</p>
       </Show>
     </>
   );

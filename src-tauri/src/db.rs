@@ -121,6 +121,28 @@ const MIGRATIONS: &[&str] = &[
 ",
     "ALTER TABLE review_comments ADD COLUMN reply TEXT;",
     "ALTER TABLE sessions ADD COLUMN resume_at TEXT;",
+    // GitHub entries open a pull request rather than a session, so they carry where to go.
+    "
+    DROP TRIGGER notifications_delete;
+    CREATE TABLE notifications_new (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('finished', 'failed', 'limitReached', 'limitReset', 'github')),
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        read INTEGER NOT NULL DEFAULT 0 CHECK (read IN (0, 1)),
+        target TEXT
+    ) STRICT;
+    INSERT INTO notifications_new (id, session_id, kind, title, body, created_at, read)
+        SELECT id, session_id, kind, title, body, created_at, read FROM notifications;
+    DROP TABLE notifications;
+    ALTER TABLE notifications_new RENAME TO notifications;
+    CREATE INDEX notifications_by_time ON notifications (created_at DESC);
+    CREATE TRIGGER notifications_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM notifications WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

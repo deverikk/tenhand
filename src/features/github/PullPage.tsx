@@ -133,6 +133,16 @@ export function PullPage() {
     setFocusFile(null);
     setReviewing(false);
   });
+  createEffect(() => {
+    const wanted = pullStore.wanted();
+    if (!wanted || wanted.number !== pullStore.selected()) return;
+    setTab(wanted.tab);
+    pullStore.want(null);
+  });
+  const news = () => {
+    const banner = pullStore.banner();
+    return banner && banner.target.number === pullStore.selected() ? banner : null;
+  };
 
   const canReview = () => {
     const full = shown();
@@ -236,6 +246,39 @@ export function PullPage() {
                   )}
                 </Show>
               </div>
+              <Show when={news()}>
+                {(banner) => (
+                  <div class="pr-banner" role="status">
+                    <span class="pr-banner-text">
+                      <b>{banner().title}</b>
+                      <span>{banner().body}</span>
+                    </span>
+                    <Show when={tab() !== banner().target.tab}>
+                      <button
+                        type="button"
+                        class="pr-button sunk"
+                        onClick={() => {
+                          setTab(banner().target.tab);
+                          pullStore.setBanner(null);
+                        }}
+                      >
+                        Show
+                      </button>
+                    </Show>
+                    <button
+                      type="button"
+                      class="pr-button icon quiet"
+                      aria-label="Dismiss"
+                      data-tip="Dismiss"
+                      onClick={() => pullStore.setBanner(null)}
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4 4l8 8M12 4l-8 8" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </Show>
             </header>
             <nav class="pr-tabs" role="tablist" aria-label="Pull request sections">
               <button

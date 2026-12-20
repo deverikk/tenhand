@@ -17,6 +17,9 @@ const NOW = Date.parse("2026-12-20T12:00:00Z");
 const HOUR = 3_600_000;
 
 const pull = (patch: Partial<Pull>): Pull => ({
+  mergeable: null,
+  comments: 0,
+  lastCommenter: null,
   number: 1,
   title: "A change",
   url: "",

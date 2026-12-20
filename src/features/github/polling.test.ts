@@ -3,12 +3,14 @@ import type { PullList } from "./pulls";
 
 const calls: [string, unknown][] = [];
 let changed = false;
+let running = 0;
+let failedNames: string[] = [];
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args: unknown) => {
     calls.push([command, args]);
     if (command === "github_repo") return "deverikk/tenhand";
     if (command === "github_pulls_changed") return changed;
-    return list(0);
+    return list(running, failedNames);
   },
 }));
 
@@ -16,7 +18,7 @@ const { anyRunning, AWAY_EVERY, dueAt, needsFullRead, OPEN_EVERY, pollDelay, RUN
   await import("./polling");
 const { pullStore } = await import("./pullStore");
 
-function list(running: number): PullList {
+function list(running: number, failedNames: string[] = []): PullList {
   return {
     viewer: "deverikk",
     pulls: [
@@ -35,7 +37,10 @@ function list(running: number): PullList {
         changesRequestedBy: [],
         approvedBy: [],
         unresolvedThreads: 0,
-        checks: { passed: 1, failed: 0, running, failedNames: [] },
+        checks: { passed: 1, failed: failedNames.length, running, failedNames },
+        mergeable: "MERGEABLE",
+        comments: 0,
+        lastCommenter: null,
       },
     ],
   } as unknown as PullList;
@@ -72,5 +77,16 @@ describe("how often GitHub is asked", () => {
     changed = true;
     await pullStore.poll();
     expect(calls.map(([command]) => command)).toEqual(["github_pulls_changed", "github_pull_requests"]);
+  });
+
+  it("tells listeners what changed between two reads, not on the first", async () => {
+    const heard: string[] = [];
+    const stop = pullStore.onNotices((notices) => heard.push(...notices.map((notice) => notice.title)));
+    await pullStore.refresh();
+    expect(heard).toEqual([]);
+    failedNames = ["lint"];
+    await pullStore.refresh();
+    expect(heard).toEqual(["lint failed"]);
+    stop();
   });
 });

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createRoot, createSignal } from "solid-js";
-import { anyRunning, needsFullRead } from "./polling";
+import { noticesBetween, type GithubNotice, type PullTab } from "./githubEvents";
+import { anyRunning, away, dueAt, needsFullRead, pollDelay } from "./polling";
 import type { Filter, ListError, PullList } from "./pulls";
 
 /** undefined while looking, null when the folder has no GitHub remote. */
@@ -13,10 +14,16 @@ export const pullStore = createRoot(() => {
   const [checkedAt, setCheckedAt] = createSignal<number>();
   const [triedAt, setTriedAt] = createSignal(0);
   let fullAt: number | undefined;
+  let listedRepo: string | null = null;
+  const listeners = new Set<(notices: GithubNotice[]) => void>();
   const [inFlight, setInFlight] = createSignal(0);
   const [filter, setFilter] = createSignal<Filter>("yours");
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<number | null>(null);
+  /** A tab to show once that pull request is on screen, set when a notification is opened. */
+  const [wanted, setWanted] = createSignal<{ number: number; tab: PullTab } | null>(null);
+  /** News about the pull request on screen, shown on the page instead of a toast. */
+  const [banner, setBanner] = createSignal<GithubNotice | null>(null);
   let asked = 0;
   let openedFolder: string | null = null;
 
@@ -35,9 +42,15 @@ export const pullStore = createRoot(() => {
     try {
       const fetched = await invoke<PullList>("github_pull_requests", { repo: slug });
       if (ask !== asked) return;
+      const before = listedRepo === slug ? list() : undefined;
       setList(fetched);
+      listedRepo = slug;
       setError(null);
       fullAt = Date.now();
+      if (before) {
+        const notices = noticesBetween(slug, before, fetched);
+        if (notices.length) for (const listener of listeners) listener(notices);
+      }
       setCheckedAt(fullAt);
     } catch (reason) {
       if (ask !== asked) return;
@@ -79,13 +92,30 @@ export const pullStore = createRoot(() => {
     setError(null);
     setSelected(null);
     fullAt = undefined;
+    listedRepo = null;
     const slug = folder ? await invoke<string | null>("github_repo", { path: folder }).catch(() => null) : null;
     if (ask !== asked) return;
     setRepo(slug);
     await refresh();
   }
 
+  /** Checks GitHub whenever the next check is due; returns a function that stops it. */
+  function keepChecking() {
+    const timer = setInterval(() => {
+      if (!repo() || inFlight() > 0 || triedAt() === 0) return;
+      const limitedUntil = error()?.kind === "rateLimited" ? (error() as { until: number }).until : null;
+      const delay = pollDelay({ away: away(), running: anyRunning(list()) });
+      if (Date.now() >= dueAt(triedAt(), delay, limitedUntil)) void poll();
+    }, 1000);
+    return () => clearInterval(timer);
+  }
+
   return {
+    keepChecking,
+    onNotices(listener: (notices: GithubNotice[]) => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     repo,
     list,
     error,
@@ -103,6 +133,10 @@ export const pullStore = createRoot(() => {
     setQuery,
     selected,
     select: setSelected,
+    wanted,
+    want: setWanted,
+    banner,
+    setBanner,
     open,
     refresh,
     poll,
