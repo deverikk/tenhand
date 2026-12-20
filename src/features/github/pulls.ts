@@ -1,0 +1,132 @@
+import { timeAgo } from "../session/history";
+
+export interface Checks {
+  passed: number;
+  failed: number;
+  running: number;
+  failedNames: string[];
+}
+
+export interface Pull {
+  number: number;
+  title: string;
+  url: string;
+  draft: boolean;
+  merged: boolean;
+  author: string | null;
+  head: string;
+  updatedAt: string;
+  mergedAt: string | null;
+  reviewDecision: string | null;
+  reviewRequested: string[];
+  changesRequestedBy: string[];
+  approvedBy: string[];
+  unresolvedThreads: number;
+  checks: Checks | null;
+}
+
+export interface PullList {
+  viewer: string;
+  pulls: Pull[];
+}
+
+export type ListError =
+  { kind: "signedOut" } | { kind: "noAccess" } | { kind: "offline" } | { kind: "failed"; message: string };
+
+export type Filter = "yours" | "review" | "all";
+
+export const FILTERS: { value: Filter; label: string }[] = [
+  { value: "yours", label: "Yours" },
+  { value: "review", label: "Review requested" },
+  { value: "all", label: "All open" },
+];
+
+export type GroupId = "needs" | "waiting" | "merged";
+
+export interface Group {
+  id: GroupId;
+  title: string;
+  pulls: Pull[];
+}
+
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+const time = (iso: string | null) => (iso ? Date.parse(iso) : 0);
+
+export function needsYou(pull: Pull, viewer: string) {
+  if (pull.merged) return false;
+  if (pull.reviewRequested.includes(viewer)) return true;
+  if (pull.author !== viewer || pull.draft) return false;
+  return (pull.checks?.failed ?? 0) > 0 || pull.changesRequestedBy.length > 0;
+}
+
+function shown(pull: Pull, viewer: string, filter: Filter) {
+  if (filter === "yours") return pull.author === viewer;
+  if (filter === "review") return !pull.merged && pull.reviewRequested.includes(viewer);
+  return true;
+}
+
+function matches(pull: Pull, query: string) {
+  const q = query.trim().toLowerCase().replace(/^#/, "");
+  return !q || pull.title.toLowerCase().includes(q) || String(pull.number).startsWith(q);
+}
+
+/** You first, then what's waiting on others, then what merged in the last week. */
+export function groupPulls(list: PullList, filter: Filter, query: string, now: number): Group[] {
+  const groups: Group[] = [
+    { id: "needs", title: "Needs you", pulls: [] },
+    { id: "waiting", title: "Waiting", pulls: [] },
+    { id: "merged", title: "Merged this week", pulls: [] },
+  ];
+  for (const pull of list.pulls) {
+    if (!shown(pull, list.viewer, filter) || !matches(pull, query)) continue;
+    if (pull.merged) {
+      if (now - time(pull.mergedAt) <= WEEK) groups[2].pulls.push(pull);
+    } else {
+      groups[needsYou(pull, list.viewer) ? 0 : 1].pulls.push(pull);
+    }
+  }
+  return groups.filter((group) => group.pulls.length > 0);
+}
+
+function lower(label: string) {
+  return /^\d/.test(label) ? label : label[0].toLowerCase() + label.slice(1);
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+export function statusLine(pull: Pull, viewer: string, now: number): string {
+  if (pull.merged) return `Merged ${lower(timeAgo(time(pull.mergedAt), now))}`;
+  const checks = pull.checks;
+  if (checks && checks.failed > 0) return `${plural(checks.failed, "check")} failed`;
+  if (pull.changesRequestedBy.length > 0) return `Changes requested by ${pull.changesRequestedBy.join(", ")}`;
+  if (pull.reviewRequested.includes(viewer)) return `${pull.author ?? "Someone"} asked for your review`;
+  if (checks && checks.running > 0) {
+    const total = checks.passed + checks.failed + checks.running;
+    return `Checks running · ${total - checks.running} of ${total}`;
+  }
+  if (pull.draft) return `Draft · ${lower(timeAgo(time(pull.updatedAt), now))}`;
+  if (pull.reviewDecision === "APPROVED") return "Approved · ready to merge";
+  if (pull.reviewRequested.length > 0) return `Waiting for ${pull.reviewRequested.join(", ")}`;
+  return `Updated ${lower(timeAgo(time(pull.updatedAt), now))}`;
+}
+
+export type Badge = "failed" | "running" | "passed" | "threads" | null;
+
+export function badgeOf(pull: Pull): Badge {
+  if (pull.merged) return null;
+  if (pull.unresolvedThreads > 0 && pull.changesRequestedBy.length > 0) return "threads";
+  const checks = pull.checks;
+  if (!checks) return null;
+  if (checks.failed > 0) return "failed";
+  if (checks.running > 0) return "running";
+  return "passed";
+}
+
+export function freshness(checkedAt: number, now: number) {
+  const seconds = Math.max(0, Math.round((now - checkedAt) / 1000));
+  if (seconds < 60) return `Updated ${seconds} s ago`;
+  return `Updated ${lower(timeAgo(checkedAt, now))}`;
+}

@@ -7,6 +7,7 @@ mod folders;
 mod git;
 mod github;
 mod github_auth;
+mod github_pulls;
 mod merge;
 mod notifications;
 mod notify;
@@ -50,6 +51,7 @@ pub fn run() {
             github_auth::github_device_wait,
             github_auth::github_device_cancel,
             github_auth::github_sign_out,
+            github_pulls::github_pull_requests,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,

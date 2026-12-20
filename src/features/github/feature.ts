@@ -1,6 +1,10 @@
-import type { Feature } from "../../core";
+import { activePage, type Feature } from "../../core";
 import { AccountSection } from "./AccountSection";
-import { PersonIcon } from "./icons";
+import { PersonIcon, PullIcon } from "./icons";
+import { PullPage } from "./PullPage";
+import { pullStore } from "./pullStore";
+import { needsYou } from "./pulls";
+import { PullSidebar } from "./PullSidebar";
 
 export const githubFeature: Feature = {
   id: "github",
@@ -13,6 +17,39 @@ export const githubFeature: Feature = {
       order: 10,
       keywords: ["github", "gh", "sign in", "login", "connected", "token", "pull requests"],
       component: AccountSection,
+    });
+
+    let returnTo: string | null = null;
+    const shown = () => activePage.get() === "github";
+    const toggle = () => {
+      if (shown()) return activePage.set(returnTo);
+      returnTo = activePage.get();
+      activePage.set("github");
+    };
+    ctx.registerCommand({
+      id: "github.pullRequests",
+      title: "Show pull requests",
+      category: "GitHub",
+      palette: true,
+      icon: PullIcon,
+      run: () => {
+        if (!shown()) toggle();
+      },
+    });
+    ctx.registerPage({ id: "github", title: "GitHub", component: PullPage, sidebar: PullSidebar });
+    ctx.registerActivityBarItem({
+      id: "github",
+      title: "GitHub",
+      icon: PullIcon,
+      order: 10,
+      command: "github.pullRequests",
+      active: shown,
+      badge: () => {
+        const list = pullStore.list();
+        const count = list?.pulls.filter((pull) => needsYou(pull, list.viewer)).length ?? 0;
+        return count ? `${count} need${count === 1 ? "s" : ""} you` : null;
+      },
+      run: toggle,
     });
   },
 };

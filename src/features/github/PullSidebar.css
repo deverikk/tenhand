@@ -1,0 +1,410 @@
+.pr-sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 4px 12px 6px 4px;
+}
+
+.pr-project {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.pr-project .project-tile {
+  width: 32px;
+  height: 32px;
+}
+
+.pr-project-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.pr-project-name b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-project-name .pr-mono {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.pr-mono {
+  font-family: var(--font-mono);
+}
+
+.pr-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text-3);
+}
+
+.pr-filter svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.pr-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.pr-filter input::placeholder {
+  color: var(--text-3);
+}
+
+.pr-filter:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.pr-chips {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.pr-chips button {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--press);
+}
+
+.pr-chips button[aria-checked="true"] {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--on-primary);
+}
+
+.pr-list {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pr-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 2px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pr-group span {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.pr-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: start;
+  width: 100%;
+  padding: 7px 10px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pr-row:hover {
+  background: var(--hover);
+}
+
+.pr-row[aria-current="true"] {
+  background: var(--sel);
+}
+
+.pr-state {
+  display: grid;
+  place-items: center;
+}
+
+.pr-state svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.pr-state.open {
+  color: var(--added);
+}
+
+.pr-state.merged {
+  color: var(--merged);
+}
+
+.pr-state.draft {
+  color: var(--text-2);
+}
+
+.pr-state.failed {
+  color: var(--danger);
+}
+
+.pr-badge .pr-state svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pr-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pr-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.pr-threads {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pr-meta {
+  display: flex;
+  grid-column: 2 / 4;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pr-meta .pr-mono {
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.pr-dot {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--text-3);
+}
+
+.pr-none {
+  margin: 0;
+  padding: 16px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.pr-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.pr-problem span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pr-problem.error span {
+  color: var(--danger);
+}
+
+.pr-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.pr-signin-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+}
+
+.pr-signin-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pr-signin-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pr-signin-body {
+  max-width: 250px;
+  margin: 0 0 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.pr-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 8px 10px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.pr-fresh {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.pr-pulse {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--text-3);
+}
+
+.pr-pulse.off {
+  background: var(--danger);
+}
+
+.pr-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--press);
+}
+
+.pr-button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pr-button.primary {
+  height: 30px;
+  padding: 0 14px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.pr-button.quiet {
+  height: 24px;
+  padding: 0 9px;
+  background: none;
+  color: var(--text-2);
+}
+
+.pr-button.icon {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  color: var(--text-2);
+}
+
+.pr-button:hover:not(:disabled) {
+  background-color: var(--hover);
+}
+
+.pr-button.primary:hover {
+  background-color: var(--primary);
+}
+
+.pr-button:disabled {
+  cursor: default;
+}

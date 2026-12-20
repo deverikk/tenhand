@@ -11,7 +11,8 @@ function App() {
     const id = activePage.get();
     return id ? pages.get(id) : undefined;
   };
-  const sidebarOpen = () => sidebarShown.get() && sidebar.all().length > 0 && !page()?.hidesSidebar;
+  const ownSidebar = () => page()?.sidebar;
+  const sidebarOpen = () => !!ownSidebar() || (sidebarShown.get() && sidebar.all().length > 0 && !page()?.hidesSidebar);
 
   return (
     <div class="frame">
@@ -20,7 +21,12 @@ function App() {
         <ActivityBar edge={sidebarOpen()} />
         <Show when={sidebarOpen()}>
           <aside class="sidebar">
-            <For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>
+            <Show
+              when={ownSidebar()}
+              fallback={<For each={sidebar.all()}>{(section) => <Dynamic component={section.component} />}</For>}
+            >
+              {(component) => <Dynamic component={component()} />}
+            </Show>
           </aside>
         </Show>
         <main class="main" classList={{ "workspace-host": !page() }}>
