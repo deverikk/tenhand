@@ -206,3 +206,29 @@
 .pr-files {
   min-height: 0;
 }
+
+.pr-watching {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pr-watching .pr-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--added);
+}
+
+.pr-tabs .ck-state {
+  width: 14px;
+  height: 14px;
+}
+
+.pr-tabs .ck-state svg {
+  width: 13px;
+  height: 13px;
+}

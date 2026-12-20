@@ -175,3 +175,12 @@ export function footerText(checkedAt: number | undefined, loading: boolean, offl
   if (offline) return `Offline · showing what we saw at ${clock(checkedAt)}`;
   return freshness(checkedAt, now);
 }
+
+export function explain(error: unknown) {
+  const known = error as ListError | undefined;
+  if (known?.kind === "failed") return known.message;
+  if (known?.kind === "offline") return "Couldn't reach GitHub.";
+  if (known?.kind === "noAccess") return "Your account can't see this pull request.";
+  if (known?.kind === "signedOut") return "Sign in to GitHub in Settings › Account.";
+  return String(error);
+}
