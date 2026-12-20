@@ -21,6 +21,7 @@ const { pullStore } = await import("./pullStore");
 function list(running: number, failedNames: string[] = []): PullList {
   return {
     viewer: "deverikk",
+    openIssues: 0,
     pulls: [
       {
         number: 1,

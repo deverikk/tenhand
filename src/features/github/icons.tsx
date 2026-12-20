@@ -133,3 +133,30 @@ export function CheckMarkIcon() {
     </Icon>
   );
 }
+
+export function IssueIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="6" />
+      <circle cx="8" cy="8" r="1" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function ClosedIssueIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M5.5 8.2l1.7 1.7 3.3-3.6" />
+    </Icon>
+  );
+}
+
+export function NotPlannedIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M3.8 12.2l8.4-8.4" />
+    </Icon>
+  );
+}

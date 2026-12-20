@@ -9,6 +9,7 @@ mod github;
 mod github_api;
 mod github_auth;
 mod github_checks;
+mod github_issues;
 mod github_merge;
 mod github_pull_detail;
 mod github_pulls;
@@ -73,6 +74,10 @@ pub fn run() {
             github_threads::github_reply_thread,
             github_threads::github_resolve_thread,
             github_threads::github_submit_review,
+            github_issues::github_issues,
+            github_issues::github_issue,
+            github_issues::github_comment_on_issue,
+            github_issues::github_set_issue_state,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,

@@ -408,3 +408,59 @@
 .pr-button:disabled {
   cursor: default;
 }
+
+.pr-views {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunk);
+}
+
+.pr-views button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-views button[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.pr-views svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.pr-views-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+
+.pr-views-count:empty {
+  display: none;
+}
