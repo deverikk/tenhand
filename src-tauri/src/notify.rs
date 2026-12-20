@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::sidecar::{Command, PermissionDecision, Sidecar};
 
 const OPEN_CHANNEL: &str = "notifications://open";
+const TARGET_CHANNEL: &str = "notifications://target";
 const APPROVE: &str = "approve";
 const DENY: &str = "deny";
 const OPEN: &str = "open";
@@ -14,7 +15,11 @@ const OPEN: &str = "open";
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToastText {
+    #[serde(default)]
     session_id: String,
+    /// Where clicking goes when it isn't a session, such as a pull request.
+    #[serde(default)]
+    target: Option<String>,
     title: String,
     body: String,
     urgent: bool,
@@ -106,6 +111,13 @@ pub fn open_session(app: &AppHandle, session_id: &str) {
     }
 }
 
+fn open_target(app: &AppHandle, target: &str) {
+    show_window(app);
+    if let Err(error) = app.emit(TARGET_CHANNEL, target) {
+        eprintln!("[notify] could not open {target}: {error}");
+    }
+}
+
 fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action: Option<&str>) {
     let decision = match action {
         Some(APPROVE) => PermissionDecision::Allow,
@@ -146,13 +158,15 @@ fn show(app: &AppHandle, text: ToastText) -> Result<(), String> {
     let handle = app.clone();
     let session_id = text.session_id.clone();
     let request_id = text.request_id.clone();
-    toast::show(&app_id(app), &text, move |action| {
-        activated(
+    let target = text.target.clone();
+    toast::show(&app_id(app), &text, move |action| match &target {
+        Some(target) => open_target(&handle, target),
+        None => activated(
             &handle,
             &session_id,
             request_id.as_deref(),
             action.as_deref(),
-        )
+        ),
     })
     .map_err(|error| format!("Couldn't show the notification: {error}"))
 }
@@ -337,6 +351,7 @@ mod tests {
     fn offers_approve_only_for_an_action_shown_in_full() {
         let toast = |request_id: Option<&str>, approvable| ToastText {
             session_id: "a".into(),
+            target: None,
             title: String::new(),
             body: String::new(),
             urgent: true,

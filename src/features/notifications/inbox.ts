@@ -4,11 +4,13 @@ export interface Entry {
   id: number;
   // Null for plan limit entries, which belong to the account.
   sessionId: string | null;
-  kind: "finished" | "failed" | "limitReached" | "limitReset";
+  kind: "finished" | "failed" | "limitReached" | "limitReset" | "github";
   title: string;
   body: string;
   createdAt: number;
   read: boolean;
+  /** Where opening it goes when it isn't a session, such as a pull request. */
+  target?: string | null;
 }
 
 export type NewEntry = Omit<Entry, "id" | "createdAt">;

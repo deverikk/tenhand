@@ -1,10 +1,9 @@
-import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
 import { FailedIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
 import { pullStore } from "./pullStore";
-import { away, dueAt, pollDelay } from "./polling";
 import { badgeOf, explain, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
 import "./PullSidebar.css";
 
@@ -76,16 +75,8 @@ function Problem(props: { text: string; action?: string; onAction?: () => void; 
 export function PullSidebar() {
   const store = pullStore;
   const [now, setNow] = createSignal(Date.now());
-  const tick = setInterval(() => {
-    const time = Date.now();
-    setNow(time);
-    if (!store.repo() || store.loading() || store.triedAt() === 0) return;
-    const delay = pollDelay({ away: away(), running: store.running() });
-    if (time >= dueAt(store.triedAt(), delay, store.limitedUntil())) void store.poll();
-  }, 1000);
+  const tick = setInterval(() => setNow(Date.now()), 1000);
   onCleanup(() => clearInterval(tick));
-
-  createEffect(on(currentProject.folder, (folder) => void store.open(folder)));
 
   const project = () => projectFor(currentProject.folder());
   const groups = createMemo(() => {

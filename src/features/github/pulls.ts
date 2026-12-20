@@ -24,6 +24,10 @@ export interface Pull {
   approvedBy: string[];
   unresolvedThreads: number;
   checks: Checks | null;
+  /** MERGEABLE, CONFLICTING or UNKNOWN while GitHub works it out. */
+  mergeable: string | null;
+  comments: number;
+  lastCommenter: string | null;
 }
 
 export interface PullDetail {

@@ -10,6 +10,7 @@ type Tab = "all" | "needs" | "unread";
 
 export interface InboxActions {
   open(sessionId: string): void;
+  openTarget(target: string): void;
   respond(request: Asking, decision: "allow" | "deny"): void;
   settings(): void;
 }
@@ -124,7 +125,10 @@ function InboxPanel(props: {
   };
   const openEntry = (entry: Entry) => {
     void props.inbox.markRead([entry.id]);
-    if (entry.sessionId) open(entry.sessionId);
+    if (entry.target) {
+      props.actions.openTarget(entry.target);
+      props.onClose(false);
+    } else if (entry.sessionId) open(entry.sessionId);
   };
 
   const tabs = (): { id: Tab; label: string }[] => {

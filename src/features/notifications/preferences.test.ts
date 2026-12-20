@@ -16,9 +16,17 @@ describe("parsePreferences", () => {
         finished: { delivery: "off", sound: true },
         failed: { delivery: "toast", sound: false },
       },
+      github: { ...DEFAULTS.github, newComment: { mode: "on", sound: true }, conflict: { mode: "off", sound: false } },
       approveFromToast: false,
     };
     expect(parsePreferences(JSON.stringify(stored))).toEqual(stored);
+  });
+
+  it("fills in GitHub settings saved before they existed, and drops unknown modes", () => {
+    const older = { events: DEFAULTS.events, approveFromToast: true };
+    expect(parsePreferences(JSON.stringify(older)).github).toEqual(DEFAULTS.github);
+    const odd = { github: { checksFailed: { mode: "loud", sound: "yes" } } };
+    expect(parsePreferences(JSON.stringify(odd)).github.checksFailed).toEqual(DEFAULTS.github.checksFailed);
   });
 
   it("fills in each missing or unknown value on its own", () => {

@@ -13,12 +13,13 @@ query($owner: String!, $name: String!) {
   }
 }
 fragment Pull on PullRequest {
-  number title url isDraft updatedAt mergedAt headRefName
+  number title url isDraft updatedAt mergedAt headRefName mergeable
   author { login }
   reviewDecision
+  comments(last: 1) { totalCount nodes { createdAt author { login } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   latestReviews(first: 20) { nodes { state author { login } } }
-  reviewThreads(first: 100) { nodes { isResolved } }
+  reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { totalCount nodes { createdAt author { login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
     __typename
     ... on CheckRun { name status conclusion }
@@ -46,6 +47,11 @@ pub struct PullRequest {
     pub approved_by: Vec<String>,
     pub unresolved_threads: u32,
     pub checks: Option<Checks>,
+    /// MERGEABLE, CONFLICTING or UNKNOWN while GitHub works it out.
+    pub mergeable: Option<String>,
+    /// Comments on the conversation and in review threads together.
+    pub comments: u32,
+    pub last_commenter: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -98,10 +104,34 @@ fn checks_of(contexts: &Value) -> Option<Checks> {
     Some(checks)
 }
 
+/// How many comments there are in all, and who wrote the newest one.
+fn comments_of(node: &Value) -> (u32, Option<String>) {
+    let mut total = 0;
+    let mut newest: Option<(&str, &str)> = None;
+    let threads = node["reviewThreads"]["nodes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let lists =
+        std::iter::once(&node["comments"]).chain(threads.iter().map(|thread| &thread["comments"]));
+    for list in lists {
+        total += list["totalCount"].as_u64().unwrap_or(0) as u32;
+        let last = &list["nodes"][0];
+        if let (Some(at), Some(login)) =
+            (last["createdAt"].as_str(), last["author"]["login"].as_str())
+            && newest.is_none_or(|(seen, _)| at > seen)
+        {
+            newest = Some((at, login));
+        }
+    }
+    (total, newest.map(|(_, login)| login.to_string()))
+}
+
 fn pull_of(node: &Value) -> PullRequest {
     let text = |value: &Value| value.as_str().unwrap_or("").to_string();
     let merged_at = node["mergedAt"].as_str().map(str::to_string);
     let reviews = &node["latestReviews"]["nodes"];
+    let (comments, last_commenter) = comments_of(node);
     PullRequest {
         number: node["number"].as_u64().unwrap_or(0),
         title: text(&node["title"]),
@@ -129,6 +159,9 @@ fn pull_of(node: &Value) -> PullRequest {
         checks: checks_of(
             &node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"],
         ),
+        mergeable: node["mergeable"].as_str().map(str::to_string),
+        comments,
+        last_commenter,
     }
 }
 
@@ -200,7 +233,13 @@ mod tests {
                 { "state": "CHANGES_REQUESTED", "author": { "login": "mira" } },
                 { "state": "APPROVED", "author": { "login": "lee" } }
             ] },
-            "reviewThreads": { "nodes": [{ "isResolved": false }, { "isResolved": true }, { "isResolved": false }] },
+            "mergeable": "CONFLICTING",
+            "comments": { "totalCount": 2, "nodes": [{ "createdAt": "2026-12-20T09:00:00Z", "author": { "login": "deverikk" } }] },
+            "reviewThreads": { "nodes": [
+                { "isResolved": false, "comments": { "totalCount": 3, "nodes": [{ "createdAt": "2026-12-20T09:30:00Z", "author": { "login": "mira" } }] } },
+                { "isResolved": true },
+                { "isResolved": false }
+            ] },
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "contexts": { "nodes": [
                 { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS" },
                 { "__typename": "CheckRun", "name": "test / windows", "status": "COMPLETED", "conclusion": "FAILURE" },
@@ -215,6 +254,11 @@ mod tests {
         assert_eq!(pull.changes_requested_by, vec!["mira"]);
         assert_eq!(pull.approved_by, vec!["lee"]);
         assert_eq!(pull.unresolved_threads, 2);
+        assert_eq!(pull.mergeable.as_deref(), Some("CONFLICTING"));
+        assert_eq!(
+            (pull.comments, pull.last_commenter.as_deref()),
+            (5, Some("mira"))
+        );
         assert_eq!(
             pull.checks,
             Some(Checks {

@@ -13,6 +13,7 @@ pub enum Kind {
     Failed,
     LimitReached,
     LimitReset,
+    Github,
 }
 
 impl Kind {
@@ -22,6 +23,7 @@ impl Kind {
             Kind::Failed => "failed",
             Kind::LimitReached => "limitReached",
             Kind::LimitReset => "limitReset",
+            Kind::Github => "github",
         }
     }
 
@@ -30,6 +32,7 @@ impl Kind {
             "failed" => Kind::Failed,
             "limitReached" => Kind::LimitReached,
             "limitReset" => Kind::LimitReset,
+            "github" => Kind::Github,
             _ => Kind::Finished,
         }
     }
@@ -43,6 +46,9 @@ pub struct New {
     title: String,
     body: String,
     read: bool,
+    /// Where opening it goes when it isn't a session, such as a pull request.
+    #[serde(default)]
+    target: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -55,6 +61,7 @@ pub struct Notification {
     body: String,
     created_at: i64,
     read: bool,
+    target: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -84,7 +91,7 @@ pub fn list(connection: &Connection, now: i64) -> rusqlite::Result<Vec<Notificat
         [now - KEPT_FOR_MS],
     )?;
     let mut statement = connection.prepare(
-        "SELECT id, session_id, kind, title, body, created_at, read FROM notifications
+        "SELECT id, session_id, kind, title, body, created_at, read, target FROM notifications
          ORDER BY created_at DESC, id DESC",
     )?;
     statement
@@ -97,6 +104,7 @@ pub fn list(connection: &Connection, now: i64) -> rusqlite::Result<Vec<Notificat
                 body: row.get(4)?,
                 created_at: row.get(5)?,
                 read: row.get(6)?,
+                target: row.get(7)?,
             })
         })?
         .collect()
@@ -104,15 +112,16 @@ pub fn list(connection: &Connection, now: i64) -> rusqlite::Result<Vec<Notificat
 
 pub fn add(connection: &Connection, new: New, now: i64) -> rusqlite::Result<Notification> {
     connection.execute(
-        "INSERT INTO notifications (session_id, kind, title, body, created_at, read)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO notifications (session_id, kind, title, body, created_at, read, target)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             new.session_id,
             new.kind.as_str(),
             new.title,
             new.body,
             now,
-            new.read
+            new.read,
+            new.target
         ],
     )?;
     Ok(Notification {
@@ -123,6 +132,7 @@ pub fn add(connection: &Connection, new: New, now: i64) -> rusqlite::Result<Noti
         body: new.body,
         created_at: now,
         read: new.read,
+        target: new.target,
     })
 }
 
@@ -148,6 +158,7 @@ mod tests {
             title: title.into(),
             body: String::new(),
             read: false,
+            target: None,
         }
     }
 
@@ -234,5 +245,24 @@ mod tests {
         }))
         .unwrap();
         assert_eq!((reset.session_id, reset.kind), (None, Kind::LimitReset));
+    }
+
+    #[test]
+    fn keeps_where_a_github_entry_opens() {
+        let connection = db::in_memory();
+        let new: New = serde_json::from_value(serde_json::json!({
+            "sessionId": null, "kind": "github", "title": "Checks failed on #112", "body": "b",
+            "read": false, "target": "{\"repo\":\"a/b\",\"number\":112,\"tab\":\"checks\"}"
+        }))
+        .unwrap();
+        add(&connection, new, 1_000).unwrap();
+        let [saved] = &list(&connection, 2_000).unwrap()[..] else {
+            panic!("expected one notification");
+        };
+        assert_eq!(saved.kind, Kind::Github);
+        assert_eq!(
+            saved.target.as_deref(),
+            Some(r#"{"repo":"a/b","number":112,"tab":"checks"}"#)
+        );
     }
 }

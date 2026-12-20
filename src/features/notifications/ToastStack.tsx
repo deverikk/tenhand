@@ -12,11 +12,14 @@ function Toast(props: ToastProps) {
   const finished = () => props.toast.kind === "finished";
   const failed = () => props.toast.kind === "failed";
   const address = () => props.toast.kind === "address";
-  const timed = () => finished() || address();
+  const github = () => props.toast.kind === "github";
+  const timed = () => finished() || address() || (github() && !props.toast.urgent);
   return (
     <div class="toast" classList={{ needs: props.toast.kind === "permission" }}>
       <span class="toast-icon" aria-hidden="true">
-        <Switch fallback={<span classList={{ "toast-dot": true, failed: failed() }} />}>
+        <Switch
+          fallback={<span classList={{ "toast-dot": true, failed: failed() || (github() && props.toast.urgent) }} />}
+        >
           <Match when={finished()}>
             <svg viewBox="0 0 16 16">
               <path d="M3 8.5l3 3 7-7" />

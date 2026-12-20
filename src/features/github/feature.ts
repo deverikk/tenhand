@@ -1,4 +1,7 @@
-import { activePage, type Feature } from "../../core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { createEffect, createRoot, on } from "solid-js";
+import { activePage, toDisposable, type Feature } from "../../core";
+import { currentProject } from "../session";
 import { AccountSection } from "./AccountSection";
 import { PersonIcon, PullIcon } from "./icons";
 import { PullPage } from "./PullPage";
@@ -6,6 +9,13 @@ import { pullStore } from "./pullStore";
 import { needsYou } from "./pulls";
 import { PullSidebar } from "./PullSidebar";
 import { takeReplies } from "./threadReplies";
+import type { GithubNotification, PullTarget } from "./githubEvents";
+
+declare module "../../core/events" {
+  interface EventMap {
+    "github.notify": GithubNotification;
+  }
+}
 
 export const githubFeature: Feature = {
   id: "github",
@@ -45,6 +55,40 @@ export const githubFeature: Feature = {
       },
     });
     ctx.registerPage({ id: "github", title: "GitHub", component: PullPage, sidebar: PullSidebar });
+
+    const openPull = async (target: PullTarget) => {
+      if (target.repo !== pullStore.repo()) {
+        await openUrl(`https://github.com/${target.repo}/pull/${target.number}`);
+        return;
+      }
+      if (!shown()) toggle();
+      pullStore.select(target.number);
+      pullStore.want({ number: target.number, tab: target.tab });
+    };
+    ctx.registerCommand({
+      id: "github.openPull",
+      title: "Open a pull request",
+      category: "GitHub",
+      run: (target: PullTarget) =>
+        void openPull(target).catch((error) => console.error("[github] could not open the pull request", error)),
+    });
+
+    createRoot((dispose) => {
+      ctx.track(toDisposable(dispose));
+      createEffect(on(currentProject.folder, (folder) => void pullStore.open(folder)));
+    });
+    ctx.track(toDisposable(pullStore.keepChecking()));
+    ctx.track(
+      toDisposable(
+        pullStore.onNotices((notices) => {
+          for (const notice of notices) {
+            const viewing = shown() && pullStore.selected() === notice.target.number && document.hasFocus();
+            if (viewing) pullStore.setBanner(notice);
+            ctx.events.emit("github.notify", { ...notice, viewing });
+          }
+        }),
+      ),
+    );
     ctx.registerActivityBarItem({
       id: "github",
       title: "GitHub",

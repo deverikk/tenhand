@@ -4,6 +4,7 @@ import { createRoot } from "solid-js";
 import { executeCommand, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
 import type { RespondPermission } from "../session/feature";
+import { decodeTarget, encodeTarget, type GithubNotification } from "../github/githubEvents";
 import { createInAppToasts, type InAppToast } from "./inApp";
 import { Bell, BellIcon } from "./InboxPanel";
 import { createInbox, type Entry, type NewEntry } from "./inbox";
@@ -56,7 +57,7 @@ export const notificationsFeature: Feature = {
     async function toast(
       where: ToastPlace,
       sessionId: string,
-      kind: Exclude<InAppToast["kind"], "address">,
+      kind: Exclude<InAppToast["kind"], "address" | "github">,
       text: ToastText & { approvable?: boolean },
       requestId?: string,
     ) {
@@ -95,6 +96,35 @@ export const notificationsFeature: Feature = {
       await toast(place, sessionId, "failed", text);
     }
 
+    const openTarget = (raw: string) => {
+      const target = decodeTarget(raw);
+      if (target) return executeCommand("github.openPull", target);
+    };
+
+    const URGENT_GITHUB = new Set<GithubNotification["kind"]>(["checksFailed", "conflict"]);
+    async function github(notice: GithubNotification) {
+      const preference = preferences.value().github[notice.kind];
+      if (preference.mode === "off") return;
+      const target = encodeTarget(notice.target);
+      await inbox.add({
+        sessionId: null,
+        kind: "github",
+        title: notice.title,
+        body: notice.body,
+        read: notice.viewing,
+        target,
+      });
+      if (preference.mode === "silent" || notice.viewing) return;
+      const text = { title: notice.title, body: notice.body, urgent: URGENT_GITHUB.has(notice.kind) };
+      if (document.hasFocus()) {
+        inApp.add({ ...text, sessionId: "", kind: "github", target });
+        if (preference.sound) await invoke("play_sound");
+      } else {
+        await invoke("show_toast", { toast: { ...text, target, sound: preference.sound } });
+      }
+    }
+    ctx.track(ctx.events.on("github.notify", ({ payload }) => report(github(payload))));
+
     report(inbox.load());
 
     ctx.registerOverlay({
@@ -103,6 +133,10 @@ export const notificationsFeature: Feature = {
         ToastStack({
           toasts: inApp,
           onOpen(toast) {
+            if (toast.target) {
+              inApp.dismiss(toast.id);
+              return openTarget(toast.target);
+            }
             if (toast.kind !== "address" || !toast.url) return open(toast.sessionId);
             inApp.dismiss(toast.id);
             void executeCommand("terminal.openPreview", { url: toast.url }).catch((error) =>
@@ -119,6 +153,7 @@ export const notificationsFeature: Feature = {
           inbox,
           actions: {
             open: (sessionId) => void open(sessionId),
+            openTarget: (target) => void report(Promise.resolve(openTarget(target))),
             settings: () =>
               void executeCommand("settings.open", { section: "notifications" }).catch((error) =>
                 console.error("[notifications] could not open settings", error),
@@ -141,12 +176,29 @@ export const notificationsFeature: Feature = {
       description: "Toast: a Windows toast when Tenhand isn’t in front, a small in-app one when it is.",
       icon: BellIcon,
       order: 60,
-      keywords: ["toast", "sound", "alert", "permission", "approve", "finished", "failed", "in app"],
+      keywords: [
+        "toast",
+        "sound",
+        "alert",
+        "permission",
+        "approve",
+        "finished",
+        "failed",
+        "in app",
+        "github",
+        "checks",
+        "review",
+        "comment",
+        "merge",
+        "conflict",
+      ],
       component: NotificationsSection,
     });
 
     const opened = listen<string>("notifications://open", ({ payload: sessionId }) => open(sessionId));
     ctx.track(toDisposable(() => void opened.then((stop) => stop())));
+    const targeted = listen<string>("notifications://target", ({ payload }) => openTarget(payload));
+    ctx.track(toDisposable(() => void targeted.then((stop) => stop())));
 
     ctx.track(
       ctx.events.on("plan.limit", ({ payload: notice }) =>
