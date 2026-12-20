@@ -107,3 +107,11 @@ export function QueuedIcon() {
     </Icon>
   );
 }
+
+export function ChevronIcon() {
+  return (
+    <Icon>
+      <path d="m4.5 6.5 3.5 3.5 3.5-3.5" stroke-width="1.8" />
+    </Icon>
+  );
+}

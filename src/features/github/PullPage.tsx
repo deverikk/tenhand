@@ -4,12 +4,12 @@ import { createEffect, createResource, createSignal, Match, onCleanup, Show, Swi
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { Markdown } from "../session/Markdown";
-import { isWatching, overall, tally, type PullChecks as Checks } from "./checks";
-import { ExternalIcon, PullIcon } from "./icons";
+import { failedRuns, isWatching, overall, tally, type PullChecks as Checks } from "./checks";
+import { ExternalIcon, PullIcon, RefreshIcon } from "./icons";
 import { CheckIcon, PullChecks } from "./PullChecks";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
-import { explain, mergeLine, stateOf, type PullDetail } from "./pulls";
+import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
@@ -40,6 +40,26 @@ export function PullPage() {
     async (key) => ({ number: key.number, checks: await invoke<Checks>("github_pull_checks", key) }),
   );
   const shownChecks = () => (checks.latest?.number === pullStore.selected() ? checks.latest.checks : undefined);
+  const [rerunning, setRerunning] = createSignal(false);
+  const [rerunError, setRerunError] = createSignal<string>();
+  const rerunFailed = async (runs: number[]) => {
+    setRerunning(true);
+    setRerunError(undefined);
+    try {
+      await invoke("github_rerun_failed", { repo: pullStore.repo(), runs });
+      await refetchChecks();
+    } catch (error) {
+      const refused = (error as ListError | undefined)?.kind === "noAccess";
+      setRerunError(refused ? "Your account can't re-run jobs in this repository." : explain(error));
+    } finally {
+      setRerunning(false);
+    }
+  };
+  createEffect(() => {
+    pullStore.selected();
+    setRerunError(undefined);
+  });
+
   const watching = () => {
     const current = shownChecks();
     return Boolean(current && isWatching(current));
@@ -129,6 +149,27 @@ export function PullPage() {
                   )}
                 </Show>
               </button>
+              <Show when={tab() === "checks" && shownChecks() && failedRuns(shownChecks()!).length}>
+                <span class="pr-tabs-gap" />
+                <span class="pr-tabs-tools">
+                  <Show when={rerunError()}>
+                    {(message) => (
+                      <span class="pr-rerun-error" role="alert" data-tip={message()} data-tip-cut>
+                        {message()}
+                      </span>
+                    )}
+                  </Show>
+                  <button
+                    type="button"
+                    class="pr-button sunk"
+                    disabled={rerunning()}
+                    onClick={() => void rerunFailed(failedRuns(shownChecks()!))}
+                  >
+                    <RefreshIcon />
+                    {rerunning() ? "Re-running…" : "Re-run failed"}
+                  </button>
+                </span>
+              </Show>
             </nav>
             <div class="pr-tab-body">
               <Switch>

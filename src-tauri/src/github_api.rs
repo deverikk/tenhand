@@ -80,6 +80,18 @@ pub fn get_raw(path: &str, limit: usize) -> Result<Option<Vec<u8>>, ApiError> {
     Ok(Some(bytes))
 }
 
+/// A REST call that changes something and answers with no body worth reading.
+pub fn post(path: &str) -> Result<(), ApiError> {
+    agent()
+        .post(&format!("https://api.github.com/{path}"))
+        .header("Authorization", &bearer()?)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "Tenhand")
+        .send_empty()
+        .map_err(reason)?;
+    Ok(())
+}
+
 pub fn graphql(query: &str, variables: Value) -> Result<Value, ApiError> {
     agent()
         .post("https://api.github.com/graphql")

@@ -11,7 +11,7 @@ query($owner: String!, $name: String!, $number: Int!) {
         oid
         checkSuites(first: 50) { nodes {
           app { name slug }
-          workflowRun { event workflow { name } }
+          workflowRun { databaseId event workflow { name } }
           checkRuns(first: 100) { nodes {
             databaseId name status conclusion startedAt completedAt detailsUrl
             isRequired(pullRequestNumber: $number)
@@ -44,6 +44,8 @@ pub struct Job {
 #[serde(rename_all = "camelCase")]
 pub struct Workflow {
     pub name: String,
+    /// The Actions run, which is what GitHub re-runs.
+    pub run_id: Option<u64>,
     pub event: Option<String>,
     pub jobs: Vec<Job>,
 }
@@ -140,6 +142,7 @@ fn workflow_of(suite: &Value) -> Option<Workflow> {
         .unwrap_or_else(|| "Checks".to_string());
     Some(Workflow {
         name,
+        run_id: suite["workflowRun"]["databaseId"].as_u64(),
         event: text(&suite["workflowRun"]["event"]),
         jobs,
     })
@@ -163,6 +166,7 @@ fn statuses_of(contexts: &Value) -> Option<Workflow> {
         .collect();
     Some(Workflow {
         name: "Statuses".to_string(),
+        run_id: None,
         event: None,
         jobs,
     })
@@ -233,6 +237,179 @@ fn job(repo: &str, id: u64) -> Result<JobDetail, ApiError> {
     Ok(detail_of(&job, notes))
 }
 
+const LOG_LIMIT: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogLine {
+    pub text: String,
+    /// "err", "group", "dim" or "" for a plain line.
+    pub kind: &'static str,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobLog {
+    /// One list of lines per step, in the job's step order.
+    pub steps: Vec<Vec<LogLine>>,
+    /// The log was longer than we read.
+    pub cut: bool,
+}
+
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.next() == Some('[') {
+                for code in chars.by_ref() {
+                    if ('@'..='~').contains(&code) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Splits off the timestamp GitHub puts before every log line, cut to whole seconds.
+fn split_stamp(line: &str) -> (Option<&str>, &str) {
+    match line.split_once(' ') {
+        Some((stamp, rest))
+            if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.as_bytes()[10] == b'T' =>
+        {
+            (stamp.get(..19), rest)
+        }
+        _ => (None, line),
+    }
+}
+
+fn line_of(text: &str) -> Option<LogLine> {
+    let line = |text: &str, kind| {
+        Some(LogLine {
+            text: text.to_string(),
+            kind,
+        })
+    };
+    if let Some((tag, body)) = text
+        .strip_prefix("##[")
+        .and_then(|rest| rest.split_once(']'))
+    {
+        return match tag {
+            "endgroup" => None,
+            "group" | "command" | "warning" => line(body, "group"),
+            "error" => line(body, "err"),
+            "debug" => line(body, "dim"),
+            _ => line(body, ""),
+        };
+    }
+    let start = text.trim_start();
+    let failed = ["×", "✗", "FAIL ", "Error:", "error:", "error["]
+        .iter()
+        .any(|mark| start.starts_with(mark))
+        || start.contains("AssertionError");
+    let kind = if failed {
+        "err"
+    } else if start.starts_with('✓') {
+        "dim"
+    } else {
+        ""
+    };
+    line(text, kind)
+}
+
+/// The runner's own first line for steps that have no group named after them.
+fn opens_step(line: &str, name: &str) -> bool {
+    match line {
+        "Post job cleanup." => name.starts_with("Post "),
+        "Cleaning up orphan processes" => name == "Complete job",
+        _ => false,
+    }
+}
+
+pub struct StepStart {
+    pub name: String,
+    /// Whole seconds, as GitHub reports them; None for a step that never ran.
+    pub started_at: Option<String>,
+}
+
+/// A step begins at the group named after it, or at the runner's marker. Step times are only
+/// whole seconds, so a timestamp moves a line on only once a full second has passed.
+fn log_of(text: &str, steps: &[StepStart]) -> Vec<Vec<LogLine>> {
+    let mut lines: Vec<Vec<LogLine>> = (0..steps.len().max(1)).map(|_| Vec::new()).collect();
+    let mut at = 0;
+    for raw in text.trim_start_matches('\u{feff}').lines() {
+        let (stamp, body) = split_stamp(raw);
+        let body = strip_ansi(body);
+        let group = body.strip_prefix("##[group]");
+        let named = (at + 1..steps.len()).find(|&next| {
+            group == Some(steps[next].name.as_str()) || opens_step(&body, &steps[next].name)
+        });
+        if let Some(next) = named {
+            at = next;
+        } else if let Some(stamp) = stamp {
+            while let Some(next) =
+                (at + 1..steps.len()).find(|&next| steps[next].started_at.is_some())
+            {
+                let start = steps[next].started_at.as_deref().unwrap_or_default();
+                if start.get(..19).unwrap_or(start) >= stamp {
+                    break;
+                }
+                at = next;
+            }
+        }
+        lines[at].extend(line_of(&body));
+    }
+    lines
+}
+
+fn job_log(repo: &str, id: u64) -> Result<Option<JobLog>, ApiError> {
+    let job = github_api::get(&format!("repos/{repo}/actions/jobs/{id}"))?;
+    let steps: Vec<StepStart> = job["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|step| StepStart {
+            name: step["name"].as_str().unwrap_or("").to_string(),
+            started_at: (step["conclusion"] != "skipped")
+                .then(|| text(&step["started_at"]))
+                .flatten(),
+        })
+        .collect();
+    let Some(bytes) =
+        github_api::get_raw(&format!("repos/{repo}/actions/jobs/{id}/logs"), LOG_LIMIT)?
+    else {
+        return Ok(None);
+    };
+    let cut = bytes.len() > LOG_LIMIT;
+    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(LOG_LIMIT)]);
+    Ok(Some(JobLog {
+        steps: log_of(&text, &steps),
+        cut,
+    }))
+}
+
+#[tauri::command]
+pub async fn github_job_log(repo: String, id: u64) -> Result<Option<JobLog>, ApiError> {
+    github_api::blocking(move || job_log(&repo, id)).await
+}
+
+#[tauri::command]
+pub async fn github_rerun_failed(repo: String, runs: Vec<u64>) -> Result<(), ApiError> {
+    github_api::blocking(move || {
+        for run in runs {
+            github_api::post(&format!(
+                "repos/{repo}/actions/runs/{run}/rerun-failed-jobs"
+            ))?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn github_pull_checks(repo: String, number: u64) -> Result<PullChecks, ApiError> {
     github_api::blocking(move || fetch(&repo, number)).await
@@ -266,7 +443,7 @@ mod tests {
             "checkSuites": { "nodes": [
                 {
                     "app": { "name": "GitHub Actions", "slug": "github-actions" },
-                    "workflowRun": { "event": "push", "workflow": { "name": "CI" } },
+                    "workflowRun": { "databaseId": 41, "event": "push", "workflow": { "name": "CI" } },
                     "checkRuns": { "nodes": [
                         { "databaseId": 7, "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS",
                           "startedAt": "2026-12-20T10:00:00Z", "completedAt": "2026-12-20T10:00:38Z",
@@ -291,7 +468,8 @@ mod tests {
         let names: Vec<_> = checks.workflows.iter().map(|w| w.name.as_str()).collect();
         assert_eq!(names, ["CI", "Vercel", "Statuses"]);
         let ci = &checks.workflows[0];
-        assert_eq!(ci.event.as_deref(), Some("push"));
+        assert_eq!((ci.event.as_deref(), ci.run_id), (Some("push"), Some(41)));
+        assert_eq!(checks.workflows[1].run_id, None);
         assert_eq!(
             ci.jobs[0],
             Job {
@@ -346,5 +524,104 @@ mod tests {
             ("passed", "running")
         );
         assert_eq!(detail.notes, ["Not started"]);
+    }
+
+    #[test]
+    fn strips_colour_codes() {
+        assert_eq!(
+            strip_ansi("\u{1b}[31m× failed\u{1b}[0m done"),
+            "× failed done"
+        );
+    }
+
+    #[test]
+    fn styles_markers_and_results() {
+        let kind = |text: &str| line_of(text).map(|line| (line.text, line.kind));
+        assert_eq!(
+            kind("##[group]Run npm test"),
+            Some(("Run npm test".into(), "group"))
+        );
+        assert_eq!(
+            kind("##[error]Process completed with exit code 1."),
+            Some(("Process completed with exit code 1.".into(), "err"))
+        );
+        assert_eq!(kind("##[endgroup]"), None);
+        assert_eq!(
+            kind("   × folds accents"),
+            Some(("   × folds accents".into(), "err"))
+        );
+        assert_eq!(
+            kind(" ✓ index.test.ts (9 tests)"),
+            Some((" ✓ index.test.ts (9 tests)".into(), "dim"))
+        );
+        assert_eq!(kind("plain"), Some(("plain".into(), "")));
+    }
+
+    fn step(name: &str, started_at: Option<&str>) -> StepStart {
+        StepStart {
+            name: name.to_string(),
+            started_at: started_at.map(str::to_string),
+        }
+    }
+
+    fn texts(steps: &[Vec<LogLine>], n: usize) -> Vec<&str> {
+        steps[n].iter().map(|line| line.text.as_str()).collect()
+    }
+
+    #[test]
+    fn splits_at_the_groups_named_after_steps() {
+        let log = "\u{feff}2026-12-20T10:00:00.1000000Z Current runner version\n\
+                   2026-12-20T10:00:04.2000000Z still setting up\n\
+                   2026-12-20T10:00:04.5000000Z ##[group]Run npm test\n\
+                   continued line\n\
+                   2026-12-20T10:00:06.1000000Z  ✓ index.test.ts\n\
+                   2026-12-20T10:00:06.2000000Z ##[error]exit code 1\n\
+                   2026-12-20T10:00:06.3000000Z Post job cleanup.\n\
+                   2026-12-20T10:00:06.4000000Z Cleaning up orphan processes\n";
+        let steps = [
+            step("Set up job", Some("2026-12-20T10:00:00Z")),
+            step("Lint", None),
+            step("Run npm test", Some("2026-12-20T10:00:04Z")),
+            step("Post Run actions/checkout@v7", Some("2026-12-20T10:00:06Z")),
+            step("Complete job", Some("2026-12-20T10:00:06Z")),
+        ];
+        let lines = log_of(log, &steps);
+        assert_eq!(
+            texts(&lines, 0),
+            ["Current runner version", "still setting up"]
+        );
+        assert!(texts(&lines, 1).is_empty());
+        assert_eq!(
+            texts(&lines, 2),
+            [
+                "Run npm test",
+                "continued line",
+                " ✓ index.test.ts",
+                "exit code 1"
+            ]
+        );
+        assert_eq!((lines[2][2].kind, lines[2][3].kind), ("dim", "err"));
+        assert_eq!(texts(&lines, 3), ["Post job cleanup."]);
+        assert_eq!(texts(&lines, 4), ["Cleaning up orphan processes"]);
+    }
+
+    #[test]
+    fn moves_on_by_time_once_a_second_has_passed() {
+        let log = "2026-12-20T10:00:04.9000000Z last of setup\n\
+                   2026-12-20T10:00:05.1000000Z npm notice\n";
+        let steps = [
+            step("Set up job", Some("2026-12-20T10:00:00Z")),
+            step("Install dependencies", Some("2026-12-20T10:00:04Z")),
+        ];
+        let lines = log_of(log, &steps);
+        assert_eq!(texts(&lines, 0), ["last of setup"]);
+        assert_eq!(texts(&lines, 1), ["npm notice"]);
+    }
+
+    #[test]
+    fn a_job_without_steps_keeps_its_log() {
+        let steps = log_of("2026-12-20T10:00:00.0000000Z hello\n", &[]);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0][0].text, "hello");
     }
 }
