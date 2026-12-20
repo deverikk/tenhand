@@ -84,7 +84,6 @@ export function installTooltips() {
   };
 
   addEventListener("pointerover", (e) => {
-    if (tip.contains(e.target as Node)) return clearTimeout(timer);
     const el = tipTarget(e.target);
     if (el === target) return;
     if (target) hide();
@@ -94,7 +93,7 @@ export function installTooltips() {
 
   addEventListener("pointerout", (e) => {
     const into = e.relatedTarget as Node | null;
-    if (into && (tip.contains(into) || target?.contains(into))) return;
+    if (into && target?.contains(into)) return;
     if (tipTarget(e.target)) hide();
   });
 

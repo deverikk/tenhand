@@ -1,4 +1,5 @@
 import { timeAgo } from "../session/history";
+import type { ChangedFile } from "../session/review";
 
 export interface Checks {
   passed: number;
@@ -23,6 +24,42 @@ export interface Pull {
   approvedBy: string[];
   unresolvedThreads: number;
   checks: Checks | null;
+}
+
+export interface PullDetail {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  draft: boolean;
+  merged: boolean;
+  closed: boolean;
+  author: string | null;
+  head: string;
+  base: string;
+  headSha: string;
+  mergeBase: string;
+  additions: number;
+  deletions: number;
+  commits: number;
+  files: ChangedFile[];
+}
+
+export type PullState = "open" | "draft" | "merged" | "closed";
+
+export function stateOf(pull: { merged: boolean; draft: boolean; closed?: boolean }): PullState {
+  if (pull.merged) return "merged";
+  if (pull.closed) return "closed";
+  return pull.draft ? "draft" : "open";
+}
+
+/** "You want to merge 3 commits", as GitHub words it. */
+export function mergeLine(pull: PullDetail, viewer: string | undefined) {
+  const you = pull.author !== null && pull.author === viewer;
+  const who = you ? "You" : (pull.author ?? "Someone");
+  const commits = plural(pull.commits, "commit");
+  if (pull.merged) return `${who} merged ${commits}`;
+  return `${who} ${you ? "want" : "wants"} to merge ${commits}`;
 }
 
 export interface PullList {
@@ -129,4 +166,12 @@ export function freshness(checkedAt: number, now: number) {
   const seconds = Math.max(0, Math.round((now - checkedAt) / 1000));
   if (seconds < 60) return `Updated ${seconds} s ago`;
   return `Updated ${lower(timeAgo(checkedAt, now))}`;
+}
+
+const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+export function footerText(checkedAt: number | undefined, loading: boolean, offline: boolean, now: number) {
+  if (checkedAt === undefined) return loading ? "Checking GitHub…" : "";
+  if (offline) return `Offline · showing what we saw at ${clock(checkedAt)}`;
+  return freshness(checkedAt, now);
 }

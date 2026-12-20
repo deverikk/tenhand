@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::worktree::{compared_to, git, git_bytes};
 
-const MAX_TEXT: usize = 1024 * 1024;
+pub const MAX_TEXT: usize = 1024 * 1024;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -174,7 +174,7 @@ fn parse_numstat(output: &str) -> HashMap<String, (Option<u32>, Option<u32>)> {
     counts
 }
 
-fn is_binary(bytes: &[u8]) -> bool {
+pub fn is_binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(8000)].contains(&0)
 }
 

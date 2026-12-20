@@ -65,6 +65,12 @@ import "./ReviewPage.css";
 
 const settings = storedSettings("tenhand.review", parseReviewSettings);
 
+/** Side by side when there is room and the user chose it, otherwise one column. */
+export function createDiffLayout(element: () => HTMLElement | undefined) {
+  const narrow = createNarrow(element);
+  return (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
+}
+
 function createNarrow(element: () => HTMLElement | undefined) {
   const [narrow, setNarrow] = createSignal(false);
   onMount(() => {
@@ -122,7 +128,7 @@ function placeOf(opened: OpenedSession): Place {
     : { path: opened.cwd, base: null, branch: null };
 }
 
-function Counts(props: { file: ChangedFile }) {
+export function Counts(props: { file: ChangedFile }) {
   return (
     <Show when={!isBinary(props.file)} fallback={<span class="review-muted">{binaryLabel(props.file)}</span>}>
       <Show when={props.file.added}>
@@ -135,7 +141,7 @@ function Counts(props: { file: ChangedFile }) {
   );
 }
 
-function ViewedBox(props: { on: boolean; label: string; onChange(on: boolean): void }) {
+export function ViewedBox(props: { on: boolean; label: string; onChange(on: boolean): void }) {
   return (
     <button
       type="button"
@@ -665,8 +671,15 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               {(file) => (
                 <FileDiffPane
                   file={file}
-                  place={place()!}
-                  commit={changes.latest!.commit}
+                  load={(shown) =>
+                    executeCommand<FileVersions>("project.fileVersions", {
+                      path: place()!.path,
+                      commit: changes.latest!.commit,
+                      file: shown.path,
+                      oldFile: shown.oldPath,
+                      status: shown.status,
+                    })
+                  }
                   layout={layout()}
                   beforeLabel={changes.latest!.base ?? "Last commit"}
                   afterLabel={changes.latest!.branch ?? "This folder"}
@@ -740,10 +753,9 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   );
 }
 
-function FileDiffPane(props: {
+export function FileDiffPane(props: {
   file: ChangedFile;
-  place: Place;
-  commit: string;
+  load(file: ChangedFile): Promise<FileVersions>;
   layout: DiffLayout;
   beforeLabel: string;
   afterLabel: string;
@@ -756,15 +768,8 @@ function FileDiffPane(props: {
   const [showGenerated, setShowGenerated] = createSignal(false);
   const wanted = () => !isGenerated(props.file) || showGenerated();
   const [versions, { refetch }] = createResource(
-    () => wanted() && !isBinary(props.file) && { ...props.file, commit: props.commit },
-    (file) =>
-      executeCommand<FileVersions>("project.fileVersions", {
-        path: props.place.path,
-        commit: file.commit,
-        file: file.path,
-        oldFile: file.oldPath,
-        status: file.status,
-      }),
+    () => wanted() && !isBinary(props.file) && props.file,
+    (file) => props.load(file),
   );
   const [showHeld, setShowHeld] = createSignal(false);
   const text = () => {

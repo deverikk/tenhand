@@ -10,7 +10,7 @@ export const pullStore = createRoot(() => {
   const [list, setList] = createSignal<PullList>();
   const [error, setError] = createSignal<ListError | null>(null);
   const [checkedAt, setCheckedAt] = createSignal<number>();
-  const [loading, setLoading] = createSignal(false);
+  const [inFlight, setInFlight] = createSignal(0);
   const [filter, setFilter] = createSignal<Filter>("yours");
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<number | null>(null);
@@ -21,7 +21,7 @@ export const pullStore = createRoot(() => {
     const slug = repo();
     if (!slug) return;
     const ask = ++asked;
-    setLoading(true);
+    setInFlight((count) => count + 1);
     try {
       const fetched = await invoke<PullList>("github_pull_requests", { repo: slug });
       if (ask !== asked) return;
@@ -36,7 +36,7 @@ export const pullStore = createRoot(() => {
           : { kind: "failed", message: String(reason) },
       );
     } finally {
-      if (ask === asked) setLoading(false);
+      setInFlight((count) => count - 1);
     }
   }
 
@@ -59,7 +59,7 @@ export const pullStore = createRoot(() => {
     list,
     error,
     checkedAt,
-    loading,
+    loading: () => inFlight() > 0,
     filter,
     setFilter,
     query,
