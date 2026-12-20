@@ -76,12 +76,20 @@ export function MergeBox(props: {
   openThreads: number;
   onSendThreads(): Promise<void>;
   onShowThreads(): void;
+  reviewed?: number;
 }) {
   const [merge, { refetch }] = createResource(
     () => ({ repo: props.repo, number: props.pull.number }),
     (key) => invoke<MergeState>("github_merge_state", key),
   );
   const shown = () => (merge.latest && merge.latest.id && !merge.error ? merge.latest : undefined);
+  createEffect(
+    on(
+      () => props.reviewed,
+      () => void refetch(),
+      { defer: true },
+    ),
+  );
   const box = () => {
     const current = shown();
     return current ? boxOf(current, props.checks, props.openThreads) : null;

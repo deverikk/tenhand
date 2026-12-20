@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { Thread } from "../session/comments";
+import type { CommentTarget, Thread } from "../session/comments";
+import { CommentCard, CommentComposer, type CommentActions } from "../session/ReviewComments";
 import { CommentIcon, Counts, createDiffLayout, FileDiffPane, ViewedBox } from "../session/ReviewPage";
 import {
   fileKey,
@@ -15,6 +16,7 @@ import {
   type FileVersions,
 } from "../session/review";
 import { SearchIcon } from "./icons";
+import { addPending, asReviewComment, editPending, pendingComments, removePending } from "./pendingReview";
 import type { PullDetail } from "./pulls";
 import { ReviewThreadCard } from "./ReviewThreadCard";
 import { draftReply, setDraftReply } from "./threadReplies";
@@ -29,6 +31,7 @@ export function PullFiles(props: {
   onReply(thread: ReviewThread, body: string): Promise<void>;
   onResolve(thread: ReviewThread, resolved: boolean): Promise<void>;
   onSend(threads: ReviewThread[]): Promise<void>;
+  canComment: boolean;
 }) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
@@ -109,8 +112,41 @@ export function PullFiles(props: {
       else next.delete(id);
       return next;
     });
+  const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
+  const pending = () => pendingComments(props.repo, props.pull.number);
+  const pendingActions: CommentActions = {
+    async add(target, body) {
+      const file = draft()?.file;
+      if (!file) return;
+      addPending(props.repo, props.pull.number, file, target, body);
+      setDraft(null);
+    },
+    async edit(comment, body) {
+      editPending(props.repo, props.pull.number, comment.id, body);
+    },
+    async remove(comment) {
+      removePending(props.repo, props.pull.number, comment.id);
+    },
+    cancelDraft: () => setDraft(null),
+  };
+  const threadsFor = (path: string): Thread[] => [
+    ...placedThreads(allThreads(), path),
+    ...pending()
+      .filter((comment) => comment.path === path)
+      .map((comment): Thread => ({ kind: "comment", comment: asReviewComment(comment) })),
+    ...(draft()?.file === path ? [{ kind: "draft", target: draft()! } satisfies Thread] : []),
+  ];
   const showThread = (thread: Thread) => {
-    if (thread.kind !== "external") return null;
+    if (thread.kind === "comment") return <CommentCard comment={thread.comment} actions={pendingActions} />;
+    if (thread.kind === "draft")
+      return (
+        <CommentComposer
+          action="Add comment"
+          hint="Goes out with your review · Ctrl+Enter adds it · Esc cancels"
+          onSave={(body) => pendingActions.add(thread.target, body)}
+          onCancel={pendingActions.cancelDraft}
+        />
+      );
     const found = allThreads().find((candidate) => candidate.id === thread.key);
     return found ? (
       <ReviewThreadCard
@@ -182,9 +218,11 @@ export function PullFiles(props: {
             afterLabel={props.pull.head}
             viewed={isViewed(file)}
             onViewed={(on) => markViewed(file, on)}
-            threads={placedThreads(allThreads(), file.path)}
+            threads={threadsFor(file.path)}
             showThread={showThread}
-            onComment={() => {}}
+            onComment={(target) => {
+              if (props.canComment) setDraft({ ...target, file: file.path });
+            }}
           />
         )}
       </Show>

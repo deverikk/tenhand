@@ -11,6 +11,7 @@ import { CheckIcon, PullChecks } from "./PullChecks";
 import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
+import { ReviewDialog } from "./ReviewDialog";
 import { sendThreads } from "./fixWithClaude";
 import type { ReviewThread, Threads } from "./threads";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
@@ -124,13 +125,26 @@ export function PullPage() {
       setRerunning(false);
     }
   };
+  const [reviewing, setReviewing] = createSignal(false);
+  const [reviewed, setReviewed] = createSignal(0);
   createEffect(() => {
     pullStore.selected();
     setRerunError(undefined);
     setSendError(undefined);
     setFocusFile(null);
+    setReviewing(false);
   });
 
+  const canReview = () => {
+    const full = shown();
+    const viewer = pullStore.list()?.viewer;
+    return Boolean(full && viewer && !full.merged && !full.closed && full.author !== viewer);
+  };
+  const afterReview = async () => {
+    setReviewing(false);
+    setReviewed((count) => count + 1);
+    await Promise.all([refetchThreads(), pullStore.refresh()]);
+  };
   const afterMerge = async () => {
     await Promise.all([refetch(), pullStore.refresh()]);
   };
@@ -166,6 +180,30 @@ export function PullPage() {
                     <span class="pr-pulse" />
                     Watching every 10 s while checks run
                   </span>
+                </Show>
+                <Show when={canReview() && shown()}>
+                  {(full) => (
+                    <span class="rw-anchor">
+                      <button
+                        type="button"
+                        class="pr-button"
+                        aria-expanded={reviewing()}
+                        onClick={() => setReviewing(!reviewing())}
+                      >
+                        Review changes
+                      </button>
+                      <Show when={reviewing()}>
+                        <ReviewDialog
+                          repo={pullStore.repo()!}
+                          number={full().number}
+                          author={full().author}
+                          commit={full().headSha}
+                          onClose={() => setReviewing(false)}
+                          onSubmitted={() => void afterReview()}
+                        />
+                      </Show>
+                    </span>
+                  )}
                 </Show>
                 <button
                   type="button"
@@ -318,6 +356,7 @@ export function PullPage() {
                                 onMerged={() => void afterMerge()}
                                 onUpdated={() => void afterMerge()}
                                 openThreads={openThreads()}
+                                reviewed={reviewed()}
                                 onSendThreads={() => sendToClaude(openList())}
                                 onShowThreads={() => setTab("files")}
                               />
@@ -334,6 +373,7 @@ export function PullPage() {
                         onReply={replyTo}
                         onResolve={resolveThread}
                         onSend={sendToClaude}
+                        canComment={canReview()}
                       />
                     </Show>
                   )}

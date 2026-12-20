@@ -71,6 +71,7 @@ pub fn run() {
             github_threads::github_review_threads,
             github_threads::github_reply_thread,
             github_threads::github_resolve_thread,
+            github_threads::github_submit_review,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,
