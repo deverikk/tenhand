@@ -69,6 +69,7 @@ export function mergeLine(pull: PullDetail, viewer: string | undefined) {
 export interface PullList {
   viewer: string;
   pulls: Pull[];
+  openIssues: number;
 }
 
 export type ListError =

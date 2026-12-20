@@ -4,7 +4,8 @@ import { activePage, toDisposable, type Feature } from "../../core";
 import { currentProject } from "../session";
 import { AccountSection } from "./AccountSection";
 import { PersonIcon, PullIcon } from "./icons";
-import { PullPage } from "./PullPage";
+import { GithubPage } from "./GithubPage";
+import { issueStore } from "./issueStore";
 import { pullStore } from "./pullStore";
 import { needsYou } from "./pulls";
 import { PullSidebar } from "./PullSidebar";
@@ -54,7 +55,7 @@ export const githubFeature: Feature = {
         if (!shown()) toggle();
       },
     });
-    ctx.registerPage({ id: "github", title: "GitHub", component: PullPage, sidebar: PullSidebar });
+    ctx.registerPage({ id: "github", title: "GitHub", component: GithubPage, sidebar: PullSidebar });
 
     const openPull = async (target: PullTarget) => {
       if (target.repo !== pullStore.repo()) {
@@ -62,6 +63,7 @@ export const githubFeature: Feature = {
         return;
       }
       if (!shown()) toggle();
+      issueStore.setView("pulls");
       pullStore.select(target.number);
       pullStore.want({ number: target.number, tab: target.tab });
     };

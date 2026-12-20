@@ -57,6 +57,7 @@ describe("needsYou", () => {
 describe("groupPulls", () => {
   const list: PullList = {
     viewer: "me",
+    openIssues: 0,
     pulls: [
       pull({ number: 112, title: "Search sessions", checks: checks(6, 1, 0) }),
       pull({ number: 114, title: "Keep scrollback", checks: checks(4, 0, 3) }),

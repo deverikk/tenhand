@@ -9,6 +9,7 @@ query($owner: String!, $name: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     open: pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Pull } }
+    openIssues: issues(states: OPEN) { totalCount }
     merged: pullRequests(states: MERGED, first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Pull } }
   }
 }
@@ -59,6 +60,7 @@ pub struct PullRequest {
 pub struct PullList {
     pub viewer: String,
     pub pulls: Vec<PullRequest>,
+    pub open_issues: u32,
 }
 
 fn logins(nodes: &Value, pick: impl Fn(&Value) -> Option<&Value>) -> Vec<String> {
@@ -174,6 +176,9 @@ fn list_of(data: &Value) -> PullList {
     };
     PullList {
         viewer: data["viewer"]["login"].as_str().unwrap_or("").to_string(),
+        open_issues: data["repository"]["openIssues"]["totalCount"]
+            .as_u64()
+            .unwrap_or(0) as u32,
         pulls: nodes("open")
             .iter()
             .chain(nodes("merged").iter())

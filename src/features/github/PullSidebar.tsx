@@ -2,8 +2,10 @@ import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "s
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
-import { FailedIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
+import { FailedIcon, IssueIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
 import { pullStore } from "./pullStore";
+import { issueStore } from "./issueStore";
+import { IssueList } from "./IssueList";
 import { badgeOf, explain, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
 import "./PullSidebar.css";
 
@@ -84,6 +86,17 @@ export function PullSidebar() {
     return list ? groupPulls(list, store.filter(), store.query(), now()) : [];
   });
   const error = () => store.error();
+  const issues = () => issueStore.view() === "issues";
+  const openPulls = () => store.list()?.pulls.filter((pull) => !pull.merged).length;
+  const footer = () =>
+    issues()
+      ? footerText(issueStore.checkedAt(), issueStore.loading(), issueStore.error()?.kind === "offline", now(), null)
+      : footerText(store.checkedAt(), store.loading(), error()?.kind === "offline", now(), store.limitedUntil());
+  const busy = () => store.loading() || (issues() && issueStore.loading());
+  const checkNow = () => {
+    void store.refresh();
+    if (issues()) void issueStore.refresh(store.repo(), true);
+  };
 
   return (
     <nav class="pr-sidebar" aria-label="Pull requests">
@@ -123,68 +136,85 @@ export function PullSidebar() {
           )}
         </Match>
         <Match when={store.list()}>
-          <label class="pr-filter">
-            <SearchIcon />
-            <input
-              type="search"
-              placeholder="Filter by title or number"
-              aria-label="Filter pull requests"
-              value={store.query()}
-              onInput={(e) => store.setQuery(e.currentTarget.value)}
-            />
-          </label>
-          <div class="pr-chips" role="radiogroup" aria-label="Which pull requests">
-            <For each={FILTERS}>
-              {(option) => (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={store.filter() === option.value}
-                  onClick={() => store.setFilter(option.value)}
-                >
-                  {option.label}
-                </button>
-              )}
-            </For>
+          <div class="pr-views" role="tablist" aria-label="GitHub lists">
+            <button type="button" role="tab" aria-selected={!issues()} onClick={() => issueStore.setView("pulls")}>
+              <PullIcon />
+              Pull requests
+              <span class="pr-views-count">{openPulls()}</span>
+            </button>
+            <button type="button" role="tab" aria-selected={issues()} onClick={() => issueStore.setView("issues")}>
+              <IssueIcon />
+              Issues
+              <span class="pr-views-count">{store.list()?.openIssues}</span>
+            </button>
           </div>
-          <div class="pr-list">
-            <For
-              each={groups()}
-              fallback={
-                <p class="pr-none">{store.query().trim() ? "No pull requests match." : "Nothing here right now."}</p>
-              }
-            >
-              {(group) => (
-                <>
-                  <div class="pr-group">
-                    {group.title}
-                    <span>{group.pulls.length}</span>
-                  </div>
-                  <For each={group.pulls}>
-                    {(pull) => (
-                      <button
-                        type="button"
-                        class="pr-row"
-                        aria-current={store.selected() === pull.number ? "true" : undefined}
-                        onClick={() => store.select(pull.number)}
-                      >
-                        <StateIcon pull={pull} />
-                        <span class="pr-title">{pull.title}</span>
-                        <span class="pr-badge">
-                          <Badge pull={pull} />
-                        </span>
-                        <span class="pr-meta">
-                          <span class="pr-mono">#{pull.number}</span>
-                          <span class="pr-dot" />
-                          <span>{statusLine(pull, store.list()!.viewer, now())}</span>
-                        </span>
-                      </button>
-                    )}
-                  </For>
-                </>
-              )}
-            </For>
-          </div>
+          <Show when={issues()}>
+            <IssueList />
+          </Show>
+          <Show when={!issues()}>
+            <label class="pr-filter">
+              <SearchIcon />
+              <input
+                type="search"
+                placeholder="Filter by title or number"
+                aria-label="Filter pull requests"
+                value={store.query()}
+                onInput={(e) => store.setQuery(e.currentTarget.value)}
+              />
+            </label>
+            <div class="pr-chips" role="radiogroup" aria-label="Which pull requests">
+              <For each={FILTERS}>
+                {(option) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={store.filter() === option.value}
+                    onClick={() => store.setFilter(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                )}
+              </For>
+            </div>
+            <div class="pr-list">
+              <For
+                each={groups()}
+                fallback={
+                  <p class="pr-none">{store.query().trim() ? "No pull requests match." : "Nothing here right now."}</p>
+                }
+              >
+                {(group) => (
+                  <>
+                    <div class="pr-group">
+                      {group.title}
+                      <span>{group.pulls.length}</span>
+                    </div>
+                    <For each={group.pulls}>
+                      {(pull) => (
+                        <button
+                          type="button"
+                          class="pr-row"
+                          aria-current={store.selected() === pull.number ? "true" : undefined}
+                          onClick={() => store.select(pull.number)}
+                        >
+                          <StateIcon pull={pull} />
+                          <span class="pr-title">{pull.title}</span>
+                          <span class="pr-badge">
+                            <Badge pull={pull} />
+                          </span>
+                          <span class="pr-meta">
+                            <span class="pr-mono">#{pull.number}</span>
+                            <span class="pr-dot" />
+                            <span>{statusLine(pull, store.list()!.viewer, now())}</span>
+                          </span>
+                        </button>
+                      )}
+                    </For>
+                  </>
+                )}
+              </For>
+            </div>
+          </Show>
         </Match>
       </Switch>
 
@@ -194,17 +224,17 @@ export function PullSidebar() {
             <Show when={error()?.kind === "offline" && store.list()} fallback={<span class="pr-pulse" />}>
               <span class="pr-pulse off" />
             </Show>
-            {footerText(store.checkedAt(), store.loading(), error()?.kind === "offline", now(), store.limitedUntil())}
+            {footer()}
           </span>
           <button
             type="button"
             class="pr-button icon"
             aria-label="Check GitHub now"
             data-tip="Check GitHub now"
-            disabled={store.loading()}
-            onClick={() => void store.refresh()}
+            disabled={busy()}
+            onClick={checkNow}
           >
-            <Show when={store.loading()} fallback={<RefreshIcon />}>
+            <Show when={busy()} fallback={<RefreshIcon />}>
               <Spinner />
             </Show>
           </button>

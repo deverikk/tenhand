@@ -500,7 +500,7 @@ function MethodMenu(props: {
   );
 }
 
-function dismissOnOutside(menu: () => HTMLElement, onClose: () => void) {
+export function dismissOnOutside(menu: () => HTMLElement, onClose: () => void) {
   const outside = (event: PointerEvent) => {
     if (!menu().parentElement?.contains(event.target as Node)) onClose();
   };
