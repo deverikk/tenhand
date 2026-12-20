@@ -12,6 +12,7 @@ mod github_checks;
 mod github_merge;
 mod github_pull_detail;
 mod github_pulls;
+mod github_threads;
 mod merge;
 mod notifications;
 mod notify;
@@ -67,6 +68,9 @@ pub fn run() {
             github_merge::github_delete_branch,
             github_merge::github_auto_merge,
             github_merge::github_update_branch,
+            github_threads::github_review_threads,
+            github_threads::github_reply_thread,
+            github_threads::github_resolve_thread,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,

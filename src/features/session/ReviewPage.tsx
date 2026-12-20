@@ -107,7 +107,7 @@ const SearchIcon = () => (
   </svg>
 );
 
-const CommentIcon = () => (
+export const CommentIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11A1.5 1.5 0 0 1 3 9.5z" />
   </svg>
@@ -337,7 +337,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const showThread = (thread: Thread) =>
     thread.kind === "comment" ? (
       <CommentCard comment={thread.comment} actions={commentActions} />
-    ) : (
+    ) : thread.kind === "external" ? null : (
       <CommentComposer
         action="Add comment"
         onSave={(body) => commentActions.add(thread.target, body)}

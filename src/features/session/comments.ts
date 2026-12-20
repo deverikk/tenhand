@@ -33,7 +33,18 @@ export interface CommentTarget {
   snippet: string;
 }
 
-export type Thread = { kind: "comment"; comment: ReviewComment } | { kind: "draft"; target: CommentTarget };
+/** A thread kept somewhere else, such as on GitHub: the diff only places it, and the page draws it. */
+export interface ExternalThread {
+  kind: "external";
+  key: string;
+  side: CommentSide;
+  line: number;
+  version: string;
+  order: number;
+}
+
+export type Thread =
+  { kind: "comment"; comment: ReviewComment } | { kind: "draft"; target: CommentTarget } | ExternalThread;
 
 export const lineLabel = (line: number, endLine: number) =>
   endLine > line ? `on lines ${line}–${endLine}` : `on line ${line}`;
@@ -63,14 +74,23 @@ export function threadsFor(
 }
 
 export const threadLine = (thread: Thread) =>
-  thread.kind === "comment" ? thread.comment.endLine : thread.target.endLine;
+  thread.kind === "comment" ? thread.comment.endLine : thread.kind === "draft" ? thread.target.endLine : thread.line;
 
-export const threadSide = (thread: Thread) => (thread.kind === "comment" ? thread.comment.side : thread.target.side);
+export const threadSide = (thread: Thread) =>
+  thread.kind === "comment" ? thread.comment.side : thread.kind === "draft" ? thread.target.side : thread.side;
 
-export const threadKey = (thread: Thread) => (thread.kind === "comment" ? `c${thread.comment.id}` : "draft");
+export const threadKey = (thread: Thread) =>
+  thread.kind === "comment" ? `c${thread.comment.id}` : thread.kind === "draft" ? "draft" : `x${thread.key}`;
 
 export const threadVersion = (thread: Thread) =>
-  thread.kind === "comment" ? `${thread.comment.status}:${thread.comment.body}` : "";
+  thread.kind === "comment"
+    ? `${thread.comment.status}:${thread.comment.body}`
+    : thread.kind === "external"
+      ? thread.version
+      : "";
+
+export const threadOrder = (thread: Thread) =>
+  thread.kind === "comment" ? thread.comment.id : thread.kind === "external" ? thread.order : Number.MAX_SAFE_INTEGER;
 
 /** A line number from before the file last changed may point past its end. */
 export const clampLine = (line: number, lines: number) => Math.min(Math.max(1, line), Math.max(1, lines));

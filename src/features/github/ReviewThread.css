@@ -1,0 +1,58 @@
+.rt-card {
+  gap: 0;
+}
+
+.rt-comment {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rt-comment.reply {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.rt-body .markdown {
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rt-body .markdown > :first-child {
+  margin-top: 0;
+}
+
+.rt-body .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.rt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.comment-tag.open {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.comment-avatar.mine {
+  background: var(--surface-sunk);
+  color: var(--text-2);
+}
+
+.rt-folded-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--added);
+}
+
+.rt-folded-mark svg {
+  width: 12px;
+  height: 12px;
+}

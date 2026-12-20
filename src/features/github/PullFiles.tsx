@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { Counts, createDiffLayout, FileDiffPane, ViewedBox } from "../session/ReviewPage";
+import type { Thread } from "../session/comments";
+import { CommentIcon, Counts, createDiffLayout, FileDiffPane, ViewedBox } from "../session/ReviewPage";
 import {
   fileKey,
   fileName,
@@ -15,9 +16,18 @@ import {
 } from "../session/review";
 import { SearchIcon } from "./icons";
 import type { PullDetail } from "./pulls";
+import { ReviewThreadCard } from "./ReviewThreadCard";
+import { openByFile, placedThreads, threadSummary, type ReviewThread, type Threads } from "./threads";
 import "../session/ReviewPage.css";
 
-export function PullFiles(props: { repo: string; pull: PullDetail; focus?: string | null }) {
+export function PullFiles(props: {
+  repo: string;
+  pull: PullDetail;
+  focus?: string | null;
+  threads?: Threads;
+  onReply(thread: ReviewThread, body: string): Promise<void>;
+  onResolve(thread: ReviewThread, resolved: boolean): Promise<void>;
+}) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
   const place = () => `github:${props.repo}#${props.pull.number}`;
@@ -65,6 +75,14 @@ export function PullFiles(props: { repo: string; pull: PullDetail; focus?: strin
         <span class={`review-status s-${rowProps.file.status}`}>{rowProps.file.status}</span>
         <span class="review-name">{fileName(rowProps.file.path)}</span>
         <span class="review-counts">
+          <Show when={openCounts().get(rowProps.file.path)}>
+            {(count) => (
+              <span class="review-cc" aria-label={`${count()} open ${count() === 1 ? "thread" : "threads"}`}>
+                <CommentIcon />
+                {count()}
+              </span>
+            )}
+          </Show>
           <Show when={!isGenerated(rowProps.file)} fallback={<span class="review-muted">hidden</span>}>
             <Counts file={rowProps.file} />
           </Show>
@@ -79,6 +97,31 @@ export function PullFiles(props: { repo: string; pull: PullDetail; focus?: strin
   );
 
   const viewedCount = () => props.pull.files.filter(isViewed).length;
+  const allThreads = () => props.threads?.threads ?? [];
+  const openCounts = () => openByFile(allThreads());
+  const [unfolded, setUnfolded] = createSignal(new Set<string>());
+  const unfold = (id: string, on: boolean) =>
+    setUnfolded((all) => {
+      const next = new Set(all);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const showThread = (thread: Thread) => {
+    if (thread.kind !== "external") return null;
+    const found = allThreads().find((candidate) => candidate.id === thread.key);
+    return found ? (
+      <ReviewThreadCard
+        thread={found}
+        viewer={props.threads!.viewer}
+        repo={props.repo}
+        unfolded={unfolded().has(found.id)}
+        onUnfold={(on) => unfold(found.id, on)}
+        onReply={(body) => props.onReply(found, body)}
+        onResolve={(resolved) => props.onResolve(found, resolved)}
+      />
+    ) : null;
+  };
 
   return (
     <div class="review-body pr-files" ref={root}>
@@ -117,6 +160,7 @@ export function PullFiles(props: { repo: string; pull: PullDetail; focus?: strin
         <footer class="review-progress">
           <span>
             {viewedCount()} of {props.pull.files.length} viewed
+            <Show when={threadSummary(allThreads())}>{(summary) => ` · ${summary()}`}</Show>
           </span>
           <span class="review-bar" aria-hidden="true">
             <i style={{ width: `${props.pull.files.length ? (viewedCount() / props.pull.files.length) * 100 : 0}%` }} />
@@ -133,8 +177,8 @@ export function PullFiles(props: { repo: string; pull: PullDetail; focus?: strin
             afterLabel={props.pull.head}
             viewed={isViewed(file)}
             onViewed={(on) => markViewed(file, on)}
-            threads={[]}
-            showThread={() => null}
+            threads={placedThreads(allThreads(), file.path)}
+            showThread={showThread}
             onComment={() => {}}
           />
         )}
