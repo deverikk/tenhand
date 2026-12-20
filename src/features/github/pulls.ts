@@ -1,4 +1,5 @@
 import { timeAgo } from "../session/history";
+import type { ChangedFile } from "../session/review";
 
 export interface Checks {
   passed: number;
@@ -23,6 +24,42 @@ export interface Pull {
   approvedBy: string[];
   unresolvedThreads: number;
   checks: Checks | null;
+}
+
+export interface PullDetail {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  draft: boolean;
+  merged: boolean;
+  closed: boolean;
+  author: string | null;
+  head: string;
+  base: string;
+  headSha: string;
+  mergeBase: string;
+  additions: number;
+  deletions: number;
+  commits: number;
+  files: ChangedFile[];
+}
+
+export type PullState = "open" | "draft" | "merged" | "closed";
+
+export function stateOf(pull: { merged: boolean; draft: boolean; closed?: boolean }): PullState {
+  if (pull.merged) return "merged";
+  if (pull.closed) return "closed";
+  return pull.draft ? "draft" : "open";
+}
+
+/** "You want to merge 3 commits", as GitHub words it. */
+export function mergeLine(pull: PullDetail, viewer: string | undefined) {
+  const you = pull.author !== null && pull.author === viewer;
+  const who = you ? "You" : (pull.author ?? "Someone");
+  const commits = plural(pull.commits, "commit");
+  if (pull.merged) return `${who} merged ${commits}`;
+  return `${who} ${you ? "want" : "wants"} to merge ${commits}`;
 }
 
 export interface PullList {

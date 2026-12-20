@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { badgeOf, freshness, groupPulls, needsYou, statusLine, type Pull, type PullList } from "./pulls";
+import {
+  badgeOf,
+  freshness,
+  groupPulls,
+  mergeLine,
+  needsYou,
+  stateOf,
+  statusLine,
+  type Pull,
+  type PullDetail,
+  type PullList,
+} from "./pulls";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const HOUR = 3_600_000;
@@ -115,5 +126,42 @@ describe("freshness", () => {
   it("counts seconds, then falls back to minutes", () => {
     expect(freshness(NOW - 12_000, NOW)).toBe("Updated 12 s ago");
     expect(freshness(NOW - 5 * 60_000, NOW)).toBe("Updated 5 min ago");
+  });
+});
+
+describe("stateOf", () => {
+  it("prefers merged, then closed, then draft", () => {
+    expect(stateOf({ merged: true, draft: false, closed: true })).toBe("merged");
+    expect(stateOf({ merged: false, draft: true, closed: true })).toBe("closed");
+    expect(stateOf({ merged: false, draft: true })).toBe("draft");
+    expect(stateOf({ merged: false, draft: false })).toBe("open");
+  });
+});
+
+describe("mergeLine", () => {
+  const detail = (patch: Partial<PullDetail>): PullDetail => ({
+    number: 1,
+    title: "",
+    body: "",
+    url: "",
+    draft: false,
+    merged: false,
+    closed: false,
+    author: "me",
+    head: "feat/a",
+    base: "main",
+    headSha: "h",
+    mergeBase: "b",
+    additions: 0,
+    deletions: 0,
+    commits: 3,
+    files: [],
+    ...patch,
+  });
+
+  it("words it for you, for others and once merged", () => {
+    expect(mergeLine(detail({}), "me")).toBe("You want to merge 3 commits");
+    expect(mergeLine(detail({ author: "mira", commits: 1 }), "me")).toBe("mira wants to merge 1 commit");
+    expect(mergeLine(detail({ merged: true }), "me")).toBe("You merged 3 commits");
   });
 });

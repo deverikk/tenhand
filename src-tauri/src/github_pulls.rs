@@ -1,10 +1,8 @@
-use std::time::Duration;
-
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::github::Checks;
-use crate::github_auth;
+use crate::github_api::{self, ApiError};
 
 const QUERY: &str = r#"
 query($owner: String!, $name: String!) {
@@ -55,15 +53,6 @@ pub struct PullRequest {
 pub struct PullList {
     pub viewer: String,
     pub pulls: Vec<PullRequest>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum ListError {
-    SignedOut,
-    NoAccess,
-    Offline,
-    Failed { message: String },
 }
 
 fn logins(nodes: &Value, pick: impl Fn(&Value) -> Option<&Value>) -> Vec<String> {
@@ -160,54 +149,27 @@ fn list_of(data: &Value) -> PullList {
     }
 }
 
-fn fetch(repo: &str) -> Result<PullList, ListError> {
-    let (owner, name) = repo.split_once('/').ok_or(ListError::NoAccess)?;
-    let (token, _) = github_auth::token().ok_or(ListError::SignedOut)?;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into();
-    let reply: Value = agent
-        .post("https://api.github.com/graphql")
-        .header("Authorization", &format!("Bearer {token}"))
-        .header("User-Agent", "Tenhand")
-        .send_json(json!({ "query": QUERY, "variables": { "owner": owner, "name": name } }))
-        .map_err(|error| match error {
-            ureq::Error::StatusCode(401) => ListError::SignedOut,
-            ureq::Error::StatusCode(403 | 404) => ListError::NoAccess,
-            ureq::Error::StatusCode(code) => ListError::Failed {
-                message: format!("GitHub answered {code}."),
-            },
-            _ => ListError::Offline,
-        })?
-        .body_mut()
-        .read_json()
-        .map_err(|error| ListError::Failed {
-            message: error.to_string(),
-        })?;
+fn fetch(repo: &str) -> Result<PullList, ApiError> {
+    let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
+    let reply = github_api::graphql(QUERY, json!({ "owner": owner, "name": name }))?;
     if reply["data"]["repository"].is_null() {
         let not_found = reply["errors"][0]["type"] == "NOT_FOUND";
         return Err(if not_found || reply["errors"].is_null() {
-            ListError::NoAccess
+            ApiError::NoAccess
         } else {
-            ListError::Failed {
-                message: reply["errors"][0]["message"]
+            ApiError::failed(
+                reply["errors"][0]["message"]
                     .as_str()
-                    .unwrap_or("GitHub sent no pull requests.")
-                    .to_string(),
-            }
+                    .unwrap_or("GitHub sent no pull requests."),
+            )
         });
     }
     Ok(list_of(&reply["data"]))
 }
 
 #[tauri::command]
-pub async fn github_pull_requests(repo: String) -> Result<PullList, ListError> {
-    tauri::async_runtime::spawn_blocking(move || fetch(&repo))
-        .await
-        .map_err(|error| ListError::Failed {
-            message: error.to_string(),
-        })?
+pub async fn github_pull_requests(repo: String) -> Result<PullList, ApiError> {
+    github_api::blocking(move || fetch(&repo)).await
 }
 
 #[cfg(test)]
@@ -279,14 +241,11 @@ mod tests {
     #[test]
     fn errors_carry_their_kind() {
         assert_eq!(
-            serde_json::to_value(ListError::SignedOut).unwrap(),
+            serde_json::to_value(ApiError::SignedOut).unwrap(),
             json!({ "kind": "signedOut" })
         );
         assert_eq!(
-            serde_json::to_value(ListError::Failed {
-                message: "x".into()
-            })
-            .unwrap(),
+            serde_json::to_value(ApiError::failed("x")).unwrap(),
             json!({ "kind": "failed", "message": "x" })
         );
     }
