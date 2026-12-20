@@ -1,27 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { createResource, createSignal, Match, Show, Switch } from "solid-js";
+import { createEffect, createResource, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { Markdown } from "../session/Markdown";
+import { isWatching, overall, tally, type PullChecks as Checks } from "./checks";
 import { ExternalIcon, PullIcon } from "./icons";
+import { CheckIcon, PullChecks } from "./PullChecks";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
-import { mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
+import { explain, mergeLine, stateOf, type PullDetail } from "./pulls";
 import "./PullPage.css";
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
-type Tab = "conversation" | "files";
+type Tab = "conversation" | "files" | "checks";
 
-const explain = (error: unknown) => {
-  const known = error as ListError | undefined;
-  if (known?.kind === "failed") return known.message;
-  if (known?.kind === "offline") return "Couldn't reach GitHub.";
-  if (known?.kind === "noAccess") return "Your account can't see this pull request.";
-  if (known?.kind === "signedOut") return "Sign in to GitHub in Settings › Account.";
-  return String(error);
-};
+const WATCH_EVERY = 10_000;
 
 export function PullPage() {
   const [tab, setTab] = createSignal<Tab>("conversation");
@@ -35,6 +30,26 @@ export function PullPage() {
     (key) => invoke<PullDetail>("github_pull_detail", key),
   );
   const shown = () => (detail.latest?.number === pullStore.selected() ? detail.latest : undefined);
+
+  const [checks, { refetch: refetchChecks }] = createResource(
+    () => {
+      const repo = pullStore.repo();
+      const number = pullStore.selected();
+      return repo && number ? { repo, number } : null;
+    },
+    async (key) => ({ number: key.number, checks: await invoke<Checks>("github_pull_checks", key) }),
+  );
+  const shownChecks = () => (checks.latest?.number === pullStore.selected() ? checks.latest.checks : undefined);
+  const watching = () => {
+    const current = shownChecks();
+    return Boolean(current && isWatching(current));
+  };
+
+  createEffect(() => {
+    if (!watching()) return;
+    const timer = setInterval(() => void refetchChecks(), WATCH_EVERY);
+    onCleanup(() => clearInterval(timer));
+  });
 
   return (
     <section class="pr-page">
@@ -51,6 +66,12 @@ export function PullPage() {
                 <span class={`pr-spill ${stateOf(shown() ?? pull())}`}>{STATE_LABEL[stateOf(shown() ?? pull())]}</span>
                 <span class="pr-mono">{pullStore.repo()}</span>
                 <span class="pr-gap" />
+                <Show when={watching()}>
+                  <span class="pr-watching">
+                    <span class="pr-pulse" />
+                    Watching every 10 s while checks run
+                  </span>
+                </Show>
                 <button
                   type="button"
                   class="pr-button quiet"
@@ -95,9 +116,30 @@ export function PullPage() {
                 Files
                 <Show when={shown()}>{(full) => <span class="pr-tab-count">{full().files.length}</span>}</Show>
               </button>
+              <button type="button" role="tab" aria-selected={tab() === "checks"} onClick={() => setTab("checks")}>
+                <Show when={shownChecks()}>{(current) => <CheckIcon state={overall(current())} />}</Show>
+                Checks
+                <Show when={shownChecks()}>
+                  {(current) => (
+                    <Show when={tally(current()).counted}>
+                      <span class="pr-tab-count">
+                        {tally(current()).passed} of {tally(current()).counted}
+                      </span>
+                    </Show>
+                  )}
+                </Show>
+              </button>
             </nav>
             <div class="pr-tab-body">
               <Switch>
+                <Match when={tab() === "checks"}>
+                  <PullChecks
+                    repo={pullStore.repo()!}
+                    checks={shownChecks()}
+                    error={checks.error}
+                    onRetry={() => void refetchChecks()}
+                  />
+                </Match>
                 <Match when={shown()}>
                   {(full) => (
                     <Show

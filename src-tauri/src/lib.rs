@@ -8,6 +8,7 @@ mod git;
 mod github;
 mod github_api;
 mod github_auth;
+mod github_checks;
 mod github_pull_detail;
 mod github_pulls;
 mod merge;
@@ -56,6 +57,8 @@ pub fn run() {
             github_pulls::github_pull_requests,
             github_pull_detail::github_pull_detail,
             github_pull_detail::github_file_versions,
+            github_checks::github_pull_checks,
+            github_checks::github_job,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,

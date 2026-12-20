@@ -90,3 +90,20 @@ export function ExternalIcon() {
     </Icon>
   );
 }
+
+export function SkippedIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="5" />
+      <path d="M4.6 11.4l6.8-6.8" />
+    </Icon>
+  );
+}
+
+export function QueuedIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="5" stroke-dasharray="2.2 2.2" />
+    </Icon>
+  );
+}
