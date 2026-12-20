@@ -7,6 +7,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -15,23 +16,29 @@ import {
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { Spinner } from "../../ui/Spinner";
+import { currentProject } from "../session";
 import {
   eventLabel,
+  failureSummary,
+  fileInErrors,
   firstFailedStep,
   firstToShow,
   isDone,
   isWatching,
   jobKey,
+  fixPrompt,
   jobLine,
   logText,
   timeOf,
   type CheckState,
+  type Job,
   type JobDetail,
   type JobLog,
   type LogLine,
   type PullChecks as Checks,
 } from "./checks";
 import { ChevronIcon, ExternalIcon, FailedIcon, PassedIcon, QueuedIcon, SkippedIcon } from "./icons";
+import { fixWithClaude } from "./fixWithClaude";
 import { explain } from "./pulls";
 import "./PullChecks.css";
 
@@ -86,7 +93,21 @@ function StepLog(props: { lines: LogLine[] }) {
 
 const open = (url: string) => void openUrl(url).catch((error) => console.error("[github] could not open", error));
 
-export function PullChecks(props: { repo: string; checks: Checks | undefined; error: unknown; onRetry: () => void }) {
+export interface PullRef {
+  number: number;
+  title: string;
+  head: string;
+}
+
+export function PullChecks(props: {
+  repo: string;
+  pull: PullRef;
+  files: string[];
+  checks: Checks | undefined;
+  error: unknown;
+  onRetry: () => void;
+  onShowFile: (path: string) => void;
+}) {
   const [picked, setPicked] = createSignal<string>();
   const [now, setNow] = createSignal(Date.now());
 
@@ -154,6 +175,44 @@ export function PullChecks(props: { repo: string; checks: Checks | undefined; er
     log: await invoke<JobLog | null>("github_job_log", { repo, id }),
   }));
   const shownLog = () => (log.latest?.id === current()?.job.id ? log.latest : undefined);
+
+  const [asking, setAsking] = createSignal(false);
+  const [askError, setAskError] = createSignal<string>();
+  createEffect(
+    on(
+      () => current()?.job,
+      () => setAskError(undefined),
+    ),
+  );
+  const askClaude = async (workflow: string, job: Job, full: JobDetail) => {
+    setAsking(true);
+    setAskError(undefined);
+    try {
+      await fixWithClaude({
+        project: currentProject.folder(),
+        branch: props.pull.head,
+        number: props.pull.number,
+        message: fixPrompt({
+          number: props.pull.number,
+          title: props.pull.title,
+          branch: props.pull.head,
+          workflow,
+          job,
+          detail: full,
+          log: shownLog()?.log,
+        }),
+      });
+    } catch (error) {
+      setAskError(String(error));
+    } finally {
+      setAsking(false);
+    }
+  };
+  const failedStepLines = (full: JobDetail) => {
+    const text = shownLog()?.log;
+    const step = firstFailedStep(full);
+    return text ? ((step >= 0 ? text.steps[step] : text.steps.flat()) ?? []) : [];
+  };
 
   const [copied, setCopied] = createSignal(false);
   const copyLog = async (full: JobDetail, text: JobLog) => {
@@ -239,6 +298,39 @@ export function PullChecks(props: { repo: string; checks: Checks | undefined; er
                       <Match when={shownDetail()}>
                         {(full) => (
                           <>
+                            <Show when={shown().job.state === "failed"}>
+                              <div class="ck-fixbar">
+                                <span class="ck-fix-text">
+                                  <b>{failureSummary(full(), shownLog()?.log).title}</b>
+                                  <Show when={askError() ?? failureSummary(full(), shownLog()?.log).line}>
+                                    {(line) => (
+                                      <span data-tip={line()} data-tip-cut>
+                                        {line()}
+                                      </span>
+                                    )}
+                                  </Show>
+                                </span>
+                                <Show when={fileInErrors(failedStepLines(full()), props.files)}>
+                                  {(file) => (
+                                    <button
+                                      type="button"
+                                      class="pr-button quiet"
+                                      onClick={() => props.onShowFile(file())}
+                                    >
+                                      Show in Files
+                                    </button>
+                                  )}
+                                </Show>
+                                <button
+                                  type="button"
+                                  class="pr-button primary small"
+                                  disabled={asking() || log.loading}
+                                  onClick={() => void askClaude(shown().workflow.name, shown().job, full())}
+                                >
+                                  Ask Claude to fix
+                                </button>
+                              </div>
+                            </Show>
                             <For each={full().notes}>{(note) => <p class="ck-note">{note}</p>}</For>
                             <Show
                               when={full().steps.length}

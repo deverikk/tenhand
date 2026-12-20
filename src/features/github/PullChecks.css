@@ -311,3 +311,34 @@
   display: grid;
   gap: 10px;
 }
+
+.ck-fixbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  font-size: 12.5px;
+}
+
+.ck-fix-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ck-fix-text b {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.ck-fix-text span {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

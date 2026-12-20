@@ -13,7 +13,7 @@ import {
   type Feature,
 } from "../../core";
 import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
-import { current } from "./current";
+import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
 import { composerDraft } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
@@ -311,6 +311,12 @@ export const sessionFeature: Feature = {
       run: (args: { repo: string; branch: string; startFrom: string }) => invoke<Worktree>("create_worktree", args),
     });
     ctx.registerCommand({
+      id: "project.checkoutWorktree",
+      title: "Check out an existing branch in a worktree",
+      category: "Project",
+      run: (args: { repo: string; branch: string }) => invoke<Worktree>("checkout_worktree", args),
+    });
+    ctx.registerCommand({
       id: "project.readSetupScript",
       title: "Read a project's worktree setup script",
       category: "Project",
@@ -543,6 +549,15 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: ({ text }: { text: string }) => {
         composerDraft.request(text);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.onBranch",
+      title: "Start a session on an existing branch",
+      category: "Session",
+      run: (on: OnBranch) => {
+        current.startOnBranch(on);
         showPane();
       },
     });

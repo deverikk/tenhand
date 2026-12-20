@@ -266,3 +266,13 @@
   color: var(--text-2);
   cursor: default;
 }
+
+.pr-button.primary.small {
+  height: 24px;
+  padding: 0 9px;
+}
+
+.pr-button.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

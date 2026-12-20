@@ -17,12 +17,12 @@ import { SearchIcon } from "./icons";
 import type { PullDetail } from "./pulls";
 import "../session/ReviewPage.css";
 
-export function PullFiles(props: { repo: string; pull: PullDetail }) {
+export function PullFiles(props: { repo: string; pull: PullDetail; focus?: string | null }) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
   const place = () => `github:${props.repo}#${props.pull.number}`;
   const [filter, setFilter] = createSignal("");
-  const [selected, setSelected] = createSignal(props.pull.files[0]?.path ?? null);
+  const [selected, setSelected] = createSignal(props.focus ?? props.pull.files[0]?.path ?? null);
   const [marks, setMarks] = createSignal(viewedFiles(place(), props.pull.files));
 
   const shown = createMemo(() => props.pull.files.filter((file) => matchesFilter(file, filter())));

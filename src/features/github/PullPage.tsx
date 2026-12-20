@@ -20,6 +20,7 @@ const WATCH_EVERY = 10_000;
 
 export function PullPage() {
   const [tab, setTab] = createSignal<Tab>("conversation");
+  const [focusFile, setFocusFile] = createSignal<string | null>(null);
   const listed = () => pullStore.list()?.pulls.find((other) => other.number === pullStore.selected());
   const [detail, { refetch }] = createResource(
     () => {
@@ -58,6 +59,7 @@ export function PullPage() {
   createEffect(() => {
     pullStore.selected();
     setRerunError(undefined);
+    setFocusFile(null);
   });
 
   const watching = () => {
@@ -176,9 +178,15 @@ export function PullPage() {
                 <Match when={tab() === "checks"}>
                   <PullChecks
                     repo={pullStore.repo()!}
+                    pull={pull()}
+                    files={shown()?.files.map((file) => file.path) ?? []}
                     checks={shownChecks()}
                     error={checks.error}
                     onRetry={() => void refetchChecks()}
+                    onShowFile={(path) => {
+                      setFocusFile(path);
+                      setTab("files");
+                    }}
                   />
                 </Match>
                 <Match when={shown()}>
@@ -200,7 +208,7 @@ export function PullPage() {
                         </div>
                       }
                     >
-                      <PullFiles repo={pullStore.repo()!} pull={full()} />
+                      <PullFiles repo={pullStore.repo()!} pull={full()} focus={focusFile()} />
                     </Show>
                   )}
                 </Match>

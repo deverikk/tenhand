@@ -47,4 +47,15 @@ describe("current view", () => {
     expect(current.session()).toEqual({ id, saved: true });
     expect(current.home()).toBeNull();
   });
+
+  it("starts a fresh session on a branch with its message ready, leaving any page", () => {
+    const before = current.id();
+    current.showWorktrees("C:\\code\\Tenhand");
+    const on = { title: "Fix CI on #112", branch: "feat/search", project: "C:\\code\\Tenhand", draft: "CI failed" };
+    current.startOnBranch(on);
+    expect(current.onPage()).toBe(false);
+    expect(current.id()).not.toBe(before);
+    expect(current.session()).toMatchObject({ saved: false, onBranch: on });
+    expect(current.session().start).toBeUndefined();
+  });
 });
