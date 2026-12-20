@@ -6,6 +6,7 @@ mod db;
 mod folders;
 mod git;
 mod github;
+mod github_auth;
 mod merge;
 mod notifications;
 mod notify;
@@ -36,6 +37,7 @@ pub fn run() {
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
+        .manage(github_auth::DeviceFlow::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
@@ -43,6 +45,11 @@ pub fn run() {
             git::git_status,
             github::github_link,
             github::github_repo,
+            github_auth::github_status,
+            github_auth::github_device_start,
+            github_auth::github_device_wait,
+            github_auth::github_device_cancel,
+            github_auth::github_sign_out,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,

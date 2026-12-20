@@ -40,6 +40,9 @@ fn unknown(reason: String) -> LinkState {
 fn gh(args: &[&str]) -> Result<Value, String> {
     let mut command = Command::new("gh");
     command.args(args);
+    if let Some(token) = crate::github_auth::stored_token() {
+        command.env("GH_TOKEN", token);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
