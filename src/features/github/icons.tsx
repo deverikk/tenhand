@@ -115,3 +115,21 @@ export function ChevronIcon() {
     </Icon>
   );
 }
+
+export function AttentionIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5v3.4" />
+      <path d="M8 10.9v.1" stroke-width="1.9" />
+    </Icon>
+  );
+}
+
+export function CheckMarkIcon() {
+  return (
+    <Icon>
+      <path d="m3.8 8.3 2.7 2.7 5.7-5.9" stroke-width="1.7" />
+    </Icon>
+  );
+}

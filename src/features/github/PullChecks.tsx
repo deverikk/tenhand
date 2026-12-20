@@ -44,7 +44,7 @@ import "./PullChecks.css";
 
 export function CheckIcon(props: { state: CheckState | null }) {
   return (
-    <span class={`ck-state ${props.state ?? "skipped"}`}>
+    <span class={`ck-state ck-${props.state ?? "skipped"}`}>
       <Switch fallback={<SkippedIcon />}>
         <Match when={props.state === "passed" || props.state === "neutral"}>
           <PassedIcon />

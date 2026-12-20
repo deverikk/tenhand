@@ -3,10 +3,12 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createResource, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
+import { currentProject } from "../session";
 import { Markdown } from "../session/Markdown";
 import { failedRuns, isWatching, overall, tally, type PullChecks as Checks } from "./checks";
 import { ExternalIcon, PullIcon, RefreshIcon } from "./icons";
 import { CheckIcon, PullChecks } from "./PullChecks";
+import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
@@ -61,6 +63,10 @@ export function PullPage() {
     setRerunError(undefined);
     setFocusFile(null);
   });
+
+  const afterMerge = async () => {
+    await Promise.all([refetch(), pullStore.refresh()]);
+  };
 
   const watching = () => {
     const current = shownChecks();
@@ -194,17 +200,40 @@ export function PullPage() {
                     <Show
                       when={tab() === "files"}
                       fallback={
-                        <div class="pr-conversation">
-                          <article class="pr-desc">
-                            <header class="pr-desc-head">
-                              <b>{full().author ?? "Someone"}</b> wrote
-                            </header>
-                            <Show when={full().body.trim()} fallback={<p class="pr-desc-empty">No description.</p>}>
-                              <div class="pr-desc-body">
-                                <Markdown text={full().body} repo={pullStore.repo()} chips />
-                              </div>
-                            </Show>
-                          </article>
+                        <div class="pr-split">
+                          <div class="pr-conversation">
+                            <article class="pr-desc">
+                              <header class="pr-desc-head">
+                                <b>{full().author ?? "Someone"}</b> wrote
+                              </header>
+                              <Show when={full().body.trim()} fallback={<p class="pr-desc-empty">No description.</p>}>
+                                <div class="pr-desc-body">
+                                  <Markdown text={full().body} repo={pullStore.repo()} chips />
+                                </div>
+                              </Show>
+                            </article>
+                          </div>
+                          <Show
+                            when={(!full().merged && !full().closed) || justMerged(pullStore.repo(), full().number)}
+                          >
+                            <aside class="pr-side" aria-label="Merging">
+                              <MergeBox
+                                repo={pullStore.repo()!}
+                                project={currentProject.folder()}
+                                pull={{
+                                  number: full().number,
+                                  title: full().title,
+                                  head: full().head,
+                                  commits: full().commits,
+                                }}
+                                checks={shownChecks()}
+                                rerunning={rerunning()}
+                                onRerun={(runs) => void rerunFailed(runs)}
+                                onShowChecks={() => setTab("checks")}
+                                onMerged={() => void afterMerge()}
+                              />
+                            </aside>
+                          </Show>
                         </div>
                       }
                     >

@@ -9,6 +9,7 @@ mod github;
 mod github_api;
 mod github_auth;
 mod github_checks;
+mod github_merge;
 mod github_pull_detail;
 mod github_pulls;
 mod merge;
@@ -61,6 +62,11 @@ pub fn run() {
             github_checks::github_job,
             github_checks::github_job_log,
             github_checks::github_rerun_failed,
+            github_merge::github_merge_state,
+            github_merge::github_merge,
+            github_merge::github_delete_branch,
+            github_merge::github_auto_merge,
+            worktree::clean_merged_branch,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,
