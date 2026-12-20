@@ -68,7 +68,11 @@ export interface PullList {
 }
 
 export type ListError =
-  { kind: "signedOut" } | { kind: "noAccess" } | { kind: "offline" } | { kind: "failed"; message: string };
+  | { kind: "signedOut" }
+  | { kind: "noAccess" }
+  | { kind: "offline" }
+  | { kind: "rateLimited"; until: number }
+  | { kind: "failed"; message: string };
 
 export type Filter = "yours" | "review" | "all";
 
@@ -170,7 +174,15 @@ export function freshness(checkedAt: number, now: number) {
 
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function footerText(checkedAt: number | undefined, loading: boolean, offline: boolean, now: number) {
+export function footerText(
+  checkedAt: number | undefined,
+  loading: boolean,
+  offline: boolean,
+  now: number,
+  limitedUntil: number | null = null,
+) {
+  if (limitedUntil !== null && limitedUntil > now)
+    return `GitHub asked us to slow down. Next check ${clock(limitedUntil)}.`;
   if (checkedAt === undefined) return loading ? "Checking GitHub…" : "";
   if (offline) return `Offline · showing what we saw at ${clock(checkedAt)}`;
   return freshness(checkedAt, now);
@@ -180,6 +192,7 @@ export function explain(error: unknown) {
   const known = error as ListError | undefined;
   if (known?.kind === "failed") return known.message;
   if (known?.kind === "offline") return "Couldn't reach GitHub.";
+  if (known?.kind === "rateLimited") return `GitHub asked us to slow down. Try again after ${clock(known.until)}.`;
   if (known?.kind === "noAccess") return "Your account can't see this pull request.";
   if (known?.kind === "signedOut") return "Sign in to GitHub in Settings › Account.";
   return String(error);

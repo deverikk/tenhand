@@ -172,6 +172,19 @@ pub async fn github_pull_requests(repo: String) -> Result<PullList, ApiError> {
     github_api::blocking(move || fetch(&repo)).await
 }
 
+/// Whether any pull request changed since the last check. An unchanged answer doesn't count against the limit,
+/// so this can run often; it misses checks finishing, which polling covers separately.
+#[tauri::command]
+pub async fn github_pulls_changed(repo: String) -> Result<bool, ApiError> {
+    github_api::blocking(move || {
+        github_api::get_fresh(&format!(
+            "repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=30"
+        ))
+        .map(|(_, fresh)| fresh)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

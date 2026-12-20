@@ -4,10 +4,9 @@ import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
 import { FailedIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
 import { pullStore } from "./pullStore";
-import { badgeOf, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
+import { away, dueAt, pollDelay } from "./polling";
+import { badgeOf, explain, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
 import "./PullSidebar.css";
-
-const REFRESH_EVERY = 60_000;
 
 const openAccount = () => void executeCommand("settings.open", { section: "account" });
 
@@ -77,12 +76,14 @@ function Problem(props: { text: string; action?: string; onAction?: () => void; 
 export function PullSidebar() {
   const store = pullStore;
   const [now, setNow] = createSignal(Date.now());
-  const tick = setInterval(() => setNow(Date.now()), 1000);
-  const poll = setInterval(() => void store.refresh(), REFRESH_EVERY);
-  onCleanup(() => {
-    clearInterval(tick);
-    clearInterval(poll);
-  });
+  const tick = setInterval(() => {
+    const time = Date.now();
+    setNow(time);
+    if (!store.repo() || store.loading() || store.triedAt() === 0) return;
+    const delay = pollDelay({ away: away(), running: store.running() });
+    if (time >= dueAt(store.triedAt(), delay, store.limitedUntil())) void store.poll();
+  }, 1000);
+  onCleanup(() => clearInterval(tick));
 
   createEffect(on(currentProject.folder, (folder) => void store.open(folder)));
 
@@ -127,12 +128,7 @@ export function PullSidebar() {
         </Match>
         <Match when={!store.list() && error()}>
           {(failed) => (
-            <Problem
-              error
-              text={failed().kind === "failed" ? (failed() as { message: string }).message : "Couldn't reach GitHub"}
-              action="Try again"
-              onAction={() => void store.refresh()}
-            />
+            <Problem error text={explain(failed())} action="Try again" onAction={() => void store.refresh()} />
           )}
         </Match>
         <Match when={store.list()}>
@@ -207,7 +203,7 @@ export function PullSidebar() {
             <Show when={error()?.kind === "offline" && store.list()} fallback={<span class="pr-pulse" />}>
               <span class="pr-pulse off" />
             </Show>
-            {footerText(store.checkedAt(), store.loading(), error()?.kind === "offline", now())}
+            {footerText(store.checkedAt(), store.loading(), error()?.kind === "offline", now(), store.limitedUntil())}
           </span>
           <button
             type="button"

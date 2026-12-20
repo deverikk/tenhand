@@ -12,6 +12,7 @@ import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
 import { ReviewDialog } from "./ReviewDialog";
+import { away, AWAY_EVERY, RUNNING_EVERY } from "./polling";
 import { sendThreads } from "./fixWithClaude";
 import type { ReviewThread, Threads } from "./threads";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
@@ -20,8 +21,6 @@ import "./PullPage.css";
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
 type Tab = "conversation" | "files" | "checks";
-
-const WATCH_EVERY = 10_000;
 
 export function PullPage() {
   const [tab, setTab] = createSignal<Tab>("conversation");
@@ -156,7 +155,7 @@ export function PullPage() {
 
   createEffect(() => {
     if (!watching()) return;
-    const timer = setInterval(() => void refetchChecks(), WATCH_EVERY);
+    const timer = setInterval(() => void refetchChecks(), away() ? AWAY_EVERY : RUNNING_EVERY);
     onCleanup(() => clearInterval(timer));
   });
 
@@ -178,7 +177,9 @@ export function PullPage() {
                 <Show when={watching()}>
                   <span class="pr-watching">
                     <span class="pr-pulse" />
-                    Watching every 10 s while checks run
+                    {away()
+                      ? "Checks running · checking every 5 min while you're away"
+                      : "Watching every 10 s while checks run"}
                   </span>
                 </Show>
                 <Show when={canReview() && shown()}>
