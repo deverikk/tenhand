@@ -10,6 +10,9 @@ import { ExternalIcon, PullIcon, RefreshIcon } from "./icons";
 import { CheckIcon, PullChecks } from "./PullChecks";
 import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
+import { ResolutionView } from "./ResolutionView";
+import { worktreeOf } from "./resolveConflicts";
+import type { Resolution } from "./merge";
 import { pullStore } from "./pullStore";
 import { ReviewDialog } from "./ReviewDialog";
 import { away, AWAY_EVERY, RUNNING_EVERY } from "./polling";
@@ -18,9 +21,11 @@ import type { ReviewThread, Threads } from "./threads";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
 
+const RESOLUTION_EVERY = 5000;
+
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
-type Tab = "conversation" | "files" | "checks";
+type Tab = "conversation" | "files" | "checks" | "resolution";
 
 export function PullPage() {
   const [tab, setTab] = createSignal<Tab>("conversation");
@@ -157,6 +162,37 @@ export function PullPage() {
   const afterMerge = async () => {
     await Promise.all([refetch(), pullStore.refresh()]);
   };
+
+  const [resolution, { refetch: refetchResolution }] = createResource(
+    () => {
+      const pull = listed();
+      const full = shown();
+      const project = currentProject.folder();
+      return pull && full && project && pull.mergeable === "CONFLICTING"
+        ? { project, head: full.head, pushed: full.headSha, number: full.number }
+        : null;
+    },
+    async (key) => {
+      const worktree = await worktreeOf(key.project, key.head);
+      if (!worktree) return { number: key.number, worktree: null, resolution: null };
+      const found = await invoke<Resolution | null>("merge_resolution", { path: worktree, pushed: key.pushed }).catch(
+        (error) => {
+          console.error("[github] could not read the resolution", error);
+          return null;
+        },
+      );
+      return { number: key.number, worktree, resolution: found };
+    },
+  );
+  const local = () => (resolution.latest?.number === pullStore.selected() ? resolution.latest : undefined);
+  createEffect(() => {
+    if (listed()?.mergeable !== "CONFLICTING" || away()) return;
+    const timer = setInterval(() => void refetchResolution(), RESOLUTION_EVERY);
+    onCleanup(() => clearInterval(timer));
+  });
+  createEffect(() => {
+    if (tab() === "resolution" && !local()?.resolution) setTab("conversation");
+  });
 
   const watching = () => {
     const current = shownChecks();
@@ -306,6 +342,20 @@ export function PullPage() {
                   )}
                 </Show>
               </button>
+              <Show when={local()?.resolution}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab() === "resolution"}
+                  onClick={() => setTab("resolution")}
+                >
+                  Resolution
+                  <span class="pr-tab-count">
+                    {local()!.resolution!.files.filter((file) => file.resolved).length} of{" "}
+                    {local()!.resolution!.files.length}
+                  </span>
+                </button>
+              </Show>
               <Show when={tab() === "checks" && shownChecks() && failedRuns(shownChecks()!).length}>
                 <span class="pr-tabs-gap" />
                 <span class="pr-tabs-tools">
@@ -348,6 +398,9 @@ export function PullPage() {
             </nav>
             <div class="pr-tab-body">
               <Switch>
+                <Match when={tab() === "resolution" && local()?.resolution && local()?.worktree}>
+                  <ResolutionView worktree={local()!.worktree!} resolution={local()!.resolution!} />
+                </Match>
                 <Match when={tab() === "checks"}>
                   <PullChecks
                     repo={pullStore.repo()!}
@@ -403,6 +456,17 @@ export function PullPage() {
                                 reviewed={reviewed()}
                                 onSendThreads={() => sendToClaude(openList())}
                                 onShowThreads={() => setTab("files")}
+                                resolution={local()?.resolution}
+                                worktree={local()?.worktree}
+                                onReviewResolution={() => {
+                                  void refetchResolution();
+                                  setTab("resolution");
+                                }}
+                                onPushed={() => {
+                                  setTab("conversation");
+                                  void afterMerge();
+                                  void refetchResolution();
+                                }}
                               />
                             </aside>
                           </Show>

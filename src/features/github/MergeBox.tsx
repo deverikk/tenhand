@@ -5,11 +5,13 @@ import { Spinner } from "../../ui/Spinner";
 import type { Branches, ListedWorktree } from "../session/worktrees";
 import { failedRuns, type PullChecks } from "./checks";
 import { fixJob } from "./fixWithClaude";
+import { resolveWithClaude } from "./resolveConflicts";
 import { AttentionIcon, CheckMarkIcon, ChevronIcon } from "./icons";
 import {
   allowedMethods,
   boxOf,
   type ConflictFile,
+  type Resolution,
   canUpdate,
   commitTitle,
   firstFailed,
@@ -78,6 +80,11 @@ export function MergeBox(props: {
   onSendThreads(): Promise<void>;
   onShowThreads(): void;
   reviewed?: number;
+  /** The merge being resolved in the pull request's worktree, and where that worktree is. */
+  resolution?: Resolution | null;
+  worktree?: string | null;
+  onReviewResolution?(): void;
+  onPushed?(): void;
 }) {
   const [merge, { refetch }] = createResource(
     () => ({ repo: props.repo, number: props.pull.number }),
@@ -106,7 +113,7 @@ export function MergeBox(props: {
   );
   const box = () => {
     const current = shown();
-    return current ? boxOf(current, props.checks, props.openThreads, conflicts.latest) : null;
+    return current ? boxOf(current, props.checks, props.openThreads, conflicts.latest, props.resolution) : null;
   };
 
   createEffect(() => {
@@ -237,6 +244,22 @@ export function MergeBox(props: {
     </span>
   );
 
+  const resolve = () =>
+    void act("Opening…", () =>
+      resolveWithClaude({
+        project: props.project,
+        pull: props.pull,
+        base: shown()!.base,
+        files: conflicts.latest ?? [],
+      }),
+    );
+  const push = () =>
+    void act("Pushing…", async () => {
+      await invoke("push_branch", { path: props.worktree });
+      props.onPushed?.();
+      await refetch();
+    });
+
   const askClaude = () => {
     const failed = firstFailed(props.checks);
     if (!failed) return;
@@ -349,6 +372,29 @@ export function MergeBox(props: {
                       </button>
                       <button type="button" class="pr-button quiet" onClick={() => props.onShowThreads()}>
                         Show
+                      </button>
+                    </Match>
+                    <Match when={current().primary === "resolve"}>
+                      <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={resolve}>
+                        {busy() ?? "Ask Claude to resolve"}
+                      </button>
+                    </Match>
+                    <Match when={current().primary === "reviewResolution"}>
+                      <button type="button" class="pr-button sunk" onClick={() => props.onReviewResolution?.()}>
+                        Review resolution
+                      </button>
+                    </Match>
+                    <Match when={current().primary === "push"}>
+                      <button
+                        type="button"
+                        class="pr-button primary small"
+                        disabled={!!busy() || !props.worktree}
+                        onClick={push}
+                      >
+                        {busy() ?? `Push to ${shown()!.head}`}
+                      </button>
+                      <button type="button" class="pr-button quiet" onClick={() => props.onReviewResolution?.()}>
+                        Review resolution
                       </button>
                     </Match>
                     <Match when={current().primary === "fix"}>

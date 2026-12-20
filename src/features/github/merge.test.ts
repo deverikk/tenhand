@@ -236,4 +236,34 @@ describe("updating the branch", () => {
     expect(boxOf(conflicting, undefined, 0, [])?.rows).toContainEqual({ mark: "bad", text: "Conflicts with main" });
     expect(boxOf(state(), undefined, 0, files)?.rows.some((row) => row.mono)).toBe(false);
   });
+
+  it("offers Claude the conflicts, then follows the resolution in the worktree", () => {
+    const conflicting = state({ mergeable: "CONFLICTING", status: "DIRTY", head: "feat/terminal" });
+    const files = [{ path: "src/a.ts", hunks: 2, kind: "contents" }];
+    expect(boxOf(conflicting, undefined, 0, files)?.primary).toBe("resolve");
+    expect(boxOf(conflicting, undefined, 0, [])?.primary).toBe("none");
+
+    const going = boxOf(conflicting, undefined, 0, files, {
+      committed: false,
+      tree: "t",
+      files: [
+        { ...files[0], resolved: true },
+        { path: "b.rs", hunks: 1, kind: "contents", resolved: false },
+      ],
+    });
+    expect(going).toMatchObject({ tone: "wait", title: "Resolving conflicts", primary: "reviewResolution" });
+    expect(going?.rows.map((row) => [row.mark, row.text, row.detail])).toEqual([
+      ["ok", "a.ts", "resolved"],
+      ["bad", "b.rs", "1 conflict"],
+      ["wait", "1 file still conflicted", undefined],
+    ]);
+
+    const done = boxOf(conflicting, undefined, 0, files, {
+      committed: true,
+      tree: "t",
+      files: [{ ...files[0], resolved: true }],
+    });
+    expect(done).toMatchObject({ tone: "warn", title: "Resolved locally", primary: "push", canMerge: false });
+    expect(done?.rows.at(-1)?.text).toBe("Committed in the worktree · not pushed to feat/terminal");
+  });
 });
