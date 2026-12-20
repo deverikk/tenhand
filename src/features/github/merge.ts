@@ -40,7 +40,17 @@ export interface CleanUp {
 
 export type Tone = "ok" | "wait" | "warn" | "bad";
 export type Mark = "ok" | "bad" | "run" | "wait";
-export type Primary = "merge" | "autoMerge" | "cancelAutoMerge" | "fix" | "update" | "threads" | "none";
+export type Primary =
+  | "merge"
+  | "autoMerge"
+  | "cancelAutoMerge"
+  | "fix"
+  | "update"
+  | "threads"
+  | "resolve"
+  | "reviewResolution"
+  | "push"
+  | "none";
 
 export interface Row {
   mark: Mark;
@@ -152,8 +162,10 @@ export function boxOf(
   checks: PullChecks | undefined,
   openThreads = 0,
   conflicts?: ConflictFile[],
+  resolution?: Resolution | null,
 ): Box | null {
   if (state.state !== "OPEN") return null;
+  if (state.mergeable === "CONFLICTING" && resolution?.files.length) return resolutionBox(state, resolution);
   const rows =
     state.mergeable === "CONFLICTING" && conflicts?.length
       ? conflictRows(conflicts)
@@ -170,7 +182,8 @@ export function boxOf(
   const failed = rows.find((row) => row.mark === "bad" && row.detail);
   const running = rows.some((row) => row.mark === "run" && row.text.includes("checks done"));
   if (state.draft) return box("wait", "Still a draft");
-  if (state.mergeable === "CONFLICTING") return box("bad", `Conflicts with ${state.base}`);
+  if (state.mergeable === "CONFLICTING")
+    return box("bad", `Conflicts with ${state.base}`, conflicts?.length ? "resolve" : "none");
   if (failed) return box("bad", canMerge ? failed.text : "Can't merge yet", "fix");
   if (state.changesRequestedBy.length) return box("warn", "Changes requested", openThreads ? "threads" : "none");
   if (state.status === "BEHIND")
@@ -275,4 +288,66 @@ export function outcomeLines(outcome: Outcome) {
     done: summary ? summary.charAt(0).toUpperCase() + summary.slice(1) : null,
     kept,
   };
+}
+
+/** The merge box while the conflicts are being resolved in the worktree, before GitHub sees the result. */
+function resolutionBox(state: MergeState, resolution: Resolution): Box {
+  const left = resolution.files.filter((file) => !file.resolved).length;
+  const rows: Row[] = resolution.files.map((file) => ({
+    mark: file.resolved ? "ok" : "bad",
+    text: file.path.split("/").pop() ?? file.path,
+    tip: file.path,
+    mono: true,
+    detail: file.resolved ? "resolved" : file.hunks ? plural(file.hunks, "conflict") : "conflict",
+  }));
+  const done = !left && resolution.committed;
+  if (!done)
+    rows.push({
+      mark: "wait",
+      text: left ? `${plural(left, "file")} still conflicted` : "Resolved, not committed yet",
+    });
+  else rows.push({ mark: "wait", text: `Committed in the worktree · not pushed to ${state.head}` });
+  return {
+    tone: done ? "warn" : "wait",
+    title: done ? "Resolved locally" : "Resolving conflicts",
+    rows,
+    primary: done ? "push" : "reviewResolution",
+    canMerge: false,
+    checking: false,
+  };
+}
+
+export interface ResolvedFile extends ConflictFile {
+  resolved: boolean;
+}
+
+/** A merge with conflicts in the pull request's worktree, still going or committed but not pushed. */
+export interface Resolution {
+  committed: boolean;
+  tree: string;
+  files: ResolvedFile[];
+}
+
+const conflictCount = (file: ConflictFile) =>
+  file.hunks
+    ? `${file.hunks} conflict${file.hunks === 1 ? "" : "s"}`
+    : file.kind && file.kind !== "contents"
+      ? file.kind
+      : "conflict";
+
+export function resolvePrompt(
+  pull: { number: number; title: string; head: string },
+  base: string,
+  files: ConflictFile[],
+) {
+  const list = files.map((file) => `- \`${file.path}\` (${conflictCount(file)})`).join("\n");
+  return [
+    `Pull request #${pull.number} "${pull.title}" (branch \`${pull.head}\`) conflicts with \`${base}\`. Resolve it in this worktree:`,
+    "",
+    `1. Run \`git fetch origin ${base}\` and \`git merge origin/${base}\`.`,
+    `2. Resolve the conflicts in:\n${list}`,
+    `   Keep what both sides meant. Where they really clash, keep \`${base}\`'s behaviour and re-apply this branch's change on top. Tell me each place you had to make a judgement call.`,
+    "3. Build and run the tests that cover these files.",
+    "4. Commit the merge with git's default message. Don't push: I'll review the resolution in Tenhand first.",
+  ].join("\n");
 }

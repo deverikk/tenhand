@@ -209,6 +209,10 @@ fn versions(
                 .map_err(|error| format!("Couldn't read {file}: {error}"))?,
         ),
     };
+    Ok(versions_of(before, after))
+}
+
+pub(crate) fn versions_of(before: Option<Vec<u8>>, after: Option<Vec<u8>>) -> FileVersions {
     let sides = [&before, &after];
     let binary = sides
         .iter()
@@ -221,12 +225,12 @@ fn versions(
             .then(|| side.map(|b| String::from_utf8_lossy(&b).into_owned()))
             .flatten()
     };
-    Ok(FileVersions {
+    FileVersions {
         before: text(before),
         after: text(after),
         binary,
         too_big,
-    })
+    }
 }
 
 #[cfg(test)]
