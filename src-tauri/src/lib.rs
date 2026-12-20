@@ -106,6 +106,7 @@ pub fn run() {
             sidecar::sidecar_status,
             worktree::list_branches,
             worktree::create_worktree,
+            worktree::checkout_worktree,
             worktree::worktree_status,
             worktree::open_terminal,
             worktree::list_worktrees,

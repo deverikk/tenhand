@@ -35,6 +35,13 @@ pub async fn create_worktree(
         .map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+pub async fn checkout_worktree(repo: String, branch: String) -> Result<Worktree, String> {
+    tauri::async_runtime::spawn_blocking(move || checkout(Path::new(&repo), &branch))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeStatus {
@@ -381,6 +388,62 @@ fn create(repo: &Path, branch: &str, start_from: &str) -> Result<Worktree, Strin
     })
 }
 
+/// A worktree on an existing branch, such as a pull request's: the one that already has it
+/// checked out, or a new one tracking origin's copy.
+fn checkout(repo: &Path, branch: &str) -> Result<Worktree, String> {
+    let _one_at_a_time = CREATING.lock().unwrap_or_else(|e| e.into_inner());
+    git(repo, &["check-ref-format", "--branch", branch])
+        .map_err(|_| format!("{branch} can't be used as a branch name."))?;
+    let listed = git(repo, &["worktree", "list", "--porcelain"])?;
+    if let Some((path, _, _)) = parse_worktrees(&listed)
+        .into_iter()
+        .find(|(path, on, _)| on.as_deref() == Some(branch) && Path::new(path).is_dir())
+    {
+        return Ok(Worktree {
+            path,
+            branch: branch.to_string(),
+        });
+    }
+    let fetched = git(repo, &["fetch", "-q", "origin", branch]).is_ok();
+    let parent = worktrees_folder(repo);
+    let name = free_name(&folder_name(branch), |name| parent.join(name).exists());
+    let path_text = parent.join(name).to_string_lossy().into_owned();
+    let local = git(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok();
+    let remote = format!("origin/{branch}");
+    let added = if local {
+        git(repo, &["worktree", "add", &path_text, branch])
+    } else if fetched {
+        git(
+            repo,
+            &[
+                "worktree", "add", "--track", "-b", branch, &path_text, &remote,
+            ],
+        )
+    } else {
+        return Err(format!("Couldn't find {branch} here or on origin."));
+    };
+    added.map_err(|error| format!("Couldn't create the worktree: {error}"))?;
+    if local && fetched {
+        let _ = git(
+            Path::new(&path_text),
+            &["merge", "-q", "--ff-only", &remote],
+        );
+    }
+    Ok(Worktree {
+        path: path_text,
+        branch: branch.to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,5 +576,57 @@ mod tests {
         assert!(!Path::new(&first.path).exists());
         assert_eq!(list(&repo).unwrap().len(), 2);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn checks_out_a_pull_requests_branch() {
+        let root =
+            std::env::temp_dir().join(format!("tenhand-checkout-test-{}", std::process::id()));
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).unwrap();
+        let commit = |dir: &Path, message: &str| {
+            let args = [
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ];
+            git(dir, &args).unwrap();
+        };
+        git(&origin, &["init", "-q", "-b", "main"]).unwrap();
+        commit(&origin, "init");
+        git(&origin, &["switch", "-q", "-c", "feat/pr"]).unwrap();
+        commit(&origin, "pr work");
+        git(&origin, &["switch", "-q", "main"]).unwrap();
+        let origin_text = origin.to_string_lossy().into_owned();
+        git(&root, &["clone", "-q", &origin_text, "repo"]).unwrap();
+        let repo = root.join("repo");
+
+        let made = checkout(&repo, "feat/pr").unwrap();
+        assert_eq!(made.branch, "feat/pr");
+        assert!(Path::new(&made.path).ends_with("repo-wt/pr"));
+        let head = git(Path::new(&made.path), &["log", "-1", "--format=%s"]).unwrap();
+        assert_eq!(head, "pr work");
+        let upstream = git(
+            Path::new(&made.path),
+            &["rev-parse", "--abbrev-ref", "@{u}"],
+        )
+        .unwrap();
+        assert_eq!(upstream, "origin/feat/pr");
+
+        let again = checkout(&repo, "feat/pr").unwrap();
+        assert_eq!(Path::new(&again.path), Path::new(&made.path));
+
+        git(&repo, &["branch", "fix/local"]).unwrap();
+        let local = checkout(&repo, "fix/local").unwrap();
+        assert!(Path::new(&local.path).ends_with("repo-wt/local"));
+        assert!(checkout(&repo, "feat/missing").is_err());
+        assert!(checkout(&repo, "bad..name").is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

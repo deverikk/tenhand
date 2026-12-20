@@ -15,11 +15,20 @@ export interface ContinueFrom {
   project: string;
 }
 
+/** A new session that works on an existing branch, such as a pull request's, with a message ready. */
+export interface OnBranch {
+  title: string;
+  branch: string;
+  project: string;
+  draft: string;
+}
+
 export interface CurrentSession {
   id: string;
   saved: boolean;
   start?: SessionStart;
   continueFrom?: ContinueFrom;
+  onBranch?: OnBranch;
 }
 
 type PageKind = "home" | "worktrees" | "running";
@@ -47,6 +56,7 @@ export const current = createRoot(() => {
     onPage: () => page() !== null,
     startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
+    startOnBranch: (on: OnBranch) => show({ id: crypto.randomUUID(), saved: false, onBranch: on }),
     open: (id: string) => show({ id, saved: true }),
     showHome: (path: string) => void setPage({ kind: "home", path }),
     showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),

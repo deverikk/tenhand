@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   elapsed,
+  errorExcerpt,
+  failureSummary,
+  fileInErrors,
+  fixPrompt,
   failedRuns,
   firstFailedStep,
   logText,
@@ -118,5 +122,91 @@ describe("re-run and logs", () => {
       steps: [[{ text: "ready", kind: "" as const }], [{ text: "× broke", kind: "err" as const }]],
     };
     expect(logText(detail, log)).toBe("## Set up job\nready\n\n## Run npm test\n× broke");
+  });
+});
+
+describe("handing a failure to Claude", () => {
+  const line = (text: string, kind: "err" | "" = "") => ({ text, kind });
+  const step = (name: string, state: CheckState) => ({ name, state, startedAt: null, completedAt: null });
+  const detail = {
+    attempt: 1,
+    runner: "windows-latest",
+    steps: [step("Set up job", "passed"), step("Run npm test", "failed")],
+    notes: [],
+  };
+  const testLines = [
+    ...Array.from({ length: 10 }, (_, n) => line(` ✓ test ${n}`)),
+    line(" ❯ src/features/search/normalize.test.ts (5 tests | 1 failed)"),
+    line("   × folds accents so café matches cafe", "err"),
+    line(""),
+    line(" AssertionError: expected 'café' to equal 'cafe'", "err"),
+    line("   ❯ normalize.test.ts:18:32"),
+    ...Array.from({ length: 10 }, (_, n) => line(` summary ${n}`)),
+    line("Process completed with exit code 1.", "err"),
+  ];
+  const log = { cut: false, steps: [[line("ready")], testLines] };
+
+  it("keeps the errors with a little context", () => {
+    expect(errorExcerpt(testLines)).toEqual([
+      " ✓ test 8",
+      " ✓ test 9",
+      " ❯ src/features/search/normalize.test.ts (5 tests | 1 failed)",
+      "   × folds accents so café matches cafe",
+      "",
+      " AssertionError: expected 'café' to equal 'cafe'",
+      "   ❯ normalize.test.ts:18:32",
+      " summary 0",
+      " summary 1",
+      "…",
+      " summary 7",
+      " summary 8",
+      " summary 9",
+      "Process completed with exit code 1.",
+    ]);
+    expect(errorExcerpt([line("a"), line("b")])).toEqual(["a", "b"]);
+  });
+
+  it("sums up the failure, skipping the exit code line", () => {
+    expect(failureSummary(detail, log)).toEqual({
+      title: "Run npm test failed",
+      line: "× folds accents so café matches cafe",
+    });
+    const never = { ...detail, steps: [], notes: ["The job was not started"] };
+    expect(failureSummary(never, null)).toEqual({ title: "This job failed", line: "The job was not started" });
+  });
+
+  it("writes what Claude is asked", () => {
+    const prompt = fixPrompt({
+      number: 112,
+      title: "Search sessions by title",
+      branch: "feat/search",
+      workflow: "CI",
+      job: job("test / windows", "failed", { url: "https://github.com/a/b/actions/runs/1/job/4" }),
+      detail,
+      log,
+    });
+    expect(prompt).toContain("CI failed on pull request #112, “Search sessions by title” (branch feat/search).");
+    expect(prompt).toContain(
+      "Job: test / windows in CI\nFailed step: Run npm test\nLog: https://github.com/a/b/actions/runs/1/job/4",
+    );
+    expect(prompt).toContain("```\n ✓ test 8\n");
+    expect(prompt).toContain(" AssertionError: expected 'café' to equal 'cafe'");
+    expect(prompt.endsWith("Don't push; I'll review the change first.")).toBe(true);
+    const never = fixPrompt({
+      number: 1,
+      title: "t",
+      branch: "b",
+      workflow: "CI",
+      job: job("rust", "failed"),
+      detail: { ...detail, steps: [], notes: ["Not started."] },
+      log: null,
+    });
+    expect(never).toContain("GitHub says: Not started.");
+  });
+
+  it("finds the file the errors name", () => {
+    const files = ["src/features/search/index.ts", "src/features/search/normalize.test.ts"];
+    expect(fileInErrors(testLines, files)).toBe("src/features/search/normalize.test.ts");
+    expect(fileInErrors([line("boom", "err")], files)).toBeUndefined();
   });
 });

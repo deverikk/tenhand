@@ -11,7 +11,7 @@ import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
-import { current, type ContinueFrom, type SessionStart } from "./current";
+import { current, type ContinueFrom, type OnBranch, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
   defaultEffort,
@@ -97,13 +97,20 @@ function SessionView() {
           saved={session.saved}
           start={session.start}
           continueFrom={session.continueFrom}
+          onBranch={session.onBranch}
         />
       )}
     </Show>
   );
 }
 
-function SessionPane(props: { sessionId: string; saved: boolean; start?: SessionStart; continueFrom?: ContinueFrom }) {
+function SessionPane(props: {
+  sessionId: string;
+  saved: boolean;
+  start?: SessionStart;
+  continueFrom?: ContinueFrom;
+  onBranch?: OnBranch;
+}) {
   const { sessionId, saved } = props;
   let dock: HTMLDivElement | undefined;
   let intro: HTMLHeadingElement | undefined;
@@ -261,6 +268,12 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
       folders.select(props.continueFrom.project);
       setWhere("worktree");
       setChosenBase(props.continueFrom.branch);
+      input?.focus();
+    }
+    if (props.onBranch) {
+      folders.select(props.onBranch.project);
+      setWhere("worktree");
+      setDraft(props.onBranch.draft);
       input?.focus();
     }
     try {
@@ -421,10 +434,11 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
   const send = async () => {
     const prompt = draft().trim();
     if (!prompt || running() || loading()) return;
+    const onBranch = !hasHistory() ? props.onBranch : undefined;
     const newWorktree = inWorktree() && {
       repo: folder(),
-      branch: branchName() || "feat/session",
-      startFrom: startFrom(),
+      branch: onBranch?.branch ?? (branchName() || "feat/session"),
+      startFrom: onBranch?.branch ?? startFrom(),
     };
 
     const dockTop = dock?.getBoundingClientRect().top;
@@ -442,7 +456,12 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
 
     const current = mode();
     try {
-      const made = newWorktree && (await executeCommand<Worktree>("project.createWorktree", newWorktree));
+      const made =
+        newWorktree &&
+        (await executeCommand<Worktree>(
+          onBranch ? "project.checkoutWorktree" : "project.createWorktree",
+          onBranch ? { repo: newWorktree.repo, branch: newWorktree.branch } : newWorktree,
+        ));
       let port: number | null = null;
       if (made) {
         const place = { path: made.path, base: newWorktree.startFrom, branch: made.branch };
@@ -673,12 +692,26 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
                       }
                     >
                       <h1 class="intro" ref={intro}>
-                        <Show when={props.continueFrom} fallback="What should Claude work on?">
-                          {(from) => (
+                        <Show
+                          when={props.onBranch}
+                          fallback={
+                            <Show when={props.continueFrom} fallback="What should Claude work on?">
+                              {(from) => (
+                                <>
+                                  Continue “{from().title}”
+                                  <small class="intro-note">
+                                    A new worktree starts from {from().branch}, so its work is already there.
+                                  </small>
+                                </>
+                              )}
+                            </Show>
+                          }
+                        >
+                          {(on) => (
                             <>
-                              Continue “{from().title}”
+                              {on().title}
                               <small class="intro-note">
-                                A new worktree starts from {from().branch}, so its work is already there.
+                                Runs on {on().branch} in its own worktree, so the fix lands on that branch.
                               </small>
                             </>
                           )}
@@ -787,7 +820,7 @@ function SessionPane(props: { sessionId: string; saved: boolean; start?: Session
                         onCopy={copyFolder}
                       />
                     </Show>
-                    <Show when={!locked() && branches()}>
+                    <Show when={!locked() && !props.onBranch && branches()}>
                       {(found) => (
                         <WorktreeMenu
                           project={folder()}
