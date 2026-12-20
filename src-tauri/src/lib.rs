@@ -20,6 +20,7 @@ mod notify;
 mod ports;
 mod preview;
 mod projects;
+mod pull_conflicts;
 mod review;
 mod search;
 mod sessions;
@@ -78,6 +79,7 @@ pub fn run() {
             github_issues::github_issue,
             github_issues::github_comment_on_issue,
             github_issues::github_set_issue_state,
+            pull_conflicts::pull_conflicts,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,

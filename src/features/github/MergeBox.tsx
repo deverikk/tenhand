@@ -9,6 +9,7 @@ import { AttentionIcon, CheckMarkIcon, ChevronIcon } from "./icons";
 import {
   allowedMethods,
   boxOf,
+  type ConflictFile,
   canUpdate,
   commitTitle,
   firstFailed,
@@ -90,9 +91,22 @@ export function MergeBox(props: {
       { defer: true },
     ),
   );
+  const [conflicts] = createResource(
+    () => {
+      const current = shown();
+      return current?.mergeable === "CONFLICTING" && props.project
+        ? { project: props.project, number: props.pull.number, base: current.base, headSha: current.headSha }
+        : null;
+    },
+    (key) =>
+      invoke<ConflictFile[]>("pull_conflicts", key).catch((error) => {
+        console.error("[github] could not list the conflicting files", error);
+        return [];
+      }),
+  );
   const box = () => {
     const current = shown();
-    return current ? boxOf(current, props.checks, props.openThreads) : null;
+    return current ? boxOf(current, props.checks, props.openThreads, conflicts.latest) : null;
   };
 
   createEffect(() => {
@@ -281,7 +295,9 @@ export function MergeBox(props: {
                   {(row) => (
                     <div class="mg-row">
                       <RowMark mark={row.mark} />
-                      <span class="mg-row-text">{row.text}</span>
+                      <span class="mg-row-text" classList={{ "pr-mono": row.mono }} data-tip={row.tip}>
+                        {row.text}
+                      </span>
                       <span class="mg-row-detail">{row.detail}</span>
                     </div>
                   )}

@@ -220,4 +220,20 @@ describe("updating the branch", () => {
     });
     expect(updatedLines({ base: "main", rebase: false, pulled: null }).detail).toBeNull();
   });
+
+  it("lists the files a dry-run merge stopped on in place of the conflict row", () => {
+    const conflicting = state({ mergeable: "CONFLICTING", status: "DIRTY" });
+    const files = [
+      { path: "src/features/terminal/TerminalPane.tsx", hunks: 2, kind: "contents" },
+      { path: "src-tauri/src/pty.rs", hunks: 1, kind: "contents" },
+      { path: "docs/old.md", hunks: 0, kind: "modify/delete" },
+    ];
+    expect(boxOf(conflicting, undefined, 0, files)?.rows).toEqual([
+      { mark: "bad", text: "TerminalPane.tsx", tip: files[0].path, mono: true, detail: "2 conflicts" },
+      { mark: "bad", text: "pty.rs", tip: files[1].path, mono: true, detail: "1 conflict" },
+      { mark: "bad", text: "old.md", tip: files[2].path, mono: true, detail: "deleted on one side" },
+    ]);
+    expect(boxOf(conflicting, undefined, 0, [])?.rows).toContainEqual({ mark: "bad", text: "Conflicts with main" });
+    expect(boxOf(state(), undefined, 0, files)?.rows.some((row) => row.mono)).toBe(false);
+  });
 });
