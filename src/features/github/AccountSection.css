@@ -1,0 +1,114 @@
+.account-group h2 {
+  margin: 0 0 4px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account-label {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+}
+
+.account-gh {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  border-radius: 6px;
+  background: #1d1d1f;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.account-description,
+.account-error {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.account-description {
+  color: var(--text-2);
+}
+
+.account-error {
+  color: var(--danger);
+}
+
+.account-code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.account-ok {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.account-ok i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--added);
+}
+
+.account-button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--press);
+}
+
+.account-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.account-button.soft {
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.account-button.quiet {
+  background: none;
+  color: var(--text);
+}
+
+.account-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
