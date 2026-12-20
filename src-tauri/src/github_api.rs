@@ -92,6 +92,53 @@ pub fn post(path: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// GitHub's own words for a refused change, such as "Pull Request is not mergeable".
+fn refusal(status: u16, body: &Value) -> ApiError {
+    match (status, body["message"].as_str()) {
+        (401, _) => ApiError::SignedOut,
+        (404, _) => ApiError::NoAccess,
+        (_, Some(message)) => ApiError::failed(message),
+        (403, None) => ApiError::NoAccess,
+        _ => ApiError::failed(format!("GitHub answered {status}.")),
+    }
+}
+
+/// A REST call that changes something, keeping GitHub's message when it refuses.
+pub fn send(method: &str, path: &str, body: Option<Value>) -> Result<Value, ApiError> {
+    let url = format!("https://api.github.com/{path}");
+    let bearer = bearer()?;
+    let headers = |builder: ureq::RequestBuilder<ureq::typestate::WithBody>| {
+        builder
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .header("Authorization", &bearer)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "Tenhand")
+    };
+    let agent = agent();
+    let mut reply = match method {
+        "PUT" => headers(agent.put(&url)).send_json(body.unwrap_or(Value::Null)),
+        "DELETE" => agent
+            .delete(&url)
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .header("Authorization", &bearer)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "Tenhand")
+            .call(),
+        _ => headers(agent.post(&url)).send_json(body.unwrap_or(Value::Null)),
+    }
+    .map_err(reason)?;
+    let status = reply.status().as_u16();
+    let read: Value = reply.body_mut().read_json().unwrap_or(Value::Null);
+    if status >= 400 {
+        return Err(refusal(status, &read));
+    }
+    Ok(read)
+}
+
 pub fn graphql(query: &str, variables: Value) -> Result<Value, ApiError> {
     agent()
         .post("https://api.github.com/graphql")
@@ -110,4 +157,26 @@ pub async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|error| ApiError::failed(error.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn refusals_keep_githubs_words() {
+        let said = json!({ "message": "Pull Request is not mergeable" });
+        assert_eq!(
+            refusal(405, &said),
+            ApiError::failed("Pull Request is not mergeable")
+        );
+        assert_eq!(refusal(401, &said), ApiError::SignedOut);
+        assert_eq!(refusal(404, &said), ApiError::NoAccess);
+        assert_eq!(refusal(403, &Value::Null), ApiError::NoAccess);
+        assert_eq!(
+            refusal(502, &Value::Null),
+            ApiError::failed("GitHub answered 502.")
+        );
+    }
 }

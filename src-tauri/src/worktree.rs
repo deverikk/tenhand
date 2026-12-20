@@ -42,6 +42,27 @@ pub async fn checkout_worktree(repo: String, branch: String) -> Result<Worktree,
         .map_err(|error| error.to_string())?
 }
 
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanUp {
+    pub removed_worktree: Option<String>,
+    pub kept_worktree: Option<String>,
+    pub deleted_branch: bool,
+    pub kept_branch: Option<String>,
+}
+
+/// After a merge: removes the branch's worktree and local branch, unless that would lose work.
+#[tauri::command]
+pub async fn clean_merged_branch(
+    repo: String,
+    branch: String,
+    head_sha: String,
+) -> Result<CleanUp, String> {
+    tauri::async_runtime::spawn_blocking(move || clean_merged(Path::new(&repo), &branch, &head_sha))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeStatus {
@@ -388,6 +409,62 @@ fn create(repo: &Path, branch: &str, start_from: &str) -> Result<Worktree, Strin
     })
 }
 
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+fn clean_merged(repo: &Path, branch: &str, head_sha: &str) -> Result<CleanUp, String> {
+    let mut done = CleanUp::default();
+    let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
+    if entries
+        .first()
+        .is_some_and(|(_, on, _)| on.as_deref() == Some(branch))
+    {
+        done.kept_branch = Some("It's checked out in your main folder.".into());
+        return Ok(done);
+    }
+    if let Some((path, _, locked)) = entries
+        .iter()
+        .skip(1)
+        .find(|(path, on, _)| on.as_deref() == Some(branch) && Path::new(path).is_dir())
+    {
+        let changed = git(Path::new(path), &["status", "--porcelain"])
+            .map(|out| out.lines().filter(|line| !line.is_empty()).count())
+            .unwrap_or(0);
+        let kept = if *locked {
+            Some("you chose to keep it".to_string())
+        } else if changed > 0 {
+            Some(plural(changed, "uncommitted file"))
+        } else {
+            remove(repo, path, false).err()
+        };
+        match kept {
+            Some(reason) => {
+                done.kept_worktree = Some(reason);
+                done.kept_branch = Some("Its worktree is still there.".into());
+                return Ok(done);
+            }
+            None => done.removed_worktree = Some(path.clone()),
+        }
+    }
+    let local = format!("refs/heads/{branch}");
+    if git(repo, &["rev-parse", "--verify", "-q", &local]).is_err() {
+        return Ok(done);
+    }
+    if git(repo, &["cat-file", "-e", &format!("{head_sha}^{{commit}}")]).is_err() {
+        let _ = git(repo, &["fetch", "-q", "origin", head_sha]);
+    }
+    let merged = git(repo, &["merge-base", "--is-ancestor", &local, head_sha]).is_ok();
+    if !merged {
+        done.kept_branch = Some("It has commits that weren't in the pull request.".into());
+    } else if let Err(error) = git(repo, &["branch", "-D", branch]) {
+        done.kept_branch = Some(error);
+    } else {
+        done.deleted_branch = true;
+    }
+    Ok(done)
+}
+
 /// A worktree on an existing branch, such as a pull request's: the one that already has it
 /// checked out, or a new one tracking origin's copy.
 fn checkout(repo: &Path, branch: &str) -> Result<Worktree, String> {
@@ -627,6 +704,65 @@ mod tests {
         assert!(Path::new(&local.path).ends_with("repo-wt/local"));
         assert!(checkout(&repo, "feat/missing").is_err());
         assert!(checkout(&repo, "bad..name").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleans_up_after_a_merge_without_losing_work() {
+        let root = std::env::temp_dir().join(format!("tenhand-clean-test-{}", std::process::id()));
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let commit = |dir: &Path, message: &str| {
+            let args = [
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ];
+            git(dir, &args).unwrap();
+        };
+        git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        commit(&repo, "init");
+
+        let done = create(&repo, "feat/done", "main").unwrap();
+        commit(Path::new(&done.path), "work");
+        let head = git(Path::new(&done.path), &["rev-parse", "HEAD"]).unwrap();
+        let cleaned = clean_merged(&repo, "feat/done", &head).unwrap();
+        assert_eq!(
+            cleaned.removed_worktree.as_deref(),
+            Some(done.path.as_str())
+        );
+        assert!(cleaned.deleted_branch && cleaned.kept_branch.is_none());
+        assert!(!Path::new(&done.path).exists());
+
+        let dirty = create(&repo, "feat/dirty", "main").unwrap();
+        let dirty_head = git(Path::new(&dirty.path), &["rev-parse", "HEAD"]).unwrap();
+        std::fs::write(Path::new(&dirty.path).join("a.txt"), "x").unwrap();
+        let kept = clean_merged(&repo, "feat/dirty", &dirty_head).unwrap();
+        assert_eq!(kept.kept_worktree.as_deref(), Some("1 uncommitted file"));
+        assert!(!kept.deleted_branch && Path::new(&dirty.path).exists());
+
+        let ahead = create(&repo, "feat/ahead", "main").unwrap();
+        let merged_head = git(Path::new(&ahead.path), &["rev-parse", "HEAD"]).unwrap();
+        commit(Path::new(&ahead.path), "not in the pull request");
+        git(&repo, &["worktree", "remove", &ahead.path]).unwrap();
+        let ahead_kept = clean_merged(&repo, "feat/ahead", &merged_head).unwrap();
+        assert_eq!(ahead_kept.removed_worktree, None);
+        assert!(!ahead_kept.deleted_branch);
+        assert!(
+            ahead_kept
+                .kept_branch
+                .unwrap()
+                .contains("weren't in the pull request")
+        );
+
+        let on_main = clean_merged(&repo, "main", &merged_head).unwrap();
+        assert!(on_main.kept_branch.unwrap().contains("main folder"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

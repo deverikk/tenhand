@@ -1,0 +1,361 @@
+.mg-box {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mg-box.ok {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--added) 35%, transparent);
+}
+
+.mg-box.warn {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.mg-box.bad {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.mg-box.merged {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--merged) 35%, transparent);
+}
+
+.mg-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mg-title-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+}
+
+.mg-title-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mg-title-mark.ok {
+  color: var(--added);
+}
+
+.mg-title-mark.warn {
+  color: var(--accent-text);
+}
+
+.mg-title-mark.bad {
+  color: var(--danger);
+}
+
+.mg-title-mark.merged {
+  color: var(--merged);
+}
+
+.mg-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.mg-row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-row-detail {
+  max-width: 110px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-kept-mark {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+
+.mg-kept-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mg-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mg-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mg-actions:empty {
+  display: none;
+}
+
+.mg-split {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.mg-split > button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border: 0;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--press);
+}
+
+.mg-split-main {
+  padding: 0 9px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.mg-split-more {
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  box-shadow: inset 1px 0 0 var(--line-strong);
+}
+
+.mg-split-more svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mg-split.primary > button {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.mg-split.primary .mg-split-more {
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.22);
+}
+
+:root[data-theme="dark"] .mg-split.primary .mg-split-more {
+  box-shadow: inset 1px 0 0 rgb(0 0 0 / 0.25);
+}
+
+.mg-split > button:disabled {
+  color: var(--text-2);
+  cursor: default;
+}
+
+.mg-split.primary > button:disabled {
+  opacity: 0.45;
+  color: var(--on-primary);
+}
+
+.mg-split > button:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.mg-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  min-width: 250px;
+  transform-origin: top left;
+}
+
+.mg-menu-item {
+  min-height: 42px;
+}
+
+.mg-menu-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+}
+
+.mg-menu-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mg-menu-text {
+  display: grid;
+  line-height: 1.3;
+}
+
+.mg-menu-text span {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.mg-menu-off {
+  padding-left: 33px;
+  opacity: 0.6;
+  color: var(--text-2);
+  cursor: default;
+}
+
+.mg-menu-off:hover {
+  background: none;
+}
+
+.mg-dialog {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  font-size: 12.5px;
+}
+
+.mg-dialog h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mg-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mg-field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.mg-field-label span {
+  margin-left: auto;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.mg-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.mg-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.mg-checks {
+  display: grid;
+  gap: 7px;
+}
+
+.mg-checks:empty {
+  display: none;
+}
+
+.mg-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) max-content;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+label.mg-check {
+  cursor: pointer;
+}
+
+.mg-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.mg-check > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-check svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mg-check.done svg {
+  color: var(--added);
+}
+
+.mg-check.kept {
+  color: var(--text-2);
+}
+
+.mg-check-name {
+  max-width: 110px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mg-hint {
+  flex: 1;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
