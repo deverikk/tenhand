@@ -57,6 +57,7 @@ pub fn run() {
             github_auth::github_device_cancel,
             github_auth::github_sign_out,
             github_pulls::github_pull_requests,
+            github_pulls::github_pulls_changed,
             github_pull_detail::github_pull_detail,
             github_pull_detail::github_file_versions,
             github_checks::github_pull_checks,

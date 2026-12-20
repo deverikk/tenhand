@@ -180,4 +180,11 @@ describe("footerText", () => {
     expect(footerText(undefined, false, false, NOW)).toBe("");
     expect(footerText(NOW, false, true, NOW)).toMatch(/^Offline · showing what we saw at /);
   });
+
+  it("says when GitHub asked us to slow down, until that time passes", () => {
+    expect(footerText(NOW - 5_000, false, false, NOW, NOW + 60_000)).toMatch(
+      /^GitHub asked us to slow down\. Next check .+\.$/,
+    );
+    expect(footerText(NOW - 5_000, false, false, NOW, NOW - 1)).toBe("Updated 5 s ago");
+  });
 });
