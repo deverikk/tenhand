@@ -7,6 +7,8 @@ export interface Page {
   title: string;
   component: Component;
   hidesSidebar?: boolean;
+  // Shown in place of the sidebar sections while the page is open.
+  sidebar?: Component;
 }
 
 export const pages = new Registry<Page>("page");
