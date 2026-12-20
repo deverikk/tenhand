@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   badgeOf,
+  footerText,
   freshness,
   groupPulls,
   mergeLine,
@@ -163,5 +164,20 @@ describe("mergeLine", () => {
     expect(mergeLine(detail({}), "me")).toBe("You want to merge 3 commits");
     expect(mergeLine(detail({ author: "mira", commits: 1 }), "me")).toBe("mira wants to merge 1 commit");
     expect(mergeLine(detail({ merged: true }), "me")).toBe("You merged 3 commits");
+  });
+});
+
+describe("footerText", () => {
+  it("counts up from the last check as time passes", () => {
+    const checked = NOW - 5_000;
+    expect(footerText(checked, false, false, NOW)).toBe("Updated 5 s ago");
+    expect(footerText(checked, true, false, NOW + 40_000)).toBe("Updated 45 s ago");
+    expect(footerText(checked, false, false, NOW + 120_000)).toBe("Updated 2 min ago");
+  });
+
+  it("says when it hasn't checked yet or is offline", () => {
+    expect(footerText(undefined, true, false, NOW)).toBe("Checking GitHub…");
+    expect(footerText(undefined, false, false, NOW)).toBe("");
+    expect(footerText(NOW, false, true, NOW)).toMatch(/^Offline · showing what we saw at /);
   });
 });

@@ -1,10 +1,10 @@
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
 import { FailedIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
 import { pullStore } from "./pullStore";
-import { badgeOf, FILTERS, freshness, groupPulls, statusLine, type Pull } from "./pulls";
+import { badgeOf, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
 import "./PullSidebar.css";
 
 const REFRESH_EVERY = 60_000;
@@ -84,7 +84,7 @@ export function PullSidebar() {
     clearInterval(poll);
   });
 
-  createEffect(() => void store.open(currentProject.folder()));
+  createEffect(on(currentProject.folder, (folder) => void store.open(folder)));
 
   const project = () => projectFor(currentProject.folder());
   const groups = createMemo(() => {
@@ -207,13 +207,7 @@ export function PullSidebar() {
             <Show when={error()?.kind === "offline" && store.list()} fallback={<span class="pr-pulse" />}>
               <span class="pr-pulse off" />
             </Show>
-            <Show when={store.checkedAt()} fallback={store.loading() ? "Checking GitHub…" : ""}>
-              {(checked) =>
-                error()?.kind === "offline"
-                  ? `Offline · showing what we saw at ${new Date(checked()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                  : freshness(checked(), now())
-              }
-            </Show>
+            {footerText(store.checkedAt(), store.loading(), error()?.kind === "offline", now())}
           </span>
           <button
             type="button"

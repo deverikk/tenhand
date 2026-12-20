@@ -167,3 +167,11 @@ export function freshness(checkedAt: number, now: number) {
   if (seconds < 60) return `Updated ${seconds} s ago`;
   return `Updated ${lower(timeAgo(checkedAt, now))}`;
 }
+
+const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+export function footerText(checkedAt: number | undefined, loading: boolean, offline: boolean, now: number) {
+  if (checkedAt === undefined) return loading ? "Checking GitHub…" : "";
+  if (offline) return `Offline · showing what we saw at ${clock(checkedAt)}`;
+  return freshness(checkedAt, now);
+}
