@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { CheckState, PullChecks } from "./checks";
 import {
   boxOf,
+  canUpdate,
   commitTitle,
   firstFailed,
   isSettling,
   methodDetail,
   outcomeLines,
   pickMethod,
+  updatedLines,
   type MergeState,
   type Methods,
 } from "./merge";
@@ -96,6 +98,7 @@ describe("the merge box", () => {
     expect(boxOf(state({ status: "BEHIND", behindBy: 4 }), undefined)).toMatchObject({
       tone: "warn",
       title: "Behind main by 4 commits",
+      primary: "update",
       canMerge: false,
     });
     expect(boxOf(state({ draft: true, status: "DRAFT" }), undefined)).toMatchObject({
@@ -180,5 +183,37 @@ describe("merging", () => {
     });
     expect(kept.done).toBeNull();
     expect(kept.kept).toEqual(["Branch on GitHub kept: reference is protected", "Worktree kept: 1 uncommitted file"]);
+  });
+});
+
+describe("updating the branch", () => {
+  it("is offered when behind and it would go in cleanly", () => {
+    expect(canUpdate(state({ behindBy: 3 }))).toBe(true);
+    expect(canUpdate(state({ status: "BEHIND", behindBy: null }))).toBe(true);
+    expect(canUpdate(state({ behindBy: 0 }))).toBe(false);
+    expect(canUpdate(state({ behindBy: 3, mergeable: "CONFLICTING" }))).toBe(false);
+    expect(canUpdate(state({ behindBy: 3, state: "MERGED" }))).toBe(false);
+  });
+
+  it("says whether your copy followed", () => {
+    const pulled = { path: "C:/wt/search", moved: true, kept: null };
+    expect(updatedLines({ base: "main", rebase: false, pulled })).toEqual({
+      title: "Brought main in",
+      detail: "worktree updated",
+    });
+    expect(updatedLines({ base: "main", rebase: true, pulled: { ...pulled, path: null } }).detail).toBe(
+      "local branch updated",
+    );
+    expect(
+      updatedLines({
+        base: "main",
+        rebase: true,
+        pulled: { path: "C:/wt", moved: false, kept: "Uncommitted changes touch the same files." },
+      }),
+    ).toEqual({
+      title: "Rebased on main",
+      detail: "Your copy wasn't updated: uncommitted changes touch the same files.",
+    });
+    expect(updatedLines({ base: "main", rebase: false, pulled: null }).detail).toBeNull();
   });
 });

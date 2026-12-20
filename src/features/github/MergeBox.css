@@ -119,7 +119,8 @@
   gap: 6px;
 }
 
-.mg-actions:empty {
+.mg-actions:empty,
+.mg-actions[hidden] {
   display: none;
 }
 

@@ -66,6 +66,8 @@ pub fn run() {
             github_merge::github_merge,
             github_merge::github_delete_branch,
             github_merge::github_auto_merge,
+            github_merge::github_update_branch,
+            worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,
             notify::play_sound,

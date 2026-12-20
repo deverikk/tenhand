@@ -51,6 +51,30 @@ pub struct CleanUp {
     pub kept_branch: Option<String>,
 }
 
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pulled {
+    pub path: Option<String>,
+    pub moved: bool,
+    pub kept: Option<String>,
+}
+
+/// After GitHub updated a branch: moves the local copy from `old_sha` to `new_sha`, unless that
+/// would lose work.
+#[tauri::command]
+pub async fn pull_updated_branch(
+    repo: String,
+    branch: String,
+    old_sha: String,
+    new_sha: String,
+) -> Result<Pulled, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull_updated(Path::new(&repo), &branch, &old_sha, &new_sha)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// After a merge: removes the branch's worktree and local branch, unless that would lose work.
 #[tauri::command]
 pub async fn clean_merged_branch(
@@ -413,6 +437,46 @@ fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
+fn pull_updated(repo: &Path, branch: &str, old_sha: &str, new_sha: &str) -> Result<Pulled, String> {
+    let mut done = Pulled::default();
+    let local = format!("refs/heads/{branch}");
+    let Ok(tip) = git(repo, &["rev-parse", "--verify", "-q", &local]) else {
+        return Ok(done);
+    };
+    if tip == new_sha {
+        return Ok(done);
+    }
+    if tip != old_sha {
+        done.kept = Some("Your copy has commits that aren't on GitHub.".into());
+        return Ok(done);
+    }
+    if git(repo, &["cat-file", "-e", &format!("{new_sha}^{{commit}}")]).is_err() {
+        git(repo, &["fetch", "-q", "origin", branch])?;
+        git(repo, &["cat-file", "-e", &format!("{new_sha}^{{commit}}")])
+            .map_err(|_| "GitHub's update hasn't arrived yet.".to_string())?;
+    }
+    let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
+    match entries
+        .iter()
+        .find(|(path, on, _)| on.as_deref() == Some(branch) && Path::new(path).is_dir())
+    {
+        Some((path, _, _)) => {
+            done.path = Some(path.clone());
+            match git(Path::new(path), &["reset", "-q", "--keep", new_sha]) {
+                Ok(_) => done.moved = true,
+                Err(_) => {
+                    done.kept = Some("Uncommitted changes touch the same files.".into());
+                }
+            }
+        }
+        None => {
+            git(repo, &["update-ref", &local, new_sha, old_sha])?;
+            done.moved = true;
+        }
+    }
+    Ok(done)
+}
+
 fn clean_merged(repo: &Path, branch: &str, head_sha: &str) -> Result<CleanUp, String> {
     let mut done = CleanUp::default();
     let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
@@ -763,6 +827,54 @@ mod tests {
 
         let on_main = clean_merged(&repo, "main", &merged_head).unwrap();
         assert!(on_main.kept_branch.unwrap().contains("main folder"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pulls_an_updated_branch_without_losing_work() {
+        let root = std::env::temp_dir().join(format!("tenhand-pull-test-{}", std::process::id()));
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let commit = |dir: &Path, message: &str| {
+            let args = [
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ];
+            git(dir, &args).unwrap();
+            git(dir, &["rev-parse", "HEAD"]).unwrap()
+        };
+        git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        commit(&repo, "init");
+
+        let tree = create(&repo, "feat/a", "main").unwrap();
+        let dir = Path::new(&tree.path);
+        let old = commit(dir, "work");
+        std::fs::write(dir.join("notes.txt"), "mine").unwrap();
+        let new = commit(&repo, "main moved");
+        let pulled = pull_updated(&repo, "feat/a", &old, &new).unwrap();
+        assert!(pulled.moved && pulled.kept.is_none());
+        assert_eq!(git(dir, &["rev-parse", "HEAD"]).unwrap(), new);
+        assert!(dir.join("notes.txt").exists());
+
+        let ahead = commit(dir, "not pushed");
+        let kept = pull_updated(&repo, "feat/a", &new, &old).unwrap();
+        assert!(!kept.moved && kept.kept.unwrap().contains("aren't on GitHub"));
+        assert_eq!(git(dir, &["rev-parse", "HEAD"]).unwrap(), ahead);
+
+        git(&repo, &["branch", "feat/b", &old]).unwrap();
+        let moved = pull_updated(&repo, "feat/b", &old, &new).unwrap();
+        assert!(moved.moved && moved.path.is_none());
+        assert_eq!(git(&repo, &["rev-parse", "feat/b"]).unwrap(), new);
+
+        let none = pull_updated(&repo, "feat/none", &old, &new).unwrap();
+        assert_eq!(none, Pulled::default());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
