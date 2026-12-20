@@ -56,3 +56,12 @@
   width: 12px;
   height: 12px;
 }
+
+.rt-draft .rt-body {
+  color: var(--text-2);
+}
+
+.comment-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}

@@ -17,6 +17,7 @@ import {
 import { SearchIcon } from "./icons";
 import type { PullDetail } from "./pulls";
 import { ReviewThreadCard } from "./ReviewThreadCard";
+import { draftReply, setDraftReply } from "./threadReplies";
 import { openByFile, placedThreads, threadSummary, type ReviewThread, type Threads } from "./threads";
 import "../session/ReviewPage.css";
 
@@ -27,6 +28,7 @@ export function PullFiles(props: {
   threads?: Threads;
   onReply(thread: ReviewThread, body: string): Promise<void>;
   onResolve(thread: ReviewThread, resolved: boolean): Promise<void>;
+  onSend(threads: ReviewThread[]): Promise<void>;
 }) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
@@ -117,6 +119,9 @@ export function PullFiles(props: {
         repo={props.repo}
         unfolded={unfolded().has(found.id)}
         onUnfold={(on) => unfold(found.id, on)}
+        draft={draftReply(props.repo, props.pull.number, found.id)}
+        onDraft={(text) => setDraftReply(props.repo, props.pull.number, found.id, text)}
+        onSend={() => props.onSend([found])}
         onReply={(body) => props.onReply(found, body)}
         onResolve={(resolved) => props.onResolve(found, resolved)}
       />

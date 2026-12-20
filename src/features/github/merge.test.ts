@@ -95,6 +95,10 @@ describe("the merge box", () => {
       tone: "warn",
       title: "Changes requested",
     });
+    expect(boxOf(state({ changesRequestedBy: ["mira"], status: "BLOCKED" }), undefined, 2)).toMatchObject({
+      primary: "threads",
+      rows: expect.arrayContaining([{ mark: "wait", text: "2 open review threads" }]),
+    });
     expect(boxOf(state({ status: "BEHIND", behindBy: 4 }), undefined)).toMatchObject({
       tone: "warn",
       title: "Behind main by 4 commits",

@@ -40,7 +40,7 @@ export interface CleanUp {
 
 export type Tone = "ok" | "wait" | "warn" | "bad";
 export type Mark = "ok" | "bad" | "run" | "wait";
-export type Primary = "merge" | "autoMerge" | "cancelAutoMerge" | "fix" | "update" | "none";
+export type Primary = "merge" | "autoMerge" | "cancelAutoMerge" | "fix" | "update" | "threads" | "none";
 
 export interface Row {
   mark: Mark;
@@ -95,7 +95,7 @@ function checksRow(checks: PullChecks | undefined): Row | null {
   return { mark: "ok", text: counted.length === 1 ? "The check passed" : `All ${counted.length} checks passed` };
 }
 
-function rowsOf(state: MergeState, checks: PullChecks | undefined): Row[] {
+function rowsOf(state: MergeState, checks: PullChecks | undefined, openThreads: number): Row[] {
   const rows: Row[] = [];
   const ran = checksRow(checks);
   if (ran) rows.push(ran);
@@ -104,6 +104,7 @@ function rowsOf(state: MergeState, checks: PullChecks | undefined): Row[] {
   else rows.push({ mark: "run", text: "Checking for conflicts" });
   if (state.changesRequestedBy.length)
     rows.push({ mark: "bad", text: `Changes requested by ${names(state.changesRequestedBy)}` });
+  if (openThreads) rows.push({ mark: "wait", text: plural(openThreads, "open review thread") });
   if (state.approvedBy.length) rows.push({ mark: "ok", text: `Approved by ${names(state.approvedBy)}` });
   if (state.waitingOn.length)
     rows.push({ mark: "wait", text: `Review from ${names(state.waitingOn)}`, detail: "waiting" });
@@ -115,9 +116,9 @@ function rowsOf(state: MergeState, checks: PullChecks | undefined): Row[] {
 }
 
 /** What stands between the pull request and its base, in one title and the one step that moves it on. */
-export function boxOf(state: MergeState, checks: PullChecks | undefined): Box | null {
+export function boxOf(state: MergeState, checks: PullChecks | undefined, openThreads = 0): Box | null {
   if (state.state !== "OPEN") return null;
-  const rows = rowsOf(state, checks);
+  const rows = rowsOf(state, checks, openThreads);
   const canMerge = !state.draft && state.mergeable === "MERGEABLE" && MERGEABLE.has(state.status);
   const box = (tone: Tone, title: string, primary: Primary = "none", checking = false): Box => ({
     tone,
@@ -132,7 +133,7 @@ export function boxOf(state: MergeState, checks: PullChecks | undefined): Box | 
   if (state.draft) return box("wait", "Still a draft");
   if (state.mergeable === "CONFLICTING") return box("bad", `Conflicts with ${state.base}`);
   if (failed) return box("bad", canMerge ? failed.text : "Can't merge yet", "fix");
-  if (state.changesRequestedBy.length) return box("warn", "Changes requested");
+  if (state.changesRequestedBy.length) return box("warn", "Changes requested", openThreads ? "threads" : "none");
   if (state.status === "BEHIND")
     return box(
       "warn",

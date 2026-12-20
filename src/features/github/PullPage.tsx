@@ -11,6 +11,7 @@ import { CheckIcon, PullChecks } from "./PullChecks";
 import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { pullStore } from "./pullStore";
+import { sendThreads } from "./fixWithClaude";
 import type { ReviewThread, Threads } from "./threads";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
@@ -85,6 +86,28 @@ export function PullPage() {
       });
     void refetchThreads();
   };
+  const [sendError, setSendError] = createSignal<string>();
+  const sendToClaude = async (list: ReviewThread[]) => {
+    const full = shown();
+    const known = shownThreads();
+    if (!full || !known || !list.length) return;
+    await sendThreads({
+      repo: pullStore.repo()!,
+      project: currentProject.folder(),
+      pull: { number: full.number, title: full.title, head: full.head },
+      viewer: known.viewer,
+      threads: list,
+    });
+  };
+  const openList = () => shownThreads()?.threads.filter((thread) => !thread.resolved) ?? [];
+  const sendOpenThreads = async () => {
+    setSendError(undefined);
+    try {
+      await sendToClaude(openList());
+    } catch (error) {
+      setSendError(explain(error));
+    }
+  };
   const shownChecks = () => (checks.latest?.number === pullStore.selected() ? checks.latest.checks : undefined);
   const [rerunning, setRerunning] = createSignal(false);
   const [rerunError, setRerunError] = createSignal<string>();
@@ -104,6 +127,7 @@ export function PullPage() {
   createEffect(() => {
     pullStore.selected();
     setRerunError(undefined);
+    setSendError(undefined);
     setFocusFile(null);
   });
 
@@ -224,9 +248,19 @@ export function PullPage() {
               <Show when={tab() === "files" && openThreads()}>
                 <span class="pr-tabs-gap" />
                 <span class="pr-tabs-tools">
+                  <Show when={sendError()}>
+                    {(message) => (
+                      <span class="pr-rerun-error" role="alert" data-tip={message()} data-tip-cut>
+                        {message()}
+                      </span>
+                    )}
+                  </Show>
                   <span class="pr-thread-count">
                     {openThreads()} open {openThreads() === 1 ? "thread" : "threads"}
                   </span>
+                  <button type="button" class="pr-button sunk" onClick={() => void sendOpenThreads()}>
+                    Send {openThreads() === 1 ? "it" : openThreads()} to Claude
+                  </button>
                 </span>
               </Show>
             </nav>
@@ -283,6 +317,9 @@ export function PullPage() {
                                 onShowChecks={() => setTab("checks")}
                                 onMerged={() => void afterMerge()}
                                 onUpdated={() => void afterMerge()}
+                                openThreads={openThreads()}
+                                onSendThreads={() => sendToClaude(openList())}
+                                onShowThreads={() => setTab("files")}
                               />
                             </aside>
                           </Show>
@@ -296,6 +333,7 @@ export function PullPage() {
                         threads={shownThreads()}
                         onReply={replyTo}
                         onResolve={resolveThread}
+                        onSend={sendToClaude}
                       />
                     </Show>
                   )}
