@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::github_api::{self, ApiError};
@@ -166,9 +166,133 @@ pub async fn github_resolve_thread(id: String, resolved: bool) -> Result<(), Api
     .await
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineComment {
+    path: String,
+    side: String,
+    line: u64,
+    end_line: u64,
+    body: String,
+}
+
+fn review_body(
+    commit: &str,
+    verdict: &str,
+    body: &str,
+    comments: &[LineComment],
+) -> Result<Value, ApiError> {
+    let event = match verdict {
+        "approve" => "APPROVE",
+        "request" => "REQUEST_CHANGES",
+        "comment" => "COMMENT",
+        _ => {
+            return Err(ApiError::failed(
+                "Pick Comment, Approve or Request changes.",
+            ));
+        }
+    };
+    let body = body.trim();
+    if event == "REQUEST_CHANGES" && body.is_empty() {
+        return Err(ApiError::failed("Say what should change."));
+    }
+    if event == "COMMENT" && body.is_empty() && comments.is_empty() {
+        return Err(ApiError::failed("Write a comment first."));
+    }
+    let comments: Vec<Value> = comments
+        .iter()
+        .map(|comment| {
+            let side = if comment.side == "old" {
+                "LEFT"
+            } else {
+                "RIGHT"
+            };
+            let mut line = json!({
+                "path": comment.path,
+                "body": comment.body.trim(),
+                "side": side,
+                "line": comment.end_line.max(comment.line),
+            });
+            if comment.end_line > comment.line {
+                line["start_line"] = json!(comment.line);
+                line["start_side"] = json!(side);
+            }
+            line
+        })
+        .collect();
+    let mut review = json!({ "commit_id": commit, "event": event, "comments": comments });
+    if !body.is_empty() {
+        review["body"] = json!(body);
+    }
+    Ok(review)
+}
+
+/// Sends a verdict with its line comments as one review, so reviewers get a single notification.
+#[tauri::command]
+pub async fn github_submit_review(
+    repo: String,
+    number: u64,
+    commit: String,
+    verdict: String,
+    body: String,
+    comments: Vec<LineComment>,
+) -> Result<(), ApiError> {
+    github_api::blocking(move || {
+        let review = review_body(&commit, &verdict, &body, &comments)?;
+        github_api::send(
+            "POST",
+            &format!("repos/{repo}/pulls/{number}/reviews"),
+            Some(review),
+        )
+        .map(drop)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(side: &str, line: u64, end_line: u64) -> LineComment {
+        LineComment {
+            path: "src/toast.ts".into(),
+            side: side.into(),
+            line,
+            end_line,
+            body: " Swap them. ".into(),
+        }
+    }
+
+    #[test]
+    fn builds_one_review_with_its_line_comments() {
+        let review = review_body(
+            "abc",
+            "request",
+            " Swap the buttons. ",
+            &[line("new", 23, 23), line("old", 4, 6)],
+        )
+        .unwrap();
+        assert_eq!(
+            review,
+            json!({
+                "commit_id": "abc",
+                "event": "REQUEST_CHANGES",
+                "body": "Swap the buttons.",
+                "comments": [
+                    { "path": "src/toast.ts", "body": "Swap them.", "side": "RIGHT", "line": 23 },
+                    { "path": "src/toast.ts", "body": "Swap them.", "side": "LEFT", "line": 6, "start_line": 4, "start_side": "LEFT" },
+                ],
+            })
+        );
+        assert_eq!(
+            review_body("abc", "approve", "  ", &[]).unwrap(),
+            json!({ "commit_id": "abc", "event": "APPROVE", "comments": [] })
+        );
+        assert!(review_body("abc", "request", " ", &[]).is_err());
+        assert!(review_body("abc", "comment", "", &[]).is_err());
+        assert!(review_body("abc", "comment", "", &[line("new", 1, 1)]).is_ok());
+        assert!(review_body("abc", "merge", "x", &[]).is_err());
+    }
 
     #[test]
     fn reads_review_threads() {
