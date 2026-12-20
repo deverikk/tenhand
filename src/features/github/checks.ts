@@ -12,6 +12,7 @@ export interface Job {
 
 export interface Workflow {
   name: string;
+  runId: number | null;
   event: string | null;
   jobs: Job[];
 }
@@ -33,6 +34,16 @@ export interface JobDetail {
   runner: string | null;
   steps: Step[];
   notes: string[];
+}
+
+export interface LogLine {
+  text: string;
+  kind: "err" | "group" | "dim" | "";
+}
+
+export interface JobLog {
+  steps: LogLine[][];
+  cut: boolean;
 }
 
 export const jobKey = (workflow: Workflow, job: Job) => `${workflow.name}/${job.name}`;
@@ -106,3 +117,19 @@ export function jobLine(job: Job, detail: JobDetail | undefined, now: number) {
   if (detail?.runner) parts.push(detail.runner);
   return parts.join(" · ");
 }
+
+/** The Actions runs that have a failed job, which is what GitHub re-runs. */
+export const failedRuns = (checks: PullChecks) =>
+  checks.workflows
+    .filter((workflow) => workflow.runId != null && workflow.jobs.some((job) => job.state === "failed"))
+    .map((workflow) => workflow.runId!);
+
+export const isDone = (state: CheckState) => !isPending(state);
+
+export const firstFailedStep = (detail: JobDetail) => detail.steps.findIndex((step) => step.state === "failed");
+
+/** The whole log as plain text, a step header before each step's lines. */
+export const logText = (detail: JobDetail, log: JobLog) =>
+  log.steps
+    .map((lines, index) => [`## ${detail.steps[index]?.name ?? "Log"}`, ...lines.map((line) => line.text)].join("\n"))
+    .join("\n\n");

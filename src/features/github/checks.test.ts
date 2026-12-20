@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   elapsed,
+  failedRuns,
+  firstFailedStep,
+  logText,
   eventLabel,
   firstToShow,
   isWatching,
@@ -27,8 +30,8 @@ const job = (name: string, state: CheckState, patch: Partial<Job> = {}): Job => 
 const checks = (...jobs: Job[]): PullChecks => ({
   sha: "a3f9c21",
   workflows: [
-    { name: "CI", event: "push", jobs: jobs.slice(0, 2) },
-    { name: "Build", event: "push", jobs: jobs.slice(2) },
+    { name: "CI", runId: 41, event: "push", jobs: jobs.slice(0, 2) },
+    { name: "Build", runId: 42, event: "push", jobs: jobs.slice(2) },
   ],
 });
 
@@ -88,5 +91,32 @@ describe("jobLine", () => {
     expect(jobLine(job("lint", "passed"), undefined, 0)).toBe("Passed in 3 m 41 s");
     expect(jobLine(job("test", "queued", { startedAt: null }), undefined, 0)).toBe("Queued");
     expect(jobLine(job("test", "failed", { startedAt: null }), undefined, 0)).toBe("Failed");
+  });
+});
+
+describe("re-run and logs", () => {
+  it("re-runs only the runs with a failed job", () => {
+    expect(failedRuns(checks(job("lint", "passed"), job("test", "failed"), job("build", "passed")))).toEqual([41]);
+    const statuses: PullChecks = {
+      sha: "x",
+      workflows: [{ name: "Statuses", runId: null, event: null, jobs: [job("ci/legacy", "failed")] }],
+    };
+    expect(failedRuns(statuses)).toEqual([]);
+  });
+
+  it("finds the failed step and writes the log out", () => {
+    const step = (name: string, state: CheckState) => ({ name, state, startedAt: null, completedAt: null });
+    const detail = {
+      attempt: 1,
+      runner: null,
+      steps: [step("Set up job", "passed"), step("Run npm test", "failed")],
+      notes: [],
+    };
+    expect(firstFailedStep(detail)).toBe(1);
+    const log = {
+      cut: false,
+      steps: [[{ text: "ready", kind: "" as const }], [{ text: "× broke", kind: "err" as const }]],
+    };
+    expect(logText(detail, log)).toBe("## Set up job\nready\n\n## Run npm test\n× broke");
   });
 });

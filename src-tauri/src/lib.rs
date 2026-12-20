@@ -59,6 +59,8 @@ pub fn run() {
             github_pull_detail::github_file_versions,
             github_checks::github_pull_checks,
             github_checks::github_job,
+            github_checks::github_job_log,
+            github_checks::github_rerun_failed,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,

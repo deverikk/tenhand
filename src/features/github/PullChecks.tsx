@@ -1,21 +1,37 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { Spinner } from "../../ui/Spinner";
 import {
   eventLabel,
+  firstFailedStep,
   firstToShow,
+  isDone,
   isWatching,
   jobKey,
   jobLine,
+  logText,
   timeOf,
   type CheckState,
   type JobDetail,
+  type JobLog,
+  type LogLine,
   type PullChecks as Checks,
 } from "./checks";
-import { ExternalIcon, FailedIcon, PassedIcon, QueuedIcon, SkippedIcon } from "./icons";
+import { ChevronIcon, ExternalIcon, FailedIcon, PassedIcon, QueuedIcon, SkippedIcon } from "./icons";
 import { explain } from "./pulls";
 import "./PullChecks.css";
 
@@ -37,6 +53,34 @@ export function CheckIcon(props: { state: CheckState | null }) {
         </Match>
       </Switch>
     </span>
+  );
+}
+
+const SHOWN_LINES = 400;
+
+function StepLog(props: { lines: LogLine[] }) {
+  const [all, setAll] = createSignal(false);
+  const hidden = () => (all() ? 0 : Math.max(0, props.lines.length - SHOWN_LINES));
+  let root: HTMLDivElement | undefined;
+  onMount(() => requestAnimationFrame(() => root?.querySelector(".ck-line.err")?.scrollIntoView({ block: "center" })));
+  return (
+    <Show when={props.lines.length} fallback={<p class="ck-log-quiet">No output.</p>}>
+      <div class="ck-log" role="log" ref={root}>
+        <Show when={hidden()}>
+          <button type="button" class="ck-log-more" onClick={() => setAll(true)}>
+            Show {hidden().toLocaleString()} earlier lines
+          </button>
+        </Show>
+        <For each={props.lines.slice(hidden())}>
+          {(line, index) => (
+            <div class={`ck-line ${line.kind}`}>
+              <span class="ck-no">{hidden() + index() + 1}</span>
+              <span class="ck-tx">{line.text}</span>
+            </div>
+          )}
+        </For>
+      </div>
+    </Show>
   );
 }
 
@@ -72,6 +116,51 @@ export function PullChecks(props: { repo: string; checks: Checks | undefined; er
     ({ repo, id }) => invoke<JobDetail>("github_job", { repo, id }),
   );
   const shownDetail = () => (detail.state === "ready" || detail.state === "refreshing" ? detail.latest : undefined);
+
+  const [openSteps, setOpenSteps] = createSignal(new Set<number>());
+  const [wanted, setWanted] = createSignal(new Set<number>());
+  let openedFor: number | null = null;
+  createEffect(() => {
+    const id = current()?.job.id;
+    const full = shownDetail();
+    if (id == null || !full || id === openedFor) return;
+    openedFor = id;
+    const failed = firstFailedStep(full);
+    setOpenSteps(new Set(failed >= 0 ? [failed] : []));
+    if (failed >= 0) setWanted((ids) => new Set(ids).add(id));
+  });
+  const toggle = (index: number) => {
+    const id = current()?.job.id;
+    if (id != null) setWanted((ids) => new Set(ids).add(id));
+    setOpenSteps((steps) => {
+      const next = new Set(steps);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
+  };
+
+  const logKey = createMemo(
+    () => {
+      const job = current()?.job;
+      return job?.id != null && isDone(job.state) && wanted().has(job.id)
+        ? { repo: props.repo, id: job.id, completedAt: job.completedAt }
+        : null;
+    },
+    null,
+    { equals: (a, b) => a?.id === b?.id && a?.repo === b?.repo && a?.completedAt === b?.completedAt },
+  );
+  const [log, { refetch: refetchLog }] = createResource(logKey, async ({ repo, id }) => ({
+    id,
+    log: await invoke<JobLog | null>("github_job_log", { repo, id }),
+  }));
+  const shownLog = () => (log.latest?.id === current()?.job.id ? log.latest : undefined);
+
+  const [copied, setCopied] = createSignal(false);
+  const copyLog = async (full: JobDetail, text: JobLog) => {
+    await navigator.clipboard.writeText(logText(full, text)).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <Switch>
@@ -124,6 +213,15 @@ export function PullChecks(props: { repo: string; checks: Checks | undefined; er
                       <b>{shown().job.name}</b>
                       <span>{jobLine(shown().job, shownDetail(), now())}</span>
                     </span>
+                    <Show when={shownDetail() && shownLog()?.log}>
+                      <button
+                        type="button"
+                        class="pr-button quiet"
+                        onClick={() => void copyLog(shownDetail()!, shownLog()!.log!)}
+                      >
+                        {copied() ? "Copied" : "Copy log"}
+                      </button>
+                    </Show>
                     <Show when={shown().job.url}>
                       {(url) => (
                         <button type="button" class="pr-button quiet" onClick={() => open(url())}>
@@ -152,14 +250,61 @@ export function PullChecks(props: { repo: string; checks: Checks | undefined; er
                                 </Show>
                               }
                             >
+                              <Show when={shownLog()?.log?.cut}>
+                                <p class="ck-quiet">This log is long, so only its first 16 MB is shown.</p>
+                              </Show>
                               <div class="ck-steps">
                                 <For each={full().steps}>
-                                  {(step) => (
-                                    <div class="ck-step" classList={{ dim: step.state === "skipped" }}>
-                                      <CheckIcon state={step.state} />
-                                      <span class="ck-name">{step.name}</span>
-                                      <span class="ck-time">{timeOf(step, now())}</span>
-                                    </div>
+                                  {(step, index) => (
+                                    <>
+                                      <button
+                                        type="button"
+                                        class="ck-step"
+                                        classList={{ dim: step.state === "skipped" }}
+                                        aria-expanded={openSteps().has(index())}
+                                        onClick={() => toggle(index())}
+                                      >
+                                        <CheckIcon state={step.state} />
+                                        <span class="ck-name">{step.name}</span>
+                                        <span class="ck-time">{timeOf(step, now())}</span>
+                                        <span class="ck-chevron">
+                                          <ChevronIcon />
+                                        </span>
+                                      </button>
+                                      <Show when={openSteps().has(index())}>
+                                        <Switch>
+                                          <Match when={!isDone(shown().job.state)}>
+                                            <p class="ck-log-quiet">The log appears when the job finishes.</p>
+                                          </Match>
+                                          <Match when={shownLog()}>
+                                            {(loaded) => (
+                                              <Show
+                                                when={loaded().log}
+                                                fallback={<p class="ck-log-quiet">GitHub has no log for this job.</p>}
+                                              >
+                                                {(text) => <StepLog lines={text().steps[index()] ?? []} />}
+                                              </Show>
+                                            )}
+                                          </Match>
+                                          <Match when={log.error}>
+                                            <div class="ck-log-quiet">
+                                              <LoadNote
+                                                failed
+                                                title="Couldn't read the log"
+                                                body={explain(log.error)}
+                                                onRetry={() => void refetchLog()}
+                                              />
+                                            </div>
+                                          </Match>
+                                          <Match when={true}>
+                                            <Busy label="Reading the log" class="ck-log-quiet">
+                                              <Skeleton width="80%" />
+                                              <Skeleton width="55%" />
+                                            </Busy>
+                                          </Match>
+                                        </Switch>
+                                      </Show>
+                                    </>
                                   )}
                                 </For>
                               </div>
