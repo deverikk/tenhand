@@ -5,10 +5,18 @@ import { PullPage } from "./PullPage";
 import { pullStore } from "./pullStore";
 import { needsYou } from "./pulls";
 import { PullSidebar } from "./PullSidebar";
+import { takeReplies } from "./threadReplies";
 
 export const githubFeature: Feature = {
   id: "github",
   activate(ctx) {
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type !== "session.message") return;
+        const { message } = event.payload;
+        if (message.type === "result" && message.subtype === "success") takeReplies(message.result);
+      }),
+    );
     ctx.registerSettingsSection({
       id: "account",
       title: "Account",

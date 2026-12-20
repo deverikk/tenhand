@@ -12,28 +12,47 @@ export function ReviewThreadCard(props: {
   viewer: string;
   repo: string;
   unfolded: boolean;
+  draft?: string;
   onUnfold(unfolded: boolean): void;
+  onSend(): Promise<void>;
+  onDraft(text: string | null): void;
   onReply(body: string): Promise<void>;
   onResolve(resolved: boolean): Promise<void>;
 }) {
   const [replying, setReplying] = createSignal(false);
+  const [editingDraft, setEditingDraft] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const first = () => props.thread.comments[0];
   const name = (login: string) => personName(login, props.viewer);
 
-  const resolve = async (resolved: boolean) => {
+  const resolve = (resolved: boolean) =>
+    act(async () => {
+      await props.onResolve(resolved);
+      if (resolved) props.onUnfold(false);
+    });
+
+  const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
     try {
-      await props.onResolve(resolved);
-      if (resolved) props.onUnfold(false);
+      await work();
     } catch (reason) {
       setError(explain(reason));
     } finally {
       setBusy(false);
     }
   };
+
+  const postDraft = (text: string) =>
+    act(async () => {
+      await props.onReply(text);
+      props.onDraft(null);
+      if (!props.thread.resolved && props.thread.canResolve) {
+        await props.onResolve(true);
+        props.onUnfold(false);
+      }
+    });
 
   return (
     <Show
@@ -79,6 +98,49 @@ export function ReviewThreadCard(props: {
             </div>
           )}
         </For>
+        <Show when={props.draft !== undefined && !editingDraft() && props.draft}>
+          {(text) => (
+            <div class="rt-comment reply rt-draft">
+              <header class="comment-head">
+                <span class="comment-avatar agent" aria-hidden="true">
+                  C
+                </span>
+                <b>Claude</b>
+                <span>reply · not posted</span>
+                <span class="comment-gap" />
+                <span class="comment-tag">Draft</span>
+              </header>
+              <div class="rt-body">
+                <Markdown text={text()} repo={props.repo} chips />
+              </div>
+              <div class="rt-actions">
+                <button
+                  type="button"
+                  class="comment-button primary"
+                  disabled={busy() || !props.thread.canReply}
+                  onClick={() => void postDraft(text())}
+                >
+                  {busy()
+                    ? "Posting…"
+                    : props.thread.resolved || !props.thread.canResolve
+                      ? "Post"
+                      : "Post and resolve"}
+                </button>
+                <button type="button" class="comment-button" disabled={busy()} onClick={() => setEditingDraft(true)}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="comment-button quiet"
+                  disabled={busy()}
+                  onClick={() => props.onDraft(null)}
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          )}
+        </Show>
         <Show when={error()}>
           {(message) => (
             <p class="comment-error" role="alert">
@@ -86,7 +148,7 @@ export function ReviewThreadCard(props: {
             </p>
           )}
         </Show>
-        <Show when={!replying()}>
+        <Show when={!replying() && !editingDraft() && !props.draft}>
           <div class="rt-actions">
             <Show when={props.thread.canReply}>
               <button type="button" class="comment-button" disabled={busy()} onClick={() => setReplying(true)}>
@@ -96,6 +158,16 @@ export function ReviewThreadCard(props: {
             <Show when={!props.thread.resolved && props.thread.canResolve}>
               <button type="button" class="comment-button" disabled={busy()} onClick={() => void resolve(true)}>
                 {busy() ? "Resolving…" : "Resolve"}
+              </button>
+            </Show>
+            <Show when={!props.thread.resolved}>
+              <button
+                type="button"
+                class="comment-button quiet"
+                disabled={busy()}
+                onClick={() => void act(() => props.onSend())}
+              >
+                Send to Claude
               </button>
             </Show>
             <Show when={props.thread.resolved}>
@@ -111,6 +183,19 @@ export function ReviewThreadCard(props: {
           </div>
         </Show>
       </article>
+      <Show when={editingDraft()}>
+        <CommentComposer
+          initial={props.draft ?? ""}
+          action="Save"
+          placeholder="Reply on GitHub"
+          hint="Ctrl+Enter saves the draft · Esc cancels"
+          onSave={async (body) => {
+            props.onDraft(body);
+            setEditingDraft(false);
+          }}
+          onCancel={() => setEditingDraft(false)}
+        />
+      </Show>
       <Show when={replying()}>
         <CommentComposer
           action="Reply"

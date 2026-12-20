@@ -3,12 +3,20 @@ import { executeCommand } from "../../core";
 import type { SessionSummary } from "../session";
 import { sessionOnBranch, type Worktree } from "./branchSession";
 import { fixPrompt, type Job, type JobDetail, type JobLog } from "./checks";
+import { rememberHandoff, threadsMessage } from "./threadReplies";
+import type { ReviewThread } from "./threads";
 
 /**
  * Opens the session on the pull request's branch with the message in its box, or a new session
  * that checks the branch out in its own worktree. Nothing is sent until you press Enter.
  */
-export async function fixWithClaude(fix: { project: string; branch: string; number: number; message: string }) {
+export async function fixWithClaude(fix: {
+  project: string;
+  branch: string;
+  number: number;
+  message: string;
+  title?: string;
+}) {
   const [worktrees, sessions] = await Promise.all([
     executeCommand<Worktree[]>("project.listWorktrees", { repo: fix.project }).catch(() => []),
     executeCommand<SessionSummary[]>("session.list"),
@@ -20,7 +28,7 @@ export async function fixWithClaude(fix: { project: string; branch: string; numb
     return;
   }
   await executeCommand("session.onBranch", {
-    title: `Fix CI on #${fix.number}`,
+    title: fix.title ?? `Fix CI on #${fix.number}`,
     branch: fix.branch,
     project: fix.project,
     draft: fix.message,
@@ -51,6 +59,35 @@ export async function fixJob(fix: {
       job: fix.job,
       detail,
       log,
+    }),
+  });
+}
+
+/** Hands review threads to the session on the pull request's branch; its replies come back as drafts. */
+export async function sendThreads(send: {
+  repo: string;
+  project: string;
+  pull: { number: number; title: string; head: string };
+  viewer: string;
+  threads: ReviewThread[];
+}) {
+  const tag = rememberHandoff(
+    send.repo,
+    send.pull.number,
+    send.threads.map((thread) => thread.id),
+  );
+  await fixWithClaude({
+    project: send.project,
+    branch: send.pull.head,
+    number: send.pull.number,
+    title: `Review on #${send.pull.number}`,
+    message: threadsMessage({
+      number: send.pull.number,
+      title: send.pull.title,
+      branch: send.pull.head,
+      tag,
+      viewer: send.viewer,
+      threads: send.threads,
     }),
   });
 }

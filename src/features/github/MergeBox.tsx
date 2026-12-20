@@ -73,6 +73,9 @@ export function MergeBox(props: {
   onShowChecks(): void;
   onMerged(): void;
   onUpdated(): void;
+  openThreads: number;
+  onSendThreads(): Promise<void>;
+  onShowThreads(): void;
 }) {
   const [merge, { refetch }] = createResource(
     () => ({ repo: props.repo, number: props.pull.number }),
@@ -81,7 +84,7 @@ export function MergeBox(props: {
   const shown = () => (merge.latest && merge.latest.id && !merge.error ? merge.latest : undefined);
   const box = () => {
     const current = shown();
-    return current ? boxOf(current, props.checks) : null;
+    return current ? boxOf(current, props.checks, props.openThreads) : null;
   };
 
   createEffect(() => {
@@ -310,6 +313,20 @@ export function MergeBox(props: {
                 <div class="mg-actions" hidden={confirmRebase()}>
                   <Switch>
                     <Match when={current().primary === "update"}>{updateButton(true)}</Match>
+                    <Match when={current().primary === "threads"}>
+                      <button
+                        type="button"
+                        class="pr-button primary small"
+                        disabled={!!busy()}
+                        onClick={() => void act("Opening…", () => props.onSendThreads())}
+                      >
+                        {busy() ??
+                          `Send ${props.openThreads === 1 ? "the thread" : `${props.openThreads} threads`} to Claude`}
+                      </button>
+                      <button type="button" class="pr-button quiet" onClick={() => props.onShowThreads()}>
+                        Show
+                      </button>
+                    </Match>
                     <Match when={current().primary === "fix"}>
                       <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={askClaude}>
                         {busy() ?? "Ask Claude to fix"}
