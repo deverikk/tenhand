@@ -1,7 +1,7 @@
 import { executeCommand } from "../../core";
 import type { Worktree } from "./branchSession";
 import { fixWithClaude } from "./fixWithClaude";
-import { resolvePrompt, type ConflictFile } from "./merge";
+import { proposePrompt, resolvePrompt, type ConflictFile } from "./merge";
 
 export function resolveWithClaude(resolve: {
   project: string;
@@ -15,6 +15,21 @@ export function resolveWithClaude(resolve: {
     number: resolve.pull.number,
     title: `Resolve conflicts on #${resolve.pull.number}`,
     message: resolvePrompt(resolve.pull, resolve.base, resolve.files),
+  });
+}
+
+export function proposeWithClaude(propose: {
+  project: string;
+  pull: { number: number; title: string; head: string };
+  base: string;
+  files: string[];
+}) {
+  return fixWithClaude({
+    project: propose.project,
+    branch: propose.pull.head,
+    number: propose.pull.number,
+    title: `Resolve conflicts on #${propose.pull.number}`,
+    message: proposePrompt(propose.pull, propose.base, propose.files),
   });
 }
 

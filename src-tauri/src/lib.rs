@@ -15,6 +15,7 @@ mod github_pull_detail;
 mod github_pulls;
 mod github_threads;
 mod merge;
+mod merge_editor;
 mod notifications;
 mod notify;
 mod ports;
@@ -83,6 +84,14 @@ pub fn run() {
             pull_conflicts::merge_resolution,
             pull_conflicts::resolution_versions,
             pull_conflicts::push_branch,
+            merge_editor::start_merge,
+            merge_editor::merge_files,
+            merge_editor::conflict_sides,
+            merge_editor::save_resolution,
+            merge_editor::take_side,
+            merge_editor::reset_conflict,
+            merge_editor::commit_merge,
+            merge_editor::abort_merge,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             notify::show_toast,

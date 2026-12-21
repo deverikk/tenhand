@@ -128,7 +128,9 @@ pub fn push_branch(path: String) -> Result<(), String> {
 
 fn resolution(path: &Path, pushed: &str) -> Result<Option<Resolution>, String> {
     let root = root_of(path)?;
-    let merging = git(&root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok();
+    let merging = git(&root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"])
+        .ok()
+        .filter(|id| !id.is_empty());
     let (ours, theirs, committed) = match merging {
         Some(theirs) => ("HEAD".to_string(), theirs, false),
         None => {
@@ -180,6 +182,15 @@ fn resolution(path: &Path, pushed: &str) -> Result<Option<Resolution>, String> {
         tree: parsed.tree,
         files,
     }))
+}
+
+pub(crate) fn merge_in_progress(root: &Path) -> bool {
+    git(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_ok_and(|id| !id.is_empty())
+}
+
+/// The conflicted paths in `git merge-tree --write-tree -z` output, each with the kind of its first conflict.
+pub(crate) fn conflicted_files(out: &str) -> Vec<(String, String)> {
+    parse_merge_tree(out).files
 }
 
 /// Whether git still marks the file as conflicted, which it does until it's added.
