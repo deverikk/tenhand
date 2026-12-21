@@ -41,6 +41,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
+import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DiffIcon, DiffPane } from "./DiffPane";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
 
@@ -551,6 +552,12 @@ export const sessionFeature: Feature = {
         composerDraft.request(text);
         showPane();
       },
+    });
+    ctx.registerCommand({
+      id: "session.startInWorktree",
+      title: "Start a session in a new worktree without opening it",
+      category: "Session",
+      run: (start: StartInWorktree) => startInWorktree(start),
     });
     ctx.registerCommand({
       id: "session.onBranch",

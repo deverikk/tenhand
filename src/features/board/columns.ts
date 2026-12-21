@@ -29,8 +29,11 @@ const BLOCKED: Partial<Record<ColumnId, string>> = {
 };
 
 export function moveBlocked(from: ColumnId, to: ColumnId): string | null {
-  return from === to ? null : (BLOCKED[to] ?? null);
+  return from === to || startsOnDrop(from, to) ? null : (BLOCKED[to] ?? null);
 }
+
+// A Backlog card dropped on Running asks how to start rather than moving.
+export const startsOnDrop = (from: ColumnId, to: ColumnId) => from === "backlog" && to === "running";
 
 // Between the neighbours at index, so nothing else in the column has to move.
 export function positionAt(column: readonly { position: number }[], index: number) {

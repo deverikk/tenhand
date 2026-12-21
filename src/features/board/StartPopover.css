@@ -1,0 +1,88 @@
+.start-popover {
+  position: fixed;
+  z-index: 920;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 300px;
+  padding: 14px;
+  border-radius: 14px;
+  corner-shape: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--pop);
+  font-size: var(--text-xs);
+}
+
+.start-popover > b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.start-field {
+  display: grid;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.start-input {
+  height: 32px;
+  min-width: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  corner-shape: var(--corner);
+  outline: none;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.start-input:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.start-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.start-gap {
+  flex: 1;
+}
+
+.start-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.start-check input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.start-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.start-foot .board-button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+}
+
+.board-button.ghost {
+  background: none;
+}
+
+.board-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

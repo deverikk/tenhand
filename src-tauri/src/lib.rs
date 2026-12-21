@@ -106,6 +106,7 @@ pub fn run() {
             cards::create_card,
             cards::update_card,
             cards::move_card,
+            cards::start_card,
             cards::delete_card,
             cards::restore_card,
             comments::list_review_comments,

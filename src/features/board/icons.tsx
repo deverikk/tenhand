@@ -26,6 +26,22 @@ export function PlusIcon() {
   );
 }
 
+export function PlayIcon() {
+  return (
+    <Icon>
+      <path d="M5 3.5v9l7-4.5z" />
+    </Icon>
+  );
+}
+
+export function OpenIcon() {
+  return (
+    <Icon>
+      <path d="M3 3h10v10H3zM3 6h10" />
+    </Icon>
+  );
+}
+
 export function EditIcon() {
   return (
     <Icon>

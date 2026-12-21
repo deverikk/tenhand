@@ -294,3 +294,12 @@
 .board-lifted .board-card-more {
   display: none;
 }
+
+.board-card-branch {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
