@@ -1,6 +1,6 @@
 import { createEffect, createRoot } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
-import { sessionIds, sessionPhaseOf } from "../session";
+import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board } from "./cards";
 import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
@@ -26,7 +26,20 @@ export const boardFeature: Feature = {
           if (!column) continue;
           const before = seen.get(id);
           seen.set(id, column);
-          if (before && before !== column) void board.follow(id, column).catch(() => board.reload());
+          if (before && before !== column)
+            void board
+              .follow(id, column)
+              .then((moved) => moved && board.refreshFiles(moved.id))
+              .catch(() => board.reload());
+        }
+      });
+      const sentCost = new Map<string, number>();
+      createEffect(() => {
+        for (const id of sessionIds()) {
+          const cost = sessionCost(id);
+          if (!cost || sentCost.get(id) === cost) continue;
+          sentCost.set(id, cost);
+          void board.recordCost(id, cost).catch(() => {});
         }
       });
       ctx.track(toDisposable(dispose));

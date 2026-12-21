@@ -108,6 +108,8 @@ pub fn run() {
             cards::move_card,
             cards::start_card,
             cards::follow_session_card,
+            cards::card_cost,
+            cards::refresh_card_files,
             cards::delete_card,
             cards::restore_card,
             comments::list_review_comments,

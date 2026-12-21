@@ -2,7 +2,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use std::path::Path;
+
 use crate::db::{self, Database};
+use crate::review;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,10 +26,27 @@ pub struct Card {
     updated_at: i64,
     session_id: Option<String>,
     branch: Option<String>,
+    worktree: Option<String>,
+    base: Option<String>,
+    cost_usd: f64,
+    run_ms: i64,
+    running_since: Option<i64>,
+    files_changed: Option<i64>,
+    lines_added: Option<i64>,
+    lines_removed: Option<i64>,
 }
 
 const COLUMNS: &str =
-    "id, title, prompt, status, position, created_at, updated_at, session_id, branch";
+    "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
+    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed";
+
+/// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
+fn timed(now: &str) -> String {
+    format!(
+        "run_ms = run_ms + CASE WHEN status = 'running' AND ?2 <> 'running' THEN {now} - running_since ELSE 0 END,
+         running_since = CASE WHEN ?2 <> 'running' THEN NULL WHEN status = 'running' THEN running_since ELSE {now} END"
+    )
+}
 
 fn from_row(row: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -39,6 +59,14 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         updated_at: row.get(6)?,
         session_id: row.get(7)?,
         branch: row.get(8)?,
+        worktree: row.get(9)?,
+        base: row.get(10)?,
+        cost_usd: row.get(11)?,
+        run_ms: row.get(12)?,
+        running_since: row.get(13)?,
+        files_changed: row.get(14)?,
+        lines_added: row.get(15)?,
+        lines_removed: row.get(16)?,
     })
 }
 
@@ -79,12 +107,43 @@ pub fn move_card(
 #[tauri::command(async)]
 pub fn start_card(
     id: i64,
-    session_id: String,
-    branch: String,
+    worktree: Worktree,
     database: State<'_, Database>,
 ) -> Result<Card, String> {
-    start(&database.lock(), id, &session_id, &branch, db::now())
+    start(&database.lock(), id, &worktree, db::now())
         .map_err(|error| format!("Couldn't start the task: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn card_cost(
+    session_id: String,
+    cost_usd: f64,
+    database: State<'_, Database>,
+) -> Result<Option<Card>, String> {
+    record_cost(&database.lock(), &session_id, cost_usd, db::now())
+        .map_err(|error| error.to_string())
+}
+
+/// Counts what the card's worktree changed against where it started.
+#[tauri::command(async)]
+pub fn refresh_card_files(id: i64, database: State<'_, Database>) -> Result<Card, String> {
+    let card = get(&database.lock(), id).map_err(|error| error.to_string())?;
+    let (Some(worktree), Some(base)) = (&card.worktree, &card.base) else {
+        return Ok(card);
+    };
+    let changes = review::changes(Path::new(worktree), Some(base), card.branch.as_deref())?;
+    let added = changes
+        .files
+        .iter()
+        .filter_map(|file| file.added)
+        .sum::<u32>();
+    let removed = changes
+        .files
+        .iter()
+        .filter_map(|file| file.removed)
+        .sum::<u32>();
+    record_files(&database.lock(), id, changes.files.len(), added, removed)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -162,6 +221,14 @@ pub fn create(
         updated_at: now,
         session_id: None,
         branch: None,
+        worktree: None,
+        base: None,
+        cost_usd: 0.0,
+        run_ms: 0,
+        running_since: None,
+        files_changed: None,
+        lines_added: None,
+        lines_removed: None,
     })
 }
 
@@ -189,7 +256,9 @@ pub fn move_to(
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4 WHERE id = ?1 RETURNING {COLUMNS}"
+                "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4, {}
+                 WHERE id = ?1 RETURNING {COLUMNS}",
+                timed("?4")
             ),
             params![id, status, position, now],
             from_row,
@@ -198,26 +267,44 @@ pub fn move_to(
         .ok_or(rusqlite::Error::QueryReturnedNoRows)
 }
 
-/// Links the card to its session and moves it to the bottom of Running.
 // The bottom of the column the row is moving to, given as ?2.
 const BOTTOM_OF_TARGET: &str = "coalesce((SELECT max(position) + 1 FROM cards AS other
     WHERE other.project_key = cards.project_key AND other.status = ?2), 0)";
 
+/// Where a card's session works, saved when it starts.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Worktree {
+    pub session_id: String,
+    pub branch: String,
+    pub path: String,
+    pub base: String,
+}
+
+/// Links the card to its session and moves it to the bottom of Running.
 pub fn start(
     connection: &Connection,
     id: i64,
-    session_id: &str,
-    branch: &str,
+    worktree: &Worktree,
     now: i64,
 ) -> rusqlite::Result<Card> {
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET status = ?2, session_id = ?3, branch = ?4, updated_at = ?5,
-                     position = {BOTTOM_OF_TARGET}
-                 WHERE id = ?1 RETURNING {COLUMNS}"
+                "UPDATE cards SET status = ?2, session_id = ?3, branch = ?4, worktree = ?5, base = ?6,
+                     updated_at = ?7, position = {BOTTOM_OF_TARGET}, {}
+                 WHERE id = ?1 RETURNING {COLUMNS}",
+                timed("?7")
             ),
-            params![id, "running", session_id, branch, now],
+            params![
+                id,
+                "running",
+                worktree.session_id,
+                worktree.branch,
+                worktree.path,
+                worktree.base,
+                now
+            ],
             from_row,
         )
         .optional()?
@@ -235,13 +322,58 @@ pub fn follow_session(
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET status = ?2, updated_at = ?3, position = {BOTTOM_OF_TARGET}
-                 WHERE session_id = ?1 AND status <> ?2 RETURNING {COLUMNS}"
+                "UPDATE cards SET status = ?2, updated_at = ?3, position = {BOTTOM_OF_TARGET}, {}
+                 WHERE session_id = ?1 AND status <> ?2 RETURNING {COLUMNS}",
+                timed("?3")
             ),
             params![session_id, status, now],
             from_row,
         )
         .optional()
+}
+
+pub fn get(connection: &Connection, id: i64) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!("SELECT {COLUMNS} FROM cards WHERE id = ?1"),
+        [id],
+        from_row,
+    )
+}
+
+/// Totals only grow: a crashed run can report less than came before.
+pub fn record_cost(
+    connection: &Connection,
+    session_id: &str,
+    cost_usd: f64,
+    now: i64,
+) -> rusqlite::Result<Option<Card>> {
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET cost_usd = ?2, updated_at = ?3
+                 WHERE session_id = ?1 AND cost_usd < ?2 RETURNING {COLUMNS}"
+            ),
+            params![session_id, cost_usd, now],
+            from_row,
+        )
+        .optional()
+}
+
+pub fn record_files(
+    connection: &Connection,
+    id: i64,
+    files: usize,
+    added: u32,
+    removed: u32,
+) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET files_changed = ?2, lines_added = ?3, lines_removed = ?4
+             WHERE id = ?1 RETURNING {COLUMNS}"
+        ),
+        params![id, files as i64, added, removed],
+        from_row,
+    )
 }
 
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
@@ -255,8 +387,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
     connection
         .execute(
             "INSERT INTO cards
-             (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch)
-             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+             (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
+              worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed)
+             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 card.id,
                 project,
@@ -267,7 +400,15 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.created_at,
                 card.updated_at,
                 card.session_id,
-                card.branch
+                card.branch,
+                card.worktree,
+                card.base,
+                card.cost_usd,
+                card.run_ms,
+                card.running_since,
+                card.files_changed,
+                card.lines_added,
+                card.lines_removed
             ],
         )
         .map(drop)
@@ -353,30 +494,84 @@ mod tests {
         assert!(move_to(&connection, 999, "done", 0.0, 5).is_err());
     }
 
+    fn place(session_id: &str, branch: &str) -> Worktree {
+        Worktree {
+            session_id: session_id.into(),
+            branch: branch.into(),
+            path: format!("C:/app/.worktrees/{branch}"),
+            base: "main".into(),
+        }
+    }
+
+    #[test]
+    fn running_time_only_counts_in_running_and_cost_only_grows() {
+        let connection = db::in_memory();
+        let card = create(&connection, "C:/app", draft("Tray icon", ""), 0).unwrap();
+        let started = start(&connection, card.id, &place("s1", "feat/tray"), 1_000).unwrap();
+        assert_eq!((started.run_ms, started.running_since), (0, Some(1_000)));
+        assert_eq!(
+            started.worktree.as_deref(),
+            Some("C:/app/.worktrees/feat/tray")
+        );
+
+        let waiting = follow_session(&connection, "s1", "needs-you", 5_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!((waiting.run_ms, waiting.running_since), (4_000, None));
+        let again = follow_session(&connection, "s1", "running", 9_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!((again.run_ms, again.running_since), (4_000, Some(9_000)));
+        let done = move_to(&connection, card.id, "done", 0.0, 10_000).unwrap();
+        assert_eq!((done.run_ms, done.running_since), (5_000, None));
+
+        assert_eq!(
+            record_cost(&connection, "s1", 0.5, 11_000)
+                .unwrap()
+                .unwrap()
+                .cost_usd,
+            0.5
+        );
+        assert!(
+            record_cost(&connection, "s1", 0.2, 12_000)
+                .unwrap()
+                .is_none()
+        );
+        let counted = record_files(&connection, card.id, 4, 120, 30).unwrap();
+        assert_eq!(
+            (
+                counted.files_changed,
+                counted.lines_added,
+                counted.lines_removed
+            ),
+            (Some(4), Some(120), Some(30))
+        );
+    }
+
     #[test]
     fn starting_links_the_session_and_joins_the_bottom_of_running() {
         let connection = db::in_memory();
         let running = create(&connection, "C:/app", draft("Already running", ""), 1).unwrap();
-        start(&connection, running.id, "s1", "feat/one", 2).unwrap();
+        start(&connection, running.id, &place("s1", "feat/one"), 2).unwrap();
         let card = create(&connection, "C:/app", draft("Tray icon", ""), 3).unwrap();
 
-        let started = start(&connection, card.id, "s2", "feat/tray-icon", 4).unwrap();
+        let started = start(&connection, card.id, &place("s2", "feat/tray-icon"), 4).unwrap();
         assert_eq!(started.status, "running");
         assert_eq!(started.session_id.as_deref(), Some("s2"));
         assert_eq!(started.branch.as_deref(), Some("feat/tray-icon"));
         assert!(started.position > list(&connection, "C:/app").unwrap()[0].position);
 
-        assert!(start(&connection, 999, "s3", "feat/x", 6).is_err());
+        assert!(start(&connection, 999, &place("s3", "feat/x"), 6).is_err());
     }
 
     #[test]
     fn a_card_follows_its_session_to_the_bottom_of_a_column() {
         let connection = db::in_memory();
         let waiting = create(&connection, "C:/app", draft("Waiting", ""), 1).unwrap();
-        start(&connection, waiting.id, "s1", "feat/waiting", 2).unwrap();
+        start(&connection, waiting.id, &place("s1", "feat/waiting"), 2).unwrap();
         follow_session(&connection, "s1", "needs-you", 3).unwrap();
         let card = create(&connection, "C:/app", draft("Tray icon", ""), 4).unwrap();
-        start(&connection, card.id, "s2", "feat/tray-icon", 5).unwrap();
+        start(&connection, card.id, &place("s2", "feat/tray-icon"), 5).unwrap();
 
         let moved = follow_session(&connection, "s2", "needs-you", 6)
             .unwrap()
@@ -400,7 +595,7 @@ mod tests {
         let connection = db::in_memory();
         create(&connection, "C:/app", draft("Keep", ""), 1).unwrap();
         let card = create(&connection, "C:/app", draft("Undo me", "prompt"), 2).unwrap();
-        let card = start(&connection, card.id, "s1", "feat/undo-me", 3).unwrap();
+        let card = start(&connection, card.id, &place("s1", "feat/undo-me"), 3).unwrap();
         delete(&connection, card.id).unwrap();
         assert_eq!(list(&connection, "C:/app").unwrap().len(), 1);
         restore(&connection, "C:/app", &card).unwrap();

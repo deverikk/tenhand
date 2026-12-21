@@ -72,3 +72,15 @@ export function phaseLine(phase: SessionPhase): string {
 }
 
 export const isFailure = (phase: SessionPhase) => phase.kind === "failed" || phase.kind === "setup-failed";
+
+export function runTime(card: { runMs: number; runningSince: number | null }, now: number): number {
+  return card.runMs + (card.runningSince === null ? 0 : Math.max(0, now - card.runningSince));
+}
+
+export function formatRunTime(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes / 60}h`;
+}
