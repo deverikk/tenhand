@@ -5,6 +5,7 @@ mod comments;
 mod commit;
 mod db;
 mod folders;
+mod gate;
 mod git;
 mod github;
 mod github_api;
@@ -163,6 +164,11 @@ pub fn run() {
             setup::edit_setup_script,
             setup::copy_env_files,
             setup::run_setup,
+            gate::read_checks,
+            gate::edit_checks,
+            gate::run_check,
+            cards::save_card_checks,
+            cards::card_for_session,
             ports::allocate_port,
             ports::port_range,
             artifacts::list_artifacts,

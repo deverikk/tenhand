@@ -109,6 +109,20 @@ fn run(
     if !script.is_file() {
         return Ok(0);
     }
+    let mut command = powershell(worktree);
+    command
+        .args(["-File"])
+        .arg(&script)
+        .env("TENHAND_PROJECT", repo)
+        .env("TENHAND_WORKTREE", worktree);
+    if let Some(port) = port {
+        command.env("PORT", port.to_string());
+    }
+    stream(command, output).map_err(|error| format!("Couldn't run {SCRIPT}: {error}"))
+}
+
+/// PowerShell without a profile or a window, in `dir`, ready for `-File` or `-Command`.
+pub(crate) fn powershell(dir: &Path) -> Command {
     let mut command = Command::new("powershell.exe");
     command
         .args([
@@ -116,27 +130,27 @@ fn run(
             "-NonInteractive",
             "-ExecutionPolicy",
             "Bypass",
-            "-File",
         ])
-        .arg(&script)
-        .current_dir(worktree)
-        .env("TENHAND_PROJECT", repo)
-        .env("TENHAND_WORKTREE", worktree)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(port) = port {
-        command.env("PORT", port.to_string());
-    }
+        .current_dir(dir);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("Couldn't run {SCRIPT}: {error}"))?;
+    command
+}
+
+/// Runs the command, sending each line of its output and errors as it comes; returns its exit code.
+pub(crate) fn stream(
+    mut command: Command,
+    output: impl Fn(String) + Send + Sync,
+) -> Result<i32, String> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| error.to_string())?;
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
     std::thread::scope(|scope| {

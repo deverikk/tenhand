@@ -50,6 +50,21 @@ export function BranchIcon() {
   );
 }
 
+export function CheckIcon(props: { class?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" class={props.class}>
+      <path
+        d="m3.5 8.5 3 3 6-7"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function PlanIcon() {
   return (
     <Icon>
