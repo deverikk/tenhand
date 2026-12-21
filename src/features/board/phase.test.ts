@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnFor, formatRunTime, isFailure, phaseLine, runTime } from "./columns";
+import { columnFor, formatRunTime, isFailure, moveActions, phaseLine, runTime } from "./columns";
 
 describe("columnFor", () => {
   it("keeps working sessions in Running", () => {
@@ -41,5 +41,18 @@ describe("run time", () => {
     expect(formatRunTime(12 * 60_000)).toBe("12m");
     expect(formatRunTime(65 * 60_000)).toBe("1h 5m");
     expect(formatRunTime(120 * 60_000)).toBe("2h");
+  });
+});
+
+describe("moveActions", () => {
+  it("offers every column and says why some are off", () => {
+    const moved: string[] = [];
+    const menu = moveActions("review", (to) => moved.push(to));
+    expect(menu.map((item) => item.label)).toEqual(["Backlog", "Running", "Needs you", "Review", "Done"]);
+    expect(menu[3].disabledReason).toBe("It's here now");
+    expect(menu[1].disabledReason).toBe("Start the task to run it");
+    expect(menu[4].disabledReason).toBeUndefined();
+    menu[4].run();
+    expect(moved).toEqual(["done"]);
   });
 });

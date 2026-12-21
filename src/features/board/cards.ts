@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createResource, createRoot, createSignal, on } from "solid-js";
 import { currentProject, projectFor } from "../session";
-import type { ColumnId } from "./columns";
+import { inColumn, positionAt, type ColumnId } from "./columns";
 
 export interface Card {
   id: number;
@@ -41,6 +41,7 @@ export const board = createRoot(() => {
     (path) => invoke<Card[]>("list_cards", { project: path }),
   );
   const [deleted, setDeleted] = createSignal<Card | null>(null);
+  const [openedId, setOpened] = createSignal<number | null>(null);
   createEffect(on(project, () => setDeleted(null), { defer: true }));
 
   const replace = (card: Card) => mutate((all) => all?.map((other) => (other.id === card.id ? card : other)));
@@ -52,6 +53,8 @@ export const board = createRoot(() => {
     loading: () => cards.loading && !cards.latest,
     error: () => (cards.error ? String(cards.error) : ""),
     deleted,
+    opened: () => (cards.latest ?? []).find((card) => card.id === openedId()) ?? null,
+    setOpened,
     async create(draft: Draft) {
       const card = await invoke<Card>("create_card", { project: project(), draft });
       mutate((all) => [...(all ?? []), card]);
@@ -59,6 +62,13 @@ export const board = createRoot(() => {
     },
     async update(id: number, draft: Draft) {
       replace(await invoke<Card>("update_card", { id, draft }));
+    },
+    // index places it among the column's other cards; the bottom when left out.
+    moveTo(card: Card, to: ColumnId, index?: number) {
+      const column = inColumn(cards.latest ?? [], to).filter((other) => other.id !== card.id);
+      const position = positionAt(column, index ?? column.length);
+      if (card.status === to && card.position === position) return Promise.resolve();
+      return this.move(card, to, position);
     },
     async move(card: Card, status: Card["status"], position: number) {
       replace({ ...card, status, position });

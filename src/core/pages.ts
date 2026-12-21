@@ -1,7 +1,7 @@
 import { createRoot, createSignal, type Component } from "solid-js";
 import { Registry } from "./registry";
 
-// A page takes over the whole main area, in place of the pane workspace.
+// A page takes over the whole main area, in place of the pane workspace, or sits above it as a bar.
 export interface Page {
   id: string;
   title: string;
@@ -9,6 +9,8 @@ export interface Page {
   hidesSidebar?: boolean;
   // Shown in place of the sidebar sections while the page is open.
   sidebar?: Component;
+  // Keeps the pane workspace on screen, under the page.
+  aboveWorkspace?: boolean;
 }
 
 export const pages = new Registry<Page>("page");

@@ -11,6 +11,17 @@
   padding: 1px;
 }
 
+.main.with-bar {
+  display: flex;
+  flex-direction: column;
+}
+
+.main.with-bar .workspace-layer {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
 .workspace {
   height: 100%;
   overflow: hidden;

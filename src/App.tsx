@@ -29,11 +29,15 @@ function App() {
             </Show>
           </aside>
         </Show>
-        <main class="main" classList={{ "workspace-host": !page() }}>
-          <div class="workspace-layer" hidden={!!page()}>
+        <main
+          class="main"
+          classList={{ "workspace-host": !page() || !!page()?.aboveWorkspace, "with-bar": !!page()?.aboveWorkspace }}
+        >
+          <Show when={page()?.aboveWorkspace && page()}>{(shown) => <Dynamic component={shown().component} />}</Show>
+          <div class="workspace-layer" hidden={!!page() && !page()?.aboveWorkspace}>
             <Workspace />
           </div>
-          <Show when={page()}>{(shown) => <Dynamic component={shown().component} />}</Show>
+          <Show when={!page()?.aboveWorkspace && page()}>{(shown) => <Dynamic component={shown().component} />}</Show>
         </main>
       </div>
       <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>

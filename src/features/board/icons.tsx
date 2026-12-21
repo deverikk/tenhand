@@ -26,6 +26,30 @@ export function PlusIcon() {
   );
 }
 
+export function ChevronLeftIcon() {
+  return (
+    <Icon>
+      <path d="M10 3.5 5.5 8l4.5 4.5" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon() {
+  return (
+    <Icon>
+      <path d="M4 6l4 4 4-4" />
+    </Icon>
+  );
+}
+
+export function BranchIcon() {
+  return (
+    <Icon>
+      <path d="M4 2.5v7M4 9.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 6.5v1a3 3 0 0 1-3 3H4" />
+    </Icon>
+  );
+}
+
 export function ClockIcon() {
   return (
     <Icon>
