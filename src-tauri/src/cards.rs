@@ -61,6 +61,17 @@ pub fn update_card(id: i64, draft: Draft, database: State<'_, Database>) -> Resu
 }
 
 #[tauri::command(async)]
+pub fn move_card(
+    id: i64,
+    status: String,
+    position: f64,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    move_to(&database.lock(), id, &status, position, db::now())
+        .map_err(|error| format!("Couldn't move the task: {error}"))
+}
+
+#[tauri::command(async)]
 pub fn delete_card(id: i64, database: State<'_, Database>) -> Result<(), String> {
     delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))
 }
@@ -134,6 +145,25 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
                 "UPDATE cards SET title = ?2, prompt = ?3, updated_at = ?4 WHERE id = ?1 RETURNING {COLUMNS}"
             ),
             params![id, title, prompt, now],
+            from_row,
+        )
+        .optional()?
+        .ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
+pub fn move_to(
+    connection: &Connection,
+    id: i64,
+    status: &str,
+    position: f64,
+    now: i64,
+) -> rusqlite::Result<Card> {
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4 WHERE id = ?1 RETURNING {COLUMNS}"
+            ),
+            params![id, status, position, now],
             from_row,
         )
         .optional()?
@@ -224,6 +254,26 @@ mod tests {
         assert_eq!((edited.created_at, edited.updated_at), (1, 5));
         assert_eq!(list(&connection, "C:/app").unwrap(), [edited]);
         assert!(update(&connection, 999, draft("Gone", ""), 6).is_err());
+    }
+
+    #[test]
+    fn moves_a_card_to_another_column_and_place() {
+        let connection = db::in_memory();
+        let first = create(&connection, "C:/app", draft("First", ""), 1).unwrap();
+        let second = create(&connection, "C:/app", draft("Second", ""), 2).unwrap();
+        let moved = move_to(&connection, second.id, "backlog", first.position - 1.0, 3).unwrap();
+        let titles: Vec<_> = list(&connection, "C:/app")
+            .unwrap()
+            .into_iter()
+            .map(|c| c.title)
+            .collect();
+        assert_eq!(titles, ["Second", "First"]);
+        assert_eq!(moved.updated_at, 3);
+
+        let done = move_to(&connection, first.id, "done", 0.0, 4).unwrap();
+        assert_eq!(done.status, "done");
+        assert!(move_to(&connection, first.id, "shelved", 0.0, 5).is_err());
+        assert!(move_to(&connection, 999, "done", 0.0, 5).is_err());
     }
 
     #[test]

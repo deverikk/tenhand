@@ -44,6 +44,15 @@ export const board = createRoot(() => {
     async update(id: number, draft: Draft) {
       replace(await invoke<Card>("update_card", { id, draft }));
     },
+    async move(card: Card, status: Card["status"], position: number) {
+      replace({ ...card, status, position });
+      try {
+        replace(await invoke<Card>("move_card", { id: card.id, status, position }));
+      } catch (reason) {
+        void refetch();
+        throw reason;
+      }
+    },
     async remove(card: Card) {
       await invoke("delete_card", { id: card.id });
       mutate((all) => all?.filter((other) => other.id !== card.id));

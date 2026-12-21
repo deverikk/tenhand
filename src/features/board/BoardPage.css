@@ -237,3 +237,60 @@
 .board-error {
   color: var(--danger);
 }
+
+.board-column {
+  border-radius: 14px;
+  corner-shape: var(--corner);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.board-column.target {
+  margin: -6px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.board-column.blocked {
+  opacity: 0.5;
+}
+
+.board-card {
+  touch-action: none;
+  user-select: none;
+}
+
+.board-card.lifted {
+  opacity: 0.35;
+}
+
+.board-drop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 64px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.board-lifted {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 950;
+  pointer-events: none;
+}
+
+.board-lifted .board-card {
+  rotate: 1.5deg;
+  box-shadow: var(--pop);
+}
+
+.board-lifted .board-card-more {
+  display: none;
+}
