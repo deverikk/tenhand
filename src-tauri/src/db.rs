@@ -143,6 +143,20 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM notifications WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE cards (
+        id INTEGER PRIMARY KEY,
+        project_key TEXT NOT NULL,
+        title TEXT NOT NULL CHECK (title <> ''),
+        prompt TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'backlog'
+            CHECK (status IN ('backlog', 'running', 'needs-you', 'review', 'done')),
+        position REAL NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX cards_by_project ON cards (project_key, status, position);
+",
 ];
 
 pub struct Database(Mutex<Connection>);

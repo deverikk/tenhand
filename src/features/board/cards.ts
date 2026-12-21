@@ -1,0 +1,61 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createEffect, createResource, createRoot, createSignal, on } from "solid-js";
+import { currentProject, projectFor } from "../session";
+import type { ColumnId } from "./columns";
+
+export interface Card {
+  id: number;
+  title: string;
+  prompt: string;
+  status: ColumnId;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Draft {
+  title: string;
+  prompt: string;
+}
+
+// The board follows the project the sidebar has open; it never mixes projects.
+export const board = createRoot(() => {
+  const project = () => projectFor(currentProject.folder()).path;
+  const [cards, { mutate, refetch }] = createResource(
+    () => project() || null,
+    (path) => invoke<Card[]>("list_cards", { project: path }),
+  );
+  const [deleted, setDeleted] = createSignal<Card | null>(null);
+  createEffect(on(project, () => setDeleted(null), { defer: true }));
+
+  const replace = (card: Card) => mutate((all) => all?.map((other) => (other.id === card.id ? card : other)));
+
+  return {
+    project,
+    cards: () => cards.latest ?? [],
+    loading: () => cards.loading && !cards.latest,
+    error: () => (cards.error ? String(cards.error) : ""),
+    deleted,
+    async create(draft: Draft) {
+      const card = await invoke<Card>("create_card", { project: project(), draft });
+      mutate((all) => [...(all ?? []), card]);
+      return card;
+    },
+    async update(id: number, draft: Draft) {
+      replace(await invoke<Card>("update_card", { id, draft }));
+    },
+    async remove(card: Card) {
+      await invoke("delete_card", { id: card.id });
+      mutate((all) => all?.filter((other) => other.id !== card.id));
+      setDeleted(card);
+    },
+    async undoDelete() {
+      const card = deleted();
+      if (!card) return;
+      setDeleted(null);
+      await invoke("restore_card", { project: project(), card });
+      void refetch();
+    },
+    forgetDeleted: () => setDeleted(null),
+  };
+});
