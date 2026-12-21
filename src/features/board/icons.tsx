@@ -1,14 +1,55 @@
-export function BoardIcon() {
+import type { JSX } from "solid-js";
+
+function Icon(props: { children: JSX.Element }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M2.5 2.5h4v11h-4zM9.5 2.5h4v7h-4z"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
+      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        {props.children}
+      </g>
+    </svg>
+  );
+}
+
+export function BoardIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 2.5h4v11h-4zM9.5 2.5h4v7h-4z" />
+    </Icon>
+  );
+}
+
+export function PlusIcon() {
+  return (
+    <Icon>
+      <path d="M8 3v10M3 8h10" />
+    </Icon>
+  );
+}
+
+export function EditIcon() {
+  return (
+    <Icon>
+      <path d="M3 13l1-3.5L10.5 3 13 5.5 6.5 12zM9 4.5 11.5 7" />
+    </Icon>
+  );
+}
+
+export function DeleteIcon() {
+  return (
+    <Icon>
+      <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" />
+    </Icon>
+  );
+}
+
+export function MoreIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <g fill="currentColor">
+        <circle cx="3.5" cy="8" r="1.2" />
+        <circle cx="8" cy="8" r="1.2" />
+        <circle cx="12.5" cy="8" r="1.2" />
+      </g>
     </svg>
   );
 }

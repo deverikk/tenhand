@@ -1,4 +1,5 @@
 mod artifacts;
+mod cards;
 mod checkpoints;
 mod comments;
 mod commit;
@@ -101,6 +102,11 @@ pub fn run() {
             notifications::read_notifications,
             projects::remove_project,
             review::changed_files,
+            cards::list_cards,
+            cards::create_card,
+            cards::update_card,
+            cards::delete_card,
+            cards::restore_card,
             comments::list_review_comments,
             comments::add_review_comment,
             comments::edit_review_comment,

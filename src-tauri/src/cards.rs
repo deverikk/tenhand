@@ -1,0 +1,239 @@
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::db::{self, Database};
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    title: String,
+    prompt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Card {
+    id: i64,
+    title: String,
+    prompt: String,
+    status: String,
+    position: f64,
+    created_at: i64,
+    updated_at: i64,
+}
+
+const COLUMNS: &str = "id, title, prompt, status, position, created_at, updated_at";
+
+fn from_row(row: &Row) -> rusqlite::Result<Card> {
+    Ok(Card {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        prompt: row.get(2)?,
+        status: row.get(3)?,
+        position: row.get(4)?,
+        created_at: row.get(5)?,
+        updated_at: row.get(6)?,
+    })
+}
+
+#[tauri::command(async)]
+pub fn list_cards(project: String, database: State<'_, Database>) -> Result<Vec<Card>, String> {
+    list(&database.lock(), &project).map_err(|error| format!("Couldn't load the board: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn create_card(
+    project: String,
+    draft: Draft,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    check(&draft)?;
+    create(&database.lock(), &project, draft, db::now())
+        .map_err(|error| format!("Couldn't add the task: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn update_card(id: i64, draft: Draft, database: State<'_, Database>) -> Result<Card, String> {
+    check(&draft)?;
+    update(&database.lock(), id, draft, db::now())
+        .map_err(|error| format!("Couldn't save the task: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn delete_card(id: i64, database: State<'_, Database>) -> Result<(), String> {
+    delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn restore_card(
+    project: String,
+    card: Card,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    restore(&database.lock(), &project, &card)
+        .map_err(|error| format!("Couldn't bring the task back: {error}"))
+}
+
+fn clean(draft: &Draft) -> (String, String) {
+    (
+        draft.title.trim().to_string(),
+        draft.prompt.trim().to_string(),
+    )
+}
+
+fn check(draft: &Draft) -> Result<(), String> {
+    if draft.title.trim().is_empty() {
+        return Err("A task needs a title.".into());
+    }
+    Ok(())
+}
+
+pub fn list(connection: &Connection, project: &str) -> rusqlite::Result<Vec<Card>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {COLUMNS} FROM cards WHERE project_key = folder_key(?1) ORDER BY position, id"
+    ))?;
+    statement.query_map([project], from_row)?.collect()
+}
+
+/// New tasks go to the bottom of Backlog.
+pub fn create(
+    connection: &Connection,
+    project: &str,
+    draft: Draft,
+    now: i64,
+) -> rusqlite::Result<Card> {
+    let (title, prompt) = clean(&draft);
+    let last: Option<f64> = connection.query_row(
+        "SELECT MAX(position) FROM cards WHERE project_key = folder_key(?1) AND status = 'backlog'",
+        [project],
+        |row| row.get(0),
+    )?;
+    let position = last.map_or(0.0, |last| last + 1.0);
+    connection.execute(
+        "INSERT INTO cards (project_key, title, prompt, position, created_at, updated_at)
+         VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?5)",
+        params![project, title, prompt, position, now],
+    )?;
+    Ok(Card {
+        id: connection.last_insert_rowid(),
+        title,
+        prompt,
+        status: "backlog".into(),
+        position,
+        created_at: now,
+        updated_at: now,
+    })
+}
+
+pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusqlite::Result<Card> {
+    let (title, prompt) = clean(&draft);
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET title = ?2, prompt = ?3, updated_at = ?4 WHERE id = ?1 RETURNING {COLUMNS}"
+            ),
+            params![id, title, prompt, now],
+            from_row,
+        )
+        .optional()?
+        .ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
+pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
+    connection
+        .execute("DELETE FROM cards WHERE id = ?1", [id])
+        .map(drop)
+}
+
+/// Puts a deleted card back exactly as it was, for Undo.
+pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite::Result<()> {
+    connection
+        .execute(
+            "INSERT INTO cards (id, project_key, title, prompt, status, position, created_at, updated_at)
+             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                card.id,
+                project,
+                card.title,
+                card.prompt,
+                card.status,
+                card.position,
+                card.created_at,
+                card.updated_at
+            ],
+        )
+        .map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draft(title: &str, prompt: &str) -> Draft {
+        Draft {
+            title: title.into(),
+            prompt: prompt.into(),
+        }
+    }
+
+    #[test]
+    fn new_cards_join_the_bottom_of_their_projects_backlog() {
+        let connection = db::in_memory();
+        let first = create(
+            &connection,
+            r"C:\work\app",
+            draft("  Tray icon  ", " Show states "),
+            1,
+        )
+        .unwrap();
+        create(&connection, r"C:\work\other", draft("Elsewhere", ""), 2).unwrap();
+        let second = create(&connection, r"c:\work\app\", draft("Dark mode", ""), 3).unwrap();
+
+        assert_eq!(
+            (first.title.as_str(), first.prompt.as_str()),
+            ("Tray icon", "Show states")
+        );
+        assert_eq!(first.status, "backlog");
+        assert!(second.position > first.position);
+        let titles: Vec<_> = list(&connection, r"C:\work\app")
+            .unwrap()
+            .into_iter()
+            .map(|card| card.title)
+            .collect();
+        assert_eq!(titles, ["Tray icon", "Dark mode"]);
+    }
+
+    #[test]
+    fn a_card_needs_a_title() {
+        let connection = db::in_memory();
+        assert!(create(&connection, "C:/app", draft("   ", "prompt"), 1).is_err());
+        let card = create(&connection, "C:/app", draft("Title", ""), 1).unwrap();
+        assert!(update(&connection, card.id, draft("", "x"), 2).is_err());
+    }
+
+    #[test]
+    fn edits_a_card() {
+        let connection = db::in_memory();
+        let card = create(&connection, "C:/app", draft("Old", "old"), 1).unwrap();
+        let edited = update(&connection, card.id, draft("New", " new "), 5).unwrap();
+        assert_eq!(
+            (edited.title.as_str(), edited.prompt.as_str()),
+            ("New", "new")
+        );
+        assert_eq!((edited.created_at, edited.updated_at), (1, 5));
+        assert_eq!(list(&connection, "C:/app").unwrap(), [edited]);
+        assert!(update(&connection, 999, draft("Gone", ""), 6).is_err());
+    }
+
+    #[test]
+    fn a_deleted_card_comes_back_unchanged() {
+        let connection = db::in_memory();
+        create(&connection, "C:/app", draft("Keep", ""), 1).unwrap();
+        let card = create(&connection, "C:/app", draft("Undo me", "prompt"), 2).unwrap();
+        delete(&connection, card.id).unwrap();
+        assert_eq!(list(&connection, "C:/app").unwrap().len(), 1);
+        restore(&connection, "C:/app", &card).unwrap();
+        assert_eq!(list(&connection, "C:/app").unwrap()[1], card);
+    }
+}
