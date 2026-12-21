@@ -14,6 +14,10 @@ pub struct Draft {
     prompt: String,
     #[serde(default)]
     plan_first: bool,
+    #[serde(default)]
+    waits_for: Option<i64>,
+    #[serde(default)]
+    auto_start: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,11 +43,14 @@ pub struct Card {
     plan_first: bool,
     plan: Option<String>,
     checks: Option<String>,
+    waits_for: Option<i64>,
+    auto_start: bool,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
-    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks";
+    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
+    waits_for, auto_start";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -75,6 +82,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         plan_first: row.get(17)?,
         plan: row.get(18)?,
         checks: row.get(19)?,
+        waits_for: row.get(20)?,
+        auto_start: row.get(21)?,
     })
 }
 
@@ -90,14 +99,26 @@ pub fn create_card(
     database: State<'_, Database>,
 ) -> Result<Card, String> {
     check(&draft)?;
-    create(&database.lock(), &project, draft, db::now())
+    let connection = database.lock();
+    let key: String = connection
+        .query_row("SELECT folder_key(?1)", [&project], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    check_wait(&connection, &key, None, draft.waits_for)?;
+    create(&connection, &project, draft, db::now())
         .map_err(|error| format!("Couldn't add the task: {error}"))
 }
 
 #[tauri::command(async)]
 pub fn update_card(id: i64, draft: Draft, database: State<'_, Database>) -> Result<Card, String> {
     check(&draft)?;
-    update(&database.lock(), id, draft, db::now())
+    let connection = database.lock();
+    let key: String = connection
+        .query_row("SELECT project_key FROM cards WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .map_err(|error| error.to_string())?;
+    check_wait(&connection, &key, Some(id), draft.waits_for)?;
+    update(&connection, id, draft, db::now())
         .map_err(|error| format!("Couldn't save the task: {error}"))
 }
 
@@ -208,6 +229,43 @@ pub fn restore_card(
         .map_err(|error| format!("Couldn't bring the task back: {error}"))
 }
 
+/// A card may wait for another card of its own project, as long as nothing ends up waiting for itself.
+fn check_wait(
+    connection: &Connection,
+    project_key: &str,
+    id: Option<i64>,
+    waits_for: Option<i64>,
+) -> Result<(), String> {
+    let Some(target) = waits_for else {
+        return Ok(());
+    };
+    let other: Option<String> = connection
+        .query_row(
+            "SELECT project_key FROM cards WHERE id = ?1",
+            [target],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    if other.as_deref() != Some(project_key) {
+        return Err("That task isn't on this board anymore.".into());
+    }
+    let mut next = Some(target);
+    while let Some(current) = next {
+        if Some(current) == id {
+            return Err("Those tasks would end up waiting for each other.".into());
+        }
+        next = connection
+            .query_row(
+                "SELECT waits_for FROM cards WHERE id = ?1",
+                [current],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 fn clean(draft: &Draft) -> (String, String) {
     (
         draft.title.trim().to_string(),
@@ -245,10 +303,20 @@ pub fn create(
     let position = last.map_or(0.0, |last| last + 1.0);
     connection.query_row(
         &format!(
-            "INSERT INTO cards (project_key, title, prompt, plan_first, position, created_at, updated_at)
-             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6) RETURNING {COLUMNS}"
+            "INSERT INTO cards
+             (project_key, title, prompt, plan_first, position, created_at, updated_at, waits_for, auto_start)
+             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8) RETURNING {COLUMNS}"
         ),
-        params![project, title, prompt, draft.plan_first, position, now],
+        params![
+            project,
+            title,
+            prompt,
+            draft.plan_first,
+            position,
+            now,
+            draft.waits_for,
+            draft.waits_for.is_some() && draft.auto_start
+        ],
         from_row,
     )
 }
@@ -258,10 +326,19 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5
+                "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5,
+                 waits_for = ?6, auto_start = ?7
                  WHERE id = ?1 RETURNING {COLUMNS}"
             ),
-            params![id, title, prompt, draft.plan_first, now],
+            params![
+                id,
+                title,
+                prompt,
+                draft.plan_first,
+                now,
+                draft.waits_for,
+                draft.waits_for.is_some() && draft.auto_start
+            ],
             from_row,
         )
         .optional()?
@@ -444,9 +521,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
-              plan_first, plan, checks)
+              plan_first, plan, checks, waits_for, auto_start)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20, ?21)",
+              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23)",
             params![
                 card.id,
                 project,
@@ -468,7 +545,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.lines_removed,
                 card.plan_first,
                 card.plan,
-                card.checks
+                card.checks,
+                card.waits_for,
+                card.auto_start
             ],
         )
         .map(drop)
@@ -483,7 +562,45 @@ mod tests {
             title: title.into(),
             prompt: prompt.into(),
             plan_first: false,
+            waits_for: None,
+            auto_start: false,
         }
+    }
+
+    #[test]
+    fn a_card_waits_for_another_on_its_board_but_never_in_a_circle() {
+        let connection = db::in_memory();
+        let key: String = connection
+            .query_row("SELECT folder_key('C:/app')", [], |row| row.get(0))
+            .unwrap();
+        let key = key.as_str();
+        let first = create(&connection, "C:/app", draft("Auth", ""), 1).unwrap();
+        let waiting = Draft {
+            waits_for: Some(first.id),
+            auto_start: true,
+            ..draft("Sign-in errors", "")
+        };
+        assert!(check_wait(&connection, key, None, waiting.waits_for).is_ok());
+        let second = create(&connection, "C:/app", waiting, 2).unwrap();
+        assert_eq!(second.waits_for, Some(first.id));
+        assert!(second.auto_start);
+
+        let loop_back = Some(second.id);
+        assert!(check_wait(&connection, key, Some(first.id), loop_back).is_err());
+        assert!(check_wait(&connection, key, Some(first.id), Some(first.id)).is_err());
+        let elsewhere = create(&connection, "C:/other", draft("Other", ""), 3).unwrap();
+        assert!(check_wait(&connection, key, Some(second.id), Some(elsewhere.id)).is_err());
+
+        let unlinked = update(&connection, second.id, draft("Sign-in errors", ""), 4).unwrap();
+        assert_eq!((unlinked.waits_for, unlinked.auto_start), (None, false));
+        let relinked = Draft {
+            waits_for: Some(first.id),
+            ..draft("Sign-in errors", "")
+        };
+        update(&connection, second.id, relinked, 5).unwrap();
+        delete(&connection, first.id).unwrap();
+        let card = list(&connection, "C:/app").unwrap().pop().unwrap();
+        assert_eq!(card.waits_for, None);
     }
 
     #[test]

@@ -479,3 +479,36 @@
 .board-checks-passed {
   color: var(--text-2);
 }
+
+.board-card-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.board-card-wait svg,
+.board-card-wait .spinner {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.board-card-wait-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-card-wait-name b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.board-card-wait-state {
+  flex: none;
+}

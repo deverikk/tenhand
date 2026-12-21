@@ -13,8 +13,8 @@ import {
   sessionSubagents,
   type MenuAction,
   type SessionPhase,
-  type StartInWorktree,
 } from "../session";
+import { startCard } from "./startCard";
 import { board, type Card } from "./cards";
 import {
   columns,
@@ -25,6 +25,8 @@ import {
   runTime,
   isFailure,
   moveBlocked,
+  columnTitle,
+  waitingOn,
   phaseLine,
   startsOnDrop,
   type Column,
@@ -34,6 +36,7 @@ import { createCardDrag, type Drag } from "./drag";
 import {
   AgentsIcon,
   CheckIcon,
+  LinkIcon,
   ClockIcon,
   DeleteIcon,
   EditIcon,
@@ -97,37 +100,27 @@ export function BoardPage() {
   const move = (card: Card, to: ColumnId, index?: number) =>
     void board.moveTo(card, to, index).catch((reason) => setError(String(reason)));
 
-  const start = async (card: Card, choice: StartChoice) => {
-    const repo = board.project();
-    if (!repo) return;
-    const sessionId = crypto.randomUUID();
-    board.starting(card);
-    try {
-      await executeCommand("session.startInWorktree", {
-        sessionId,
-        repo,
-        branch: choice.branch,
-        startFrom: choice.startFrom,
-        prompt: card.prompt || card.title,
-        runSetupScript: choice.runSetupScript,
-        permissionMode: card.planFirst ? "plan" : undefined,
-        onWorktree: (made) =>
-          board.started(card, { sessionId, branch: made.branch, path: made.path, base: choice.startFrom }),
-      } satisfies StartInWorktree);
-    } catch (reason) {
-      setError(`Couldn't start “${card.title}”: ${String(reason)}`);
-      board.reload();
-    }
+  const start = (card: Card, choice: StartChoice) =>
+    startCard(card, choice).catch((reason: Error) => setError(reason.message));
+
+  const waitReason = (card: Card) => {
+    const other = waitingOn(card, board.cards());
+    return other ? `Waiting for ${other.title} to be done` : undefined;
+  };
+  const tryStart = (card: Card) => {
+    const reason = waitReason(card);
+    if (reason) setError(reason);
+    else setStarting(card);
   };
   const openSession = (card: Card) => void openCard(card);
 
   const cardDrag = createCardDrag((drag) => {
-    if (drag.over && startsOnDrop(drag.card.status, drag.over)) setStarting(drag.card);
+    if (drag.over && startsOnDrop(drag.card.status, drag.over)) tryStart(drag.card);
     else if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
   });
 
   const moveMenu = (card: Card) =>
-    moveActions(card.status, (to) => (startsOnDrop(card.status, to) ? setStarting(card) : move(card, to)));
+    moveActions(card.status, (to) => (startsOnDrop(card.status, to) ? tryStart(card) : move(card, to)));
 
   const openMove = (card: Card, at: { x: number; y: number }, trigger?: HTMLElement) =>
     setMenu({ card, at, trigger, moving: true });
@@ -139,9 +132,12 @@ export function BoardPage() {
           label: "Start",
           icon: <PlayIcon />,
           shortcut: "S",
-          disabledReason: open.card.status === "backlog" ? undefined : "Only Backlog tasks start",
+          disabledReason: open.card.status === "backlog" ? waitReason(open.card) : "Only Backlog tasks start",
           run: () => setStarting(open.card),
         },
+    ...(open.card.sessionId
+      ? []
+      : [{ label: "Waits for…", icon: <LinkIcon />, run: () => setEditing({ card: open.card }) }]),
     { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
     {
       label: "Move to",
@@ -166,7 +162,7 @@ export function BoardPage() {
     if (e.key.toLowerCase() === "n" && board.project()) setEditing({});
     else if (focused && e.key.toLowerCase() === "e") setEditing({ card: focused });
     else if (focused && e.key.toLowerCase() === "s" && focused.status === "backlog" && !focused.sessionId)
-      setStarting(focused);
+      tryStart(focused);
     else if (focused && e.key === "Enter" && focused.sessionId) openSession(focused);
     else if (focused && e.key.toLowerCase() === "m") {
       const box = card.getBoundingClientRect();
@@ -230,9 +226,12 @@ export function BoardPage() {
           </div>
         </Match>
       </Switch>
-      <Show when={board.deleted() || error() || board.error()}>
+      <Show when={board.deleted() || error() || board.failure() || board.error()}>
         <div class="board-status" role="status">
-          <Show when={board.deleted()} fallback={<span class="board-error">{error() || board.error()}</span>}>
+          <Show
+            when={board.deleted()}
+            fallback={<span class="board-error">{error() || board.failure() || board.error()}</span>}
+          >
             {(card) => (
               <>
                 <span>Deleted “{card().title}”</span>
@@ -487,6 +486,7 @@ function BoardCard(props: {
             .join(", ")}`
         : phaseLine(now);
   const reviewing = () => props.card.status === "review" || props.card.status === "done";
+  const waiting = () => (props.card.sessionId ? null : waitingOn(props.card, board.cards()));
   const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
   let more!: HTMLButtonElement;
 
@@ -533,9 +533,25 @@ function BoardCard(props: {
       <Show
         when={props.card.status !== "done" && phase()}
         fallback={
-          <Show when={props.card.prompt}>
-            <p class="board-card-prompt">{props.card.prompt}</p>
-          </Show>
+          <>
+            <Show when={props.card.prompt}>
+              <p class="board-card-prompt">{props.card.prompt}</p>
+            </Show>
+            <Show when={waiting()}>
+              {(other) => (
+                <div class="board-card-wait">
+                  <LinkIcon />
+                  <span class="board-card-wait-name">
+                    Waits for <b>{other().title}</b>
+                  </span>
+                  <Show when={other().status === "running"}>
+                    <Spinner />
+                  </Show>
+                  <span class="board-card-wait-state">{columnTitle(other().status)}</span>
+                </div>
+              )}
+            </Show>
+          </>
         }
       >
         {(now) => (
@@ -559,6 +575,10 @@ function BoardCard(props: {
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
+        <Show when={waiting()}>
+          <span class="board-gap" />
+          <span>{props.card.autoStart ? "Starts when it's done" : "Start by hand"}</span>
+        </Show>
         <Show when={props.card.sessionId}>
           <span class="board-gap" />
           <Show

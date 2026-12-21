@@ -1,8 +1,10 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
+import { SelectMenu } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
 import { board, type Card } from "./cards";
+import { canWaitFor, columnTitle } from "./columns";
 import "./TaskDialog.css";
 
 export function TaskDialog(props: { card?: Card; onClose(): void }) {
@@ -12,6 +14,10 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
   const [title, setTitle] = createSignal(props.card?.title ?? "");
   const [prompt, setPrompt] = createSignal(props.card?.prompt ?? "");
   const [planFirst, setPlanFirst] = createSignal(props.card?.planFirst ?? false);
+  const [waitsFor, setWaitsFor] = createSignal(props.card?.waitsFor ?? null);
+  const [autoStart, setAutoStart] = createSignal(props.card?.autoStart ?? false);
+  const candidates = () => board.cards().filter((other) => canWaitFor(props.card?.id, other, board.cards()));
+  const waitedFor = () => board.cards().find((other) => other.id === waitsFor());
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -28,7 +34,13 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
     setSaving(true);
     setError("");
     try {
-      const draft = { title: title(), prompt: prompt(), planFirst: planFirst() };
+      const draft = {
+        title: title(),
+        prompt: prompt(),
+        planFirst: planFirst(),
+        waitsFor: waitsFor(),
+        autoStart: autoStart(),
+      };
       if (props.card) await board.update(props.card.id, draft);
       else await board.create(draft);
       close();
@@ -91,6 +103,32 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
               <span>Plan first</span>
               <span class="muted">The agent writes a plan for you to approve before it changes anything.</span>
             </div>
+            <Show when={!props.card?.sessionId}>
+              <div class="task-wait">
+                <span class="task-label">Waits for</span>
+                <SelectMenu
+                  label="Waits for"
+                  value={String(waitsFor() ?? "")}
+                  text={waitedFor()?.title ?? "Nothing"}
+                  options={[
+                    { value: "", label: "Nothing" },
+                    ...candidates().map((other) => ({
+                      value: String(other.id),
+                      label: other.title,
+                      detail: columnTitle(other.status),
+                    })),
+                  ]}
+                  onSelect={(value) => setWaitsFor(value ? Number(value) : null)}
+                />
+              </div>
+              <Show when={waitsFor() !== null}>
+                <div class="task-options">
+                  <Switch label="Start on its own" checked={autoStart()} onChange={setAutoStart} />
+                  <span>Start on its own</span>
+                  <span class="muted">Starts the moment the task it waits for is done; off, it just tells you.</span>
+                </div>
+              </Show>
+            </Show>
           </div>
           <Show when={error()}>
             <p class="task-error" role="alert">

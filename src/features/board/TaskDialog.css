@@ -69,3 +69,9 @@
   flex-basis: 100%;
   padding-left: 38px;
 }
+
+.task-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
