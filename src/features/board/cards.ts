@@ -63,6 +63,10 @@ export const board = createRoot(() => {
       replace(await invoke<Card>("start_card", { id: card.id, sessionId, branch }));
     },
     reload: () => void refetch(),
+    async follow(sessionId: string, status: ColumnId) {
+      const moved = await invoke<Card | null>("follow_session_card", { sessionId, status });
+      if (moved && cards.latest?.some((card) => card.id === moved.id)) replace(moved);
+    },
     async remove(card: Card) {
       await invoke("delete_card", { id: card.id });
       mutate((all) => all?.filter((other) => other.id !== card.id));

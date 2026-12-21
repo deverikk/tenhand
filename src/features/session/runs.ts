@@ -115,6 +115,7 @@ export function createRuns() {
 
   return {
     get: (id: string): SessionRun | undefined => all[id],
+    ids: () => Object.keys(all),
     running: isRunning,
     needsYou: (id: string) => needsYou(all[id]),
     waiting: () => Object.values(all).filter(needsYou).length,
