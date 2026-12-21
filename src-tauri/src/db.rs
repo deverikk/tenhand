@@ -186,6 +186,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN pull_repo TEXT;
     ALTER TABLE cards ADD COLUMN pull_number INTEGER;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN issue_number INTEGER;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

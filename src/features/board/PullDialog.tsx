@@ -4,6 +4,7 @@ import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { board, type Card } from "./cards";
 import { BranchIcon } from "./icons";
+import { withFixes } from "./issue";
 import {
   baseOf,
   draftPullDescription,
@@ -39,7 +40,7 @@ function PullDialog(props: { card: Card; onClose(): void }) {
     on(plan, (found) => {
       if (!found) return;
       draftPullDescription(props.card, found.repo, title())
-        .then((text) => !typed() && setBody(text))
+        .then((text) => !typed() && setBody(withFixes(text, props.card.issueNumber)))
         .catch((reason: Error) => setError(reason.message ?? String(reason)))
         .finally(() => setDrafting(false));
     }),

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { commands, executeCommand } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { Markdown } from "../session/Markdown";
@@ -114,6 +115,19 @@ export function IssuePage() {
                 </span>
                 <span class="pr-mono">{pullStore.repo()}</span>
                 <span class="pr-gap" />
+                <Show when={!issue().closed && commands.get("board.startFromIssue")}>
+                  <button
+                    type="button"
+                    class="pr-button primary"
+                    disabled={!shown()}
+                    onClick={() => {
+                      const full = shown();
+                      if (full) void executeCommand("board.startFromIssue", full);
+                    }}
+                  >
+                    Start agent
+                  </button>
+                </Show>
                 <button type="button" class="pr-button quiet" onClick={() => openLink(issue().url)}>
                   <ExternalIcon />
                   Open on GitHub
