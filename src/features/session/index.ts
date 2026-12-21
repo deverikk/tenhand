@@ -1,4 +1,4 @@
-import { sessionPhase } from "./phase";
+import { runningSubagents, sessionPhase } from "./phase";
 import { runs } from "./runs";
 
 export { sessionFeature } from "./feature";
@@ -13,6 +13,9 @@ export { hasMatch, markedParts, sessionPlace, sessionTitle, type SearchHit, type
 export type { SessionPhase } from "./phase";
 export const sessionIds = () => runs.ids();
 export const sessionPhaseOf = (id: string) => sessionPhase(runs.get(id));
+export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));
+export const sessionCost = (id: string) => runs.get(id)?.usage?.costUSD ?? null;
+export { formatCost } from "./usage";
 
 export const sessionStatus = (id: string): "waiting" | "running" | null =>
   runs.needsYou(id) ? "waiting" : runs.running(id) ? "running" : null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRuns } from "./runs";
-import { sessionPhase } from "./phase";
+import { runningSubagents, sessionPhase } from "./phase";
 
 describe("sessionPhase", () => {
   it("follows a turn from start to finish", () => {
@@ -10,5 +10,29 @@ describe("sessionPhase", () => {
     expect(sessionPhase(runs.get("a"))).toEqual({ kind: "starting" });
     runs.fail("a", "exited with code 1");
     expect(sessionPhase(runs.get("a"))).toEqual({ kind: "failed", detail: "exited with code 1" });
+  });
+});
+
+describe("runningSubagents", () => {
+  it("counts subagents still working in the latest turn", () => {
+    const runs = createRuns();
+    runs.begin("a", "Look around", "C:/app");
+    expect(runningSubagents(runs.get("a"))).toBe(0);
+    const turn = runs.get("a")!.turns[0];
+    expect(
+      runningSubagents({
+        ...runs.get("a")!,
+        turns: [
+          {
+            ...turn,
+            items: [
+              { kind: "tool", id: "1", name: "Task", summary: "", status: "running", input: {} },
+              { kind: "tool", id: "2", name: "Agent", summary: "", status: "done", input: {} },
+              { kind: "tool", id: "3", name: "Bash", summary: "", status: "running", input: {} },
+            ],
+          },
+        ],
+      }),
+    ).toBe(1);
   });
 });

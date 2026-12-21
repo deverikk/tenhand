@@ -8,14 +8,18 @@ import {
   projectFor,
   ProjectTile,
   SessionMenu,
+  formatCost,
   sessionPhaseOf,
+  sessionSubagents,
   type MenuAction,
   type StartInWorktree,
 } from "../session";
 import { board, type Card } from "./cards";
 import {
   columns,
+  formatRunTime,
   inColumn,
+  runTime,
   isFailure,
   moveBlocked,
   phaseLine,
@@ -25,7 +29,18 @@ import {
   type ColumnId,
 } from "./columns";
 import { createCardDrag, type Drag } from "./drag";
-import { DeleteIcon, EditIcon, MoreIcon, MoveIcon, OpenIcon, PlayIcon, PlusIcon } from "./icons";
+import {
+  AgentsIcon,
+  ClockIcon,
+  DeleteIcon,
+  EditIcon,
+  FileIcon,
+  MoreIcon,
+  MoveIcon,
+  OpenIcon,
+  PlayIcon,
+  PlusIcon,
+} from "./icons";
 import { StartPopover, type StartChoice } from "./StartPopover";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
@@ -34,6 +49,8 @@ type Editing = { card?: Card } | null;
 type MenuAt = { card: Card; at: { x: number; y: number }; trigger?: HTMLElement; moving?: boolean } | null;
 
 const UNDO_FOR = 8000;
+const REFRESH_EVERY = 20_000;
+const [now, setNow] = createSignal(Date.now());
 
 export function BoardPage() {
   const project = () => projectFor(currentProject.folder());
@@ -41,6 +58,11 @@ export function BoardPage() {
   const [menu, setMenu] = createSignal<MenuAt>(null);
   const [error, setError] = createSignal("");
   const [starting, setStarting] = createSignal<Card | null>(null);
+  const clock = window.setInterval(() => {
+    setNow(Date.now());
+    for (const card of board.cards()) if (card.status === "running") void board.refreshFiles(card.id).catch(() => {});
+  }, REFRESH_EVERY);
+  onCleanup(() => clearInterval(clock));
 
   const remove = (card: Card) => board.remove(card).catch((reason) => setError(String(reason)));
   const deleteCard = async (card: Card) => {
@@ -86,7 +108,8 @@ export function BoardPage() {
         startFrom: choice.startFrom,
         prompt: card.prompt || card.title,
         runSetupScript: choice.runSetupScript,
-        onWorktree: (made) => board.started(card, sessionId, made.branch),
+        onWorktree: (made) =>
+          board.started(card, { sessionId, branch: made.branch, path: made.path, base: choice.startFrom }),
       } satisfies StartInWorktree);
     } catch (reason) {
       setError(`Couldn't start “${card.title}”: ${String(reason)}`);
@@ -346,6 +369,9 @@ function BoardCard(props: {
 }) {
   const project = () => projectFor(currentProject.folder());
   const phase = () => (props.card.sessionId ? sessionPhaseOf(props.card.sessionId) : null);
+  const subagents = () => (props.card.sessionId ? sessionSubagents(props.card.sessionId) : 0);
+  const reviewing = () => props.card.status === "review" || props.card.status === "done";
+  const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
   let more!: HTMLButtonElement;
 
   return (
@@ -366,6 +392,9 @@ function BoardCard(props: {
           {(now) => <span class={isFailure(now()) ? "board-card-failed" : "board-card-dot"} aria-hidden="true" />}
         </Show>
         <b class="board-card-title">{props.card.title}</b>
+        <Show when={props.card.sessionId && reviewing()}>
+          <span class="board-card-figures mono">{figures()}</span>
+        </Show>
         <button
           type="button"
           class="board-icon-button board-card-more"
@@ -402,8 +431,39 @@ function BoardCard(props: {
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
-        <Show when={props.card.branch}>
-          <span class="board-card-branch mono">{props.card.branch}</span>
+        <Show when={props.card.sessionId}>
+          <span class="board-gap" />
+          <Show
+            when={!reviewing()}
+            fallback={
+              <Show when={props.card.linesAdded !== null}>
+                <span class="board-card-lines mono">
+                  <span class="added">+{props.card.linesAdded}</span>
+                  <span class="removed">−{props.card.linesRemoved}</span>
+                </span>
+              </Show>
+            }
+          >
+            <span class="board-card-figure" data-tip="Running time, paused while it waits on you">
+              <ClockIcon />
+              {formatRunTime(runTime(props.card, now()))}
+            </span>
+            <span class="board-card-figure mono" data-tip="Cost so far">
+              {formatCost(props.card.costUsd)}
+            </span>
+            <Show when={props.card.filesChanged !== null}>
+              <span class="board-card-figure" data-tip="Files changed">
+                <FileIcon />
+                {props.card.filesChanged}
+              </span>
+            </Show>
+            <Show when={subagents() > 0}>
+              <span class="board-card-figure" data-tip="Subagents working">
+                <AgentsIcon />
+                {subagents()}
+              </span>
+            </Show>
+          </Show>
         </Show>
       </div>
     </article>

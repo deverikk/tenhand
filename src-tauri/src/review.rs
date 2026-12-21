@@ -80,7 +80,11 @@ pub(crate) fn root_of(path: &Path) -> Result<PathBuf, String> {
     git(path, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
 }
 
-fn changes(path: &Path, base: Option<&str>, started_on: Option<&str>) -> Result<Changes, String> {
+pub fn changes(
+    path: &Path,
+    base: Option<&str>,
+    started_on: Option<&str>,
+) -> Result<Changes, String> {
     let root = root_of(path)?;
     let branch = git(&root, &["branch", "--show-current"])?;
     let base = base.map(|base| compared_to(&root, &branch, base, started_on));

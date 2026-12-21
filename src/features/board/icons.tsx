@@ -26,6 +26,31 @@ export function PlusIcon() {
   );
 }
 
+export function ClockIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5v3l2 1.5" />
+    </Icon>
+  );
+}
+
+export function FileIcon() {
+  return (
+    <Icon>
+      <path d="M4 2.5h5l3 3v8H4z" />
+    </Icon>
+  );
+}
+
+export function AgentsIcon() {
+  return (
+    <Icon>
+      <path d="M4 2.5v3a3 3 0 0 0 3 3h2a3 3 0 0 1 3 3v2M12 2.5v3a3 3 0 0 1-3 3" />
+    </Icon>
+  );
+}
+
 export function PlayIcon() {
   return (
     <Icon>

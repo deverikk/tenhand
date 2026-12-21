@@ -13,6 +13,19 @@ export interface Card {
   updatedAt: number;
   sessionId: string | null;
   branch: string | null;
+  costUsd: number;
+  runMs: number;
+  runningSince: number | null;
+  filesChanged: number | null;
+  linesAdded: number | null;
+  linesRemoved: number | null;
+}
+
+export interface CardWorktree {
+  sessionId: string;
+  branch: string;
+  path: string;
+  base: string;
 }
 
 export interface Draft {
@@ -31,6 +44,7 @@ export const board = createRoot(() => {
   createEffect(on(project, () => setDeleted(null), { defer: true }));
 
   const replace = (card: Card) => mutate((all) => all?.map((other) => (other.id === card.id ? card : other)));
+  const replaceIfShown = (card: Card) => cards.latest?.some((other) => other.id === card.id) && replace(card);
 
   return {
     project,
@@ -59,13 +73,21 @@ export const board = createRoot(() => {
     starting(card: Card) {
       replace({ ...card, status: "running", position: Number.MAX_SAFE_INTEGER });
     },
-    async started(card: Card, sessionId: string, branch: string) {
-      replace(await invoke<Card>("start_card", { id: card.id, sessionId, branch }));
+    async started(card: Card, worktree: CardWorktree) {
+      replace(await invoke<Card>("start_card", { id: card.id, worktree }));
+    },
+    async recordCost(sessionId: string, costUsd: number) {
+      const card = await invoke<Card | null>("card_cost", { sessionId, costUsd });
+      if (card) replaceIfShown(card);
+    },
+    async refreshFiles(id: number) {
+      replaceIfShown(await invoke<Card>("refresh_card_files", { id }));
     },
     reload: () => void refetch(),
     async follow(sessionId: string, status: ColumnId) {
       const moved = await invoke<Card | null>("follow_session_card", { sessionId, status });
-      if (moved && cards.latest?.some((card) => card.id === moved.id)) replace(moved);
+      if (moved) replaceIfShown(moved);
+      return moved;
     },
     async remove(card: Card) {
       await invoke("delete_card", { id: card.id });

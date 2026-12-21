@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnFor, isFailure, phaseLine } from "./columns";
+import { columnFor, formatRunTime, isFailure, phaseLine, runTime } from "./columns";
 
 describe("columnFor", () => {
   it("keeps working sessions in Running", () => {
@@ -27,5 +27,19 @@ describe("phaseLine", () => {
     expect(phaseLine({ kind: "failed", detail: "" })).toBe("Run stopped");
     expect(isFailure({ kind: "setup-failed" })).toBe(true);
     expect(isFailure({ kind: "permission", detail: "x" })).toBe(false);
+  });
+});
+
+describe("run time", () => {
+  it("adds the running stretch to what was saved", () => {
+    expect(runTime({ runMs: 60_000, runningSince: null }, 999_999)).toBe(60_000);
+    expect(runTime({ runMs: 60_000, runningSince: 1_000 }, 121_000)).toBe(180_000);
+  });
+
+  it("reads in minutes and hours", () => {
+    expect(formatRunTime(30_000)).toBe("<1m");
+    expect(formatRunTime(12 * 60_000)).toBe("12m");
+    expect(formatRunTime(65 * 60_000)).toBe("1h 5m");
+    expect(formatRunTime(120 * 60_000)).toBe("2h");
   });
 });

@@ -12,6 +12,12 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   updatedAt: 0,
   sessionId: null,
   branch: null,
+  costUsd: 0,
+  runMs: 0,
+  runningSince: null,
+  filesChanged: null,
+  linesAdded: null,
+  linesRemoved: null,
 });
 
 describe("inColumn", () => {

@@ -161,6 +161,16 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN session_id TEXT;
     ALTER TABLE cards ADD COLUMN branch TEXT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN worktree TEXT;
+    ALTER TABLE cards ADD COLUMN base TEXT;
+    ALTER TABLE cards ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0;
+    ALTER TABLE cards ADD COLUMN run_ms INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE cards ADD COLUMN running_since INTEGER;
+    ALTER TABLE cards ADD COLUMN files_changed INTEGER;
+    ALTER TABLE cards ADD COLUMN lines_added INTEGER;
+    ALTER TABLE cards ADD COLUMN lines_removed INTEGER;
+",
 ];
 
 pub struct Database(Mutex<Connection>);
