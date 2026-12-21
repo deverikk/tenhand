@@ -12,6 +12,8 @@ use crate::review;
 pub struct Draft {
     title: String,
     prompt: String,
+    #[serde(default)]
+    plan_first: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,11 +36,13 @@ pub struct Card {
     files_changed: Option<i64>,
     lines_added: Option<i64>,
     lines_removed: Option<i64>,
+    plan_first: bool,
+    plan: Option<String>,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
-    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed";
+    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -67,6 +71,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         files_changed: row.get(14)?,
         lines_added: row.get(15)?,
         lines_removed: row.get(16)?,
+        plan_first: row.get(17)?,
+        plan: row.get(18)?,
     })
 }
 
@@ -156,6 +162,17 @@ pub fn follow_session_card(
         .map_err(|error| format!("Couldn't move the task: {error}"))
 }
 
+/// The plan you approved, kept on the card after its session moves on.
+#[tauri::command(async)]
+pub fn keep_card_plan(
+    session_id: String,
+    plan: String,
+    database: State<'_, Database>,
+) -> Result<Option<Card>, String> {
+    keep_plan(&database.lock(), &session_id, &plan, db::now())
+        .map_err(|error| format!("Couldn't save the plan: {error}"))
+}
+
 #[tauri::command(async)]
 pub fn delete_card(id: i64, database: State<'_, Database>) -> Result<(), String> {
     delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))
@@ -206,30 +223,14 @@ pub fn create(
         |row| row.get(0),
     )?;
     let position = last.map_or(0.0, |last| last + 1.0);
-    connection.execute(
-        "INSERT INTO cards (project_key, title, prompt, position, created_at, updated_at)
-         VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?5)",
-        params![project, title, prompt, position, now],
-    )?;
-    Ok(Card {
-        id: connection.last_insert_rowid(),
-        title,
-        prompt,
-        status: "backlog".into(),
-        position,
-        created_at: now,
-        updated_at: now,
-        session_id: None,
-        branch: None,
-        worktree: None,
-        base: None,
-        cost_usd: 0.0,
-        run_ms: 0,
-        running_since: None,
-        files_changed: None,
-        lines_added: None,
-        lines_removed: None,
-    })
+    connection.query_row(
+        &format!(
+            "INSERT INTO cards (project_key, title, prompt, plan_first, position, created_at, updated_at)
+             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6) RETURNING {COLUMNS}"
+        ),
+        params![project, title, prompt, draft.plan_first, position, now],
+        from_row,
+    )
 }
 
 pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusqlite::Result<Card> {
@@ -237,9 +238,10 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET title = ?2, prompt = ?3, updated_at = ?4 WHERE id = ?1 RETURNING {COLUMNS}"
+                "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5
+                 WHERE id = ?1 RETURNING {COLUMNS}"
             ),
-            params![id, title, prompt, now],
+            params![id, title, prompt, draft.plan_first, now],
             from_row,
         )
         .optional()?
@@ -376,6 +378,21 @@ pub fn record_files(
     )
 }
 
+pub fn keep_plan(
+    connection: &Connection,
+    session_id: &str,
+    plan: &str,
+    now: i64,
+) -> rusqlite::Result<Option<Card>> {
+    connection
+        .query_row(
+            &format!("UPDATE cards SET plan = ?2, updated_at = ?3 WHERE session_id = ?1 RETURNING {COLUMNS}"),
+            params![session_id, plan, now],
+            from_row,
+        )
+        .optional()
+}
+
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
     connection
         .execute("DELETE FROM cards WHERE id = ?1", [id])
@@ -388,8 +405,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
         .execute(
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
-              worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed)
-             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+              worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
+              plan_first, plan)
+             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
+              ?19, ?20)",
             params![
                 card.id,
                 project,
@@ -408,7 +427,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.running_since,
                 card.files_changed,
                 card.lines_added,
-                card.lines_removed
+                card.lines_removed,
+                card.plan_first,
+                card.plan
             ],
         )
         .map(drop)
@@ -422,6 +443,7 @@ mod tests {
         Draft {
             title: title.into(),
             prompt: prompt.into(),
+            plan_first: false,
         }
     }
 
@@ -588,6 +610,26 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_plan_first_card_keeps_the_plan_you_approved() {
+        let connection = db::in_memory();
+        let planned = Draft {
+            plan_first: true,
+            ..draft("Tray icon", "")
+        };
+        let card = create(&connection, "C:/app", planned, 1).unwrap();
+        assert!(card.plan_first);
+        start(&connection, card.id, &place("s1", "feat/tray"), 2).unwrap();
+
+        let kept = keep_plan(&connection, "s1", "1. Draw the icons", 3)
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept.plan.as_deref(), Some("1. Draw the icons"));
+        assert!(keep_plan(&connection, "nobody", "x", 4).unwrap().is_none());
+        let edited = update(&connection, card.id, draft("Tray icon", ""), 5).unwrap();
+        assert!(!edited.plan_first);
     }
 
     #[test]

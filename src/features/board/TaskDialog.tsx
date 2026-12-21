@@ -1,6 +1,7 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
+import { Switch } from "../../ui/SettingRow";
 import { board, type Card } from "./cards";
 import "./TaskDialog.css";
 
@@ -10,6 +11,7 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
   const returnTo = document.activeElement as HTMLElement | null;
   const [title, setTitle] = createSignal(props.card?.title ?? "");
   const [prompt, setPrompt] = createSignal(props.card?.prompt ?? "");
+  const [planFirst, setPlanFirst] = createSignal(props.card?.planFirst ?? false);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -26,7 +28,7 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
     setSaving(true);
     setError("");
     try {
-      const draft = { title: title(), prompt: prompt() };
+      const draft = { title: title(), prompt: prompt(), planFirst: planFirst() };
       if (props.card) await board.update(props.card.id, draft);
       else await board.create(draft);
       close();
@@ -84,6 +86,11 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
                 onInput={(e) => setPrompt(e.currentTarget.value)}
               />
             </label>
+            <div class="task-options">
+              <Switch label="Plan first" checked={planFirst()} onChange={setPlanFirst} />
+              <span>Plan first</span>
+              <span class="muted">The agent writes a plan for you to approve before it changes anything.</span>
+            </div>
           </div>
           <Show when={error()}>
             <p class="task-error" role="alert">

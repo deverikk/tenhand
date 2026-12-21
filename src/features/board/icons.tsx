@@ -50,6 +50,14 @@ export function BranchIcon() {
   );
 }
 
+export function PlanIcon() {
+  return (
+    <Icon>
+      <path d="M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.5M3 8h.5M3 11.5h.5" />
+    </Icon>
+  );
+}
+
 export function ClockIcon() {
   return (
     <Icon>

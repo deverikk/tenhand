@@ -12,11 +12,13 @@ import {
   sessionPhaseOf,
   sessionSubagents,
   type MenuAction,
+  type SessionPhase,
   type StartInWorktree,
 } from "../session";
 import { board, type Card } from "./cards";
 import {
   columns,
+  planSteps,
   formatRunTime,
   inColumn,
   moveActions,
@@ -43,6 +45,7 @@ import {
 } from "./icons";
 import { now } from "./clock";
 import { openCard } from "./openCard";
+import { approvePlan, editPlan } from "./plan";
 import { StartPopover, type StartChoice } from "./StartPopover";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
@@ -104,6 +107,7 @@ export function BoardPage() {
         startFrom: choice.startFrom,
         prompt: card.prompt || card.title,
         runSetupScript: choice.runSetupScript,
+        permissionMode: card.planFirst ? "plan" : undefined,
         onWorktree: (made) =>
           board.started(card, { sessionId, branch: made.branch, path: made.path, base: choice.startFrom }),
       } satisfies StartInWorktree);
@@ -352,6 +356,43 @@ function BoardColumn(props: {
   );
 }
 
+type PlanPhase = Extract<SessionPhase, { kind: "plan" }>;
+
+const SHOWN_STEPS = 5;
+
+function PlanSteps(props: { card: Card; asking: PlanPhase }) {
+  const steps = () => planSteps(props.asking.plan);
+  const [error, setError] = createSignal("");
+  const stop = (e: Event) => e.stopPropagation();
+  const approve = () => approvePlan(props.card, props.asking).catch((reason) => setError(String(reason)));
+
+  return (
+    <>
+      <Show when={steps().length}>
+        <ol class="board-plan-steps">
+          <For each={steps().slice(0, SHOWN_STEPS)}>{(step) => <li>{step}</li>}</For>
+        </ol>
+        <Show when={steps().length > SHOWN_STEPS}>
+          <span class="board-plan-more">and {steps().length - SHOWN_STEPS} more</span>
+        </Show>
+      </Show>
+      <div class="board-plan-actions" onPointerDown={stop}>
+        <button type="button" class="board-button primary" onClick={() => void approve()}>
+          Approve plan
+        </button>
+        <button type="button" class="board-button" onClick={() => void editPlan(props.card)}>
+          Edit plan
+        </button>
+      </div>
+      <Show when={error()}>
+        <span class="board-plan-error" role="alert">
+          {error()}
+        </span>
+      </Show>
+    </>
+  );
+}
+
 function BoardCard(props: {
   card: Card;
   onMenu(menu: MenuAt): void;
@@ -411,6 +452,9 @@ function BoardCard(props: {
         {(now) => (
           <>
             <span class="board-card-status">{phaseLine(now())}</span>
+            <Show when={now().kind === "plan" && now()}>
+              {(asking) => <PlanSteps card={props.card} asking={asking() as PlanPhase} />}
+            </Show>
             <Show when={now().kind === "starting" || now().kind === "running"}>
               <span class="board-card-progress" aria-hidden="true">
                 <span />

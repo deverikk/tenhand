@@ -36,3 +36,17 @@ describe("runningSubagents", () => {
     ).toBe(1);
   });
 });
+
+describe("plan approval", () => {
+  it("reads an ExitPlanMode request as a plan waiting for you", () => {
+    const runs = createRuns();
+    runs.begin("a", "Plan the tray icon", "C:/app");
+    const input = { plan: "1. Draw the icons" };
+    expect(
+      sessionPhase({
+        ...runs.get("a")!,
+        permissions: [{ sessionId: "a", requestId: "r1", toolName: "ExitPlanMode", input }],
+      }),
+    ).toEqual({ kind: "plan", requestId: "r1", input, plan: "1. Draw the icons" });
+  });
+});

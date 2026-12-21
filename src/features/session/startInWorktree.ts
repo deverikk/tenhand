@@ -1,5 +1,6 @@
 import { executeCommand } from "../../core";
 import type { SaveWorktreeSession, StartSession } from "./feature";
+import type { SessionMode } from "./protocol";
 import { prepareWorktree } from "./prepareWorktree";
 import { runs } from "./runs";
 import type { Worktree } from "./worktrees";
@@ -11,6 +12,7 @@ export interface StartInWorktree {
   startFrom: string;
   prompt: string;
   runSetupScript: boolean;
+  permissionMode?: SessionMode;
   // Called once the worktree exists; failures after this belong to the session.
   onWorktree?(made: Worktree): void | Promise<void>;
 }
@@ -51,6 +53,7 @@ export async function startInWorktree(start: StartInWorktree) {
       port: port ?? undefined,
       prompt,
       resume: false,
+      permissionMode: start.permissionMode,
     } satisfies StartSession);
     return made;
   } catch (error) {

@@ -18,6 +18,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   filesChanged: null,
   linesAdded: null,
   linesRemoved: null,
+  planFirst: false,
+  plan: null,
 });
 
 describe("inColumn", () => {
