@@ -351,3 +351,16 @@ export function resolvePrompt(
     "4. Commit the merge with git's default message. Don't push: I'll review the resolution in Tenhand first.",
   ].join("\n");
 }
+
+/** For a merge already stopped on conflicts in the worktree: Claude edits the files and leaves the rest to you. */
+export function proposePrompt(pull: { number: number; title: string; head: string }, base: string, files: string[]) {
+  return [
+    `A merge of \`origin/${base}\` into \`${pull.head}\` (pull request #${pull.number} "${pull.title}") stopped on conflicts in this worktree. Propose a resolution:`,
+    "",
+    `1. Edit each of these files so no conflict markers are left:\n${files.map((file) => `- \`${file}\``).join("\n")}`,
+    `   Keep what both sides meant. Where they really clash, keep \`${base}\`'s behaviour and re-apply this branch's change on top.`,
+    "2. Only change the conflicted parts, so each one can be matched back to its conflict.",
+    "3. Don't run `git add`, commit or push: I'll accept your resolution conflict by conflict in Tenhand.",
+    "4. Tell me each place you had to make a judgement call.",
+  ].join("\n");
+}

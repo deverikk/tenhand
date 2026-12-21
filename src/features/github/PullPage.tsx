@@ -11,6 +11,7 @@ import { CheckIcon, PullChecks } from "./PullChecks";
 import { justMerged, MergeBox } from "./MergeBox";
 import { PullFiles } from "./PullFiles";
 import { ResolutionView } from "./ResolutionView";
+import { ConflictEditor } from "./ConflictEditor";
 import { worktreeOf } from "./resolveConflicts";
 import type { Resolution } from "./merge";
 import { pullStore } from "./pullStore";
@@ -29,6 +30,8 @@ type Tab = "conversation" | "files" | "checks" | "resolution";
 
 export function PullPage() {
   const [tab, setTab] = createSignal<Tab>("conversation");
+  /** The worktree whose merge is open in the conflict editor. */
+  const [editing, setEditing] = createSignal<string | null>(null);
   const [focusFile, setFocusFile] = createSignal<string | null>(null);
   const listed = () => pullStore.list()?.pulls.find((other) => other.number === pullStore.selected());
   const [detail, { refetch }] = createResource(
@@ -137,6 +140,7 @@ export function PullPage() {
     setSendError(undefined);
     setFocusFile(null);
     setReviewing(false);
+    setEditing(null);
   });
   createEffect(() => {
     const wanted = pullStore.wanted();
@@ -214,7 +218,27 @@ export function PullPage() {
         }
       >
         {(pull) => (
-          <>
+          <Show
+            when={!editing() || !shown()}
+            fallback={
+              <ConflictEditor
+                project={currentProject.folder()!}
+                worktree={editing()!}
+                base={shown()!.base}
+                pull={{ number: shown()!.number, title: shown()!.title, head: shown()!.head }}
+                onClose={() => {
+                  setEditing(null);
+                  void refetchResolution();
+                }}
+                onFinished={() => {
+                  setEditing(null);
+                  setTab("conversation");
+                  void afterMerge();
+                  void refetchResolution();
+                }}
+              />
+            }
+          >
             <header class="pr-head">
               <div class="pr-head-top">
                 <span class={`pr-spill ${stateOf(shown() ?? pull())}`}>{STATE_LABEL[stateOf(shown() ?? pull())]}</span>
@@ -458,6 +482,10 @@ export function PullPage() {
                                 onShowThreads={() => setTab("files")}
                                 resolution={local()?.resolution}
                                 worktree={local()?.worktree}
+                                onOpenEditor={(worktree) => {
+                                  setEditing(worktree);
+                                  void refetchResolution();
+                                }}
                                 onReviewResolution={() => {
                                   void refetchResolution();
                                   setTab("resolution");
@@ -505,7 +533,7 @@ export function PullPage() {
                 </Match>
               </Switch>
             </div>
-          </>
+          </Show>
         )}
       </Show>
     </section>

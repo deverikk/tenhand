@@ -85,6 +85,7 @@ export function MergeBox(props: {
   worktree?: string | null;
   onReviewResolution?(): void;
   onPushed?(): void;
+  onOpenEditor?(worktree: string): void;
 }) {
   const [merge, { refetch }] = createResource(
     () => ({ repo: props.repo, number: props.pull.number }),
@@ -253,6 +254,20 @@ export function MergeBox(props: {
         files: conflicts.latest ?? [],
       }),
     );
+  const resolveMyself = () =>
+    void act("Starting the merge…", async () => {
+      const full = shown()!;
+      const worktree =
+        props.worktree ??
+        (await executeCommand<{ path: string }>("project.checkoutWorktree", { repo: props.project, branch: full.head }))
+          .path;
+      const conflicted = await invoke<boolean>("start_merge", { path: worktree, base: full.base });
+      if (!conflicted) {
+        props.onPushed?.();
+        throw `${full.base} merged in without conflicts here. Push ${full.head} to update the pull request.`;
+      }
+      props.onOpenEditor?.(worktree);
+    });
   const push = () =>
     void act("Pushing…", async () => {
       await invoke("push_branch", { path: props.worktree });
@@ -378,8 +393,22 @@ export function MergeBox(props: {
                       <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={resolve}>
                         {busy() ?? "Ask Claude to resolve"}
                       </button>
+                      <Show when={props.onOpenEditor}>
+                        <button type="button" class="pr-button quiet" disabled={!!busy()} onClick={resolveMyself}>
+                          Resolve myself
+                        </button>
+                      </Show>
                     </Match>
                     <Match when={current().primary === "reviewResolution"}>
+                      <Show when={props.worktree && props.resolution && !props.resolution.committed}>
+                        <button
+                          type="button"
+                          class="pr-button primary small"
+                          onClick={() => props.onOpenEditor?.(props.worktree!)}
+                        >
+                          Open editor
+                        </button>
+                      </Show>
                       <button type="button" class="pr-button sunk" onClick={() => props.onReviewResolution?.()}>
                         Review resolution
                       </button>
