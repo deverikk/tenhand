@@ -6,10 +6,11 @@ const MAX_SHOWN = 3;
 export interface InAppToast extends ToastText {
   id: string;
   sessionId: string;
-  kind: "finished" | "failed" | "permission" | "address" | "github";
+  kind: "finished" | "failed" | "permission" | "address" | "github" | "card";
   requestId?: string;
   url?: string;
   target?: string;
+  actions?: { label: string; target: string }[];
 }
 
 export function createInAppToasts() {
@@ -23,7 +24,10 @@ export function createInAppToasts() {
         const next = [...all, { ...toast, id: crypto.randomUUID() }];
         // Passing news makes room first: a waiting permission stays until it is handled.
         while (next.length > MAX_SHOWN) {
-          const oldest = next.findIndex((t) => t.kind === "finished" || t.kind === "address" || t.kind === "github");
+          const oldest = next.findIndex(
+            (t) =>
+              t.kind === "finished" || t.kind === "address" || t.kind === "github" || (t.kind === "card" && !t.urgent),
+          );
           next.splice(oldest === -1 ? 0 : oldest, 1);
         }
         return next;

@@ -11,6 +11,7 @@ import { createInbox, type Entry, type NewEntry } from "./inbox";
 import { NotificationsSection } from "./NotificationsSection";
 import { deliver, preferences } from "./preferences";
 import { ToastStack } from "./ToastStack";
+import { commandTarget, decodeCommand, type Notice } from "./notice";
 import {
   failedToast,
   finishedToast,
@@ -24,6 +25,16 @@ import {
 } from "./toasts";
 
 type Session = Pick<SessionSummary, "title" | "folder">;
+
+declare module "../../core/events" {
+  interface EventMap {
+    "notifications.post": Notice;
+  }
+}
+
+// A board card's session is announced by the board, so it isn't announced twice.
+const ownedByCard = (sessionId: string) =>
+  executeCommand<boolean>("board.ownsSession", { sessionId }).catch(() => false);
 
 export const notificationsFeature: Feature = {
   id: "notifications",
@@ -57,7 +68,7 @@ export const notificationsFeature: Feature = {
     async function toast(
       where: ToastPlace,
       sessionId: string,
-      kind: Exclude<InAppToast["kind"], "address" | "github">,
+      kind: Exclude<InAppToast["kind"], "address" | "github" | "card">,
       text: ToastText & { approvable?: boolean },
       requestId?: string,
     ) {
@@ -77,12 +88,14 @@ export const notificationsFeature: Feature = {
       const [place, session] = await lookUp(request.sessionId);
       // The request may have been answered, or its run ended, while the session was looked up.
       if (!waiting.has(request.requestId)) return;
+      if (request.toolName === "ExitPlanMode" && (await ownedByCard(request.sessionId))) return;
       const text = permissionToast(session, request);
       inbox.ask({ ...text, requestId: request.requestId, sessionId: request.sessionId, at: Date.now() });
       await toast(place, request.sessionId, "permission", text, request.requestId);
     }
 
     async function finished(sessionId: string, run: Run) {
+      if (await ownedByCard(sessionId)) return;
       const [place, session] = await lookUp(sessionId);
       const text = finishedToast(session, run);
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
@@ -99,7 +112,37 @@ export const notificationsFeature: Feature = {
     const openTarget = (raw: string) => {
       const target = decodeTarget(raw);
       if (target) return executeCommand("github.openPull", target);
+      const run = decodeCommand(raw);
+      if (run) return executeCommand(run.command, run.args);
     };
+
+    async function posted(notice: Notice) {
+      const [where] = await lookUp(notice.sessionId);
+      const target = commandTarget(notice.open);
+      const kind = notice.kind === "failed" ? "failed" : "finished";
+      await inbox.add({
+        sessionId: notice.sessionId,
+        kind,
+        title: notice.title,
+        body: notice.body,
+        read: where === "none",
+        target,
+      });
+      const preference = preferences.value().events[notice.kind];
+      const place = deliver(where, preference.delivery);
+      if (place === "none") return;
+      const text = { title: notice.title, body: notice.body, urgent: notice.urgent };
+      const actions = notice.actions.map((action) => ({ label: action.label, target: commandTarget(action) }));
+      if (place === "app") {
+        inApp.add({ ...text, sessionId: notice.sessionId, kind: "card", target, actions });
+        if (preference.sound) await invoke("play_sound");
+      } else {
+        await invoke("show_toast", {
+          toast: { ...text, sessionId: notice.sessionId, target, actions, sound: preference.sound },
+        });
+      }
+    }
+    ctx.track(ctx.events.on("notifications.post", ({ payload }) => report(posted(payload))));
 
     const URGENT_GITHUB = new Set<GithubNotification["kind"]>(["checksFailed", "conflict"]);
     async function github(notice: GithubNotification) {
@@ -142,6 +185,10 @@ export const notificationsFeature: Feature = {
             void executeCommand("terminal.openPreview", { url: toast.url }).catch((error) =>
               console.error("[notifications] could not open the preview", error),
             );
+          },
+          onAction(toast, target) {
+            inApp.dismiss(toast.id);
+            report(Promise.resolve(openTarget(target)));
           },
         }),
     });

@@ -112,7 +112,9 @@ export const board = createRoot(() => {
       if (card) replaceIfShown(card);
     },
     async refreshFiles(id: number) {
-      replaceIfShown(await invoke<Card>("refresh_card_files", { id }));
+      const card = await invoke<Card>("refresh_card_files", { id });
+      replaceIfShown(card);
+      return card;
     },
     reload: () => void refetch(),
     async follow(sessionId: string, status: ColumnId) {
