@@ -27,14 +27,30 @@ pub struct ToastText {
     request_id: Option<String>,
     #[serde(default)]
     approvable: bool,
+    /// Buttons of a toast with a target; each opens its own target.
+    #[serde(default)]
+    actions: Vec<ToastAction>,
+}
+
+#[derive(Deserialize)]
+pub struct ToastAction {
+    label: String,
+    target: String,
 }
 
 impl ToastText {
-    fn buttons(&self) -> &'static [(&'static str, &'static str)] {
+    fn buttons(&self) -> Vec<(&str, &str)> {
+        if self.target.is_some() {
+            return self
+                .actions
+                .iter()
+                .map(|action| (action.label.as_str(), action.target.as_str()))
+                .collect();
+        }
         match (&self.request_id, self.approvable) {
-            (None, _) => &[],
-            (Some(_), false) => &[("Open", OPEN)],
-            (Some(_), true) => &[("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)],
+            (None, _) => vec![],
+            (Some(_), false) => vec![("Open", OPEN)],
+            (Some(_), true) => vec![("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)],
         }
     }
 }
@@ -160,7 +176,7 @@ fn show(app: &AppHandle, text: ToastText) -> Result<(), String> {
     let request_id = text.request_id.clone();
     let target = text.target.clone();
     toast::show(&app_id(app), &text, move |action| match &target {
-        Some(target) => open_target(&handle, target),
+        Some(target) => open_target(&handle, action.as_deref().unwrap_or(target)),
         None => activated(
             &handle,
             &session_id,
@@ -207,7 +223,7 @@ mod toast {
         let xml = XmlDocument::new()?;
         let toast = xml.CreateElement(h!("toast"))?;
         let buttons = text.buttons();
-        if !buttons.is_empty() {
+        if text.request_id.is_some() && !buttons.is_empty() {
             toast.SetAttribute(h!("scenario"), h!("reminder"))?;
         }
         toast.SetAttribute(
@@ -358,12 +374,27 @@ mod tests {
             sound: true,
             request_id: request_id.map(Into::into),
             approvable,
+            actions: Vec::new(),
         };
         assert!(toast(None, false).buttons().is_empty());
-        assert_eq!(toast(Some("r1"), false).buttons(), &[("Open", OPEN)]);
+        assert_eq!(toast(Some("r1"), false).buttons(), [("Open", OPEN)]);
         assert_eq!(
             toast(Some("r1"), true).buttons(),
-            &[("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)]
+            [("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)]
+        );
+    }
+
+    #[test]
+    fn a_toast_with_a_target_offers_its_own_buttons() {
+        let toast: ToastText = serde_json::from_value(json!({
+            "title": "Plan ready", "body": "Tray icon · 4 steps", "urgent": true, "sound": false,
+            "target": "open",
+            "actions": [{ "label": "Approve plan", "target": "approve" }, { "label": "Open", "target": "open" }]
+        }))
+        .unwrap();
+        assert_eq!(
+            toast.buttons(),
+            [("Approve plan", "approve"), ("Open", "open")]
         );
     }
 

@@ -5,6 +5,7 @@ import "./ToastStack.css";
 interface ToastProps {
   toast: InAppToast;
   onOpen(): void;
+  onAction(target: string): void;
   onDismiss(): void;
 }
 
@@ -13,7 +14,7 @@ function Toast(props: ToastProps) {
   const failed = () => props.toast.kind === "failed";
   const address = () => props.toast.kind === "address";
   const github = () => props.toast.kind === "github";
-  const timed = () => finished() || address() || (github() && !props.toast.urgent);
+  const timed = () => finished() || address() || ((github() || props.toast.kind === "card") && !props.toast.urgent);
   return (
     <div class="toast" classList={{ needs: props.toast.kind === "permission" }}>
       <span class="toast-icon" aria-hidden="true">
@@ -37,9 +38,24 @@ function Toast(props: ToastProps) {
         <b>{props.toast.title}</b>
         <span>{props.toast.body}</span>
         <div class="toast-actions">
-          <button type="button" class="toast-button" onClick={() => props.onOpen()}>
-            {finished() ? "Review" : address() ? "Open preview" : "Open"}
-          </button>
+          <Show
+            when={props.toast.actions}
+            fallback={
+              <button type="button" class="toast-button" onClick={() => props.onOpen()}>
+                {finished() ? "Review" : address() ? "Open preview" : "Open"}
+              </button>
+            }
+          >
+            {(actions) => (
+              <For each={actions()}>
+                {(action) => (
+                  <button type="button" class="toast-button" onClick={() => props.onAction(action.target)}>
+                    {action.label}
+                  </button>
+                )}
+              </For>
+            )}
+          </Show>
           <button type="button" class="toast-button ghost" onClick={() => props.onDismiss()}>
             Dismiss
           </button>
@@ -59,12 +75,21 @@ function Toast(props: ToastProps) {
   );
 }
 
-export function ToastStack(props: { toasts: InAppToasts; onOpen(toast: InAppToast): void }) {
+export function ToastStack(props: {
+  toasts: InAppToasts;
+  onOpen(toast: InAppToast): void;
+  onAction(toast: InAppToast, target: string): void;
+}) {
   return (
     <div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
       <For each={props.toasts.list()}>
         {(toast) => (
-          <Toast toast={toast} onOpen={() => props.onOpen(toast)} onDismiss={() => props.toasts.dismiss(toast.id)} />
+          <Toast
+            toast={toast}
+            onOpen={() => props.onOpen(toast)}
+            onAction={(target) => props.onAction(toast, target)}
+            onDismiss={() => props.toasts.dismiss(toast.id)}
+          />
         )}
       </For>
     </div>

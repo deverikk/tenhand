@@ -119,3 +119,14 @@ describe("toastPlace", () => {
     expect(toastPlace("a", true, null)).toBe("app");
   });
 });
+
+describe("notice targets", async () => {
+  const { commandTarget, decodeCommand } = await import("./notice");
+
+  it("round-trips a command and ignores anything else", () => {
+    const target = commandTarget({ command: "board.approvePlan", args: { sessionId: "s1" } });
+    expect(decodeCommand(target)).toEqual({ command: "board.approvePlan", args: { sessionId: "s1" } });
+    expect(decodeCommand(JSON.stringify({ repo: "a/b", number: 1 }))).toBeNull();
+    expect(decodeCommand("not json")).toBeNull();
+  });
+});
