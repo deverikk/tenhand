@@ -69,6 +69,10 @@ export function phaseLine(phase: SessionPhase): string {
       return "Working";
     case "permission":
       return phase.detail;
+    case "plan": {
+      const steps = planSteps(phase.plan).length;
+      return steps ? `Plan ready · ${steps} ${steps === 1 ? "step" : "steps"}` : "Plan ready";
+    }
     case "setup-failed":
       return "Setup script failed";
     case "done":
@@ -92,4 +96,14 @@ export function formatRunTime(ms: number): string {
   if (minutes < 60) return `${minutes}m`;
   const rest = minutes % 60;
   return rest ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes / 60}h`;
+}
+
+// A plan's top-level list items, as plain text, for a card too small for the whole plan.
+export function planSteps(plan: string): string[] {
+  const steps: string[] = [];
+  for (const line of plan.split("\n")) {
+    const item = /^ {0,1}(?:\d+[.)]|[-*+])\s+(.+)$/.exec(line);
+    if (item) steps.push(item[1].replace(/\*\*|__|`/g, "").trim());
+  }
+  return steps;
 }

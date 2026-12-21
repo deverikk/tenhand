@@ -19,6 +19,8 @@ export interface Card {
   filesChanged: number | null;
   linesAdded: number | null;
   linesRemoved: number | null;
+  planFirst: boolean;
+  plan: string | null;
 }
 
 export interface CardWorktree {
@@ -31,6 +33,7 @@ export interface CardWorktree {
 export interface Draft {
   title: string;
   prompt: string;
+  planFirst: boolean;
 }
 
 // The board follows the project the sidebar has open; it never mixes projects.
@@ -98,6 +101,10 @@ export const board = createRoot(() => {
       const moved = await invoke<Card | null>("follow_session_card", { sessionId, status });
       if (moved) replaceIfShown(moved);
       return moved;
+    },
+    async keepPlan(sessionId: string, plan: string) {
+      const card = await invoke<Card | null>("keep_card_plan", { sessionId, plan });
+      if (card) replaceIfShown(card);
     },
     async remove(card: Card) {
       await invoke("delete_card", { id: card.id });

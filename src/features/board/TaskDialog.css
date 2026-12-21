@@ -56,3 +56,16 @@
   opacity: 0.45;
   cursor: default;
 }
+
+.task-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--text-xs);
+}
+
+.task-options .muted {
+  flex-basis: 100%;
+  padding-left: 38px;
+}

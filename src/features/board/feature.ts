@@ -5,8 +5,9 @@ import { board } from "./cards";
 import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
+import { PlanPane } from "./PlanPane";
 import { openCard } from "./openCard";
-import { BoardIcon } from "./icons";
+import { BoardIcon, PlanIcon } from "./icons";
 
 export const boardFeature: Feature = {
   id: "board",
@@ -49,6 +50,7 @@ export const boardFeature: Feature = {
     });
 
     ctx.registerPage({ id: "board", title: "Board", component: BoardPage, hidesSidebar: true });
+    ctx.registerPane({ id: "plan", title: "Plan", icon: PlanIcon, component: PlanPane, place: "center" });
     ctx.registerPage({ id: "board.card", title: "Task", component: CardBar, sidebar: CardList, aboveWorkspace: true });
     ctx.registerCommand({
       id: "board.openCard",

@@ -24,6 +24,8 @@ export const panes = new Registry<PaneType>("pane");
 // Where to open a pane that isn't open yet, in place of its usual spot.
 export interface PaneSpot {
   below?: string;
+  // Opens as another tab in this pane's group.
+  tabWith?: string;
 }
 
 export interface PaneHost {

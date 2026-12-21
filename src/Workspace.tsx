@@ -142,17 +142,20 @@ function openPane(api: DockviewApi, type: PaneType, spot?: PaneSpot) {
   if (existing) return existing;
   const place = type.place ?? "center";
   const below = spot?.below && api.getPanel(spot.below);
+  const tabWith = spot?.tabWith && api.getPanel(spot.tabWith);
   return api.addPanel({
     id: type.id,
     component: type.id,
     tabComponent: "pane",
     title: type.title,
     params: { type: type.id },
-    ...(below
-      ? { position: { referencePanel: below, direction: "below" as const } }
-      : place === "center"
-        ? {}
-        : { position: { direction: DIRECTION[place] } }),
+    ...(tabWith
+      ? { position: { referencePanel: tabWith, direction: "within" as const } }
+      : below
+        ? { position: { referencePanel: below, direction: "below" as const } }
+        : place === "center"
+          ? {}
+          : { position: { direction: DIRECTION[place] } }),
   });
 }
 
@@ -207,7 +210,7 @@ export function Workspace() {
       try {
         const panel = openPane(dock, type, spot);
         const size = sizes[type.id];
-        if (spot?.below) return panel;
+        if (spot?.below || spot?.tabWith) return panel;
         if (size && type.place === "bottom") panel.group.api.setSize({ height: size });
         else if (size && type.place === "right") panel.group.api.setSize({ width: size });
         return panel;
