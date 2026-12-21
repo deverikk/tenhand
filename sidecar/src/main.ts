@@ -14,6 +14,7 @@ import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { draftCommitMessage } from "./commit.ts";
+import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { readPlanUsage } from "./plan.ts";
@@ -219,6 +220,13 @@ function handle(command: Command) {
       return void draftCommitMessage(command.cwd, command.diff, command.recent).then(
         (message) => emit("commit.drafted", { requestId, message }),
         (error: unknown) => emit("commit.drafted", { requestId, error: errorMessage(error) }),
+      );
+    }
+    case "pull.draft": {
+      const { requestId, cwd, title, task, log, diff, examples } = command;
+      return void draftPullDescription(cwd, { title, task, log, diff, examples }).then(
+        (body) => emit("pull.drafted", { requestId, body }),
+        (error: unknown) => emit("pull.drafted", { requestId, error: errorMessage(error) }),
       );
     }
     case "permission.respond": {

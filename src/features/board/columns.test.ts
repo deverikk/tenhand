@@ -24,6 +24,9 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   checks: null,
   waitsFor: null,
   autoStart: false,
+  base: null,
+  pullRepo: null,
+  pullNumber: null,
 });
 
 describe("inColumn", () => {

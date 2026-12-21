@@ -95,6 +95,16 @@ pub enum Command {
         diff: String,
         recent: Vec<String>,
     },
+    #[serde(rename = "pull.draft", rename_all = "camelCase")]
+    PullDraft {
+        request_id: String,
+        cwd: String,
+        title: String,
+        task: String,
+        log: String,
+        diff: String,
+        examples: Vec<String>,
+    },
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
         session_id: String,

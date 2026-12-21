@@ -24,6 +24,7 @@ mod ports;
 mod preview;
 mod projects;
 mod pull_conflicts;
+mod pull_open;
 mod review;
 mod search;
 mod sessions;
@@ -169,6 +170,10 @@ pub fn run() {
             gate::run_check,
             cards::save_card_checks,
             cards::card_for_session,
+            cards::save_card_pull,
+            pull_open::pull_plan,
+            pull_open::draft_pull_description,
+            pull_open::open_pull_request,
             ports::allocate_port,
             ports::port_range,
             artifacts::list_artifacts,

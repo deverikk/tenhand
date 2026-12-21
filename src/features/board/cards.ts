@@ -25,6 +25,9 @@ export interface Card {
   checks: string | null;
   waitsFor: number | null;
   autoStart: boolean;
+  base: string | null;
+  pullRepo: string | null;
+  pullNumber: number | null;
 }
 
 export interface CardWorktree {
@@ -121,6 +124,9 @@ export const board = createRoot(() => {
       const moved = await invoke<Card | null>("follow_session_card", { sessionId, status });
       if (moved) replaceIfShown(moved);
       return moved;
+    },
+    async savePull(id: number, repo: string, number: number) {
+      replaceIfShown(await invoke<Card>("save_card_pull", { id, repo, number }));
     },
     async saveChecks(id: number, results: unknown[]) {
       replaceIfShown(await invoke<Card>("save_card_checks", { id, checks: JSON.stringify(results) }));

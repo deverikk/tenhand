@@ -206,7 +206,7 @@ fn parse_remote(url: &str) -> Option<String> {
     (slug.split('/').count() == 2).then(|| slug.to_string())
 }
 
-fn origin(path: &str) -> Option<String> {
+pub(crate) fn origin(path: &str) -> Option<String> {
     let mut command = Command::new("git");
     command.args(["-C", path, "remote", "get-url", "origin"]);
     #[cfg(windows)]
