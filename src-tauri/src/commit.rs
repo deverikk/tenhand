@@ -111,7 +111,7 @@ fn draft_diff(root: &Path) -> Result<String, String> {
     Ok(cap(diff, MAX_DIFF))
 }
 
-fn cap(mut text: String, max: usize) -> String {
+pub(crate) fn cap(mut text: String, max: usize) -> String {
     if text.len() <= max {
         return text;
     }

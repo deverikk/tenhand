@@ -50,6 +50,14 @@ export function BranchIcon() {
   );
 }
 
+export function PullIcon() {
+  return (
+    <Icon>
+      <path d="M4.5 5.1v5.8M11.5 10.9V6.5a2 2 0 0 0-2-2H7.6M9.2 2.9L7.6 4.5l1.6 1.6M4.5 1.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM4.5 10.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM11.5 10.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" />
+    </Icon>
+  );
+}
+
 export function LinkIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">

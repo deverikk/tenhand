@@ -45,6 +45,16 @@ export type Command =
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
   | {
+      type: "pull.draft";
+      requestId: string;
+      cwd: string;
+      title: string;
+      task: string;
+      log: string;
+      diff: string;
+      examples: string[];
+    }
+  | {
       type: "permission.respond";
       sessionId: string;
       requestId: string;
@@ -131,6 +141,7 @@ export interface EventPayloads {
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
   "commit.drafted": { requestId: string; message?: string; error?: string };
+  "pull.drafted": { requestId: string; body?: string; error?: string };
   error: { message: string; command?: Command | string };
 }
 
@@ -206,6 +217,15 @@ export function parseCommand(line: string): Command {
       requireString(command, "diff");
       if (!Array.isArray(command.recent) || !command.recent.every((subject) => typeof subject === "string")) {
         throw new Error("recent must be a list of commit subjects");
+      }
+      return command;
+    case "pull.draft":
+      for (const field of ["requestId", "cwd", "title", "diff"] as const) requireString(command, field);
+      if (typeof command.task !== "string" || typeof command.log !== "string") {
+        throw new Error("task and log must be strings");
+      }
+      if (!Array.isArray(command.examples) || !command.examples.every((body) => typeof body === "string")) {
+        throw new Error("examples must be a list of descriptions");
       }
       return command;
     case "sessions.list":

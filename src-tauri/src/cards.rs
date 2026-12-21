@@ -45,12 +45,14 @@ pub struct Card {
     checks: Option<String>,
     waits_for: Option<i64>,
     auto_start: bool,
+    pull_repo: Option<String>,
+    pull_number: Option<i64>,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
-    waits_for, auto_start";
+    waits_for, auto_start, pull_repo, pull_number";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -84,6 +86,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         checks: row.get(19)?,
         waits_for: row.get(20)?,
         auto_start: row.get(21)?,
+        pull_repo: row.get(22)?,
+        pull_number: row.get(23)?,
     })
 }
 
@@ -202,6 +206,16 @@ pub fn card_for_session(
     database: State<'_, Database>,
 ) -> Result<Option<Card>, String> {
     for_session(&database.lock(), &session_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn save_card_pull(
+    id: i64,
+    repo: String,
+    number: i64,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    record_pull(&database.lock(), id, &repo, number).map_err(|error| error.to_string())
 }
 
 /// The last quality-gate run, as the board recorded it.
@@ -500,6 +514,21 @@ pub fn for_session(connection: &Connection, session_id: &str) -> rusqlite::Resul
         .optional()
 }
 
+pub fn record_pull(
+    connection: &Connection,
+    id: i64,
+    repo: &str,
+    number: i64,
+) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET pull_repo = ?2, pull_number = ?3 WHERE id = ?1 RETURNING {COLUMNS}"
+        ),
+        params![id, repo, number],
+        from_row,
+    )
+}
+
 pub fn record_checks(connection: &Connection, id: i64, checks: &str) -> rusqlite::Result<Card> {
     connection.query_row(
         &format!("UPDATE cards SET checks = ?2 WHERE id = ?1 RETURNING {COLUMNS}"),
@@ -521,9 +550,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
-              plan_first, plan, checks, waits_for, auto_start)
+              plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23)",
+              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25)",
             params![
                 card.id,
                 project,
@@ -547,7 +576,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.plan,
                 card.checks,
                 card.waits_for,
-                card.auto_start
+                card.auto_start,
+                card.pull_repo,
+                card.pull_number
             ],
         )
         .map(drop)
@@ -787,6 +818,11 @@ mod tests {
         let edited = update(&connection, card.id, draft("Tray icon", ""), 5).unwrap();
         assert!(!edited.plan_first);
         assert_eq!(for_session(&connection, "s1").unwrap().unwrap().id, card.id);
+        let linked = record_pull(&connection, card.id, "deverikk/tenhand", 118).unwrap();
+        assert_eq!(
+            (linked.pull_repo.as_deref(), linked.pull_number),
+            (Some("deverikk/tenhand"), Some(118))
+        );
         let checked = record_checks(&connection, card.id, "[]").unwrap();
         assert_eq!(checked.checks.as_deref(), Some("[]"));
     }

@@ -15,6 +15,8 @@ import {
   type SessionPhase,
 } from "../session";
 import { startCard } from "./startCard";
+import { canOpenPull, setOpeningPull } from "./pull";
+import { PullChip } from "./PullChip";
 import { board, type Card } from "./cards";
 import {
   columns,
@@ -37,6 +39,7 @@ import {
   AgentsIcon,
   CheckIcon,
   LinkIcon,
+  PullIcon,
   ClockIcon,
   DeleteIcon,
   EditIcon,
@@ -138,6 +141,15 @@ export function BoardPage() {
     ...(open.card.sessionId
       ? []
       : [{ label: "Waits for…", icon: <LinkIcon />, run: () => setEditing({ card: open.card }) }]),
+    ...(canOpenPull(open.card)
+      ? [
+          {
+            label: "Open pull request",
+            icon: <PullIcon />,
+            run: () => setOpeningPull(open.card),
+          },
+        ]
+      : []),
     { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
     {
       label: "Move to",
@@ -575,6 +587,7 @@ function BoardCard(props: {
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
+        <PullChip card={props.card} />
         <Show when={waiting()}>
           <span class="board-gap" />
           <span>{props.card.autoStart ? "Starts when it's done" : "Start by hand"}</span>

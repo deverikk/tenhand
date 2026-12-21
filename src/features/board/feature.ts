@@ -6,6 +6,8 @@ import { board, type Card } from "./cards";
 import { failedChecks, fixWithAgent, runGate, savedChecks } from "./gate";
 import { checksFailed, planReady, readyForReview } from "./notices";
 import { approvePlan } from "./plan";
+import { canOpenPull, setOpeningPull } from "./pull";
+import { PullOverlay } from "./PullDialog";
 import type { Notice } from "../notifications/notice";
 import { defaultChoice, startCard } from "./startCard";
 import { columnFor, type ColumnId } from "./columns";
@@ -128,6 +130,23 @@ export const boardFeature: Feature = {
       category: "Board",
       run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, fixWithAgent),
     });
+    ctx.registerCommand({
+      id: "board.openPullRequest",
+      title: "Open a pull request for this task",
+      description: "Claude drafts the description; you push and open it",
+      category: "Board",
+      palette: true,
+      keybinding: "Ctrl+Shift+P",
+      enabled: () => {
+        const card = board.opened();
+        return activePage.get() === "board.card" && !!card && canOpenPull(card);
+      },
+      run: () => {
+        const card = board.opened();
+        if (card && canOpenPull(card)) setOpeningPull(card);
+      },
+    });
+    ctx.registerOverlay({ id: "board.pull", component: PullOverlay });
     ctx.registerCommand({
       id: "board.editChecks",
       title: "Edit the quality checks",

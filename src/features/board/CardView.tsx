@@ -7,6 +7,8 @@ import { now } from "./clock";
 import { columnFor, formatRunTime, inColumn, moveActions, runTime, type ColumnId } from "./columns";
 import { BranchIcon, ChevronDownIcon, ChevronLeftIcon } from "./icons";
 import { openCard } from "./openCard";
+import { canOpenPull, setOpeningPull } from "./pull";
+import { PullChip } from "./PullChip";
 import "./CardView.css";
 
 const STATUS: Record<ColumnId, string> = {
@@ -56,6 +58,7 @@ export function CardBar() {
                 {card().branch}
               </span>
             </Show>
+            <PullChip card={card()} />
             <span class="card-chip" data-tip="Running time, paused while it waits on you">
               {formatRunTime(runTime(card(), now()))}
             </span>
@@ -80,6 +83,11 @@ export function CardBar() {
                 onClick={() => void executeCommand("session.stop", { sessionId: card().sessionId })}
               >
                 Stop
+              </button>
+            </Show>
+            <Show when={card().status === "review" && canOpenPull(card())}>
+              <button type="button" class="board-button primary" onClick={() => setOpeningPull(card())}>
+                Open pull request
               </button>
             </Show>
             <button type="button" class="board-button" aria-haspopup="menu" onClick={(e) => setMoving(e.currentTarget)}>
