@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "./cards";
-import { inColumn, moveBlocked, positionAt } from "./columns";
+import { canWaitFor, inColumn, moveBlocked, positionAt, waitingOn } from "./columns";
 
 const card = (id: number, status: Card["status"], position: number): Card => ({
   id,
@@ -22,6 +22,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   plan: null,
   worktree: null,
   checks: null,
+  waitsFor: null,
+  autoStart: false,
 });
 
 describe("inColumn", () => {
@@ -51,5 +53,27 @@ describe("moveBlocked", () => {
     expect(moveBlocked("backlog", "running")).toBeNull();
     expect(moveBlocked("done", "running")).toBe("Start the task to run it");
     expect(moveBlocked("done", "review")).not.toBeNull();
+  });
+});
+
+describe("waiting for another card", () => {
+  const waits = (id: number, status: Card["status"], waitsFor: number | null) => ({ ...card(id, status, 0), waitsFor });
+
+  it("holds a card back only while what it waits for isn't done", () => {
+    const auth = waits(1, "running", null);
+    const signIn = waits(2, "backlog", 1);
+    expect(waitingOn(signIn, [auth, signIn])).toBe(auth);
+    expect(waitingOn(signIn, [{ ...auth, status: "done" as const }, signIn])).toBeNull();
+    expect(waitingOn(signIn, [signIn])).toBeNull();
+    expect(waitingOn(auth, [auth, signIn])).toBeNull();
+  });
+
+  it("offers only cards that don't end up waiting on it", () => {
+    const cards = [waits(1, "backlog", null), waits(2, "backlog", 1), waits(3, "backlog", 2), waits(4, "done", null)];
+    expect(canWaitFor(1, cards[2], cards)).toBe(false);
+    expect(canWaitFor(1, cards[0], cards)).toBe(false);
+    expect(canWaitFor(3, cards[0], cards)).toBe(true);
+    expect(canWaitFor(undefined, cards[3], cards)).toBe(false);
+    expect(canWaitFor(undefined, cards[2], cards)).toBe(true);
   });
 });

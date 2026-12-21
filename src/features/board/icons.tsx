@@ -50,6 +50,20 @@ export function BranchIcon() {
   );
 }
 
+export function LinkIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      />
+    </svg>
+  );
+}
+
 export function CheckIcon(props: { class?: string }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" class={props.class}>

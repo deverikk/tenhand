@@ -178,6 +178,10 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE cards ADD COLUMN checks TEXT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN waits_for INTEGER REFERENCES cards (id) ON DELETE SET NULL;
+    ALTER TABLE cards ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0 CHECK (auto_start IN (0, 1));
+",
 ];
 
 pub struct Database(Mutex<Connection>);

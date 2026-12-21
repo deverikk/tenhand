@@ -23,6 +23,33 @@ export function inColumn<T extends { status: ColumnId; position: number; id: num
   return cards.filter((card) => card.status === column).sort((a, b) => a.position - b.position || a.id - b.id);
 }
 
+export const columnTitle = (id: ColumnId) => columns.find((column) => column.id === id)?.title ?? id;
+
+interface Waiting {
+  id: number;
+  status: ColumnId;
+  waitsFor: number | null;
+}
+
+/** The unfinished card this one waits for; a card that's done or gone holds nothing up. */
+export function waitingOn<T extends Waiting>(card: T, cards: readonly T[]): T | null {
+  if (card.waitsFor === null) return null;
+  const other = cards.find((each) => each.id === card.waitsFor);
+  return other && other.status !== "done" ? other : null;
+}
+
+/** Whether the card (id, or none for a new one) may wait for `target` without anything waiting on itself. */
+export function canWaitFor<T extends Waiting>(id: number | undefined, target: T, cards: readonly T[]) {
+  if (target.id === id || target.status === "done") return false;
+  const seen = new Set<number>();
+  for (let next = target.waitsFor; next !== null && !seen.has(next);) {
+    if (next === id) return false;
+    seen.add(next);
+    next = cards.find((each) => each.id === next)?.waitsFor ?? null;
+  }
+  return true;
+}
+
 // Cards move on their own from agent events; by hand you only finish one or put it back.
 const BLOCKED: Partial<Record<ColumnId, string>> = {
   running: "Start the task to run it",

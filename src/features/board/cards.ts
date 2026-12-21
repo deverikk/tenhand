@@ -23,6 +23,8 @@ export interface Card {
   plan: string | null;
   worktree: string | null;
   checks: string | null;
+  waitsFor: number | null;
+  autoStart: boolean;
 }
 
 export interface CardWorktree {
@@ -36,6 +38,8 @@ export interface Draft {
   title: string;
   prompt: string;
   planFirst: boolean;
+  waitsFor: number | null;
+  autoStart: boolean;
 }
 
 // The board follows the project the sidebar has open; it never mixes projects.
@@ -46,8 +50,18 @@ export const board = createRoot(() => {
     (path) => invoke<Card[]>("list_cards", { project: path }),
   );
   const [deleted, setDeleted] = createSignal<Card | null>(null);
+  const [failure, setFailure] = createSignal("");
   const [openedId, setOpened] = createSignal<number | null>(null);
-  createEffect(on(project, () => setDeleted(null), { defer: true }));
+  createEffect(
+    on(
+      project,
+      () => {
+        setDeleted(null);
+        setFailure("");
+      },
+      { defer: true },
+    ),
+  );
 
   const replace = (card: Card) => mutate((all) => all?.map((other) => (other.id === card.id ? card : other)));
   const replaceIfShown = (card: Card) => cards.latest?.some((other) => other.id === card.id) && replace(card);
@@ -58,6 +72,8 @@ export const board = createRoot(() => {
     loading: () => cards.loading && !cards.latest,
     error: () => (cards.error ? String(cards.error) : ""),
     deleted,
+    failure,
+    setFailure,
     opened: () => (cards.latest ?? []).find((card) => card.id === openedId()) ?? null,
     setOpened,
     async create(draft: Draft) {

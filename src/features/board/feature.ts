@@ -4,6 +4,7 @@ import { activePage, toDisposable, type Feature } from "../../core";
 import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board } from "./cards";
 import { runGate } from "./gate";
+import { defaultChoice, startCard } from "./startCard";
 import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
@@ -43,6 +44,21 @@ export const boardFeature: Feature = {
           const before = seen.get(id);
           seen.set(id, column);
           if (before && before !== column) void follow(id, column).catch(() => board.reload());
+        }
+      });
+      // A waiting card set to start on its own goes once what it waits for is done; one try per run of the app.
+      const tried = new Set<number>();
+      createEffect(() => {
+        const cards = board.cards();
+        const repo = board.project();
+        if (!repo) return;
+        for (const card of cards) {
+          if (!card.autoStart || card.sessionId || card.status !== "backlog" || tried.has(card.id)) continue;
+          if (cards.find((other) => other.id === card.waitsFor)?.status !== "done") continue;
+          tried.add(card.id);
+          void defaultChoice(card, repo)
+            .then((choice) => startCard(card, choice))
+            .catch((reason: Error) => board.setFailure(reason.message));
         }
       });
       const sentCost = new Map<string, number>();
