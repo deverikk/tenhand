@@ -1,3 +1,5 @@
+import type { SessionPhase } from "../session";
+
 export type ColumnId = "backlog" | "running" | "needs-you" | "review" | "done";
 
 export interface Column {
@@ -42,3 +44,31 @@ export function positionAt(column: readonly { position: number }[], index: numbe
   if (index >= column.length) return column[column.length - 1].position + 1;
   return (column[index - 1].position + column[index].position) / 2;
 }
+
+// Permissions and failed runs wait on you; only a clean finish is ready to read.
+export function columnFor(phase: SessionPhase | null): ColumnId | null {
+  if (!phase) return null;
+  if (phase.kind === "starting" || phase.kind === "running") return "running";
+  return phase.kind === "done" ? "review" : "needs-you";
+}
+
+export function phaseLine(phase: SessionPhase): string {
+  switch (phase.kind) {
+    case "starting":
+      return "Creating worktree";
+    case "running":
+      return "Working";
+    case "permission":
+      return phase.detail;
+    case "setup-failed":
+      return "Setup script failed";
+    case "done":
+      return "Finished";
+    case "failed":
+      return phase.detail ? `Run stopped · ${phase.detail}` : "Run stopped";
+    case "stopped":
+      return "Stopped by you";
+  }
+}
+
+export const isFailure = (phase: SessionPhase) => phase.kind === "failed" || phase.kind === "setup-failed";

@@ -1,4 +1,8 @@
-import { activePage, type Feature } from "../../core";
+import { createEffect, createRoot } from "solid-js";
+import { activePage, toDisposable, type Feature } from "../../core";
+import { sessionIds, sessionPhaseOf } from "../session";
+import { board } from "./cards";
+import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { BoardIcon } from "./icons";
 
@@ -12,6 +16,21 @@ export const boardFeature: Feature = {
       returnTo = activePage.get();
       activePage.set("board");
     };
+
+    // A session's first state is only noted: history loaded on opening it is not news.
+    const seen = new Map<string, ColumnId>();
+    createRoot((dispose) => {
+      createEffect(() => {
+        for (const id of sessionIds()) {
+          const column = columnFor(sessionPhaseOf(id));
+          if (!column) continue;
+          const before = seen.get(id);
+          seen.set(id, column);
+          if (before && before !== column) void board.follow(id, column).catch(() => board.reload());
+        }
+      });
+      ctx.track(toDisposable(dispose));
+    });
 
     ctx.registerPage({ id: "board", title: "Board", component: BoardPage, hidesSidebar: true });
     ctx.registerCommand({

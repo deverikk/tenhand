@@ -88,6 +88,16 @@ pub fn start_card(
 }
 
 #[tauri::command(async)]
+pub fn follow_session_card(
+    session_id: String,
+    status: String,
+    database: State<'_, Database>,
+) -> Result<Option<Card>, String> {
+    follow_session(&database.lock(), &session_id, &status, db::now())
+        .map_err(|error| format!("Couldn't move the task: {error}"))
+}
+
+#[tauri::command(async)]
 pub fn delete_card(id: i64, database: State<'_, Database>) -> Result<(), String> {
     delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))
 }
@@ -189,6 +199,10 @@ pub fn move_to(
 }
 
 /// Links the card to its session and moves it to the bottom of Running.
+// The bottom of the column the row is moving to, given as ?2.
+const BOTTOM_OF_TARGET: &str = "coalesce((SELECT max(position) + 1 FROM cards AS other
+    WHERE other.project_key = cards.project_key AND other.status = ?2), 0)";
+
 pub fn start(
     connection: &Connection,
     id: i64,
@@ -199,16 +213,35 @@ pub fn start(
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET status = 'running', session_id = ?2, branch = ?3, updated_at = ?4,
-                     position = coalesce((SELECT max(position) + 1 FROM cards AS other
-                         WHERE other.project_key = cards.project_key AND other.status = 'running'), 0)
+                "UPDATE cards SET status = ?2, session_id = ?3, branch = ?4, updated_at = ?5,
+                     position = {BOTTOM_OF_TARGET}
                  WHERE id = ?1 RETURNING {COLUMNS}"
             ),
-            params![id, session_id, branch, now],
+            params![id, "running", session_id, branch, now],
             from_row,
         )
         .optional()?
         .ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
+/// Moves the card working in this session to the bottom of `status`; None when no card is in it
+/// or the card is already there.
+pub fn follow_session(
+    connection: &Connection,
+    session_id: &str,
+    status: &str,
+    now: i64,
+) -> rusqlite::Result<Option<Card>> {
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET status = ?2, updated_at = ?3, position = {BOTTOM_OF_TARGET}
+                 WHERE session_id = ?1 AND status <> ?2 RETURNING {COLUMNS}"
+            ),
+            params![session_id, status, now],
+            from_row,
+        )
+        .optional()
 }
 
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
@@ -334,6 +367,32 @@ mod tests {
         assert!(started.position > list(&connection, "C:/app").unwrap()[0].position);
 
         assert!(start(&connection, 999, "s3", "feat/x", 6).is_err());
+    }
+
+    #[test]
+    fn a_card_follows_its_session_to_the_bottom_of_a_column() {
+        let connection = db::in_memory();
+        let waiting = create(&connection, "C:/app", draft("Waiting", ""), 1).unwrap();
+        start(&connection, waiting.id, "s1", "feat/waiting", 2).unwrap();
+        follow_session(&connection, "s1", "needs-you", 3).unwrap();
+        let card = create(&connection, "C:/app", draft("Tray icon", ""), 4).unwrap();
+        start(&connection, card.id, "s2", "feat/tray-icon", 5).unwrap();
+
+        let moved = follow_session(&connection, "s2", "needs-you", 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(moved.status, "needs-you");
+        assert!(moved.position > list(&connection, "C:/app").unwrap()[0].position);
+        assert!(
+            follow_session(&connection, "s2", "needs-you", 7)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            follow_session(&connection, "nobody", "review", 8)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

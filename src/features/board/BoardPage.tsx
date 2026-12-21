@@ -8,11 +8,22 @@ import {
   projectFor,
   ProjectTile,
   SessionMenu,
+  sessionPhaseOf,
   type MenuAction,
   type StartInWorktree,
 } from "../session";
 import { board, type Card } from "./cards";
-import { columns, inColumn, moveBlocked, positionAt, startsOnDrop, type Column, type ColumnId } from "./columns";
+import {
+  columns,
+  inColumn,
+  isFailure,
+  moveBlocked,
+  phaseLine,
+  positionAt,
+  startsOnDrop,
+  type Column,
+  type ColumnId,
+} from "./columns";
 import { createCardDrag, type Drag } from "./drag";
 import { DeleteIcon, EditIcon, MoreIcon, MoveIcon, OpenIcon, PlayIcon, PlusIcon } from "./icons";
 import { StartPopover, type StartChoice } from "./StartPopover";
@@ -334,12 +345,13 @@ function BoardCard(props: {
   onGrab?(e: PointerEvent, card: Card): void;
 }) {
   const project = () => projectFor(currentProject.folder());
+  const phase = () => (props.card.sessionId ? sessionPhaseOf(props.card.sessionId) : null);
   let more!: HTMLButtonElement;
 
   return (
     <article
       class="board-card"
-      classList={{ lifted: props.lifted }}
+      classList={{ lifted: props.lifted, waiting: props.card.status === "needs-you" }}
       tabIndex={0}
       onPointerDown={(e) => props.onGrab?.(e, props.card)}
       data-card={props.card.id}
@@ -350,6 +362,9 @@ function BoardCard(props: {
       }}
     >
       <div class="board-card-top">
+        <Show when={props.card.status === "needs-you" && phase()}>
+          {(now) => <span class={isFailure(now()) ? "board-card-failed" : "board-card-dot"} aria-hidden="true" />}
+        </Show>
         <b class="board-card-title">{props.card.title}</b>
         <button
           type="button"
@@ -365,8 +380,24 @@ function BoardCard(props: {
           <MoreIcon />
         </button>
       </div>
-      <Show when={props.card.prompt}>
-        <p class="board-card-prompt">{props.card.prompt}</p>
+      <Show
+        when={props.card.status !== "done" && phase()}
+        fallback={
+          <Show when={props.card.prompt}>
+            <p class="board-card-prompt">{props.card.prompt}</p>
+          </Show>
+        }
+      >
+        {(now) => (
+          <>
+            <span class="board-card-status">{phaseLine(now())}</span>
+            <Show when={now().kind === "starting" || now().kind === "running"}>
+              <span class="board-card-progress" aria-hidden="true">
+                <span />
+              </span>
+            </Show>
+          </>
+        )}
       </Show>
       <div class="board-card-meta">
         <ProjectTile project={project()} />
