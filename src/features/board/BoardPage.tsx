@@ -19,11 +19,11 @@ import {
   columns,
   formatRunTime,
   inColumn,
+  moveActions,
   runTime,
   isFailure,
   moveBlocked,
   phaseLine,
-  positionAt,
   startsOnDrop,
   type Column,
   type ColumnId,
@@ -41,6 +41,8 @@ import {
   PlayIcon,
   PlusIcon,
 } from "./icons";
+import { now } from "./clock";
+import { openCard } from "./openCard";
 import { StartPopover, type StartChoice } from "./StartPopover";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
@@ -50,7 +52,6 @@ type MenuAt = { card: Card; at: { x: number; y: number }; trigger?: HTMLElement;
 
 const UNDO_FOR = 8000;
 const REFRESH_EVERY = 20_000;
-const [now, setNow] = createSignal(Date.now());
 
 export function BoardPage() {
   const project = () => projectFor(currentProject.folder());
@@ -59,7 +60,6 @@ export function BoardPage() {
   const [error, setError] = createSignal("");
   const [starting, setStarting] = createSignal<Card | null>(null);
   const clock = window.setInterval(() => {
-    setNow(Date.now());
     for (const card of board.cards()) if (card.status === "running") void board.refreshFiles(card.id).catch(() => {});
   }, REFRESH_EVERY);
   onCleanup(() => clearInterval(clock));
@@ -88,12 +88,8 @@ export function BoardPage() {
     board.forgetDeleted();
   });
 
-  const move = (card: Card, to: ColumnId, index?: number) => {
-    const column = inColumn(board.cards(), to).filter((other) => other.id !== card.id);
-    const position = positionAt(column, index ?? column.length);
-    if (card.status === to && card.position === position) return;
-    board.move(card, to, position).catch((reason) => setError(String(reason)));
-  };
+  const move = (card: Card, to: ColumnId, index?: number) =>
+    void board.moveTo(card, to, index).catch((reason) => setError(String(reason)));
 
   const start = async (card: Card, choice: StartChoice) => {
     const repo = board.project();
@@ -116,20 +112,15 @@ export function BoardPage() {
       board.reload();
     }
   };
-  const openSession = (card: Card) =>
-    card.sessionId && void executeCommand("session.show", { sessionId: card.sessionId });
+  const openSession = (card: Card) => void openCard(card);
 
   const cardDrag = createCardDrag((drag) => {
     if (drag.over && startsOnDrop(drag.card.status, drag.over)) setStarting(drag.card);
     else if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
   });
 
-  const moveActions = (card: Card): MenuAction[] =>
-    columns.map((column) => ({
-      label: column.title,
-      disabledReason: column.id === card.status ? "It's here now" : (moveBlocked(card.status, column.id) ?? undefined),
-      run: () => move(card, column.id),
-    }));
+  const moveMenu = (card: Card) =>
+    moveActions(card.status, (to) => (startsOnDrop(card.status, to) ? setStarting(card) : move(card, to)));
 
   const openMove = (card: Card, at: { x: number; y: number }, trigger?: HTMLElement) =>
     setMenu({ card, at, trigger, moving: true });
@@ -278,7 +269,7 @@ export function BoardPage() {
             label={open().moving ? "Move to" : "Card actions"}
             at={open().at}
             trigger={open().trigger}
-            actions={open().moving ? moveActions(open().card) : actions(open())}
+            actions={open().moving ? moveMenu(open().card) : actions(open())}
             onClose={(refocus) => {
               const trigger = open().trigger;
               setMenu(null);

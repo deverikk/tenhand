@@ -4,16 +4,19 @@ import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board } from "./cards";
 import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
+import { CardBar, CardList } from "./CardView";
+import { openCard } from "./openCard";
 import { BoardIcon } from "./icons";
 
 export const boardFeature: Feature = {
   id: "board",
   activate(ctx) {
     let returnTo: string | null = null;
-    const shown = () => activePage.get() === "board";
+    const onBoard = () => activePage.get() === "board";
+    const shown = () => onBoard() || activePage.get() === "board.card";
     const toggle = () => {
-      if (shown()) return activePage.set(returnTo);
-      returnTo = activePage.get();
+      if (onBoard()) return activePage.set(returnTo);
+      if (!shown()) returnTo = activePage.get();
       activePage.set("board");
     };
 
@@ -46,6 +49,16 @@ export const boardFeature: Feature = {
     });
 
     ctx.registerPage({ id: "board", title: "Board", component: BoardPage, hidesSidebar: true });
+    ctx.registerPage({ id: "board.card", title: "Task", component: CardBar, sidebar: CardList, aboveWorkspace: true });
+    ctx.registerCommand({
+      id: "board.openCard",
+      title: "Open a task with its chat, changes and terminal",
+      category: "Board",
+      run: ({ cardId }: { cardId: number }) => {
+        const card = board.cards().find((other) => other.id === cardId);
+        if (card) return openCard(card);
+      },
+    });
     ctx.registerCommand({
       id: "board.show",
       title: "Show the board",
@@ -53,7 +66,7 @@ export const boardFeature: Feature = {
       palette: true,
       icon: BoardIcon,
       run: () => {
-        if (!shown()) toggle();
+        if (!onBoard()) toggle();
       },
     });
     ctx.registerActivityBarItem({

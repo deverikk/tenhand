@@ -21,8 +21,13 @@ export interface PaneType {
 
 export const panes = new Registry<PaneType>("pane");
 
+// Where to open a pane that isn't open yet, in place of its usual spot.
+export interface PaneSpot {
+  below?: string;
+}
+
 export interface PaneHost {
-  open(typeId: string): void;
+  open(typeId: string, spot?: PaneSpot): void;
   close(typeId: string): void;
   reset(): void;
 }
@@ -71,13 +76,13 @@ export const workspace = createRoot(() => {
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
   // Which saved layout is on screen; the session feature keys it by project.
   const [scope, setScope] = createSignal("");
-  let pending: string[] = [];
+  let pending: [string, PaneSpot | undefined][] = [];
   return {
     isOpen: (typeId: string) => open().has(typeId),
-    open(typeId: string) {
+    open(typeId: string, spot?: PaneSpot) {
       const shown = host();
-      if (shown) shown.open(typeId);
-      else pending.push(typeId);
+      if (shown) shown.open(typeId, spot);
+      else pending.push([typeId, spot]);
     },
     close: (typeId: string) => host()?.close(typeId),
     reset: () => host()?.reset(),
@@ -85,7 +90,7 @@ export const workspace = createRoot(() => {
     setScope: (next: string) => setScope(next),
     attach(next: PaneHost) {
       setHost(() => next);
-      for (const typeId of pending) next.open(typeId);
+      for (const [typeId, spot] of pending) next.open(typeId, spot);
       pending = [];
       return () => setHost(null);
     },

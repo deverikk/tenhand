@@ -1,4 +1,4 @@
-import type { SessionPhase } from "../session";
+import type { MenuAction, SessionPhase } from "../session";
 
 export type ColumnId = "backlog" | "running" | "needs-you" | "review" | "done";
 
@@ -32,6 +32,15 @@ const BLOCKED: Partial<Record<ColumnId, string>> = {
 
 export function moveBlocked(from: ColumnId, to: ColumnId): string | null {
   return from === to || startsOnDrop(from, to) ? null : (BLOCKED[to] ?? null);
+}
+
+/** The Move to menu: every column, with the ones a card can't go to saying why. */
+export function moveActions(status: ColumnId, onMove: (to: ColumnId) => void): MenuAction[] {
+  return columns.map((column) => ({
+    label: column.title,
+    disabledReason: column.id === status ? "It's here now" : (moveBlocked(status, column.id) ?? undefined),
+    run: () => onMove(column.id),
+  }));
 }
 
 // A Backlog card dropped on Running asks how to start rather than moving.

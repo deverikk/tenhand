@@ -21,6 +21,7 @@ import {
   savePaneSizes,
   workspace,
   type PanePlace,
+  type PaneSpot,
   type PaneType,
 } from "./core";
 import "./Workspace.css";
@@ -136,17 +137,22 @@ class PaneTab implements ITabRenderer {
   }
 }
 
-function openPane(api: DockviewApi, type: PaneType) {
+function openPane(api: DockviewApi, type: PaneType, spot?: PaneSpot) {
   const existing = api.getPanel(type.id);
   if (existing) return existing;
   const place = type.place ?? "center";
+  const below = spot?.below && api.getPanel(spot.below);
   return api.addPanel({
     id: type.id,
     component: type.id,
     tabComponent: "pane",
     title: type.title,
     params: { type: type.id },
-    ...(place === "center" ? {} : { position: { direction: DIRECTION[place] } }),
+    ...(below
+      ? { position: { referencePanel: below, direction: "below" as const } }
+      : place === "center"
+        ? {}
+        : { position: { direction: DIRECTION[place] } }),
   });
 }
 
@@ -194,13 +200,14 @@ export function Workspace() {
       }
       if (changed) savePaneSizes(scope, sizes);
     };
-    const open = (type: PaneType) => {
+    const open = (type: PaneType, spot?: PaneSpot) => {
       const existing = dock.getPanel(type.id);
       if (existing) return existing;
       opening = true;
       try {
-        const panel = openPane(dock, type);
+        const panel = openPane(dock, type, spot);
         const size = sizes[type.id];
+        if (spot?.below) return panel;
         if (size && type.place === "bottom") panel.group.api.setSize({ height: size });
         else if (size && type.place === "right") panel.group.api.setSize({ width: size });
         return panel;
@@ -248,9 +255,9 @@ export function Workspace() {
       ),
     );
     const detach = workspace.attach({
-      open(typeId) {
+      open(typeId, spot) {
         const type = panes.get(typeId);
-        if (type) open(type).api.setActive();
+        if (type) open(type, spot).api.setActive();
       },
       close: (typeId) => dock.getPanel(typeId)?.api.close(),
       reset() {
