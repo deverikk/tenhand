@@ -21,9 +21,12 @@ pub struct Card {
     position: f64,
     created_at: i64,
     updated_at: i64,
+    session_id: Option<String>,
+    branch: Option<String>,
 }
 
-const COLUMNS: &str = "id, title, prompt, status, position, created_at, updated_at";
+const COLUMNS: &str =
+    "id, title, prompt, status, position, created_at, updated_at, session_id, branch";
 
 fn from_row(row: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -34,6 +37,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         position: row.get(4)?,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
+        session_id: row.get(7)?,
+        branch: row.get(8)?,
     })
 }
 
@@ -69,6 +74,17 @@ pub fn move_card(
 ) -> Result<Card, String> {
     move_to(&database.lock(), id, &status, position, db::now())
         .map_err(|error| format!("Couldn't move the task: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn start_card(
+    id: i64,
+    session_id: String,
+    branch: String,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    start(&database.lock(), id, &session_id, &branch, db::now())
+        .map_err(|error| format!("Couldn't start the task: {error}"))
 }
 
 #[tauri::command(async)]
@@ -134,6 +150,8 @@ pub fn create(
         position,
         created_at: now,
         updated_at: now,
+        session_id: None,
+        branch: None,
     })
 }
 
@@ -170,6 +188,29 @@ pub fn move_to(
         .ok_or(rusqlite::Error::QueryReturnedNoRows)
 }
 
+/// Links the card to its session and moves it to the bottom of Running.
+pub fn start(
+    connection: &Connection,
+    id: i64,
+    session_id: &str,
+    branch: &str,
+    now: i64,
+) -> rusqlite::Result<Card> {
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET status = 'running', session_id = ?2, branch = ?3, updated_at = ?4,
+                     position = coalesce((SELECT max(position) + 1 FROM cards AS other
+                         WHERE other.project_key = cards.project_key AND other.status = 'running'), 0)
+                 WHERE id = ?1 RETURNING {COLUMNS}"
+            ),
+            params![id, session_id, branch, now],
+            from_row,
+        )
+        .optional()?
+        .ok_or(rusqlite::Error::QueryReturnedNoRows)
+}
+
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
     connection
         .execute("DELETE FROM cards WHERE id = ?1", [id])
@@ -180,8 +221,9 @@ pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
 pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite::Result<()> {
     connection
         .execute(
-            "INSERT INTO cards (id, project_key, title, prompt, status, position, created_at, updated_at)
-             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO cards
+             (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch)
+             VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 card.id,
                 project,
@@ -190,7 +232,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.status,
                 card.position,
                 card.created_at,
-                card.updated_at
+                card.updated_at,
+                card.session_id,
+                card.branch
             ],
         )
         .map(drop)
@@ -277,10 +321,27 @@ mod tests {
     }
 
     #[test]
+    fn starting_links_the_session_and_joins_the_bottom_of_running() {
+        let connection = db::in_memory();
+        let running = create(&connection, "C:/app", draft("Already running", ""), 1).unwrap();
+        start(&connection, running.id, "s1", "feat/one", 2).unwrap();
+        let card = create(&connection, "C:/app", draft("Tray icon", ""), 3).unwrap();
+
+        let started = start(&connection, card.id, "s2", "feat/tray-icon", 4).unwrap();
+        assert_eq!(started.status, "running");
+        assert_eq!(started.session_id.as_deref(), Some("s2"));
+        assert_eq!(started.branch.as_deref(), Some("feat/tray-icon"));
+        assert!(started.position > list(&connection, "C:/app").unwrap()[0].position);
+
+        assert!(start(&connection, 999, "s3", "feat/x", 6).is_err());
+    }
+
+    #[test]
     fn a_deleted_card_comes_back_unchanged() {
         let connection = db::in_memory();
         create(&connection, "C:/app", draft("Keep", ""), 1).unwrap();
         let card = create(&connection, "C:/app", draft("Undo me", "prompt"), 2).unwrap();
+        let card = start(&connection, card.id, "s1", "feat/undo-me", 3).unwrap();
         delete(&connection, card.id).unwrap();
         assert_eq!(list(&connection, "C:/app").unwrap().len(), 1);
         restore(&connection, "C:/app", &card).unwrap();

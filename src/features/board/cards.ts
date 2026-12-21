@@ -11,6 +11,8 @@ export interface Card {
   position: number;
   createdAt: number;
   updatedAt: number;
+  sessionId: string | null;
+  branch: string | null;
 }
 
 export interface Draft {
@@ -53,6 +55,14 @@ export const board = createRoot(() => {
         throw reason;
       }
     },
+    // Shown in Running at once; saved as started only once its worktree exists.
+    starting(card: Card) {
+      replace({ ...card, status: "running", position: Number.MAX_SAFE_INTEGER });
+    },
+    async started(card: Card, sessionId: string, branch: string) {
+      replace(await invoke<Card>("start_card", { id: card.id, sessionId, branch }));
+    },
+    reload: () => void refetch(),
     async remove(card: Card) {
       await invoke("delete_card", { id: card.id });
       mutate((all) => all?.filter((other) => other.id !== card.id));

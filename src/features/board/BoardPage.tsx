@@ -1,11 +1,21 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
+import { executeCommand } from "../../core";
+import { askConfirm } from "../../ui/confirm";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
-import { currentProject, projectFor, ProjectTile, SessionMenu, type MenuAction } from "../session";
+import {
+  currentProject,
+  projectFor,
+  ProjectTile,
+  SessionMenu,
+  type MenuAction,
+  type StartInWorktree,
+} from "../session";
 import { board, type Card } from "./cards";
-import { columns, inColumn, moveBlocked, positionAt, type Column, type ColumnId } from "./columns";
+import { columns, inColumn, moveBlocked, positionAt, startsOnDrop, type Column, type ColumnId } from "./columns";
 import { createCardDrag, type Drag } from "./drag";
-import { DeleteIcon, EditIcon, MoreIcon, MoveIcon, PlusIcon } from "./icons";
+import { DeleteIcon, EditIcon, MoreIcon, MoveIcon, OpenIcon, PlayIcon, PlusIcon } from "./icons";
+import { StartPopover, type StartChoice } from "./StartPopover";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
 
@@ -19,8 +29,20 @@ export function BoardPage() {
   const [editing, setEditing] = createSignal<Editing>(null);
   const [menu, setMenu] = createSignal<MenuAt>(null);
   const [error, setError] = createSignal("");
+  const [starting, setStarting] = createSignal<Card | null>(null);
 
   const remove = (card: Card) => board.remove(card).catch((reason) => setError(String(reason)));
+  const deleteCard = async (card: Card) => {
+    const sure =
+      !card.sessionId ||
+      (await askConfirm({
+        title: `Delete “${card.title}”?`,
+        body: `Its session and the worktree on ${card.branch ?? "its branch"} stay. Remove them from Worktrees when you're done.`,
+        action: "Delete",
+        danger: true,
+      }));
+    if (sure) await remove(card).then(offerUndo);
+  };
   const undo = () => board.undoDelete().catch((reason) => setError(String(reason)));
 
   let undoTimer: number | undefined;
@@ -40,8 +62,32 @@ export function BoardPage() {
     board.move(card, to, position).catch((reason) => setError(String(reason)));
   };
 
+  const start = async (card: Card, choice: StartChoice) => {
+    const repo = board.project();
+    if (!repo) return;
+    const sessionId = crypto.randomUUID();
+    board.starting(card);
+    try {
+      await executeCommand("session.startInWorktree", {
+        sessionId,
+        repo,
+        branch: choice.branch,
+        startFrom: choice.startFrom,
+        prompt: card.prompt || card.title,
+        runSetupScript: choice.runSetupScript,
+        onWorktree: (made) => board.started(card, sessionId, made.branch),
+      } satisfies StartInWorktree);
+    } catch (reason) {
+      setError(`Couldn't start “${card.title}”: ${String(reason)}`);
+      board.reload();
+    }
+  };
+  const openSession = (card: Card) =>
+    card.sessionId && void executeCommand("session.show", { sessionId: card.sessionId });
+
   const cardDrag = createCardDrag((drag) => {
-    if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
+    if (drag.over && startsOnDrop(drag.card.status, drag.over)) setStarting(drag.card);
+    else if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
   });
 
   const moveActions = (card: Card): MenuAction[] =>
@@ -55,6 +101,15 @@ export function BoardPage() {
     setMenu({ card, at, trigger, moving: true });
 
   const actions = (open: NonNullable<MenuAt>): MenuAction[] => [
+    open.card.sessionId
+      ? { label: "Open", icon: <OpenIcon />, shortcut: "Enter", run: () => openSession(open.card) }
+      : {
+          label: "Start",
+          icon: <PlayIcon />,
+          shortcut: "S",
+          disabledReason: open.card.status === "backlog" ? undefined : "Only Backlog tasks start",
+          run: () => setStarting(open.card),
+        },
     { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
     {
       label: "Move to",
@@ -67,23 +122,25 @@ export function BoardPage() {
       icon: <DeleteIcon />,
       shortcut: "Del",
       danger: true,
-      run: () => void remove(open.card).then(offerUndo),
+      run: () => void deleteCard(open.card),
     },
   ];
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (editing() || menu() || cardDrag.drag() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (editing() || menu() || starting() || cardDrag.drag() || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
     const focused = card && board.cards().find((c) => c.id === Number(card.dataset.card));
     if (e.key.toLowerCase() === "n" && board.project()) setEditing({});
     else if (focused && e.key.toLowerCase() === "e") setEditing({ card: focused });
+    else if (focused && e.key.toLowerCase() === "s" && focused.status === "backlog" && !focused.sessionId)
+      setStarting(focused);
+    else if (focused && e.key === "Enter" && focused.sessionId) openSession(focused);
     else if (focused && e.key.toLowerCase() === "m") {
       const box = card.getBoundingClientRect();
       openMove(focused, { x: box.left, y: box.bottom + 4 }, card);
     } else if (focused && e.key === "Delete") {
-      (card.nextElementSibling ?? card.previousElementSibling)?.closest<HTMLElement>("[data-card]")?.focus();
-      void remove(focused).then(offerUndo);
+      void deleteCard(focused);
     } else return;
     e.preventDefault();
   };
@@ -160,6 +217,24 @@ export function BoardPage() {
               <BoardCard card={shown().card} onMenu={() => {}} />
             </div>
           </Portal>
+        )}
+      </Show>
+      <Show when={starting()}>
+        {(card) => (
+          <Show when={board.project()}>
+            {(repo) => {
+              const chosen = card();
+              return (
+                <StartPopover
+                  card={chosen}
+                  project={repo()}
+                  anchor={root.querySelector<HTMLElement>(`[data-card="${chosen.id}"]`) ?? root}
+                  onStart={(choice) => void start(chosen, choice)}
+                  onClose={() => setStarting(null)}
+                />
+              );
+            }}
+          </Show>
         )}
       </Show>
       <Show when={editing()}>{(shown) => <TaskDialog card={shown().card} onClose={() => setEditing(null)} />}</Show>
@@ -296,6 +371,9 @@ function BoardCard(props: {
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
+        <Show when={props.card.branch}>
+          <span class="board-card-branch mono">{props.card.branch}</span>
+        </Show>
       </div>
     </article>
   );

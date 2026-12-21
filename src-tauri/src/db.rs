@@ -157,6 +157,10 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX cards_by_project ON cards (project_key, status, position);
 ",
+    "
+    ALTER TABLE cards ADD COLUMN session_id TEXT;
+    ALTER TABLE cards ADD COLUMN branch TEXT;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

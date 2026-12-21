@@ -10,6 +10,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   position,
   createdAt: 0,
   updatedAt: 0,
+  sessionId: null,
+  branch: null,
 });
 
 describe("inColumn", () => {
@@ -36,7 +38,8 @@ describe("moveBlocked", () => {
     expect(moveBlocked("backlog", "done")).toBeNull();
     expect(moveBlocked("done", "backlog")).toBeNull();
     expect(moveBlocked("review", "review")).toBeNull();
-    expect(moveBlocked("backlog", "running")).toBe("Start the task to run it");
+    expect(moveBlocked("backlog", "running")).toBeNull();
+    expect(moveBlocked("done", "running")).toBe("Start the task to run it");
     expect(moveBlocked("done", "review")).not.toBeNull();
   });
 });

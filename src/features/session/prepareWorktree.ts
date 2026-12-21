@@ -14,9 +14,12 @@ export async function prepareWorktree(
   repo: string,
   made: Worktree,
   save: (port: number | null) => Promise<unknown>,
+  options: { runScript: boolean } = { runScript: true },
 ): Promise<number | null> {
   const edit = (change: (setup: WorktreeSetup) => void) => runs.editSetup(sessionId, change);
-  const script = await executeCommand<string | null>("project.readSetupScript", { repo }).catch(() => null);
+  const script = options.runScript
+    ? await executeCommand<string | null>("project.readSetupScript", { repo }).catch(() => null)
+    : null;
   runs.startSetup(sessionId, {
     branch: made.branch,
     startedAt: Date.now(),
