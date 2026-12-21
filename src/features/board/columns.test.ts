@@ -20,6 +20,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   linesRemoved: null,
   planFirst: false,
   plan: null,
+  worktree: null,
+  checks: null,
 });
 
 describe("inColumn", () => {

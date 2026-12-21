@@ -33,6 +33,7 @@ import {
 import { createCardDrag, type Drag } from "./drag";
 import {
   AgentsIcon,
+  CheckIcon,
   ClockIcon,
   DeleteIcon,
   EditIcon,
@@ -46,6 +47,8 @@ import {
 import { now } from "./clock";
 import { openCard } from "./openCard";
 import { approvePlan, editPlan } from "./plan";
+import { failedChecks, fixWithAgent, formatSeconds, gate, savedChecks, type CheckRun } from "./gate";
+import { Spinner } from "../../ui/Spinner";
 import { StartPopover, type StartChoice } from "./StartPopover";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
@@ -187,6 +190,14 @@ export function BoardPage() {
             {project().name}
           </span>
           <span class="board-gap" />
+          <button
+            type="button"
+            class="board-button ghost"
+            data-tip="The commands a task must pass before it reaches Review"
+            onClick={() => void executeCommand("board.editChecks").catch((reason) => setError(String(reason)))}
+          >
+            Checks
+          </button>
           <button type="button" class="board-button primary" onClick={() => setEditing({})} data-tip="New task · N">
             <PlusIcon />
             New task
@@ -356,6 +367,64 @@ function BoardColumn(props: {
   );
 }
 
+function CheckRows(props: { runs: CheckRun[] }) {
+  return (
+    <ul class="board-checks">
+      <For each={props.runs}>
+        {(run) => (
+          <li classList={{ muted: run.status === "waiting" }}>
+            <Switch>
+              <Match when={run.status === "passed"}>
+                <CheckIcon class="passed" />
+              </Match>
+              <Match when={run.status === "failed"}>
+                <span class="board-card-failed" />
+              </Match>
+              <Match when={run.status === "running"}>
+                <Spinner />
+              </Match>
+              <Match when={run.status === "waiting"}>
+                <span class="board-check-ring" />
+              </Match>
+            </Switch>
+            <span class="board-check-name">{run.name}</span>
+            <span class="board-check-time mono">
+              {run.ms !== null
+                ? formatSeconds(run.ms)
+                : run.startedAt !== null
+                  ? formatSeconds(now() - run.startedAt)
+                  : "waiting"}
+            </span>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+}
+
+function GateActions(props: { card: Card }) {
+  const [error, setError] = createSignal("");
+  const stop = (e: Event) => e.stopPropagation();
+  const reviewAnyway = () => board.moveTo(props.card, "review").catch((reason) => setError(String(reason)));
+  return (
+    <>
+      <div class="board-plan-actions" onPointerDown={stop}>
+        <button type="button" class="board-button primary" onClick={() => void fixWithAgent(props.card)}>
+          Fix with agent
+        </button>
+        <button type="button" class="board-button" onClick={() => void reviewAnyway()}>
+          Review anyway
+        </button>
+      </div>
+      <Show when={error()}>
+        <span class="board-plan-error" role="alert">
+          {error()}
+        </span>
+      </Show>
+    </>
+  );
+}
+
 type PlanPhase = Extract<SessionPhase, { kind: "plan" }>;
 
 const SHOWN_STEPS = 5;
@@ -402,6 +471,21 @@ function BoardCard(props: {
   const project = () => projectFor(currentProject.folder());
   const phase = () => (props.card.sessionId ? sessionPhaseOf(props.card.sessionId) : null);
   const subagents = () => (props.card.sessionId ? sessionSubagents(props.card.sessionId) : 0);
+  const checking = () => gate.get(props.card.id);
+  const failed = () =>
+    props.card.status === "needs-you" && phase()?.kind === "done" ? failedChecks(savedChecks(props.card)) : [];
+  const passedChecks = () => {
+    const results = savedChecks(props.card);
+    return results.length > 0 && failedChecks(results).length === 0;
+  };
+  const statusLine = (now: SessionPhase) =>
+    checking()
+      ? "Checking before review"
+      : failed().length
+        ? `Checks failed · ${failed()
+            .map((check) => check.name)
+            .join(", ")}`
+        : phaseLine(now);
   const reviewing = () => props.card.status === "review" || props.card.status === "done";
   const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
   let more!: HTMLButtonElement;
@@ -421,7 +505,12 @@ function BoardCard(props: {
     >
       <div class="board-card-top">
         <Show when={props.card.status === "needs-you" && phase()}>
-          {(now) => <span class={isFailure(now()) ? "board-card-failed" : "board-card-dot"} aria-hidden="true" />}
+          {(now) => (
+            <span
+              class={isFailure(now()) || failed().length ? "board-card-failed" : "board-card-dot"}
+              aria-hidden="true"
+            />
+          )}
         </Show>
         <b class="board-card-title">{props.card.title}</b>
         <Show when={props.card.sessionId && reviewing()}>
@@ -451,7 +540,11 @@ function BoardCard(props: {
       >
         {(now) => (
           <>
-            <span class="board-card-status">{phaseLine(now())}</span>
+            <span class="board-card-status">{statusLine(now())}</span>
+            <Show when={checking()}>{(runs) => <CheckRows runs={runs()} />}</Show>
+            <Show when={failed().length}>
+              <GateActions card={props.card} />
+            </Show>
             <Show when={now().kind === "plan" && now()}>
               {(asking) => <PlanSteps card={props.card} asking={asking() as PlanPhase} />}
             </Show>
@@ -471,12 +564,20 @@ function BoardCard(props: {
           <Show
             when={!reviewing()}
             fallback={
-              <Show when={props.card.linesAdded !== null}>
-                <span class="board-card-lines mono">
-                  <span class="added">+{props.card.linesAdded}</span>
-                  <span class="removed">−{props.card.linesRemoved}</span>
-                </span>
-              </Show>
+              <>
+                <Show when={passedChecks()}>
+                  <span class="board-card-figure board-checks-passed">
+                    <CheckIcon />
+                    Checks passed
+                  </span>
+                </Show>
+                <Show when={props.card.linesAdded !== null}>
+                  <span class="board-card-lines mono">
+                    <span class="added">+{props.card.linesAdded}</span>
+                    <span class="removed">−{props.card.linesRemoved}</span>
+                  </span>
+                </Show>
+              </>
             }
           >
             <span class="board-card-figure" data-tip="Running time, paused while it waits on you">

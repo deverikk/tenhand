@@ -175,6 +175,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN plan_first INTEGER NOT NULL DEFAULT 0 CHECK (plan_first IN (0, 1));
     ALTER TABLE cards ADD COLUMN plan TEXT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN checks TEXT;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

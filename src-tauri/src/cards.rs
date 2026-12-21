@@ -38,11 +38,12 @@ pub struct Card {
     lines_removed: Option<i64>,
     plan_first: bool,
     plan: Option<String>,
+    checks: Option<String>,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
-    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan";
+    worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -73,6 +74,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         lines_removed: row.get(16)?,
         plan_first: row.get(17)?,
         plan: row.get(18)?,
+        checks: row.get(19)?,
     })
 }
 
@@ -171,6 +173,24 @@ pub fn keep_card_plan(
 ) -> Result<Option<Card>, String> {
     keep_plan(&database.lock(), &session_id, &plan, db::now())
         .map_err(|error| format!("Couldn't save the plan: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn card_for_session(
+    session_id: String,
+    database: State<'_, Database>,
+) -> Result<Option<Card>, String> {
+    for_session(&database.lock(), &session_id).map_err(|error| error.to_string())
+}
+
+/// The last quality-gate run, as the board recorded it.
+#[tauri::command(async)]
+pub fn save_card_checks(
+    id: i64,
+    checks: String,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    record_checks(&database.lock(), id, &checks).map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -393,6 +413,24 @@ pub fn keep_plan(
         .optional()
 }
 
+pub fn for_session(connection: &Connection, session_id: &str) -> rusqlite::Result<Option<Card>> {
+    connection
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM cards WHERE session_id = ?1"),
+            [session_id],
+            from_row,
+        )
+        .optional()
+}
+
+pub fn record_checks(connection: &Connection, id: i64, checks: &str) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!("UPDATE cards SET checks = ?2 WHERE id = ?1 RETURNING {COLUMNS}"),
+        params![id, checks],
+        from_row,
+    )
+}
+
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
     connection
         .execute("DELETE FROM cards WHERE id = ?1", [id])
@@ -406,9 +444,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
-              plan_first, plan)
+              plan_first, plan, checks)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20)",
+              ?19, ?20, ?21)",
             params![
                 card.id,
                 project,
@@ -429,7 +467,8 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.lines_added,
                 card.lines_removed,
                 card.plan_first,
-                card.plan
+                card.plan,
+                card.checks
             ],
         )
         .map(drop)
@@ -630,6 +669,9 @@ mod tests {
         assert!(keep_plan(&connection, "nobody", "x", 4).unwrap().is_none());
         let edited = update(&connection, card.id, draft("Tray icon", ""), 5).unwrap();
         assert!(!edited.plan_first);
+        assert_eq!(for_session(&connection, "s1").unwrap().unwrap().id, card.id);
+        let checked = record_checks(&connection, card.id, "[]").unwrap();
+        assert_eq!(checked.checks.as_deref(), Some("[]"));
     }
 
     #[test]

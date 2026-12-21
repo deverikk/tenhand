@@ -1,7 +1,9 @@
+import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createRoot } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
 import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board } from "./cards";
+import { runGate } from "./gate";
 import { columnFor, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
@@ -21,6 +23,16 @@ export const boardFeature: Feature = {
       activePage.set("board");
     };
 
+    // A finished run passes the project's checks before it reaches Review.
+    const follow = async (sessionId: string, column: ColumnId) => {
+      if (column === "review") {
+        const card = await board.cardForSession(sessionId);
+        if (card && (await runGate(card)) === "failed") column = "needs-you";
+      }
+      const moved = await board.follow(sessionId, column);
+      if (moved) await board.refreshFiles(moved.id);
+    };
+
     // A session's first state is only noted: history loaded on opening it is not news.
     const seen = new Map<string, ColumnId>();
     createRoot((dispose) => {
@@ -30,11 +42,7 @@ export const boardFeature: Feature = {
           if (!column) continue;
           const before = seen.get(id);
           seen.set(id, column);
-          if (before && before !== column)
-            void board
-              .follow(id, column)
-              .then((moved) => moved && board.refreshFiles(moved.id))
-              .catch(() => board.reload());
+          if (before && before !== column) void follow(id, column).catch(() => board.reload());
         }
       });
       const sentCost = new Map<string, number>();
@@ -60,6 +68,15 @@ export const boardFeature: Feature = {
         const card = board.cards().find((other) => other.id === cardId);
         if (card) return openCard(card);
       },
+    });
+    ctx.registerCommand({
+      id: "board.editChecks",
+      title: "Edit the quality checks",
+      description: "The commands a task must pass before it reaches Review",
+      category: "Board",
+      palette: true,
+      enabled: () => !!board.project(),
+      run: () => invoke("edit_checks", { repo: board.project() }),
     });
     ctx.registerCommand({
       id: "board.show",

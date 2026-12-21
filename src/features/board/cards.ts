@@ -21,6 +21,8 @@ export interface Card {
   linesRemoved: number | null;
   planFirst: boolean;
   plan: string | null;
+  worktree: string | null;
+  checks: string | null;
 }
 
 export interface CardWorktree {
@@ -102,6 +104,10 @@ export const board = createRoot(() => {
       if (moved) replaceIfShown(moved);
       return moved;
     },
+    async saveChecks(id: number, results: unknown[]) {
+      replaceIfShown(await invoke<Card>("save_card_checks", { id, checks: JSON.stringify(results) }));
+    },
+    cardForSession: (sessionId: string) => invoke<Card | null>("card_for_session", { sessionId }),
     async keepPlan(sessionId: string, plan: string) {
       const card = await invoke<Card | null>("keep_card_plan", { sessionId, plan });
       if (card) replaceIfShown(card);
