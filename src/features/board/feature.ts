@@ -8,6 +8,8 @@ import { checksFailed, planReady, readyForReview } from "./notices";
 import { approvePlan } from "./plan";
 import { canOpenPull, setOpeningPull } from "./pull";
 import { PullOverlay } from "./PullDialog";
+import { setStartingIssue, type IssueToStart } from "./issue";
+import { IssueOverlay } from "./IssueDialog";
 import type { Notice } from "../notifications/notice";
 import { defaultChoice, startCard } from "./startCard";
 import { columnFor, type ColumnId } from "./columns";
@@ -147,6 +149,13 @@ export const boardFeature: Feature = {
       },
     });
     ctx.registerOverlay({ id: "board.pull", component: PullOverlay });
+    ctx.registerCommand({
+      id: "board.startFromIssue",
+      title: "Start an agent on this issue",
+      category: "Board",
+      run: (issue: IssueToStart) => setStartingIssue(issue),
+    });
+    ctx.registerOverlay({ id: "board.issue", component: IssueOverlay });
     ctx.registerCommand({
       id: "board.editChecks",
       title: "Edit the quality checks",

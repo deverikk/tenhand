@@ -18,6 +18,9 @@ pub struct Draft {
     waits_for: Option<i64>,
     #[serde(default)]
     auto_start: bool,
+    /// The GitHub issue a card is made from; only set when the card is created.
+    #[serde(default)]
+    issue: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,12 +50,13 @@ pub struct Card {
     auto_start: bool,
     pull_repo: Option<String>,
     pull_number: Option<i64>,
+    issue_number: Option<i64>,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
-    waits_for, auto_start, pull_repo, pull_number";
+    waits_for, auto_start, pull_repo, pull_number, issue_number";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -88,6 +92,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         auto_start: row.get(21)?,
         pull_repo: row.get(22)?,
         pull_number: row.get(23)?,
+        issue_number: row.get(24)?,
     })
 }
 
@@ -318,8 +323,9 @@ pub fn create(
     connection.query_row(
         &format!(
             "INSERT INTO cards
-             (project_key, title, prompt, plan_first, position, created_at, updated_at, waits_for, auto_start)
-             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8) RETURNING {COLUMNS}"
+             (project_key, title, prompt, plan_first, position, created_at, updated_at, waits_for, auto_start,
+              issue_number)
+             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9) RETURNING {COLUMNS}"
         ),
         params![
             project,
@@ -329,7 +335,8 @@ pub fn create(
             position,
             now,
             draft.waits_for,
-            draft.waits_for.is_some() && draft.auto_start
+            draft.waits_for.is_some() && draft.auto_start,
+            draft.issue
         ],
         from_row,
     )
@@ -550,9 +557,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
-              plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number)
+              plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25)",
+              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26)",
             params![
                 card.id,
                 project,
@@ -578,7 +585,8 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.waits_for,
                 card.auto_start,
                 card.pull_repo,
-                card.pull_number
+                card.pull_number,
+                card.issue_number
             ],
         )
         .map(drop)
@@ -595,6 +603,7 @@ mod tests {
             plan_first: false,
             waits_for: None,
             auto_start: false,
+            issue: None,
         }
     }
 
@@ -804,6 +813,7 @@ mod tests {
         let connection = db::in_memory();
         let planned = Draft {
             plan_first: true,
+            issue: Some(57),
             ..draft("Tray icon", "")
         };
         let card = create(&connection, "C:/app", planned, 1).unwrap();
@@ -817,6 +827,7 @@ mod tests {
         assert!(keep_plan(&connection, "nobody", "x", 4).unwrap().is_none());
         let edited = update(&connection, card.id, draft("Tray icon", ""), 5).unwrap();
         assert!(!edited.plan_first);
+        assert_eq!(edited.issue_number, Some(57));
         assert_eq!(for_session(&connection, "s1").unwrap().unwrap().id, card.id);
         let linked = record_pull(&connection, card.id, "deverikk/tenhand", 118).unwrap();
         assert_eq!(

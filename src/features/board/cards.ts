@@ -28,6 +28,7 @@ export interface Card {
   base: string | null;
   pullRepo: string | null;
   pullNumber: number | null;
+  issueNumber: number | null;
 }
 
 export interface CardWorktree {
@@ -43,6 +44,7 @@ export interface Draft {
   planFirst: boolean;
   waitsFor: number | null;
   autoStart: boolean;
+  issue?: number;
 }
 
 // The board follows the project the sidebar has open; it never mixes projects.
