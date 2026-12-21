@@ -1,14 +1,16 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { Portal } from "solid-js/web";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { currentProject, projectFor, ProjectTile, SessionMenu, type MenuAction } from "../session";
 import { board, type Card } from "./cards";
-import { columns, inColumn, type Column } from "./columns";
-import { DeleteIcon, EditIcon, MoreIcon, PlusIcon } from "./icons";
+import { columns, inColumn, moveBlocked, positionAt, type Column, type ColumnId } from "./columns";
+import { createCardDrag, type Drag } from "./drag";
+import { DeleteIcon, EditIcon, MoreIcon, MoveIcon, PlusIcon } from "./icons";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
 
 type Editing = { card?: Card } | null;
-type MenuAt = { card: Card; at: { x: number; y: number }; trigger?: HTMLElement } | null;
+type MenuAt = { card: Card; at: { x: number; y: number }; trigger?: HTMLElement; moving?: boolean } | null;
 
 const UNDO_FOR = 8000;
 
@@ -31,25 +33,55 @@ export function BoardPage() {
     board.forgetDeleted();
   });
 
-  const actions = (card: Card): MenuAction[] => [
-    { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card }) },
+  const move = (card: Card, to: ColumnId, index?: number) => {
+    const column = inColumn(board.cards(), to).filter((other) => other.id !== card.id);
+    const position = positionAt(column, index ?? column.length);
+    if (card.status === to && card.position === position) return;
+    board.move(card, to, position).catch((reason) => setError(String(reason)));
+  };
+
+  const cardDrag = createCardDrag((drag) => {
+    if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
+  });
+
+  const moveActions = (card: Card): MenuAction[] =>
+    columns.map((column) => ({
+      label: column.title,
+      disabledReason: column.id === card.status ? "It's here now" : (moveBlocked(card.status, column.id) ?? undefined),
+      run: () => move(card, column.id),
+    }));
+
+  const openMove = (card: Card, at: { x: number; y: number }, trigger?: HTMLElement) =>
+    setMenu({ card, at, trigger, moving: true });
+
+  const actions = (open: NonNullable<MenuAt>): MenuAction[] => [
+    { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
+    {
+      label: "Move to",
+      icon: <MoveIcon />,
+      shortcut: "M",
+      run: () => openMove(open.card, open.at, open.trigger),
+    },
     {
       label: "Delete",
       icon: <DeleteIcon />,
       shortcut: "Del",
       danger: true,
-      run: () => void remove(card).then(offerUndo),
+      run: () => void remove(open.card).then(offerUndo),
     },
   ];
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (editing() || menu() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (editing() || menu() || cardDrag.drag() || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
     const focused = card && board.cards().find((c) => c.id === Number(card.dataset.card));
     if (e.key.toLowerCase() === "n" && board.project()) setEditing({});
     else if (focused && e.key.toLowerCase() === "e") setEditing({ card: focused });
-    else if (focused && e.key === "Delete") {
+    else if (focused && e.key.toLowerCase() === "m") {
+      const box = card.getBoundingClientRect();
+      openMove(focused, { x: box.left, y: box.bottom + 4 }, card);
+    } else if (focused && e.key === "Delete") {
       (card.nextElementSibling ?? card.previousElementSibling)?.closest<HTMLElement>("[data-card]")?.focus();
       void remove(focused).then(offerUndo);
     } else return;
@@ -93,6 +125,8 @@ export function BoardPage() {
                   cards={inColumn(board.cards(), column.id)}
                   onAdd={column.id === "backlog" ? () => setEditing({}) : undefined}
                   onMenu={setMenu}
+                  drag={cardDrag.drag()}
+                  onGrab={cardDrag.start}
                 />
               )}
             </For>
@@ -113,14 +147,29 @@ export function BoardPage() {
           </Show>
         </div>
       </Show>
+      <Show when={cardDrag.drag()}>
+        {(shown) => (
+          <Portal>
+            <div
+              class="board-lifted"
+              style={{
+                width: `${shown().width}px`,
+                translate: `${shown().x - shown().grabX}px ${shown().y - shown().grabY}px`,
+              }}
+            >
+              <BoardCard card={shown().card} onMenu={() => {}} />
+            </div>
+          </Portal>
+        )}
+      </Show>
       <Show when={editing()}>{(shown) => <TaskDialog card={shown().card} onClose={() => setEditing(null)} />}</Show>
       <Show when={menu()}>
         {(open) => (
           <SessionMenu
-            label="Card actions"
+            label={open().moving ? "Move to" : "Card actions"}
             at={open().at}
             trigger={open().trigger}
-            actions={actions(open().card)}
+            actions={open().moving ? moveActions(open().card) : actions(open())}
             onClose={(refocus) => {
               const trigger = open().trigger;
               setMenu(null);
@@ -133,11 +182,32 @@ export function BoardPage() {
   );
 }
 
-function BoardColumn(props: { column: Column; cards: Card[]; onAdd?: () => void; onMenu(menu: MenuAt): void }) {
+function BoardColumn(props: {
+  column: Column;
+  cards: Card[];
+  onAdd?: () => void;
+  onMenu(menu: MenuAt): void;
+  drag: Drag | null;
+  onGrab(e: PointerEvent, card: Card): void;
+}) {
   const headingId = `board-column-${props.column.id}`;
+  const blocked = () => (props.drag ? moveBlocked(props.drag.card.status, props.column.id) : null);
+  const target = () => !!props.drag && props.drag.over === props.column.id && !blocked();
+  const shown = () => props.cards.filter((card) => !target() || card.id !== props.drag?.card.id);
+  const slot = (index: number) => target() && props.drag?.index === index;
+  const placeholder = () => (
+    <div class="board-drop" style={{ height: `${props.drag?.height ?? 64}px` }}>
+      <Show when={props.column.id === "done"}>Drop to mark done · or press M</Show>
+    </div>
+  );
 
   return (
-    <section class="board-column" data-column={props.column.id} aria-labelledby={headingId}>
+    <section
+      class="board-column"
+      classList={{ target: target(), blocked: !!blocked() }}
+      data-column={props.column.id}
+      aria-labelledby={headingId}
+    >
       <header class="board-column-head">
         <h2 id={headingId}>{props.column.title}</h2>
         <span class="board-column-count">{props.cards.length}</span>
@@ -156,22 +226,47 @@ function BoardColumn(props: { column: Column; cards: Card[]; onAdd?: () => void;
         </Show>
       </header>
       <div class="board-column-cards">
-        <For each={props.cards} fallback={<p class="board-column-empty">{props.column.empty}</p>}>
-          {(card) => <BoardCard card={card} onMenu={props.onMenu} />}
+        <For
+          each={shown()}
+          fallback={
+            <Show when={target()} fallback={<p class="board-column-empty">{props.column.empty}</p>}>
+              {placeholder()}
+            </Show>
+          }
+        >
+          {(card, index) => (
+            <>
+              <Show when={slot(index())}>{placeholder()}</Show>
+              <BoardCard
+                card={card}
+                onMenu={props.onMenu}
+                lifted={props.drag?.card.id === card.id}
+                onGrab={props.onGrab}
+              />
+            </>
+          )}
         </For>
+        <Show when={shown().length > 0 && slot(shown().length)}>{placeholder()}</Show>
       </div>
     </section>
   );
 }
 
-function BoardCard(props: { card: Card; onMenu(menu: MenuAt): void }) {
+function BoardCard(props: {
+  card: Card;
+  onMenu(menu: MenuAt): void;
+  lifted?: boolean;
+  onGrab?(e: PointerEvent, card: Card): void;
+}) {
   const project = () => projectFor(currentProject.folder());
   let more!: HTMLButtonElement;
 
   return (
     <article
       class="board-card"
+      classList={{ lifted: props.lifted }}
       tabIndex={0}
+      onPointerDown={(e) => props.onGrab?.(e, props.card)}
       data-card={props.card.id}
       aria-label={props.card.title}
       onContextMenu={(e) => {

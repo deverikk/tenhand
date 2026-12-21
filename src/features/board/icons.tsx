@@ -34,6 +34,14 @@ export function EditIcon() {
   );
 }
 
+export function MoveIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 8h10M9.5 5l3 3-3 3" />
+    </Icon>
+  );
+}
+
 export function DeleteIcon() {
   return (
     <Icon>
