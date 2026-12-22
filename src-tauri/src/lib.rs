@@ -28,6 +28,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod pictures;
 mod ports;
 mod preview;
 mod projects;
@@ -133,6 +134,7 @@ pub fn run() {
             file_links::resolve_files,
             file_links::view_file,
             file_links::read_picture,
+            pictures::save_picture,
             file_links::renamed_file,
             file_links::open_folder,
             review::changed_files,

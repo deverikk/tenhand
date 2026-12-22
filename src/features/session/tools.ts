@@ -48,6 +48,7 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
       return where ? `${text(input.pattern)} in ${relativePath(where, cwd)}` : text(input.pattern);
     }
     case "Bash":
+    case "PowerShell":
       return text(input.description) || text(input.command).split("\n")[0];
     case "WebFetch":
       return text(input.url);
