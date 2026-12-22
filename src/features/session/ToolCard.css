@@ -145,6 +145,32 @@
   color: var(--text-2);
 }
 
+.tool-summary.plain {
+  font-family: inherit;
+}
+
+.tool-denied {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-2);
+}
+
+.tool-denied + .tool-chevron {
+  margin-left: 0;
+}
+
+.tool-reason {
+  margin: 0;
+  padding: 0 var(--space-3) 10px 36px;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool.open .tool-reason {
+  padding-top: 10px;
+}
+
 .tool-icon svg.draw path {
   stroke-dasharray: 1;
   animation: draw var(--dur-settle) var(--ease-out) both;

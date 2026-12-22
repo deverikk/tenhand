@@ -29,7 +29,7 @@ export function QuestionCard(props: {
               </svg>
             </span>
             <span class="tool-name">{answer() ? line.question.header : "Not answered"}</span>
-            <span class="tool-summary question-given" data-tip-cut data-tip={answer()?.text ?? line.question.question}>
+            <span class="tool-summary plain" data-tip-cut data-tip={answer()?.text ?? line.question.question}>
               {answer()?.text ?? line.question.question}
             </span>
             <svg class="tool-chevron" viewBox="0 0 16 16" aria-hidden="true">

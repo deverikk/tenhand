@@ -19,6 +19,15 @@ export async function approvePlan(card: Card, asking: PlanPhase, plan = asking.p
   await board.keepPlan(sessionId, plan);
 }
 
+/** Keeps the agent planning, with what you want changed. */
+export const sendBackPlan = (card: Card, asking: PlanPhase, reason: string) =>
+  executeCommand("session.respondPermission", {
+    sessionId: card.sessionId,
+    requestId: asking.requestId,
+    decision: "deny",
+    reason,
+  });
+
 export async function editPlan(card: Card) {
   await openCard(card);
   workspace.open("plan", { tabWith: "chat" });

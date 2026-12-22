@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -61,6 +61,7 @@ export type Command =
       decision: PermissionDecision;
       input?: Record<string, unknown>;
       always?: boolean;
+      reason?: string;
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
 
@@ -243,6 +244,9 @@ export function parseCommand(line: string): Command {
       }
       if (command.always !== undefined && (command.always !== true || command.decision !== "allow" || command.input)) {
         throw new Error("always only comes as true with allow and no edited input");
+      }
+      if (command.reason !== undefined && (command.decision !== "deny" || typeof command.reason !== "string")) {
+        throw new Error("reason must be text, and only comes with deny");
       }
       return command;
     case "preview.respond":

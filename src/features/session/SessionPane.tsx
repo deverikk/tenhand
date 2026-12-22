@@ -46,6 +46,7 @@ import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuO
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt, type PromptControls } from "./PermissionPrompt";
+import { PLAN_TOOL, sentBackPlan } from "./plan";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, type Question } from "./questions";
 import { ProjectHome } from "./ProjectHome";
@@ -513,15 +514,21 @@ function SessionPane(props: {
     void send();
   }
 
-  const answerPermission = async (request: PermissionRequest, reply: PermissionReply) => {
+  const answerPermission = async (
+    request: PermissionRequest,
+    reply: PermissionReply,
+    others: PermissionRequest[] = [],
+  ) => {
     if (answering()) return;
     runs.setAnswering(sessionId, true);
     try {
-      await executeCommand("session.respondPermission", {
-        sessionId,
-        requestId: request.requestId,
-        ...reply,
-      } satisfies RespondPermission);
+      for (const { requestId } of [request, ...others]) {
+        await executeCommand("session.respondPermission", {
+          sessionId,
+          requestId,
+          ...reply,
+        } satisfies RespondPermission);
+      }
     } catch (error) {
       runs.setAnswering(sessionId, false);
       sessionFailed(`Couldn't send your answer to Claude Code: ${String(error)}`);
@@ -533,6 +540,9 @@ function SessionPane(props: {
     setDraft([draft().trim(), answerMessage(questions, answers)].filter(Boolean).join("\n"));
     input?.focus();
   };
+
+  const othersLike = (request: PermissionRequest) =>
+    permissions().filter((other) => other !== request && !isQuestion(other) && other.toolName !== PLAN_TOOL);
 
   const continueHere = () => {
     setReadOnly(false);
@@ -797,7 +807,9 @@ function SessionPane(props: {
                     cwd={sessionPath()}
                     queued={permissions().length}
                     answering={answering()}
-                    onAnswer={(reply) => answerPermission(request, reply)}
+                    previousPlan={sentBackPlan(turns(), request.requestId)}
+                    others={othersLike(request).length}
+                    onAnswer={(reply, others) => answerPermission(request, reply, others ? othersLike(request) : [])}
                     onReady={setPrompt}
                     onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
                   />

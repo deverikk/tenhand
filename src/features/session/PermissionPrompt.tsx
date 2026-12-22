@@ -14,6 +14,7 @@ import {
   planText,
   type PermissionKind,
 } from "./permissions";
+import { planChanges, planSteps, sameText, stepQuote, toggleQuote } from "./plan";
 import type { PermissionReply, PermissionRequest } from "./protocol";
 import "./PermissionPrompt.css";
 
@@ -45,23 +46,33 @@ export interface PromptControls {
   editing(): boolean;
 }
 
+// A half-written reason outlives the card, so switching sessions doesn't lose it.
+const unsent = new Map<string, string>();
+
 export function PermissionPrompt(props: {
   request: PermissionRequest;
   cwd: string;
   queued: number;
   answering: boolean;
-  onAnswer(reply: PermissionReply): void;
+  /** The plan this one replaces, when you sent that one back. */
+  previousPlan?: string;
+  /** How many more prompts one reason could cover. */
+  others: number;
+  onAnswer(reply: PermissionReply, others?: boolean): void;
   onReady?(controls: PromptControls): void;
   onGone?(controls: PromptControls): void;
 }) {
   const id = createUniqueId();
   let dialog: HTMLDivElement | undefined;
   let field: HTMLTextAreaElement | undefined;
+  let reasonField: HTMLTextAreaElement | undefined;
 
   const [edited, setEdited] = createSignal<Record<string, unknown> | null>(null);
   const [draft, setDraft] = createSignal<string | null>(null);
   const [error, setError] = createSignal("");
   const [always, setAlways] = createSignal(false);
+  const [reason, setReason] = createSignal(unsent.get(props.request.requestId) ?? null);
+  const [everyone, setEveryone] = createSignal(false);
 
   const input = () => edited() ?? props.request.input;
   const shown = () => ({ ...props.request, input: input() });
@@ -72,7 +83,9 @@ export function PermissionPrompt(props: {
   const preview = () => permissionPreview(shown());
   const plan = () => planText(shown());
   const rules = () => alwaysAllowLabels(props.request.alwaysAllow ?? [], props.cwd);
-  const offerAlways = () => rules().length > 0 && !edited() && draft() === null;
+  const offerAlways = () => rules().length > 0 && !edited() && draft() === null && reason() === null;
+  const steps = () => planSteps(plan());
+  const changes = createMemo(() => (props.previousPlan ? planChanges(planSteps(props.previousPlan), steps()) : null));
 
   const startEditing = () => {
     setDraft(editorText(editor(), input()));
@@ -97,11 +110,35 @@ export function PermissionPrompt(props: {
     if (current) props.onAnswer({ decision: "allow", input: current });
     else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
   };
-  const deny = () => props.onAnswer({ decision: "deny" });
+  const openReason = () => {
+    setReason("");
+    queueMicrotask(() => reasonField?.focus());
+  };
+  const closeReason = () => {
+    setReason(null);
+    dialog?.focus();
+  };
+  const deny = () => (plan() ? openReason() : props.onAnswer({ decision: "deny" }));
+  const denied = () => (everyone() ? props.others + 1 : 1);
+  const sendReason = () => {
+    const words = reason()?.trim() ?? "";
+    if (props.answering || (!words && !plan())) return;
+    props.onAnswer({ decision: "deny", ...(words && { reason: words }) }, everyone());
+  };
+  const quote = (index: number, step: string) => {
+    setReason(toggleQuote(reason() ?? "", stepQuote(index, step)));
+    reasonField?.focus();
+    reasonField?.setSelectionRange(reasonField.value.length, reasonField.value.length);
+  };
   const denyHint = () => ["Esc", shortcutOf("session.current.deny")].filter(Boolean).join(" or ");
-  const controls: PromptControls = { allow, deny, editing: () => draft() !== null };
+  const controls: PromptControls = { allow, deny, editing: () => draft() !== null || reason() !== null };
   props.onReady?.(controls);
-  onCleanup(() => props.onGone?.(controls));
+  onCleanup(() => {
+    props.onGone?.(controls);
+    const words = reason();
+    if (words) unsent.set(props.request.requestId, words);
+    else unsent.delete(props.request.requestId);
+  });
   const previewHtml = () => {
     const current = preview();
     return current?.language ? highlight(current.text, current.language) : null;
@@ -125,6 +162,7 @@ export function PermissionPrompt(props: {
         if (e.key !== "Escape" || props.answering) return;
         e.preventDefault();
         if (draft() !== null) stopEditing();
+        else if (reason() !== null) closeReason();
         else deny();
       }}
     >
@@ -174,7 +212,47 @@ export function PermissionPrompt(props: {
         </Show>
       </Show>
       <Show when={draft() === null && diff()}>{(current) => <DiffView diff={current()} />}</Show>
-      <Show when={draft() === null && plan()}>
+      <Show when={draft() === null && reason() === null && changes()}>
+        {(found) => (
+          <ul class="permission-changes">
+            <For each={found().changes}>
+              {(change) =>
+                change.kind === "same" ? (
+                  <li>{sameText(change)}</li>
+                ) : (
+                  <li class="changed">
+                    <span>{change.at}</span>
+                    <b>{change.step}</b>
+                    <span class="permission-tag">{change.kind === "new" ? "New" : "Changed"}</span>
+                  </li>
+                )
+              }
+            </For>
+            <Show when={found().removed}>
+              <li>{found().removed} fewer than before</li>
+            </Show>
+          </ul>
+        )}
+      </Show>
+      <Show when={reason() !== null && steps().length}>
+        <div class="permission-steps">
+          <For each={steps()}>
+            {(step, index) => {
+              const quoted = () => !!reason()?.includes(stepQuote(index(), step));
+              return (
+                <button type="button" aria-pressed={quoted()} onClick={() => quote(index(), step)}>
+                  <span>{index() + 1}</span>
+                  <span>{step}</span>
+                  <Show when={quoted()}>
+                    <span class="permission-tag">Quoted</span>
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
+      <Show when={draft() === null && !(reason() !== null && steps().length) && plan()}>
         {(text) => (
           <div class="permission-plan">
             <Markdown text={text()} />
@@ -189,6 +267,30 @@ export function PermissionPrompt(props: {
             </Show>
           </pre>
         )}
+      </Show>
+      <Show when={reason() !== null}>
+        <label class="permission-edit permission-reason">
+          <span>{plan() ? "What should change in the plan?" : "What should Claude do instead?"}</span>
+          <textarea
+            ref={reasonField}
+            value={reason() ?? ""}
+            disabled={props.answering}
+            onInput={(e) => setReason(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+              e.preventDefault();
+              sendReason();
+            }}
+          />
+        </label>
+        <Show when={props.others > 0 && !plan()}>
+          <label class="permission-always">
+            <input type="checkbox" checked={everyone()} onChange={(e) => setEveryone(e.currentTarget.checked)} />
+            <span>
+              Also deny the {props.others === 1 ? "other prompt" : `${props.others} other prompts`} waiting here
+            </span>
+          </label>
+        </Show>
       </Show>
       <Show when={offerAlways()}>
         <label class="permission-always">
@@ -205,16 +307,34 @@ export function PermissionPrompt(props: {
       </Show>
       <div class="permission-actions">
         <Show
-          when={draft() === null}
+          when={draft() === null && reason() === null}
           fallback={
-            <>
-              <button type="button" class="permission-deny" onClick={stopEditing}>
-                Cancel
-              </button>
-              <button type="button" class="permission-allow" onClick={saveEdit}>
-                Save changes
-              </button>
-            </>
+            reason() !== null ? (
+              <>
+                <div class="permission-tools">
+                  <button type="button" class="permission-link" disabled={props.answering} onClick={closeReason}>
+                    Back
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="permission-allow"
+                  disabled={props.answering || (!plan() && !reason()?.trim())}
+                  onClick={sendReason}
+                >
+                  {plan() ? "Keep planning" : denied() > 1 ? `Deny ${denied()} and send` : "Deny and send"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" class="permission-deny" onClick={stopEditing}>
+                  Cancel
+                </button>
+                <button type="button" class="permission-allow" onClick={saveEdit}>
+                  Save changes
+                </button>
+              </>
+            )
           }
         >
           <div class="permission-tools">
@@ -227,6 +347,11 @@ export function PermissionPrompt(props: {
               </button>
             </Show>
           </div>
+          <Show when={!plan()}>
+            <button type="button" class="permission-link" disabled={props.answering} onClick={openReason}>
+              Deny and say why
+            </button>
+          </Show>
           <button type="button" class="permission-deny" data-tip={denyHint()} disabled={props.answering} onClick={deny}>
             {plan() ? "Keep planning" : "Deny"}
           </button>

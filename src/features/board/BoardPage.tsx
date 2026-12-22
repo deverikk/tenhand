@@ -20,7 +20,6 @@ import { PullChip } from "./PullChip";
 import { board, type Card } from "./cards";
 import {
   columns,
-  planSteps,
   formatRunTime,
   inColumn,
   moveActions,
@@ -47,12 +46,15 @@ import {
   MoreIcon,
   MoveIcon,
   OpenIcon,
+  PlanIcon,
   PlayIcon,
   PlusIcon,
 } from "./icons";
 import { now } from "./clock";
 import { openCard } from "./openCard";
-import { approvePlan, editPlan } from "./plan";
+import { planSteps } from "../session/plan";
+import { approvePlan, editPlan, sendBackPlan } from "./plan";
+import { SendBackPopover } from "./SendBackPopover";
 import { failedChecks, fixWithAgent, formatSeconds, gate, savedChecks, type CheckRun } from "./gate";
 import { Spinner } from "../../ui/Spinner";
 import { StartPopover, type StartChoice } from "./StartPopover";
@@ -149,6 +151,9 @@ export function BoardPage() {
             run: () => setOpeningPull(open.card),
           },
         ]
+      : []),
+    ...(open.card.sessionId && sessionPhaseOf(open.card.sessionId)?.kind === "plan"
+      ? [{ label: "Edit plan", icon: <PlanIcon />, run: () => void editPlan(open.card) }]
       : []),
     { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
     {
@@ -442,6 +447,8 @@ const SHOWN_STEPS = 5;
 
 function PlanSteps(props: { card: Card; asking: PlanPhase }) {
   const steps = () => planSteps(props.asking.plan);
+  const [sendingBack, setSendingBack] = createSignal(false);
+  let sendBack!: HTMLButtonElement;
   const [error, setError] = createSignal("");
   const stop = (e: Event) => e.stopPropagation();
   const approve = () => approvePlan(props.card, props.asking).catch((reason) => setError(String(reason)));
@@ -460,9 +467,22 @@ function PlanSteps(props: { card: Card; asking: PlanPhase }) {
         <button type="button" class="board-button primary" onClick={() => void approve()}>
           Approve plan
         </button>
-        <button type="button" class="board-button" onClick={() => void editPlan(props.card)}>
-          Edit plan
+        <button
+          type="button"
+          class="board-button"
+          ref={sendBack}
+          aria-haspopup="dialog"
+          onClick={() => setSendingBack(true)}
+        >
+          Send back…
         </button>
+        <Show when={sendingBack()}>
+          <SendBackPopover
+            anchor={sendBack}
+            onSend={(text) => sendBackPlan(props.card, props.asking, text)}
+            onClose={() => setSendingBack(false)}
+          />
+        </Show>
       </div>
       <Show when={error()}>
         <span class="board-plan-error" role="alert">

@@ -6,6 +6,8 @@ import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
 import { Thinking } from "./Thinking";
+import { PLAN_TOOL, plansIn } from "./plan";
+import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
 import { ASK_USER } from "./questions";
 import { ToolCard, type ToolCall } from "./ToolCard";
@@ -30,6 +32,7 @@ interface TurnViewProps {
   expanded: ReadonlyMap<string, boolean>;
   onToggle(id: string, open: boolean): void;
   onAnswerNow?(tool: ToolCall): void;
+  planNumber(id: string): number;
 }
 
 function Prompt(props: { text: string; repo: string | null }) {
@@ -66,6 +69,9 @@ function TurnView(props: TurnViewProps) {
             // Thinking stays open while it streams unless the reader closes it.
             const open = () => props.expanded.get(item.id) ?? (item.kind === "thinking" && item.live);
             const toggle = () => props.onToggle(item.id, !open());
+            if (item.kind === "tool" && item.name === PLAN_TOOL) {
+              return <PlanCard tool={item} number={props.planNumber(item.id)} open={open()} onToggle={toggle} />;
+            }
             return item.kind === "tool" ? (
               <ToolCard tool={item} open={open()} onToggle={toggle} />
             ) : (
@@ -154,6 +160,7 @@ export function MessageList(props: MessageListProps) {
                     first={row.index === 0}
                     expanded={expanded()}
                     onToggle={toggle}
+                    planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                     onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                   />
                 </li>

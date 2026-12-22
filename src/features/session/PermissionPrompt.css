@@ -240,3 +240,96 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+.permission-reason > span {
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.permission-reason textarea {
+  min-height: calc(2lh + 2 * var(--space-2));
+  background: var(--surface);
+  border-color: var(--line-strong);
+  font-family: inherit;
+  font-size: var(--text-sm);
+}
+
+.permission-reason textarea:focus {
+  border-color: var(--focus);
+}
+
+.permission-steps {
+  display: grid;
+  max-height: min(280px, 35vh);
+  padding: 6px;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.permission-steps button {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 9px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.permission-steps button:hover,
+.permission-steps button[aria-pressed="true"] {
+  background: var(--surface-sunk);
+}
+
+.permission-steps button > span:first-child,
+.permission-changes {
+  color: var(--text-2);
+}
+
+.permission-steps button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.permission-tag {
+  flex: none;
+  padding: 1px 6px;
+  background: var(--surface-sunk);
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.permission-changes {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.permission-changes .changed {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.permission-changes b {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
