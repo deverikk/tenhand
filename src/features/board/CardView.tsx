@@ -8,7 +8,8 @@ import { columnFor, formatRunTime, inColumn, moveActions, runTime, type ColumnId
 import { BranchIcon, ChevronDownIcon, ChevronLeftIcon } from "./icons";
 import { gate } from "./gate";
 import { openCard } from "./openCard";
-import { canOpenPull, setOpeningPull } from "./pull";
+import { canOpenPull } from "./pull";
+import { openPullFor } from "./PullDialog";
 import { PullChip } from "./PullChip";
 import { stopCard } from "./startCard";
 import "./CardView.css";
@@ -88,7 +89,7 @@ export function CardBar() {
               </button>
             </Show>
             <Show when={card().status === "review" && canOpenPull(card())}>
-              <button type="button" class="board-button primary" onClick={() => setOpeningPull(card())}>
+              <button type="button" class="board-button primary" onClick={() => openPullFor(card())}>
                 Open pull request
               </button>
             </Show>

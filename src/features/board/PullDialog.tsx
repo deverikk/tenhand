@@ -6,41 +6,45 @@ import { board, type Card } from "./cards";
 import { BranchIcon } from "./icons";
 import { withFixes } from "./issue";
 import {
-  baseOf,
   draftPullDescription,
+  fromCard,
   openingPull,
   pushHint,
   setOpeningPull,
   type OpenedPull,
   type PullPlan,
+  type PullRequest,
 } from "./pull";
 import "./TaskDialog.css";
 import "./PullDialog.css";
 
+export const openPullFor = (card: Card) =>
+  setOpeningPull(fromCard(card, (repo, number) => board.savePull(card.id, repo, number)));
+
 export function PullOverlay() {
   return (
-    <Show when={openingPull()}>{(card) => <PullDialog card={card()} onClose={() => setOpeningPull(null)} />}</Show>
+    <Show when={openingPull()}>{(work) => <PullDialog work={work()} onClose={() => setOpeningPull(null)} />}</Show>
   );
 }
 
-function PullDialog(props: { card: Card; onClose(): void }) {
+function PullDialog(props: { work: PullRequest; onClose(): void }) {
   let titleInput!: HTMLInputElement;
   const returnTo = document.activeElement as HTMLElement | null;
-  const base = baseOf(props.card);
-  const [title, setTitle] = createSignal(props.card.title);
+  const base = props.work.base;
+  const [title, setTitle] = createSignal(props.work.title);
   const [body, setBody] = createSignal("");
   const [typed, setTyped] = createSignal(false);
   const [drafting, setDrafting] = createSignal(true);
   const [draft, setDraft] = createSignal(false);
   const [opening, setOpening] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [plan] = createResource(() => invoke<PullPlan>("pull_plan", { path: props.card.worktree, base }));
+  const [plan] = createResource(() => invoke<PullPlan>("pull_plan", { path: props.work.path, base }));
 
   createEffect(
     on(plan, (found) => {
       if (!found) return;
-      draftPullDescription(props.card, found.repo, title())
-        .then((text) => !typed() && setBody(withFixes(text, props.card.issueNumber)))
+      draftPullDescription(props.work, found.repo, title())
+        .then((text) => !typed() && setBody(withFixes(text, props.work.issue)))
         .catch((reason: Error) => setError(reason.message ?? String(reason)))
         .finally(() => setDrafting(false));
     }),
@@ -62,14 +66,14 @@ function PullDialog(props: { card: Card; onClose(): void }) {
     setError("");
     try {
       const pull = await invoke<OpenedPull>("open_pull_request", {
-        path: props.card.worktree,
+        path: props.work.path,
         repo: target,
         base,
         title: title().trim(),
         body: body().trim(),
         draft: draft(),
       });
-      await board.savePull(props.card.id, target, pull.number);
+      await props.work.onOpened(target, pull.number);
       close();
     } catch (reason) {
       setError(String(reason));
@@ -99,7 +103,7 @@ function PullDialog(props: { card: Card; onClose(): void }) {
           <div class="task-fields">
             <label class="task-field">
               <span class="task-label pull-label">
-                Title<span class="muted">From the card</span>
+                Title<span class="muted">{props.work.titleFrom}</span>
               </span>
               <input
                 ref={titleInput}
@@ -128,7 +132,7 @@ function PullDialog(props: { card: Card; onClose(): void }) {
             <div class="pull-row">
               <span class="pull-chip mono">
                 <BranchIcon />
-                {plan()?.branch ?? props.card.branch}
+                {plan()?.branch ?? props.work.branch}
               </span>
               <span aria-label="into">→</span>
               <span class="pull-chip mono">{base}</span>
