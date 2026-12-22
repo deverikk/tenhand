@@ -9,6 +9,7 @@ mod checkpoints;
 mod closing;
 mod comments;
 mod commit;
+mod config_files;
 mod context;
 mod db;
 mod editors;
@@ -205,6 +206,10 @@ pub fn run() {
             context::session_context,
             context::instruction_facts,
             instructions::list_instructions,
+            instructions::config_home,
+            instructions::check_imports,
+            config_files::save_config_file,
+            config_files::recycle_config,
             ports::port_in_use,
             context::read_context,
             context::turn_connector,

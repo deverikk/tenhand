@@ -1,14 +1,16 @@
-import { createEffect, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { events, executeCommand } from "../../core";
+import { InstructionEditor } from "./InstructionEditor";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Strip } from "../../ui/Strip";
-import { currentProject, Markdown } from "../session";
+import { currentProject, projectFor, SessionMenu, type MenuAction } from "../session";
 import { tokensText } from "../session/context";
 import { baseName, relativePath, samePath } from "../session/paths";
-import { BookIcon, FileIcon, FolderIcon, KeyIcon, LinkIcon } from "./icons";
-import { bodyOf, countTokens, everySession, instructionName, whoReads, type InstructionFile } from "./instructions";
+import { BookIcon, FileIcon, FolderIcon, KeyIcon, LinkIcon, PlusIcon } from "./icons";
+import { drafts } from "./drafts";
+import { everySession, newPlaces, type InstructionFile } from "./instructions";
 import { instructionStore as store } from "./instructionStore";
 import "./Config.css";
 
@@ -66,6 +68,77 @@ function LookFrom() {
   );
 }
 
+const places = () => {
+  const project = projectFor(currentProject.folder());
+  return newPlaces(store.home(), project.path, project.name);
+};
+
+function begin({ path }: { path: string }) {
+  if (!store.exists(path) && !drafts.get(path)) {
+    drafts.write(
+      path,
+      `# ${path.startsWith(store.home()) ? "Every project" : baseName(currentProject.folder())}\n\n`,
+      null,
+    );
+  }
+  store.select(path);
+}
+
+function AddInstructions() {
+  let button!: HTMLButtonElement;
+  const [at, setAt] = createSignal<{ x: number; y: number } | null>(null);
+  const forFolder = async () => {
+    const root = currentProject.folder();
+    const folder = await executeCommand<string | null>("session.chooseFolder", { defaultPath: root });
+    if (folder) begin({ path: `${folder}\\CLAUDE.md` });
+  };
+  const actions = (): MenuAction[] => [
+    ...places().map((place) => ({
+      label: place.label,
+      icon: place.label === "Private notes" ? <KeyIcon /> : <FileIcon />,
+      shortcut: store.exists(place.path) ? "You have this" : undefined,
+      run: () => begin(place),
+    })),
+    ...(currentProject.folder()
+      ? [{ label: "For one folder…", icon: <FolderIcon />, separated: true, run: () => void forFolder() }]
+      : []),
+  ];
+
+  return (
+    <>
+      <button
+        type="button"
+        class="config-icon-button"
+        aria-label="Add instructions"
+        data-tip="Add instructions"
+        aria-haspopup="menu"
+        ref={button}
+        onClick={() => {
+          const box = button.getBoundingClientRect();
+          setAt(at() ? null : { x: box.left, y: box.bottom + 4 });
+        }}
+      >
+        <PlusIcon />
+      </button>
+      <Show when={at()}>
+        {(place) => (
+          <SessionMenu
+            wide
+            label="Add instructions"
+            at={place()}
+            trigger={button}
+            actions={actions()}
+            onClose={(refocus) => {
+              setAt(null);
+              if (refocus) button.focus();
+            }}
+          />
+        )}
+      </Show>
+    </>
+  );
+}
+
 export function InstructionsPage() {
   createEffect(on(store.lookFrom, () => void store.refresh()));
   keepFresh(store.refresh);
@@ -84,7 +157,10 @@ export function InstructionsPage() {
   return (
     <div class="config-page">
       <section class="config-list" aria-label="Instruction files" ref={list} onKeyDown={move}>
-        <h2>Instructions</h2>
+        <div class="config-list-head">
+          <h2>Instructions</h2>
+          <AddInstructions />
+        </div>
         <Show when={currentProject.folder()}>
           <LookFrom />
         </Show>
@@ -109,9 +185,14 @@ export function InstructionsPage() {
                     <Dynamic component={iconOf(row.file)} />
                     <span class="config-item-text">
                       <b>{row.name}</b>
-                      <span>{row.about}</span>
+                      <span>{drafts.get(row.file.path) ? "Draft, not saved" : row.about}</span>
                     </span>
-                    <span class="config-item-size">{tokensText(row.tokens)}</span>
+                    <Show
+                      when={drafts.get(row.file.path)}
+                      fallback={<span class="config-item-size">{tokensText(row.tokens)}</span>}
+                    >
+                      <span class="config-unsaved" role="img" aria-label="Not saved" />
+                    </Show>
                   </button>
                 )}
               </For>
@@ -134,53 +215,26 @@ export function InstructionsPage() {
             </section>
           )}
         </Match>
-        <Match when={store.current()}>{(file) => <Detail file={file()} />}</Match>
-        <Match when={store.files()}>
+        <Match when={store.current()}>{(file) => <InstructionEditor file={file()} />}</Match>
+        <Match when={store.loaded()}>
           <section class="config-detail empty">
             <EmptyState
               icon={<BookIcon />}
               title="No instructions yet"
               body="What Claude should always know about this project, such as how to run the tests."
+              action={
+                <button
+                  type="button"
+                  class="empty-state-button primary"
+                  onClick={() => begin(places().at(-2) ?? places()[0])}
+                >
+                  Write it myself
+                </button>
+              }
             />
           </section>
         </Match>
       </Switch>
     </div>
-  );
-}
-
-function Detail(props: { file: InstructionFile }) {
-  const files = () => store.files() ?? [];
-  const notes = () => (props.file.kind === "memory" ? files().filter(({ kind }) => kind === "note") : []);
-
-  return (
-    <section class="config-detail" aria-label={baseName(props.file.path)}>
-      <header>
-        <span class="config-title">
-          <b>{instructionName(props.file, files(), store.lookFrom())}</b>
-          <span>
-            <span class="config-mono">{props.file.path}</span> · {whoReads(props.file)}
-          </span>
-        </span>
-      </header>
-      <div class="config-body">
-        <Show when={bodyOf(props.file.text).trim()} fallback={<p class="config-note">This file is empty.</p>}>
-          <Markdown text={bodyOf(props.file.text)} />
-        </Show>
-        <Show when={notes().length}>
-          <div class="config-notes">
-            <For each={notes()}>
-              {(note) => (
-                <button type="button" onClick={() => store.select(note.path)}>
-                  <FileIcon />
-                  <span>{instructionName(note, files(), store.lookFrom())}</span>
-                  <span class="config-item-size">{tokensText(countTokens(note.text))}</span>
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
-      </div>
-    </section>
   );
 }

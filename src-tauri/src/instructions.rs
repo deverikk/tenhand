@@ -9,7 +9,7 @@ use std::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::worktree;
+use crate::{config_files::read_text, worktree};
 
 /// Claude Code follows files that pull in others only this far.
 const MAX_IMPORT_DEPTH: usize = 4;
@@ -70,6 +70,90 @@ pub fn list_instructions(
 /// Where Claude Code keeps what counts in every project.
 pub fn config_folder(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from)
+}
+
+#[tauri::command]
+pub fn config_home(app: AppHandle) -> Result<PathBuf, String> {
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    Ok(config_folder(&home))
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct CheckedImport {
+    written: String,
+    path: PathBuf,
+    /// Its length in characters, or nothing when the file isn't there.
+    length: Option<usize>,
+    /// The closest name next to where it should be.
+    suggestion: Option<String>,
+}
+
+/// The files a text pulls in, while it's being written.
+#[tauri::command(async)]
+pub fn check_imports(
+    path: PathBuf,
+    text: String,
+    app: AppHandle,
+) -> Result<Vec<CheckedImport>, String> {
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+    Ok(check(&path, &text, &home))
+}
+
+fn check(from: &Path, text: &str, home: &Path) -> Vec<CheckedImport> {
+    imports(text)
+        .into_iter()
+        .filter_map(|written| {
+            let path = resolve(&written, from, home);
+            let length = read_text(&path).ok().map(|text| text.chars().count());
+            // "@someone" in a sentence isn't a file that went missing.
+            if length.is_none() && path.extension().is_none() {
+                return None;
+            }
+            let suggestion = match length {
+                Some(_) => None,
+                None => closest(&path).map(|name| match written.rfind('/') {
+                    Some(at) => format!("{}/{name}", &written[..at]),
+                    None => name,
+                }),
+            };
+            Some(CheckedImport {
+                written,
+                path,
+                length,
+                suggestion,
+            })
+        })
+        .collect()
+}
+
+fn closest(missing: &Path) -> Option<String> {
+    const MAX_TYPOS: usize = 3;
+    let wanted = missing.file_name()?.to_string_lossy().to_lowercase();
+    fs::read_dir(missing.parent()?)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .map(|name| (distance(&wanted, &name.to_lowercase()), name))
+        .filter(|(typos, _)| *typos <= MAX_TYPOS)
+        .min()
+        .map(|(_, name)| name)
+}
+
+/// How many letters to add, drop or change to turn one name into the other.
+fn distance(one: &str, other: &str) -> usize {
+    let other: Vec<char> = other.chars().collect();
+    let mut row: Vec<usize> = (0..=other.len()).collect();
+    for (i, a) in one.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, b) in other.iter().enumerate() {
+            let changed = diagonal + usize::from(a != *b);
+            diagonal = row[j + 1];
+            row[j + 1] = changed.min(row[j] + 1).min(diagonal + 1);
+        }
+    }
+    row[other.len()]
 }
 
 fn find(config: &Path, home: &Path, folder: Option<&Path>) -> Vec<Instructions> {
@@ -178,7 +262,7 @@ impl Reader<'_> {
         if !self.seen.insert(same) {
             return None;
         }
-        fs::read_to_string(path).ok()
+        read_text(path).ok()
     }
 }
 
@@ -412,7 +496,7 @@ fn notes(folder: &Path) -> Vec<Instructions> {
         .into_iter()
         .filter_map(|path| {
             Some(Instructions {
-                text: fs::read_to_string(&path).ok()?,
+                text: read_text(&path).ok()?,
                 kind: if is_index(&path) {
                     Kind::Memory
                 } else {
@@ -553,6 +637,26 @@ mod tests {
     fn reads_imports_outside_code_only() {
         let text = "Read @docs/a.md and @~/b.md#part.\n`@c.md`\n```\n@d.md\n```\nme@mail.com @my\\ file.md";
         assert_eq!(imports(text), ["docs/a.md", "~/b.md", "my file.md"]);
+    }
+
+    #[test]
+    fn says_which_pulled_in_files_are_missing() {
+        let scratch = Scratch::new("missing");
+        scratch.write("app/docs/releases.md", "abc");
+        let from = scratch.0.join("app/CLAUDE.md");
+        let text = "@docs/releases.md @docs/relases.md @docs/other-thing.md @someone";
+        let found: Vec<_> = check(&from, text, &scratch.0)
+            .into_iter()
+            .map(|import| (import.length, import.suggestion))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (Some(3), None),
+                (None, Some("docs/releases.md".into())),
+                (None, None),
+            ]
+        );
     }
 
     #[test]

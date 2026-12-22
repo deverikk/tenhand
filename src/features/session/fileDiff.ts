@@ -75,6 +75,8 @@ function summarize(all: DiffLine[][], newFile: boolean, numbered: boolean): File
   };
 }
 
+export const textDiff = (before: string, after: string): FileDiff => summarize(hunks(before, after), false, true);
+
 export function fileDiff(request: PermissionRequest): FileDiff | null {
   const { input, toolName, fileContent } = request;
 

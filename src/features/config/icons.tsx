@@ -34,3 +34,15 @@ export const FolderIcon = () => (
 export const KeyIcon = () => <Icon path="M9.5 8.5a3 3 0 1 0-2-2L3 11v2h2v-1.5h1.5V10z" />;
 
 export const CheckIcon = () => <Icon path="M3.5 8.5l3 3 6-7" />;
+
+export const PlusIcon = () => <Icon path="M8 3.5v9M3.5 8h9" />;
+
+export const MoreIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+  </svg>
+);
+
+export const PenIcon = () => <Icon path="M3 13l.6-2.6 7.2-7.2 2 2-7.2 7.2z" />;
+
+export const CrossIcon = () => <Icon path="M4.5 4.5l7 7m0-7l-7 7" />;
