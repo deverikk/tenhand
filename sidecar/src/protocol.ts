@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -60,6 +60,7 @@ export type Command =
   | { type: "models.list" }
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
+  | { type: "skill.draft"; requestId: string; cwd: string; need: string }
   | {
       type: "pull.draft";
       requestId: string;
@@ -209,6 +210,7 @@ export interface EventPayloads {
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
   "commit.drafted": { requestId: string; message?: string; error?: string };
+  "skill.drafted": { requestId: string; text?: string; error?: string };
   "pull.drafted": { requestId: string; body?: string; error?: string };
   error: { message: string; command?: Command | string };
 }
@@ -305,6 +307,9 @@ export function parseCommand(line: string): Command {
       if (!Array.isArray(command.recent) || !command.recent.every((subject) => typeof subject === "string")) {
         throw new Error("recent must be a list of commit subjects");
       }
+      return command;
+    case "skill.draft":
+      for (const field of ["requestId", "cwd", "need"] as const) requireString(command, field);
       return command;
     case "pull.draft":
       for (const field of ["requestId", "cwd", "title", "diff"] as const) requireString(command, field);

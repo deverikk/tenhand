@@ -1,7 +1,8 @@
 import { activePage, type Feature } from "../../core";
+import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
-import { ConfigIcon } from "./icons";
-import { InstructionsPage } from "./InstructionsPage";
+import { configView, type ConfigView } from "./configView";
+import { BoltIcon, BookIcon, ConfigIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -24,7 +25,29 @@ export const configFeature: Feature = {
         if (!shown()) toggle();
       },
     });
-    ctx.registerPage({ id: "config", title: "Agent config", component: InstructionsPage, sidebar: ConfigSidebar });
+    const open = (view: ConfigView) => () => {
+      configView.set(view);
+      if (!shown()) toggle();
+    };
+    ctx.registerCommand({
+      id: "config.instructions",
+      title: "Show instructions",
+      description: "What Claude reads when a session starts",
+      category: "Agent config",
+      palette: true,
+      icon: BookIcon,
+      run: open("instructions"),
+    });
+    ctx.registerCommand({
+      id: "config.skills",
+      title: "Show skills",
+      description: "Guides Claude opens when a task calls for them",
+      category: "Agent config",
+      palette: true,
+      icon: BoltIcon,
+      run: open("skills"),
+    });
+    ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({
       id: "config",
       title: "Agent config",

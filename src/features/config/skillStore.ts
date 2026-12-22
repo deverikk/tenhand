@@ -1,0 +1,110 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
+import { events } from "../../core";
+import { currentProject, projectFor } from "../session";
+import { drafts } from "./drafts";
+import { instructionStore, type Saved } from "./instructionStore";
+import { freeName, newName, newSkill, setValue, skillGroups, skillPath, type Skill } from "./skills";
+
+export const skillStore = createRoot(() => {
+  const [onDisk, setOnDisk] = createSignal<Skill[] | null>(null);
+  const [selected, setSelected] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const folder = currentProject.folder;
+
+  const refresh = async () => {
+    const asked = folder();
+    try {
+      const found = await invoke<Skill[]>("list_skills", { folder: asked || null });
+      if (asked !== folder()) return;
+      setOnDisk(found);
+      setError(null);
+    } catch (reason) {
+      if (asked === folder()) setError(String(reason));
+    }
+  };
+  createEffect(on(folder, () => void refresh()));
+
+  const listed = createMemo(() => {
+    const found = onDisk() ?? [];
+    const begun = Object.entries(drafts.all())
+      .filter(([path, { before }]) => before === null && !found.some((skill) => skill.path === path))
+      .map(([path]) => newSkill(path, "", instructionStore.home(), folder()))
+      .filter((skill) => skill !== null);
+    return [...begun, ...found];
+  });
+  const groups = createMemo(() => skillGroups(listed(), projectFor(folder()).name));
+  const current = createMemo(() => listed().find(({ path }) => path === selected()) ?? groups()[0]?.skills[0] ?? null);
+  const setListing = async (name: string, listing: string | null) => {
+    await invoke("set_skill_listing", { folder: folder() || null, name, listing });
+    await refresh();
+  };
+
+  return {
+    listed,
+    groups,
+    current,
+    loaded: () => onDisk() !== null,
+    select: setSelected,
+    error,
+    refresh,
+    setListing,
+    exists: (path: string) => onDisk()?.some((skill) => skill.path === path) ?? false,
+    /** Starts a skill as a draft, so nothing uses it until it's saved. */
+    begin(text: string, wanted: string, everywhere: boolean) {
+      const place = everywhere ? instructionStore.home() : `${folder()}\\.claude`;
+      const origin = everywhere ? "yours" : "project";
+      const taken = listed().filter((skill) => skill.origin === origin);
+      const name = freeName(
+        wanted,
+        taken.map((skill) => skill.name),
+      );
+      const path = skillPath(place, name);
+      drafts.write(path, setValue(text, "name", name), null);
+      setSelected(path);
+    },
+    async save(path: string): Promise<void> {
+      const draft = drafts.get(path);
+      const skill = listed().find((one) => one.path === path);
+      if (!draft || !skill) return;
+      const name = skill.command ? null : newName(draft.text, draft.before, skill.name);
+      const saved = await invoke<Saved & { path: string }>("save_skill", { path, ...draft, name });
+      if (saved.kind === "done") {
+        const now = drafts.get(path);
+        drafts.drop(path);
+        if (now && now.text !== draft.text) drafts.write(saved.path, now.text, draft.text);
+        if (selected() === path || current()?.path === path) setSelected(saved.path);
+        if (name && name !== skill.name && skill.listing !== "on") {
+          await setListing(name, skill.listing);
+          await setListing(skill.name, null);
+        }
+      }
+      await refresh();
+    },
+    async remove(skill: Skill) {
+      await invoke("recycle_config", { path: skill.command ? skill.path : skill.path.replace(/[\\/][^\\/]*$/, "") });
+      drafts.drop(skill.path);
+      await refresh();
+    },
+  };
+});
+
+export function draftSkill(folder: string, need: string): Promise<string> {
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const sub = events.on("sidecar.event", ({ payload: event }) => {
+      if (event.type === "skill.drafted" && event.payload.requestId === requestId) {
+        sub.dispose();
+        if (event.payload.text) resolve(event.payload.text);
+        else reject(new Error(event.payload.error ?? "Claude couldn't draft the skill."));
+      } else if (event.type === "sidecar.exited") {
+        sub.dispose();
+        reject(new Error("The connection to Claude Code was lost."));
+      }
+    });
+    invoke("draft_skill", { folder: folder || null, need, requestId }).catch((error) => {
+      sub.dispose();
+      reject(error);
+    });
+  });
+}
