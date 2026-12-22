@@ -30,6 +30,7 @@ const CARD_LABELS: Record<string, string> = {
   Glob: "Search",
   WebSearch: "Search the web",
   WebFetch: "Read page",
+  Skill: "Open skill",
 };
 
 export function cardLabel(name: string): string {

@@ -28,8 +28,9 @@ use crate::{
 
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
+const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 17;
+const PROTOCOL_VERSION: u64 = 18;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -39,6 +40,13 @@ const STABLE_RUN: Duration = Duration::from_secs(60);
 pub struct IndexTarget {
     session_id: String,
     cwd: String,
+}
+
+/// A run that isn't kept as a session.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trial {
+    pub without_user_settings: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +74,8 @@ pub enum Command {
         resume_at: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         without_connectors: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        trial: Option<Trial>,
     },
     #[serde(rename = "context.read", rename_all = "camelCase")]
     ContextRead {
@@ -323,6 +333,12 @@ fn run(app: &AppHandle) -> Outcome {
                         }
                         return Outcome::Incompatible(error);
                     }
+                    if crate::trials::is_trial(&event.payload) {
+                        if let Err(error) = app.emit(TRIAL_CHANNEL, &event) {
+                            log_error!("[sidecar] could not forward {}: {error}", event.kind);
+                        }
+                        continue;
+                    }
                     // The window can start the next run as soon as it hears this one ended, so
                     // the ending has to be saved by then.
                     let ended = event.kind == "session.ended";
@@ -485,6 +501,7 @@ pub fn start_session(
         port,
         resume_at: resume_at.clone(),
         without_connectors,
+        trial: None,
     });
     if sent.is_ok() && resume_at.is_some() {
         remember(&database, &session_id, |connection| {
@@ -1073,6 +1090,7 @@ mod tests {
             port: None,
             resume_at: None,
             without_connectors: Vec::new(),
+            trial: None,
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
@@ -1110,6 +1128,7 @@ mod tests {
             port: Some(5174),
             resume_at: Some("u7".into()),
             without_connectors: vec!["Linear".into()],
+            trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));

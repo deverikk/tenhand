@@ -732,3 +732,101 @@
 .config-pick input:checked {
   box-shadow: inset 0 0 0 4.5px var(--primary);
 }
+
+.config-work {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.config-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.config-try svg {
+  width: 13px;
+  height: 13px;
+  margin-right: 5px;
+}
+
+.config-trial {
+  display: flex;
+  flex: 0 0 46%;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+@container (max-width: 640px) {
+  .config-trial {
+    position: absolute;
+    inset: 0;
+    border-left: 0;
+  }
+}
+
+.config-trial > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 13px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.config-trial > header > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.config-trial > header b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-trial-start {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+}
+
+.config-trial-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px;
+  overflow-y: auto;
+}
+
+.config-trial-ask {
+  flex: none;
+  max-height: 60%;
+  padding: 0 10px;
+  overflow-y: auto;
+}
+
+.config-trial .config-foot {
+  padding: 8px 10px 8px 14px;
+}
+
+.config-trial .permission-actions {
+  flex-wrap: wrap;
+}
+
+.config-trial .permission-link {
+  white-space: nowrap;
+}

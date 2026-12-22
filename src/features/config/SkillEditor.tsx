@@ -1,15 +1,19 @@
 import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { askConfirm } from "../../ui/confirm";
 import { Segmented } from "../../ui/Segmented";
+import { BoltIcon } from "./icons";
 import { Switch } from "../../ui/SettingRow";
 import { Strip } from "../../ui/Strip";
 import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
 import { SkillForm } from "./SkillForm";
-import { hiddenBy, nameProblem, newName, type Skill } from "./skills";
+import { hiddenBy, nameProblem, newName, readValue, type Skill } from "./skills";
 import { skillStore as store } from "./skillStore";
+import { TrialPanel } from "./TrialPanel";
+import { trialStore } from "./trialStore";
 
 export function SkillEditor(props: { skill: Skill }) {
   let nameField: HTMLInputElement | undefined;
+  const [trying, setTrying] = createSignal(trialStore.trial()?.path === props.skill.path);
   const [view, setView] = createSignal<"form" | "text">("form");
   const path = createMemo(() => props.skill.path);
   const isNew = () => !store.exists(path());
@@ -26,7 +30,21 @@ export function SkillEditor(props: { skill: Skill }) {
     save: store.save,
     problem,
   });
-  createEffect(on(path, () => setView("form"), { defer: true }));
+  createEffect(
+    on(
+      path,
+      () => {
+        setView("form");
+        setTrying(trialStore.trial()?.path === path());
+      },
+      { defer: true },
+    ),
+  );
+  const typedName = () => (props.skill.command ? null : readValue(editing.text(), "name")) || props.skill.name;
+  const stopTrying = () => {
+    if (trialStore.trial()?.path === path()) trialStore.close();
+    setTrying(false);
+  };
 
   const title = () => (props.skill.command ? `/${props.skill.name}` : props.skill.name);
   const remove = async () => {
@@ -58,6 +76,15 @@ export function SkillEditor(props: { skill: Skill }) {
           ]}
           onChange={setView}
         />
+        <button
+          type="button"
+          class="strip-button config-try"
+          aria-expanded={trying()}
+          onClick={() => (trying() ? stopTrying() : setTrying(true))}
+        >
+          <BoltIcon />
+          Try it
+        </button>
         <Show when={!isNew() && !readOnly()}>
           <Switch
             label={`${title()} on`}
@@ -68,60 +95,69 @@ export function SkillEditor(props: { skill: Skill }) {
         </Show>
       </header>
 
-      <div class="config-strips">
-        <EditingStrips editing={editing} />
-        <Show when={hiddenBy(props.skill, store.listed())}>
-          <Strip title="Yours is used here" body="The project's has the same name.">
-            <button
-              type="button"
-              class="strip-button"
-              onClick={() => {
-                setView("form");
-                nameField?.focus();
-                nameField?.select();
-              }}
-            >
-              Rename…
-            </button>
-          </Strip>
-        </Show>
-        <Show when={problem() && view() === "text"}>
-          <Strip failed title="The name needs a change" body={problem()!} />
-        </Show>
-      </div>
+      <div class="config-work">
+        <div class="config-main">
+          <div class="config-strips">
+            <EditingStrips editing={editing} />
+            <Show when={hiddenBy(props.skill, store.listed())}>
+              <Strip title="Yours is used here" body="The project's has the same name.">
+                <button
+                  type="button"
+                  class="strip-button"
+                  onClick={() => {
+                    setView("form");
+                    nameField?.focus();
+                    nameField?.select();
+                  }}
+                >
+                  Rename…
+                </button>
+              </Strip>
+            </Show>
+            <Show when={problem() && view() === "text"}>
+              <Strip failed title="The name needs a change" body={problem()!} />
+            </Show>
+          </div>
 
-      <div class="config-body" classList={{ "as-text": view() === "text" }}>
-        <Show
-          when={view() === "form"}
-          fallback={
-            <textarea
-              class="config-text"
-              aria-label="Text of the file"
-              spellcheck={false}
-              readOnly={readOnly()}
-              value={editing.text()}
-              onInput={(e) => editing.write(e.currentTarget.value)}
-            />
-          }
-        >
-          <SkillForm
-            skill={props.skill}
-            editing={editing}
-            problem={problem()}
-            nameField={(input) => (nameField = input)}
-          />
+          <div class="config-body" classList={{ "as-text": view() === "text" }}>
+            <Show
+              when={view() === "form"}
+              fallback={
+                <textarea
+                  class="config-text"
+                  aria-label="Text of the file"
+                  spellcheck={false}
+                  readOnly={readOnly()}
+                  value={editing.text()}
+                  onInput={(e) => editing.write(e.currentTarget.value)}
+                />
+              }
+            >
+              <SkillForm
+                skill={props.skill}
+                editing={editing}
+                problem={problem()}
+                nameField={(input) => (nameField = input)}
+              />
+            </Show>
+          </div>
+          <Show
+            when={!readOnly()}
+            fallback={
+              <footer class="config-foot">
+                <span>Comes with {props.skill.plugin}, so it can't be changed here.</span>
+              </footer>
+            }
+          >
+            <EditingFoot editing={editing} />
+          </Show>
+        </div>
+        <Show when={trying()}>
+          <Show when={path()} keyed>
+            <TrialPanel skill={props.skill} name={typedName()} text={editing.text()} onClose={stopTrying} />
+          </Show>
         </Show>
       </div>
-      <Show
-        when={!readOnly()}
-        fallback={
-          <footer class="config-foot">
-            <span>Comes with {props.skill.plugin}, so it can't be changed here.</span>
-          </footer>
-        }
-      >
-        <EditingFoot editing={editing} />
-      </Show>
     </section>
   );
 }

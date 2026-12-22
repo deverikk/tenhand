@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -36,6 +36,8 @@ export type Command =
       port?: number;
       resumeAt?: string;
       withoutConnectors?: string[];
+      /** A run that isn't kept as a session, such as trying out a skill. */
+      trial?: { withoutUserSettings: boolean };
     }
   | {
       type: "context.read";
@@ -272,6 +274,7 @@ export function parseCommand(line: string): Command {
       if (command.port !== undefined) requirePort(command.port);
       if (command.resumeAt !== undefined) requireString(command, "resumeAt");
       requireNames(command, "withoutConnectors");
+      if (command.trial !== undefined && !isObject(command.trial)) throw new Error("trial must be an object");
       return command;
     case "context.read":
       requireString(command, "sessionId");

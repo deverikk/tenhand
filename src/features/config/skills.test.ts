@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { newTurn } from "../session/messages";
 import {
   aboutSkill,
   freeName,
   nameProblem,
   newName,
   newSkill,
+  openedSkill,
   readList,
   readValue,
   setList,
@@ -134,6 +136,23 @@ describe("names", () => {
     expect(newName(setValue(TEXT, "name", "notes"), TEXT, "release-notes")).toBe("notes");
     expect(newName(`${TEXT}more`, TEXT, "another-folder")).toBeNull();
     expect(newName("Do it.", null, "fresh")).toBe("fresh");
+  });
+});
+
+describe("trying a skill", () => {
+  it("tells whether Claude opened it", () => {
+    const turn = newTurn("What changed?");
+    expect(openedSkill([turn], "notes")).toBe(false);
+    turn.items.push({
+      kind: "tool",
+      id: "t",
+      name: "Skill",
+      input: { skill: "notes" },
+      summary: "notes",
+      status: "done",
+    });
+    expect(openedSkill([turn], "notes")).toBe(true);
+    expect(openedSkill([turn], "pdf")).toBe(false);
   });
 });
 
