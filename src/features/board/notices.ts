@@ -1,6 +1,6 @@
 import type { SessionPhase } from "../session";
 import type { Card } from "./cards";
-import { planSteps } from "./columns";
+import { planSteps } from "../session/plan";
 import type { CheckResult } from "./gate";
 
 import type { Notice } from "../notifications/notice";

@@ -86,3 +86,13 @@
   opacity: 0.45;
   cursor: default;
 }
+
+.start-area {
+  field-sizing: content;
+  height: auto;
+  min-height: 52px;
+  max-height: 200px;
+  padding: 7px 11px;
+  line-height: 1.45;
+  resize: none;
+}

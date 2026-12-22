@@ -14,6 +14,7 @@ import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { draftCommitMessage } from "./commit.ts";
+import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
@@ -34,13 +35,12 @@ interface Run {
   query?: Query;
   abortController: AbortController;
   stopping: boolean;
-  permissions: Map<string, (reply: PermissionReply) => void>;
+  permissions: Map<string, (reply: PermissionReply | null) => void>;
 }
 
 const sessions = new Map<string, Run>();
 
-const DENIED = "The user denied permission to use this tool.";
-const DENY: PermissionReply = { decision: "deny" };
+const STOPPED = "The session stopped before the user answered.";
 
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
@@ -52,13 +52,15 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
     const alwaysAllow = alwaysAllowRules(options.suggestions, options.suppressAlwaysAllowRule);
     return new Promise<PermissionResult>((resolve) => {
       const requestId = options.toolUseID;
-      const onAbort = () => answer(DENY);
-      const answer = (reply: PermissionReply) => {
+      const onAbort = () => answer(null);
+      const answer = (reply: PermissionReply | null) => {
         if (!run.permissions.delete(requestId)) return;
         options.signal.removeEventListener("abort", onAbort);
         emit("permission.settled", { sessionId, requestId });
+        if (!reply) return resolve({ behavior: "deny", message: STOPPED });
         if (reply.decision === "deny") {
-          return resolve({ behavior: "deny", message: DENIED, decisionClassification: "user_reject" });
+          const message = denialMessage(toolName, reply.reason);
+          return resolve({ behavior: "deny", message, decisionClassification: "user_reject" });
         }
         const always = reply.always && alwaysAllow.length > 0;
         resolve({
@@ -69,7 +71,7 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
         });
       };
 
-      if (options.signal.aborted) return resolve({ behavior: "deny", message: DENIED, interrupt: true });
+      if (options.signal.aborted) return resolve({ behavior: "deny", message: STOPPED, interrupt: true });
       run.permissions.set(requestId, answer);
       options.signal.addEventListener("abort", onAbort, { once: true });
       emit("permission.requested", {
@@ -233,7 +235,12 @@ function handle(command: Command) {
     case "permission.respond": {
       const answer = sessions.get(command.sessionId)?.permissions.get(command.requestId);
       if (!answer) return emit("error", { message: `no such permission request: ${command.requestId}`, command });
-      return answer({ decision: command.decision, input: command.input, always: command.always });
+      return answer({
+        decision: command.decision,
+        input: command.input,
+        always: command.always,
+        reason: command.reason,
+      });
     }
     case "preview.respond": {
       const { requestId, text, image, error } = command;
@@ -269,7 +276,7 @@ async function indexSessions(command: Extract<Command, { type: "sessions.index" 
 }
 
 function denyAll(run: Run) {
-  for (const answer of [...run.permissions.values()]) answer(DENY);
+  for (const answer of [...run.permissions.values()]) answer(null);
 }
 
 function stop(run: Run) {

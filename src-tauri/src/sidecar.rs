@@ -28,7 +28,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 12;
+const PROTOCOL_VERSION: u64 = 13;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -114,6 +114,8 @@ pub enum Command {
         input: Option<Map<String, Value>>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         always: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
     },
     #[serde(rename = "preview.respond", rename_all = "camelCase")]
     PreviewRespond {
@@ -877,6 +879,7 @@ pub fn respond_permission(
     decision: PermissionDecision,
     input: Option<Map<String, Value>>,
     always: Option<bool>,
+    reason: Option<String>,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     sidecar.send(&Command::PermissionRespond {
@@ -885,6 +888,7 @@ pub fn respond_permission(
         decision,
         input,
         always: always.unwrap_or(false),
+        reason,
     })
 }
 
@@ -1054,6 +1058,7 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: None,
             always: false,
+            reason: None,
         };
         assert_eq!(
             serde_json::to_value(&allow).unwrap(),
@@ -1068,6 +1073,7 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: Some(input),
             always: false,
+            reason: None,
         };
         assert_eq!(
             serde_json::to_value(&edited).unwrap()["input"],
@@ -1080,10 +1086,24 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: None,
             always: true,
+            reason: None,
         };
         assert_eq!(
             serde_json::to_value(&always).unwrap()["always"],
             json!(true)
+        );
+
+        let deny = Command::PermissionRespond {
+            session_id: "s1".into(),
+            request_id: "t1".into(),
+            decision: PermissionDecision::Deny,
+            input: None,
+            always: false,
+            reason: Some("Use padStart".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&deny).unwrap()["reason"],
+            json!("Use padStart")
         );
     }
 

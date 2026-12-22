@@ -1,5 +1,6 @@
 import type { PermissionRequest, PermissionUpdate } from "./protocol";
 import { relativePath } from "./paths";
+import { planSteps, stepCount } from "./plan";
 import { toolLabel } from "./tools";
 
 export type PermissionKind = "command" | "file" | "web" | "plan" | "other";
@@ -42,13 +43,17 @@ export function permissionTitle(request: PermissionRequest, cwd: string): string
     case "WebSearch":
       return "Claude wants to search the web";
     case "ExitPlanMode":
-      return "Claude is ready to start on this plan";
+      return "Claude has a plan";
     default:
       return `Claude wants to use ${toolLabel(toolName)}`;
   }
 }
 
 export function permissionNote(request: PermissionRequest, title: string): string | undefined {
+  if (permissionKind(request.toolName) === "plan") {
+    const steps = planSteps(planText(request)).length;
+    return `${steps ? `${stepCount(steps)} · nothing` : "Nothing"} has been changed yet`;
+  }
   const note = request.description || request.decisionReason;
   return note && !title.includes(note) ? note : undefined;
 }

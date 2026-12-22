@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnFor, formatRunTime, isFailure, moveActions, phaseLine, planSteps, runTime } from "./columns";
+import { columnFor, formatRunTime, isFailure, moveActions, phaseLine, runTime } from "./columns";
 
 describe("columnFor", () => {
   it("keeps working sessions in Running", () => {
@@ -54,16 +54,5 @@ describe("moveActions", () => {
     expect(menu[4].disabledReason).toBeUndefined();
     menu[4].run();
     expect(moved).toEqual(["done"]);
-  });
-});
-
-describe("planSteps", () => {
-  it("takes the plan's top-level list items as plain text", () => {
-    const plan =
-      "# Tray icon\n\n1. Add a **tray state** store\n   - fed by agent events\n2. Draw `idle` icons\n- Tests\n\nDone.";
-    expect(planSteps(plan)).toEqual(["Add a tray state store", "Draw idle icons", "Tests"]);
-    expect(phaseLine({ kind: "plan", requestId: "r", input: {}, plan })).toBe("Plan ready · 3 steps");
-    expect(phaseLine({ kind: "plan", requestId: "r", input: {}, plan: "Just do it." })).toBe("Plan ready");
-    expect(columnFor({ kind: "plan", requestId: "r", input: {}, plan })).toBe("needs-you");
   });
 });

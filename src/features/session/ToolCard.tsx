@@ -3,6 +3,7 @@ import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { highlight } from "./highlight";
 import { executeCommand } from "../../core";
+import { readDenial } from "../../../sidecar/src/denial.ts";
 import { SHOW_ARTIFACT, shownArtifact, toolLabel } from "./tools";
 import type { EditPatch } from "./turnFiles";
 import "./ToolCard.css";
@@ -69,19 +70,21 @@ function ToolDetails(props: { tool: ToolCall }) {
           </Show>
         </pre>
       </div>
-      <div class="tool-section">
-        <p class="tool-label">{props.tool.status === "failed" ? "Error" : "Output"}</p>
-        <Show
-          when={props.tool.output}
-          fallback={<p class="tool-empty">{props.tool.status === "running" ? "Waiting for output…" : "No output"}</p>}
-        >
-          {(output) => (
-            <pre class="tool-pre" classList={{ error: props.tool.status === "failed" }}>
-              <code>{output()}</code>
-            </pre>
-          )}
-        </Show>
-      </div>
+      <Show when={!readDenial(props.tool.output)}>
+        <div class="tool-section">
+          <p class="tool-label">{props.tool.status === "failed" ? "Error" : "Output"}</p>
+          <Show
+            when={props.tool.output}
+            fallback={<p class="tool-empty">{props.tool.status === "running" ? "Waiting for output…" : "No output"}</p>}
+          >
+            {(output) => (
+              <pre class="tool-pre" classList={{ error: props.tool.status === "failed" }}>
+                <code>{output()}</code>
+              </pre>
+            )}
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -89,13 +92,18 @@ function ToolDetails(props: { tool: ToolCall }) {
 export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): void }) {
   // A shown artifact's card brings its pane forward instead of expanding.
   const showsArtifact = () => props.tool.name === SHOW_ARTIFACT && props.tool.status === "done";
+  const denial = () => (props.tool.status === "failed" ? readDenial(props.tool.output) : null);
   const click = () => {
     if (!showsArtifact()) return props.onToggle();
     const name = shownArtifact(props.tool.input, props.tool.output);
     void executeCommand("artifacts.show", { name }).catch((error) => console.error("[artifacts]", error));
   };
   return (
-    <div class="tool" classList={{ open: props.open && !showsArtifact() }} data-status={props.tool.status}>
+    <div
+      class="tool"
+      classList={{ open: props.open && !showsArtifact() }}
+      data-status={denial() ? "denied" : props.tool.status}
+    >
       <button
         type="button"
         class="tool-head"
@@ -108,10 +116,14 @@ export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): voi
         <span class="tool-summary" data-tip-cut data-tip={props.tool.summary}>
           {props.tool.summary}
         </span>
+        <Show when={denial()}>
+          <span class="tool-denied">Denied</span>
+        </Show>
         <svg class="tool-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M6 4l4 4-4 4" />
         </svg>
       </button>
+      <Show when={denial()?.reason}>{(reason) => <p class="tool-reason">“{reason()}”</p>}</Show>
       <Show when={props.open && !showsArtifact()}>
         <ToolDetails tool={props.tool} />
       </Show>

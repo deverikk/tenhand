@@ -151,6 +151,7 @@ fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action
         decision,
         input: None,
         always: false,
+        reason: None,
     });
     if let Err(error) = sent {
         eprintln!("[notify] could not answer {request_id}: {error}");

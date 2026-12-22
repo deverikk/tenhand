@@ -7,10 +7,6 @@
   min-width: 0;
 }
 
-.question-line .question-given {
-  font-family: inherit;
-}
-
 .tool-icon.question-answered {
   color: var(--added);
 }
