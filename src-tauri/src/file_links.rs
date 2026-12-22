@@ -115,6 +115,13 @@ pub async fn resolve_files(
     .map_err(|error| error.to_string())
 }
 
+/// What a file on this computer is to a session, none for a place that isn't looked at.
+pub(crate) fn target_in(cwd: &Path, project: Option<&Path>, path: &Path) -> Option<Target> {
+    let place = Place::new(cwd, project);
+    let path = place.locate(&path.display().to_string())?;
+    Some(place.target(&path, None))
+}
+
 struct Place {
     cwd: PathBuf,
     root: PathBuf,
@@ -275,7 +282,7 @@ pub(crate) fn list_files(root: &Path) -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn extension(path: &Path) -> String {
+pub(crate) fn extension(path: &Path) -> String {
     path.extension()
         .map(|ext| ext.to_string_lossy().to_lowercase())
         .unwrap_or_default()

@@ -1,5 +1,5 @@
 import type { Outcome } from "./history";
-import type { HistoryMessage, SDKMessage, SessionMessage } from "./protocol";
+import type { Attachment, HistoryMessage, SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import type { Picture } from "./pictures";
@@ -21,13 +21,16 @@ export interface Compacted {
 export interface MidTurnPrompt {
   kind: "prompt";
   text: string;
+  attachments?: Attachment[];
 }
 
 export type TurnItem = { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted;
 
 export interface Turn {
   id: string;
+  /** Empty when only attachments were sent. */
   prompt: string;
+  attachments: Attachment[];
   items: TurnItem[];
   streaming: string;
   status: TurnStatus;
@@ -47,9 +50,10 @@ type ToolResultContent = Extract<
   { type: "tool_result" }
 >["content"];
 
-export const newTurn = (prompt: string): Turn => ({
+export const newTurn = (prompt: string, attachments: Attachment[] = []): Turn => ({
   id: crypto.randomUUID(),
   prompt,
+  attachments,
   items: [],
   streaming: "",
   status: "running",
@@ -216,10 +220,10 @@ export function restartClock(turn: Turn, toolId: string) {
   if (tool?.status === "running") tool.startedAt = Date.now();
 }
 
-export function readMidTurn(turn: Turn, text: string) {
+export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[]) {
   if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
   turn.streaming = "";
-  turn.items.push({ kind: "prompt", text });
+  turn.items.push({ kind: "prompt", text, ...(attachments?.length && { attachments }) });
 }
 
 const compacted = ({ compact_metadata: made }: CompactBoundary): Compacted => ({
@@ -249,6 +253,8 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
 // Claude Code also writes user messages it made itself: command output, interrupt markers, reports.
 const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
 
+const attachmentsOf = (entry: SessionMessage) => (entry as HistoryMessage).attachments;
+
 function promptOf(entry: SessionMessage): string | null {
   if (entry.type !== "user") return null;
   const { origin } = entry as { origin?: { kind?: string } };
@@ -258,7 +264,8 @@ function promptOf(entry: SessionMessage): string | null {
   const text = (
     typeof content === "string" ? content : content.map((block) => (block.type === "text" ? block.text : "")).join("\n")
   ).trim();
-  return text && !INJECTED.test(text) ? text : null;
+  if (!text) return attachmentsOf(entry)?.length ? "" : null;
+  return INJECTED.test(text) ? null : text;
 }
 
 const isSynthetic = (entry: SessionMessage) =>
@@ -281,10 +288,10 @@ export function turnsFromHistory(
     const prompt = resumes ? null : promptOf(entry);
     const last = turns.at(-1);
     if (prompt !== null && last && (entry as HistoryMessage).midTurn) {
-      readMidTurn(last, prompt);
+      readMidTurn(last, prompt, attachmentsOf(entry));
       continue;
     }
-    if (prompt !== null) turns.push(newTurn(prompt));
+    if (prompt !== null) turns.push(newTurn(prompt, attachmentsOf(entry)));
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;

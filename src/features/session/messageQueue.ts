@@ -30,7 +30,7 @@ export const queues = createRoot(() =>
       }
     },
     endedBy: (id) => (runs.get(id)?.turns.at(-1)?.status === "stopped" ? "stopped" : "failed"),
-    start: (sessionId, text) => void sendTurn(sessionId, text),
+    start: (sessionId, { text, attachments }) => void sendTurn(sessionId, text, attachments),
   }),
 );
 

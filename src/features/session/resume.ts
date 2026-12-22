@@ -1,6 +1,7 @@
 import { executeCommand } from "../../core";
 import type { StartSession } from "./feature";
 import { isSessionMode } from "./modes";
+import type { Attachment } from "./protocol";
 import { isPaused, runs } from "./runs";
 import { RESUME_PROMPT } from "./waits";
 
@@ -25,9 +26,9 @@ export function resumeSession(sessionId: string, changes: Partial<StartSession> 
 }
 
 /** Sends a message to a session that isn't running, with the settings it last ran with. */
-export function sendTurn(sessionId: string, prompt: string) {
-  runs.begin(sessionId, prompt, null);
-  return startAgain(sessionId, prompt);
+export function sendTurn(sessionId: string, prompt: string, attachments: Attachment[]) {
+  runs.begin(sessionId, prompt, null, attachments);
+  return startAgain(sessionId, prompt, { attachments });
 }
 
 async function startAgain(sessionId: string, prompt: string, changes: Partial<StartSession> = {}) {

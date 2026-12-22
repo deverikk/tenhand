@@ -218,3 +218,14 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand("{oops"), SyntaxError);
   });
 });
+
+it("takes a message of attachments alone, but not an empty one", () => {
+  const start = { type: "session.start", sessionId: "s", cwd: "C:\\work", prompt: "" };
+  const attachments = [{ kind: "file", name: "a.txt", path: "C:\\a.txt" }];
+  assert.ok(parseCommand(JSON.stringify({ ...start, attachments })));
+  assert.throws(() => parseCommand(JSON.stringify({ ...start, attachments: [] })), /prompt/);
+  assert.throws(() => parseCommand(JSON.stringify({ ...start, attachments: [{ kind: "odd" }] })), /attachments/);
+  const queue = (message: object) => JSON.stringify({ type: "session.queue", sessionId: "s", messages: [message] });
+  assert.ok(parseCommand(queue({ id: "1", text: "", attachments })));
+  assert.throws(() => parseCommand(queue({ id: "1", text: "" })), /messages/);
+});

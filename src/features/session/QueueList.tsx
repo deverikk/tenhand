@@ -1,7 +1,10 @@
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { DenyIcon } from "../../ui/commandIcons";
+import { AttachmentCount, SentAttachments } from "./AttachmentTiles";
+import { labelOf } from "./attachments";
 import { queues } from "./messageQueue";
+import type { Attachment } from "./protocol";
 import { ENDED_BY, groupOf, inGroup, removeLabel, sendLabel, unsentLabel, waitingLabel } from "./queue";
 import type { Group, QueuedMessage } from "./queue";
 import { createRowDrag } from "./queueDrag";
@@ -33,16 +36,29 @@ interface Note {
   undo?: { message: QueuedMessage; index: number };
 }
 
-function Editor(props: { text: string; onSave(text: string): void; onCancel(): void; read: boolean }) {
-  const [text, setText] = createSignal(props.text);
+function Editor(props: {
+  message: QueuedMessage;
+  onSave(text: string, attachments: Attachment[]): void;
+  onCancel(): void;
+  read: boolean;
+}) {
+  const [text, setText] = createSignal(props.message.text);
+  const [attachments, setAttachments] = createSignal([...props.message.attachments]);
+  const filled = () => !!text().trim() || attachments().length > 0;
   let field!: HTMLTextAreaElement;
-  const save = () => text().trim() && props.onSave(text().trim());
+  const save = () => filled() && props.onSave(text().trim(), attachments());
   queueMicrotask(() => {
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   });
   return (
     <div class="queue-editor">
+      <Show when={attachments().length}>
+        <SentAttachments
+          attachments={attachments()}
+          onRemove={(removed) => setAttachments((all) => all.filter((one) => one !== removed))}
+        />
+      </Show>
       <textarea
         ref={field}
         rows={1}
@@ -65,7 +81,7 @@ function Editor(props: { text: string; onSave(text: string): void; onCancel(): v
         <button type="button" class="queue-button quiet" onClick={() => props.onCancel()}>
           Cancel
         </button>
-        <button type="button" class="queue-button primary" disabled={!text().trim()} onClick={save}>
+        <button type="button" class="queue-button primary" disabled={!filled()} onClick={save}>
           {props.read ? "Send as a new message" : "Save"}
         </button>
       </div>
@@ -85,7 +101,7 @@ export function QueueList(props: {
   canStop: boolean;
   onSendNow(id: string): void;
   onSendUnsent(): void;
-  onSendNew(text: string): void;
+  onSendNew(text: string, attachments: Attachment[]): void;
   onLeave(): void;
   ref?(focusLast: () => boolean): void;
 }) {
@@ -235,14 +251,14 @@ export function QueueList(props: {
       when={editing() !== message.id}
       fallback={
         <Editor
-          text={message.text}
+          message={message}
           read={false}
           onCancel={() => {
             queues.stopEditing(id());
             focusRow(message.id);
           }}
-          onSave={(text) => {
-            queues.saveEdit(id(), message.id, text);
+          onSave={(text, attachments) => {
+            queues.saveEdit(id(), message.id, text, attachments);
             focusRow(message.id);
           }}
         />
@@ -275,8 +291,11 @@ export function QueueList(props: {
             <ClockIcon />
           </span>
         </Show>
-        <span class="queue-text" data-tip-cut data-tip={message.text}>
-          {message.text}
+        <Show when={message.attachments.length}>
+          <AttachmentCount attachments={message.attachments} />
+        </Show>
+        <span class="queue-text" data-tip-cut data-tip={labelOf(message.text, message.attachments)}>
+          {labelOf(message.text, message.attachments)}
         </span>
         <button
           type="button"
@@ -366,15 +385,15 @@ export function QueueList(props: {
         {(message) => (
           <div class="queue">
             <Editor
-              text={message.text}
+              message={message}
               read
               onCancel={() => {
                 setReadEdit(null);
                 props.onLeave();
               }}
-              onSave={(text) => {
+              onSave={(text, attachments) => {
                 setReadEdit(null);
-                props.onSendNew(text);
+                props.onSendNew(text, attachments);
                 props.onLeave();
               }}
             />

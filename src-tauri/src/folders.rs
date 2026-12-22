@@ -11,8 +11,8 @@ pub fn folders_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|path| Path::new(path).is_dir()).collect()
 }
 
-// The id becomes a folder name, so it must not be able to climb out of the scratch folder.
-fn is_valid_session_id(id: &str) -> bool {
+// The id becomes a folder name, so it must not be able to climb out of the folder it goes in.
+pub(crate) fn is_valid_session_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 

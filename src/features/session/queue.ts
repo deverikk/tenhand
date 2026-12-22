@@ -1,11 +1,13 @@
 import { batch } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { ChannelEvent } from "./feature";
+import type { Attachment } from "./protocol";
 
 /** A message written while Claude works. It is the user's to change until Claude reads it. */
 export interface QueuedMessage {
   id: string;
   text: string;
+  attachments: Attachment[];
   /** Waits for Claude to finish instead of being read after the current step. */
   held: boolean;
   /** Left over from a reply that ended early, so it only goes out when the user says so. */
@@ -21,8 +23,8 @@ export interface SessionQueue {
   endedBy: EndedBy;
 }
 
-export type SavedMessage = Pick<QueuedMessage, "id" | "text" | "held">;
-type Outgoing = Pick<QueuedMessage, "id" | "text">;
+export type SavedMessage = Pick<QueuedMessage, "id" | "text" | "held" | "attachments">;
+type Outgoing = Pick<QueuedMessage, "id" | "text" | "attachments">;
 
 export interface QueueHost {
   running(sessionId: string): boolean;
@@ -36,7 +38,7 @@ export interface QueueHost {
   /** How the session's last reply ended early. */
   endedBy(sessionId: string): EndedBy;
   /** Starts a reply to this message. */
-  start(sessionId: string, text: string): void;
+  start(sessionId: string, message: Outgoing): void;
 }
 
 export type Group = "step" | "held" | "unsent";
@@ -85,7 +87,7 @@ export function createQueues(host: QueueHost) {
   const save = (id: string) =>
     host.save(
       id,
-      messagesOf(id).map(({ id, text, held }) => ({ id, text, held })),
+      messagesOf(id).map(({ id, text, held, attachments }) => ({ id, text, held, attachments })),
     );
 
   const ready = (id: string, group: Group) =>
@@ -105,14 +107,14 @@ export function createQueues(host: QueueHost) {
       if (!urgent.has(id)) {
         host.hand(
           id,
-          ready(id, "step").map(({ id, text }) => ({ id, text })),
+          ready(id, "step").map(({ id, text, attachments }) => ({ id, text, attachments })),
         );
       }
       return;
     }
     if (host.running(id)) return;
     const next = ready(id, "step")[0] ?? ready(id, "held")[0];
-    if (next) host.start(id, take(id, next.id)!.text);
+    if (next) host.start(id, take(id, next.id)!);
   };
 
   const update = (id: string, edit: (queue: SessionQueue) => void) =>
@@ -135,7 +137,7 @@ export function createQueues(host: QueueHost) {
     if (!all[id] || host.paused(id)) return;
     if (first && reason !== "failed") {
       const message = take(id, first);
-      if (message) return host.start(id, message.text);
+      if (message) return host.start(id, message);
     }
     if (reason !== "completed") keepUnsent(id, reason);
     // The reply was done before Stop reached it, but Stop still means that nothing more goes out.
@@ -192,8 +194,8 @@ export function createQueues(host: QueueHost) {
       }
     },
 
-    add(id: string, text: string, held = false): string {
-      const message = { id: crypto.randomUUID(), text, held, unsent: false };
+    add(id: string, text: string, held = false, attachments: Attachment[] = []): string {
+      const message = { id: crypto.randomUUID(), text, attachments, held, unsent: false };
       update(id, (queue) => (queue.messages = arranged([...queue.messages, message])));
       return message.id;
     },
@@ -233,11 +235,11 @@ export function createQueues(host: QueueHost) {
 
     edit: (id: string, messageId: string) => update(id, (queue) => (queue.editing = messageId)),
     stopEditing: (id: string) => update(id, (queue) => (queue.editing = null)),
-    saveEdit: (id: string, messageId: string, text: string) =>
+    saveEdit: (id: string, messageId: string, text: string, attachments: Attachment[]) =>
       update(id, (queue) => {
         queue.editing = null;
         const message = queue.messages.find((other) => other.id === messageId);
-        if (message) message.text = text;
+        if (message) Object.assign(message, { text, attachments });
       }),
 
     /** Sends a message at once: what Claude is doing stops, and the rest stays in line. */

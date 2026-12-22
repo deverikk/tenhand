@@ -1,9 +1,12 @@
 import { createRoot, createSignal } from "solid-js";
 import type { EffortChoice } from "./effort";
-import type { SessionMode } from "./protocol";
+import type { Attachment, SessionMode } from "./protocol";
 
 export interface SessionStart {
+  /** Known beforehand when attachments are already kept under it. */
+  id?: string;
   prompt: string;
+  attachments?: Attachment[];
   mode?: SessionMode;
   model?: string;
   effort?: EffortChoice;
@@ -62,7 +65,7 @@ export const current = createRoot(() => {
     worktrees: () => pagePath("worktrees"),
     running: () => pagePath("running"),
     onPage: () => page() !== null,
-    startNew: (start?: SessionStart) => show({ id: crypto.randomUUID(), saved: false, start }),
+    startNew: (start?: SessionStart) => show({ id: start?.id ?? crypto.randomUUID(), saved: false, start }),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     startOnBranch: (on: OnBranch) => show({ id: crypto.randomUUID(), saved: false, onBranch: on }),
     startInSamePlace: (place: SamePlace) => show({ id: crypto.randomUUID(), saved: false, samePlace: place }),

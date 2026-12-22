@@ -32,7 +32,7 @@ function setup() {
         seen.stops++;
       },
       endedBy: () => "failed",
-      start(_, text) {
+      start(_, { text }) {
         seen.sent.push(text);
         seen.running = true;
       },
@@ -86,7 +86,7 @@ describe("messages sent while Claude works", () => {
     queues.add("a", "two");
     queues.edit("a", one);
     expect(seen.handed).toEqual(["two"]);
-    queues.saveEdit("a", one, "first");
+    queues.saveEdit("a", one, "first", []);
     expect(seen.handed).toEqual(["first", "two"]);
   });
 
@@ -98,7 +98,7 @@ describe("messages sent while Claude works", () => {
     end("completed");
     queues.keepStranded();
     expect(seen.sent).toEqual([]);
-    queues.saveEdit("a", one, "first");
+    queues.saveEdit("a", one, "first", []);
     expect(seen.sent).toEqual(["first"]);
   });
 
@@ -227,7 +227,7 @@ describe("a reply that ends early", () => {
   it("brings saved messages back unsent", () => {
     const { queues, seen, unsent } = app;
     seen.running = false;
-    queues.load([{ sessionId: "a", messages: [{ id: "1", text: "one", held: false }] }]);
+    queues.load([{ sessionId: "a", messages: [{ id: "1", text: "one", held: false, attachments: [] }] }]);
     expect(unsent()).toEqual(["one"]);
     expect(queues.endedBy("a")).toBe("closed");
     expect(seen.sent).toEqual([]);
@@ -300,7 +300,7 @@ describe("stop and send now", () => {
 });
 
 describe("the order of messages", () => {
-  const message = (id: string, held = false): QueuedMessage => ({ id, text: id, held, unsent: false });
+  const message = (id: string, held = false): QueuedMessage => ({ id, text: id, attachments: [], held, unsent: false });
 
   it("moves a message to a place in either group", () => {
     const list = [message("1"), message("2"), message("3", true)];
@@ -316,5 +316,18 @@ describe("the order of messages", () => {
   it("names the buttons by how many there are", () => {
     expect([1, 2, 3].map(sendLabel)).toEqual(["Send", "Send both", "Send all"]);
     expect([1, 2, 3].map(removeLabel)).toEqual(["Remove", "Remove both", "Remove all"]);
+  });
+});
+
+describe("messages with attachments", () => {
+  const picture = { kind: "image" as const, name: "a.png", path: "C:\\a.png" };
+
+  it("are saved and changed with them, also without words", () => {
+    const { queues, seen } = app;
+    queues.handle(started);
+    const id = queues.add("a", "", false, [picture]);
+    expect(seen.saved[0].attachments).toEqual([picture]);
+    queues.saveEdit("a", id, "never mind", []);
+    expect(seen.saved[0]).toMatchObject({ text: "never mind", attachments: [] });
   });
 });

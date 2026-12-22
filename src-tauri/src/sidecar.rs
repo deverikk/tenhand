@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicI64, Ordering},
@@ -19,6 +19,7 @@ use tauri_plugin_shell::{
 use rusqlite::Connection;
 
 use crate::{
+    attachments::{self, Attachment},
     db::{self, Database},
     notify, search,
     sessions::{self, Setting},
@@ -28,7 +29,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 14;
+const PROTOCOL_VERSION: u64 = 15;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -48,6 +49,10 @@ pub enum Command {
         session_id: String,
         cwd: String,
         prompt: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<Attachment>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attachments_folder: Option<PathBuf>,
         resume: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         permission_mode: Option<SessionMode>,
@@ -170,6 +175,8 @@ pub struct StartRequest {
     worktree_branch: Option<String>,
     port: Option<u16>,
     prompt: String,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
     resume: bool,
     permission_mode: Option<SessionMode>,
     model: Option<String>,
@@ -393,11 +400,13 @@ pub fn start_session(
         worktree_branch,
         port,
         prompt,
+        attachments,
         resume,
         permission_mode,
         model,
         effort,
     } = request;
+    let label = attachments::label(&prompt, &attachments);
     let folder = cwd.clone();
     let earlier = sessions::saved(&database.lock(), &session_id)
         .ok()
@@ -432,7 +441,7 @@ pub fn start_session(
             &Record {
                 session_id: &session_id,
                 folder: folder.as_deref(),
-                prompt: &prompt,
+                prompt: &label,
                 settings: &settings,
                 worktree: worktree.as_deref(),
                 worktree_base: worktree_base.as_deref(),
@@ -441,11 +450,13 @@ pub fn start_session(
             },
         )
     });
-    crate::checkpoints::take(&app, &session_id, &cwd, &prompt);
+    crate::checkpoints::take(&app, &session_id, &cwd, &label);
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
         prompt,
+        attachments,
+        attachments_folder: attachments::session_folder(&app, &session_id).ok(),
         resume,
         permission_mode,
         model,
@@ -605,9 +616,11 @@ fn remove_session(app: &AppHandle, session_id: &str) -> Result<(), String> {
         }
         _ => Ok(()),
     };
+    let attachments = attachments::forget(app, session_id);
     transcript
         .map_err(|error| format!("Couldn't delete Claude Code's transcript: {error}"))
         .and(scratch)
+        .and(attachments)
 }
 
 #[tauri::command(async)]
@@ -706,6 +719,8 @@ pub struct WorktreeSession {
     worktree_branch: Option<String>,
     port: Option<u16>,
     prompt: String,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
     model: Option<String>,
     effort: Option<EffortLevel>,
 }
@@ -728,7 +743,7 @@ pub fn save_worktree_session(
         &Record {
             session_id: &request.session_id,
             folder: request.folder.as_deref(),
-            prompt: &request.prompt,
+            prompt: &attachments::label(&request.prompt, &request.attachments),
             settings: &settings,
             worktree: Some(&request.worktree),
             worktree_base: request.worktree_base.as_deref(),
@@ -864,7 +879,10 @@ fn checkpoint_turn(app: &AppHandle, payload: &Value) {
     else {
         return;
     };
-    let (app, id, text) = (app.clone(), id.to_string(), text.to_string());
+    let attachments: Vec<Attachment> =
+        serde_json::from_value(payload["attachments"].clone()).unwrap_or_default();
+    let text = attachments::label(text, &attachments);
+    let (app, id) = (app.clone(), id.to_string());
     thread::spawn(move || crate::checkpoints::take(&app, &id, &cwd, &text));
 }
 
@@ -1022,6 +1040,8 @@ mod tests {
             session_id: "s1".into(),
             cwd: r"C:\work".into(),
             prompt: "hi".into(),
+            attachments: Vec::new(),
+            attachments_folder: None,
             resume: false,
             permission_mode: None,
             model: None,
@@ -1039,6 +1059,7 @@ mod tests {
             messages: vec![crate::queue::Waiting {
                 id: "m1".into(),
                 text: "And the date".into(),
+                attachments: Vec::new(),
             }],
         };
         assert_eq!(
@@ -1050,6 +1071,13 @@ mod tests {
             session_id: "s1".into(),
             cwd: "work".into(),
             prompt: "hi".into(),
+            attachments: vec![Attachment {
+                kind: attachments::Kind::Image,
+                name: "a.png".into(),
+                path: "p".into(),
+                about: None,
+            }],
+            attachments_folder: Some("kept".into()),
             resume: true,
             permission_mode: Some(SessionMode::AcceptEdits),
             model: Some("sonnet".into()),
@@ -1059,6 +1087,11 @@ mod tests {
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
+        assert_eq!(planned["attachmentsFolder"], json!("kept"));
+        assert_eq!(
+            planned["attachments"],
+            json!([{ "kind": "image", "name": "a.png", "path": "p" }])
+        );
         assert_eq!(planned["resumeAt"], json!("u7"));
         assert_eq!(planned["permissionMode"], json!("acceptEdits"));
         assert_eq!(planned["model"], json!("sonnet"));
