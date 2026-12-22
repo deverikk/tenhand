@@ -26,6 +26,7 @@ export function SessionMenu(props: {
   actions: MenuAction[];
   /** Shows the label above the choices. */
   heading?: boolean;
+  class?: string;
   /** Grows with long labels, such as file paths. */
   wide?: boolean;
   onClose(refocus: boolean): void;
@@ -81,7 +82,7 @@ export function SessionMenu(props: {
   return (
     <Portal>
       <div
-        class="menu session-menu"
+        class={`menu session-menu ${props.class ?? ""}`}
         classList={{ wide: props.wide }}
         role="menu"
         aria-label={props.label}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyMessage, finishTurn, newTurn, turnsFromHistory, type Turn } from "./messages";
+import { applyMessage, finishTurn, newTurn, readMidTurn, turnsFromHistory, type Turn } from "./messages";
 import type { SDKMessage, SessionMessage } from "./protocol";
 
 const cwd = "C:\\work\\app";
@@ -280,5 +280,52 @@ describe("a session that was shortened or resumed", () => {
       { kind: "text", text: "Half done" },
       { kind: "text", text: "Done" },
     ]);
+  });
+});
+
+describe("messages read and steps stopped while Claude works", () => {
+  const call = (id: string) => ({ type: "tool_use", id, name: "Bash", input: { command: "npm test" } });
+  const cutOff = { type: "tool_result", tool_use_id: "t1", is_error: true, content: "Exit code 137" };
+  const marker = { type: "text", text: "[Request interrupted by user for tool use]" };
+  const statuses = (turn: Turn) => turn.items.map((item) => (item.kind === "tool" ? item.status : item.kind));
+
+  it("shows a message where Claude read it, in the same turn", () => {
+    const turn = newTurn("Build it");
+    assistant(turn, call("t1"));
+    toolResult(turn, { type: "tool_result", tool_use_id: "t1", content: "ok" });
+    readMidTurn(turn, "And the date");
+    assistant(turn, { type: "text", text: "Sure." });
+    expect(turn.items.slice(1)).toEqual([
+      { kind: "prompt", text: "And the date" },
+      { kind: "text", text: "Sure." },
+    ]);
+  });
+
+  it("restores such a message into its turn, and never rewinds to it", () => {
+    const history = [
+      { type: "user", uuid: "u1", message: { content: "Build it" } },
+      { type: "assistant", uuid: "a1", message: { content: [call("t1")] } },
+      { type: "user", uuid: "r1", message: { content: [{ ...cutOff, is_error: false }] } },
+      { type: "user", uuid: "q1", message: { content: "And the date" }, midTurn: true },
+    ] as unknown as SessionMessage[];
+    const turns = turnsFromHistory(history, cwd, "stopped");
+    expect(turns).toHaveLength(1);
+    expect(statuses(turns[0])).toEqual(["done", "prompt"]);
+    expect(turns[0].lastUuid).toBe("r1");
+  });
+
+  it("says a step was stopped, not that it failed", () => {
+    const turn = newTurn("Run the tests");
+    assistant(turn, call("t0"));
+    toolResult(turn, { type: "tool_result", tool_use_id: "t0", is_error: true, content: "No such file" });
+    assistant(turn, { type: "text", text: "Again." }, call("t1"));
+    toolResult(turn, cutOff);
+    apply(turn, { type: "user", message: { content: [marker] } });
+    expect(statuses(turn)).toEqual(["failed", "text", "stopped"]);
+
+    const cut = newTurn("Run the tests");
+    assistant(cut, call("t1"));
+    finishTurn(cut, "stopped", "Stopped");
+    expect(statuses(cut)).toEqual(["stopped"]);
   });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { withEarlier } from "./history.ts";
+import { markMidTurn, mayHoldMidTurn, withEarlier } from "./history.ts";
 
 const user = (uuid: string, parentUuid: string | null, content: unknown, more = {}) => ({
   type: "user",
@@ -67,4 +67,41 @@ test("follows several compactions and doesn't repeat messages that were kept", (
 
 test("leaves the messages alone when the transcript has no such compaction", () => {
   assert.equal(withEarlier("s", [sdk("system", "b1"), sdk("user", "u1")], []), null);
+});
+
+const queued = (uuid: string, parentUuid: string, source: string, prompt: string, commandMode = "prompt") => ({
+  type: "attachment",
+  uuid,
+  parentUuid,
+  attachment: { type: "queued_command", prompt, source_uuid: source, commandMode },
+});
+
+test("marks the messages Claude read while it worked", () => {
+  const messages = [
+    { ...sdk("user", "u1"), message: { content: "Build it" } },
+    { ...sdk("user", "r1"), message: { content: result("t1") } },
+    { ...sdk("user", "q1"), message: { content: "And the date" } },
+  ] as SessionMessage[];
+  assert.equal(mayHoldMidTurn(messages), true);
+  assert.equal(mayHoldMidTurn(messages.slice(0, 2)), false);
+  const marked = markMidTurn(messages, [
+    queued("x1", "r1", "q1", "And the date"),
+    queued("x2", "r1", "r1", "A task finished", "task-notification"),
+  ]);
+  assert.deepEqual(
+    marked.map((message) => message.midTurn ?? false),
+    [false, false, true],
+  );
+});
+
+test("keeps messages read mid-turn from before a compaction", () => {
+  const entries = [
+    user("u1", null, "Build it"),
+    user("r1", "u1", result("t1")),
+    queued("x1", "r1", "q1", "And the date"),
+    boundary("b1", "x1"),
+  ];
+  const messages = withEarlier("s", [sdk("system", "b1")], entries);
+  assert.deepEqual(ids(messages), ["u1", "r1", "q1", "b1"]);
+  assert.deepEqual(messages![2].message, { role: "user", content: "And the date" });
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { MessagesRead } from "./protocol.ts";
 import { Inbox, Run, type RunningQuery } from "./run.ts";
 
 const message = (fields: object) => fields as SDKMessage;
@@ -8,15 +9,22 @@ const state = (state: string) => message({ type: "system", subtype: "session_sta
 const tasks = (...ids: string[]) =>
   message({ type: "system", subtype: "background_tasks_changed", tasks: ids.map((task_id) => ({ task_id })) });
 const init = message({ type: "system", subtype: "init" });
+const working = message({ type: "stream_event" });
 const done = message({ type: "result", subtype: "success", is_error: false, result: "Done." });
 const refused = message({ type: "result", subtype: "success", is_error: true, result: "No such model" });
 const broken = message({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["a", "b"] });
+
+const lifecycle = (command_uuid: string, state: string) => message({ type: "command_lifecycle", command_uuid, state });
 
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** Stands in for a Claude Code process: it says what the test tells it to, and exits once its input closes. */
 class FakeQuery implements RunningQuery {
   interrupts = 0;
+  /** What reached Claude Code and still waits there. */
+  waiting: { uuid: string; text: string }[] = [];
+  /** Everything asked of Claude Code besides messages, in order. */
+  asked: string[] = [];
   failOnExit?: Error;
   interruptFails = false;
   #said: SDKMessage[] = [];
@@ -25,7 +33,7 @@ class FakeQuery implements RunningQuery {
 
   constructor(inbox: Inbox) {
     void (async () => {
-      for await (const _ of inbox);
+      for await (const sent of inbox) if (sent.uuid) this.#arrive(sent as { uuid: string });
       this.exit();
     })();
   }
@@ -41,7 +49,27 @@ class FakeQuery implements RunningQuery {
     this.#wake();
   }
 
+  #arrive(sent: { uuid: string }) {
+    const { message } = sent as unknown as { message: { content: { text: string }[] } };
+    this.waiting.push({ uuid: sent.uuid, text: message.content[0].text });
+    void this.say(lifecycle(sent.uuid, "queued"));
+  }
+
+  /** Claude reads everything that waits. */
+  async read() {
+    const read = this.waiting.splice(0);
+    await this.say(...read.map(({ uuid }) => lifecycle(uuid, "started")));
+  }
+
+  async cancelAsyncMessage(uuid: string) {
+    const index = this.waiting.findIndex((message) => message.uuid === uuid);
+    this.asked.push(index < 0 ? "too late" : `cancel ${this.waiting[index].text}`);
+    if (index >= 0) this.waiting.splice(index, 1);
+    return index >= 0;
+  }
+
   async interrupt() {
+    this.asked.push("interrupt");
     this.interrupts++;
     if (this.interruptFails) throw new Error("no answer");
   }
@@ -59,12 +87,13 @@ class FakeQuery implements RunningQuery {
 
 function start() {
   const abort = new AbortController();
-  const run = new Run(abort);
+  const reads: Omit<MessagesRead, "sessionId">[] = [];
+  const run = new Run(abort, (read) => reads.push(read));
   run.inbox.send("hi");
   const claude = new FakeQuery(run.inbox);
   const seen: SDKMessage[] = [];
   const ending = run.follow(claude, (message) => seen.push(message));
-  return { abort, run, claude, seen, ending };
+  return { abort, run, claude, seen, reads, ending };
 }
 
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
@@ -196,4 +225,156 @@ test("aborts when it can't be interrupted, or hasn't started", async () => {
   const early = new AbortController();
   new Run(early).stop();
   assert.equal(early.signal.aborted, true);
+});
+
+async function startWorking() {
+  const started = start();
+  await started.claude.say(state("running"), init, working);
+  started.seen.length = 0;
+  return started;
+}
+
+const one = { id: "1", text: "one" };
+const two = { id: "2", text: "two" };
+const three = { id: "3", text: "three" };
+const texts = (claude: FakeQuery) => claude.waiting.map(({ text }) => text);
+
+test("hands waiting messages to Claude Code and says when Claude read them", async () => {
+  const { run, claude, seen, reads } = await startWorking();
+  run.queue([one]);
+  run.queue([one, two]);
+  await settled();
+  assert.deepEqual(texts(claude), ["one", "two"]);
+  await claude.read();
+  assert.deepEqual(reads, [
+    { messageIds: ["1"], text: "one", ownTurn: false },
+    { messageIds: ["2"], text: "two", ownTurn: false },
+  ]);
+  assert.deepEqual(seen, []);
+  run.queue([one, two, three]);
+  await settled();
+  assert.deepEqual(texts(claude), ["three"]);
+});
+
+test("keeps messages back until Claude has begun on the one that started the run", async () => {
+  const { run, claude } = start();
+  run.queue([one]);
+  await claude.say(state("running"), init);
+  assert.deepEqual(texts(claude), []);
+  await claude.say(working);
+  assert.deepEqual(texts(claude), ["one"]);
+});
+
+test("follows edits, removals and a new order until a message is read", async () => {
+  const { run, claude } = await startWorking();
+  run.queue([one, two, three]);
+  await settled();
+  run.queue([one, three]);
+  await settled();
+  assert.deepEqual(texts(claude), ["one", "three"]);
+  run.queue([three, one]);
+  await settled();
+  assert.deepEqual(texts(claude), ["three", "one"]);
+  run.queue([{ ...three, text: "3" }, one]);
+  await settled();
+  assert.deepEqual(texts(claude), ["3", "one"]);
+  run.queue([]);
+  await settled();
+  assert.deepEqual(texts(claude), []);
+});
+
+test("never leaves an old version behind when changes come quickly", async () => {
+  const { run, claude } = await startWorking();
+  run.queue([one, two]);
+  await settled();
+  run.queue([two]);
+  run.queue([two, three]);
+  run.queue([three]);
+  await settled();
+  await settled();
+  assert.deepEqual(texts(claude), ["three"]);
+});
+
+test("reports a message as read when taking it back comes too late", async () => {
+  const { run, claude, reads } = await startWorking();
+  run.queue([one]);
+  await settled();
+  claude.waiting = [];
+  run.queue([]);
+  await settled();
+  assert.deepEqual(reads, [{ messageIds: ["1"], text: "one", ownTurn: false }]);
+  run.queue([one]);
+  await settled();
+  assert.deepEqual(texts(claude), []);
+});
+
+test("takes every waiting message back before it turns down a request and stops Claude", async () => {
+  const { run, claude, reads, ending } = await startWorking();
+  run.queue([one, two]);
+  await settled();
+  run.stop(() => claude.asked.push("turn down"));
+  run.queue([one, two, three]);
+  await settled();
+  assert.deepEqual(claude.asked, ["cancel one", "cancel two", "turn down", "interrupt"]);
+  await claude.say(broken, state("idle"));
+  assert.deepEqual(await ending, { reason: "stopped" });
+  assert.deepEqual(reads, []);
+  assert.deepEqual(texts(claude), []);
+});
+
+test("messages left when a reply ends open the next turn together", async () => {
+  const { run, claude, reads, ending } = await startWorking();
+  run.queue([one, two]);
+  await settled();
+  await claude.say(done);
+  await claude.read();
+  assert.deepEqual(reads, []);
+  await claude.say(init);
+  assert.deepEqual(reads, [{ messageIds: ["1", "2"], text: "one\ntwo", ownTurn: true }]);
+  run.queue([three]);
+  await settled();
+  await claude.read();
+  assert.deepEqual(reads[1], { messageIds: ["3"], text: "three", ownTurn: false });
+  await claude.say(done, state("idle"));
+  assert.deepEqual(await ending, { reason: "completed" });
+});
+
+test("stays open for a message sent just as Claude becomes idle", async () => {
+  const { run, claude, reads, ending } = await startWorking();
+  run.queue([one]);
+  await claude.say(done, state("idle"));
+  assert.equal(run.inbox.closed, false);
+  await claude.say(state("running"));
+  await claude.read();
+  await claude.say(init, done, state("idle"));
+  assert.deepEqual(await ending, { reason: "completed" });
+  assert.equal(reads.length, 1);
+});
+
+test("closes once the last waiting message is taken back while idle", async () => {
+  const { run, claude, ending } = await startWorking();
+  run.queue([one]);
+  await claude.say(done, state("idle"));
+  run.queue([]);
+  await settled();
+  assert.deepEqual(await ending, { reason: "completed" });
+});
+
+test("leaves a message that comes after the run closed to the app", async () => {
+  const { run, claude, reads, ending } = await startWorking();
+  await claude.say(done, state("idle"));
+  await ending;
+  run.queue([one]);
+  await settled();
+  assert.deepEqual(texts(claude), []);
+  assert.deepEqual(reads, []);
+});
+
+test("goes by the result when Claude Code doesn't say what it read", async () => {
+  const { run, claude, reads } = await startWorking();
+  run.queue([one]);
+  await settled();
+  const [{ uuid }] = claude.waiting;
+  await claude.say({ ...done, user_message_uuids: [uuid] } as SDKMessage);
+  assert.deepEqual(reads, [{ messageIds: ["1"], text: "one", ownTurn: false }]);
 });

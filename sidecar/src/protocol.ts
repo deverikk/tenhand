@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -33,6 +33,7 @@ export type Command =
       resumeAt?: string;
     }
   | { type: "session.stop"; sessionId: string }
+  | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
   | { type: "session.history"; sessionId: string; cwd: string }
   | { type: "session.rename"; sessionId: string; title: string }
   | { type: "session.delete"; sessionId: string }
@@ -64,6 +65,23 @@ export type Command =
       reason?: string;
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
+
+/** `midTurn` marks a message Claude read while it worked, which belongs to the turn it was working on. */
+export type HistoryMessage = SessionMessage & { midTurn?: boolean };
+
+/** A message the user sent while Claude works, waiting to be read. */
+export interface WaitingMessage {
+  id: string;
+  text: string;
+}
+
+export interface MessagesRead {
+  sessionId: string;
+  messageIds: string[];
+  text: string;
+  /** Read after a reply had ended, so it opens the next turn instead of joining this one. */
+  ownTurn: boolean;
+}
 
 export type PermissionReply = Omit<
   Extract<Command, { type: "permission.respond" }>,
@@ -131,8 +149,9 @@ export interface PlanUsage {
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
+  "session.messagesRead": MessagesRead;
   "session.message": { sessionId: string; message: SDKMessage };
-  "session.history": { sessionId: string; messages: SessionMessage[] };
+  "session.history": { sessionId: string; messages: HistoryMessage[] };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
@@ -170,6 +189,12 @@ export function parseCommand(line: string): Command {
   switch (command.type) {
     case "session.stop":
       requireString(command, "sessionId");
+      return command;
+    case "session.queue":
+      requireString(command, "sessionId");
+      if (!Array.isArray(command.messages) || !command.messages.every(isWaitingMessage)) {
+        throw new Error("messages must be a list of messages with an id and text");
+      }
       return command;
     case "session.rename":
       requireString(command, "sessionId");
@@ -259,6 +284,9 @@ export function parseCommand(line: string): Command {
       throw new Error(`unknown command type: ${String((command as { type: unknown }).type)}`);
   }
 }
+
+const isWaitingMessage = (value: unknown) =>
+  isObject(value) && isText((value as WaitingMessage).id) && isText((value as WaitingMessage).text);
 
 function requireMode(mode: unknown) {
   if (!SESSION_MODES.includes(mode as SessionMode)) throw new Error(`mode must be one of ${SESSION_MODES.join(", ")}`);

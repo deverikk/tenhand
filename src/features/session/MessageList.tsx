@@ -67,6 +67,16 @@ function TurnView(props: TurnViewProps) {
         <For each={props.turn.items}>
           {(item) => {
             if (item.kind === "compacted") return <CompactedLine made={item} />;
+            if (item.kind === "prompt") {
+              return (
+                <div class="mid-turn">
+                  <div class="message user">
+                    <Prompt text={item.text} repo={props.repo} />
+                  </div>
+                  <span class="meta">Read while Claude worked</span>
+                </div>
+              );
+            }
             if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={files()} />;
             if (item.kind === "tool" && item.name === ASK_USER) {
               return (

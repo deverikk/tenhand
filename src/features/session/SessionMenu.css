@@ -6,6 +6,11 @@
   transform-origin: top left;
 }
 
+.session-menu.send-menu {
+  width: 296px;
+  transform-origin: bottom right;
+}
+
 .session-menu.wide {
   width: max-content;
   min-width: 232px;

@@ -1,5 +1,5 @@
 import type { Outcome } from "./history";
-import type { SDKMessage, SessionMessage } from "./protocol";
+import type { HistoryMessage, SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
@@ -15,7 +15,13 @@ export interface Compacted {
   ms: number | null;
 }
 
-export type TurnItem = { kind: "text"; text: string } | ToolCall | ThinkingBlock | Compacted;
+/** A message Claude read while it worked, at the point where it read it. */
+export interface MidTurnPrompt {
+  kind: "prompt";
+  text: string;
+}
+
+export type TurnItem = { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted;
 
 export interface Turn {
   id: string;
@@ -143,9 +149,20 @@ function editPatch(result: unknown): EditPatch | undefined {
   return { added, removed, created: result.type === "create" };
 }
 
+const INTERRUPTED = /^\[Request interrupted/;
+
+/** The marker follows the results of the steps the interrupt cut off. */
+function markStopped(turn: Turn) {
+  for (const item of [...turn.items].reverse()) {
+    if (item.kind !== "tool" || item.status !== "failed") return;
+    item.status = "stopped";
+  }
+}
+
 function applyToolResults(turn: Turn, message: UserMessage) {
   const { content } = message.message;
-  if (typeof content === "string") return;
+  if (typeof content === "string") return INTERRUPTED.test(content) ? markStopped(turn) : undefined;
+  if (content.some((block) => block.type === "text" && INTERRUPTED.test(block.text))) markStopped(turn);
   const single = content.filter((block) => block.type === "tool_result").length === 1;
   for (const block of content) {
     if (block.type !== "tool_result") continue;
@@ -155,6 +172,12 @@ function applyToolResults(turn: Turn, message: UserMessage) {
     tool.output = resultText(block.content);
     if (!block.is_error && single) tool.patch = editPatch(message.tool_use_result);
   }
+}
+
+export function readMidTurn(turn: Turn, text: string) {
+  if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
+  turn.streaming = "";
+  turn.items.push({ kind: "prompt", text });
 }
 
 const compacted = ({ compact_metadata: made }: CompactBoundary): Compacted => ({
@@ -210,6 +233,11 @@ export function turnsFromHistory(
     const next = history[index + 1];
     if (isSynthetic(entry) && next && promptOf(next) === RESUME_PROMPT) continue;
     const prompt = resumes ? null : promptOf(entry);
+    const last = turns.at(-1);
+    if (prompt !== null && last && (entry as HistoryMessage).midTurn) {
+      readMidTurn(last, prompt);
+      continue;
+    }
     if (prompt !== null) turns.push(newTurn(prompt));
     const turn = turns.at(-1);
     if (!turn) continue;
@@ -230,12 +258,12 @@ export function turnsFromHistory(
   return turns;
 }
 
-export function finishTurn(turn: Turn, status: TurnStatus, detail?: string) {
+export function finishTurn(turn: Turn, status: Exclude<TurnStatus, "running">, detail?: string) {
   if (turn.status !== "running") return;
   if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
   turn.streaming = "";
   for (const item of turn.items) {
-    if (item.kind === "tool" && item.status === "running") item.status = status === "done" ? "done" : "failed";
+    if (item.kind === "tool" && item.status === "running") item.status = status;
     if (item.kind === "thinking" && item.live) endThinking(item);
   }
   turn.status = status;

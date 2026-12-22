@@ -2,7 +2,7 @@ import { createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
-import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
+import { applyMessage, finishTurn, newTurn, readMidTurn, type Turn, type TurnStatus } from "./messages";
 import type { PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
 import { nextUsage, type SessionUsage } from "./usage";
@@ -16,6 +16,8 @@ export interface SessionRun {
   mode: PermissionMode | null;
   model: string | null;
   stopping: boolean;
+  /** Why it is being stopped, when it wasn't the Stop button. */
+  stopNote?: string;
   permissions: PermissionRequest[];
   answering: boolean;
   usage: SessionUsage | null;
@@ -89,7 +91,7 @@ export function createRuns() {
     }
   };
 
-  const finish = (run: SessionRun, status: TurnStatus, detail?: string) => {
+  const finish = (run: SessionRun, status: Exclude<TurnStatus, "running">, detail?: string) => {
     if (status !== "failed") run.failure = null;
     run.wait = null;
     run.stopping = false;
@@ -142,6 +144,15 @@ export function createRuns() {
           if (last) applyMessage(last, message, run.workingIn);
         }
       });
+    } else if (event.type === "session.messagesRead") {
+      const { sessionId, text, ownTurn } = event.payload;
+      change(sessionId, (run) => {
+        const last = run.turns.at(-1);
+        if (last && !ownTurn) return readMidTurn(last, text);
+        if (last) finishTurn(last, "done");
+        settle(run);
+        run.turns.push(newTurn(text));
+      });
     } else if (event.type === "permission.requested") {
       change(event.payload.sessionId, (run) => run.permissions.push(event.payload));
     } else if (event.type === "permission.settled") {
@@ -159,7 +170,7 @@ export function createRuns() {
           run.stopping = false;
           return;
         }
-        if (reason === "stopped") finish(run, "stopped", "Stopped");
+        if (reason === "stopped") finish(run, "stopped", run.stopNote ?? "Stopped");
         else finish(run, reason === "failed" ? "failed" : "done", error);
         if (reason === "failed" && !run.failure) run.notice = failure(error ?? "Claude Code stopped with an error.");
       });
@@ -211,7 +222,8 @@ export function createRuns() {
       change(id, (run) => run.setup && edit(run.setup));
     },
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
-    setStopping: (id: string, stopping: boolean) => change(id, (run) => (run.stopping = stopping)),
+    setStopping: (id: string, stopping: boolean, note?: string) =>
+      change(id, (run) => Object.assign(run, { stopping, stopNote: note })),
     setAnswering: (id: string, answering: boolean) => change(id, (run) => (run.answering = answering)),
     forget(id: string) {
       if (isRunning(id)) return;

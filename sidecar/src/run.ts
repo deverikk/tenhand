@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { MessagesRead, WaitingMessage } from "./protocol.ts";
 
 // A finished background task starts a turn of its own a moment later, unless nobody asked for the news.
 const NEWS_GRACE_MS = 2_000;
 // How long Claude Code itself waits for background tasks after the last turn of a one-shot run.
 const BACKGROUND_LIMIT_MS = 10 * 60_000;
+// Older versions of Claude Code don't say that a message has arrived.
+const ARRIVAL_LIMIT_MS = 1_000;
 
 export interface Ending {
   reason: "completed" | "stopped" | "failed";
@@ -12,7 +17,30 @@ export interface Ending {
 
 export interface RunningQuery extends AsyncIterable<SDKMessage> {
   interrupt(): Promise<unknown>;
+  /** Missing from the SDK's types. False when Claude has already read the message. */
+  cancelAsyncMessage?(uuid: string): Promise<boolean>;
 }
+
+type Read = Omit<MessagesRead, "sessionId">;
+
+/** A message given to Claude Code that Claude hasn't read yet. */
+interface Handed extends WaitingMessage {
+  uuid: string;
+  arrived: Promise<void>;
+  arrive(): void;
+}
+
+// Missing from the SDK's types.
+interface CommandLifecycle {
+  type: "command_lifecycle";
+  command_uuid: string;
+  state: "queued" | "started" | "completed" | "cancelled";
+}
+
+const asLifecycle = (message: SDKMessage) => {
+  const event = message as unknown as CommandLifecycle;
+  return event.type === "command_lifecycle" ? event : null;
+};
 
 /** The messages a run reads from while it is open. */
 export class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -24,14 +52,22 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
     return this.#closed;
   }
 
-  send(text: string) {
+  send(text: string, uuid?: SDKUserMessage["uuid"]) {
     if (this.#closed) throw new Error("the run doesn't take messages anymore");
     this.#waiting.push({
       type: "user",
       message: { role: "user", content: [{ type: "text", text }] },
       parent_tool_use_id: null,
+      ...(uuid && { uuid }),
     });
     this.#wake();
+  }
+
+  /** Takes back a message that hasn't left yet. */
+  withdraw(uuid: string): boolean {
+    const index = this.#waiting.findIndex((message) => message.uuid === uuid);
+    if (index >= 0) this.#waiting.splice(index, 1);
+    return index >= 0;
   }
 
   close() {
@@ -57,6 +93,7 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
 export class Run {
   readonly inbox = new Inbox();
   readonly #abort: AbortController;
+  readonly #onRead: (read: Read) => void;
   #query?: RunningQuery;
   #stopping = false;
   #idle = false;
@@ -65,15 +102,29 @@ export class Run {
   #tasks = 0;
   #failure: string | null = null;
   #timer?: NodeJS.Timeout;
+  #wanted: WaitingMessage[] = [];
+  #handed: Handed[] = [];
+  #read = new Set<string>();
+  #syncing = false;
+  #begun = false;
+  #turnOver = false;
+  #opening: Handed[] = [];
 
-  constructor(abort: AbortController) {
+  constructor(abort: AbortController, onRead: (read: Read) => void = () => {}) {
     this.#abort = abort;
+    this.#onRead = onRead;
   }
 
   async follow(query: RunningQuery, onMessage: (message: SDKMessage) => void): Promise<Ending> {
     this.#query = query;
     try {
       for await (const message of query) {
+        const lifecycle = asLifecycle(message);
+        if (lifecycle) {
+          this.#trackMessage(lifecycle);
+          continue;
+        }
+        this.#open();
         onMessage(message);
         this.#track(message);
       }
@@ -81,15 +132,120 @@ export class Run {
     } catch (error) {
       return this.#ending(error);
     } finally {
+      this.#open();
       clearTimeout(this.#timer);
       this.inbox.close();
     }
   }
 
-  stop() {
+  /**
+   * Makes `messages` what Claude reads after its current step, in this order. They are kept back
+   * until Claude has begun, or it would read them together with the message that started the run.
+   */
+  queue(messages: WaitingMessage[]) {
+    this.#wanted = messages;
+    if (this.#begun && !this.#syncing) void this.#sync();
+  }
+
+  #begin() {
+    if (this.#begun) return;
+    this.#begun = true;
+    void this.#sync();
+  }
+
+  /** `turnDown` answers what Claude is asking, which would otherwise hold the interrupt up. */
+  stop(turnDown = () => {}) {
     this.#stopping = true;
-    if (this.#query) this.#interrupt(this.#query);
-    else this.#abort.abort();
+    const query = this.#query;
+    const interrupt = () => {
+      turnDown();
+      if (query) this.#interrupt(query);
+      else this.#abort.abort();
+    };
+    // Claude reads what waits after an answer or an interrupt, so none may be left with it by then.
+    if (query && this.#handed.length) void this.#takeBack(this.#handed).then(interrupt);
+    else interrupt();
+  }
+
+  async #sync() {
+    this.#syncing = true;
+    try {
+      while (!this.#stopping && !this.inbox.closed) {
+        const wanted = this.#wanted.filter(({ id }) => !this.#read.has(id));
+        const kept = sharedStart(this.#handed, wanted);
+        if (kept === this.#handed.length) {
+          for (const message of wanted.slice(kept)) this.#hand(message);
+          return;
+        }
+        if (!(await this.#takeBack(this.#handed.slice(kept)))) return;
+      }
+    } finally {
+      this.#syncing = false;
+      this.#rest();
+    }
+  }
+
+  #hand({ id, text }: WaitingMessage) {
+    const uuid = randomUUID();
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    this.#handed.push({ id, text, uuid, arrived, arrive });
+    this.inbox.send(text, uuid);
+  }
+
+  /** Afterwards none of the messages waits with Claude Code: they are back here, or read. */
+  async #takeBack(messages: Handed[]): Promise<boolean> {
+    try {
+      await Promise.all(
+        messages.map(async (message) => {
+          const back = this.inbox.withdraw(message.uuid) || (await this.#cancel(message));
+          if (back) this.#drop(message);
+          else this.#started(message);
+        }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async #cancel({ uuid, arrived }: Handed) {
+    // A cancel that overtakes its message finds nothing to cancel.
+    await Promise.race([arrived, delay(ARRIVAL_LIMIT_MS, undefined, { ref: false })]);
+    return (await this.#query?.cancelAsyncMessage?.(uuid)) ?? false;
+  }
+
+  #drop(message: Handed) {
+    this.#handed = this.#handed.filter((other) => other !== message);
+  }
+
+  #started(message: Handed) {
+    if (!this.#handed.includes(message)) return;
+    this.#drop(message);
+    this.#read.add(message.id);
+    if (this.#turnOver) this.#opening.push(message);
+    else this.#onRead({ messageIds: [message.id], text: message.text, ownTurn: false });
+  }
+
+  /** Messages that wait when a turn ends open the next one together, as one prompt. */
+  #open() {
+    if (!this.#opening.length) return;
+    const messages = this.#opening;
+    this.#opening = [];
+    this.#turnOver = false;
+    this.#onRead({
+      messageIds: messages.map(({ id }) => id),
+      text: messages.map(({ text }) => text).join("\n"),
+      ownTurn: true,
+    });
+  }
+
+  #trackMessage({ command_uuid: uuid, state }: CommandLifecycle) {
+    const message = this.#handed.find((handed) => handed.uuid === uuid);
+    if (!message) return;
+    message.arrive();
+    if (state === "cancelled") this.#drop(message);
+    else if (state !== "queued") this.#started(message);
   }
 
   #interrupt(query: RunningQuery) {
@@ -107,12 +263,17 @@ export class Run {
   }
 
   #track(message: SDKMessage) {
+    if (message.type === "stream_event" || message.type === "assistant" || message.type === "result") this.#begin();
     if (message.type === "result") {
       this.#answered = true;
       this.#failure = failureText(message);
+      const { user_message_uuids: read = [] } = message as { user_message_uuids?: string[] };
+      for (const handed of this.#handed.filter(({ uuid }) => read.includes(uuid))) this.#started(handed);
+      this.#turnOver = true;
       // Older versions of Claude Code don't say when they're idle.
       if (!this.#reportsState) this.#nowIdle();
     } else if (message.type === "system" && message.subtype === "init") {
+      this.#turnOver = false;
       // An interrupt sent before Claude Code has read the message has no effect.
       if (this.#stopping && !this.inbox.closed && this.#query) this.#interrupt(this.#query);
     } else if (message.type === "system" && message.subtype === "background_tasks_changed") {
@@ -129,18 +290,37 @@ export class Run {
   #nowIdle() {
     if (!this.#answered && !this.#stopping) return;
     this.#idle = true;
+    this.#rest();
+  }
+
+  /** Closes the run once Claude is idle and nothing is left for it to read. */
+  #rest() {
+    if (!this.#idle || (this.#busyWithMessages() && !this.#stopping)) return;
     if (this.#stopping || !this.#tasks) this.inbox.close();
     else this.#closeIn(BACKGROUND_LIMIT_MS);
+  }
+
+  #busyWithMessages() {
+    return this.#syncing || this.#handed.length > 0;
   }
 
   #closeIn(ms: number) {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
+      if (this.#busyWithMessages()) return;
       // Closing alone would leave the tasks running until Claude Code's own limit; an interrupt ends them.
       if (this.#tasks && this.#query) this.#interrupt(this.#query);
       else this.inbox.close();
     }, ms);
   }
+}
+
+function sharedStart(handed: readonly WaitingMessage[], wanted: readonly WaitingMessage[]): number {
+  let count = 0;
+  while (count < handed.length && handed[count].id === wanted[count]?.id && handed[count].text === wanted[count].text) {
+    count++;
+  }
+  return count;
 }
 
 function failureText(result: SDKResultMessage): string | null {

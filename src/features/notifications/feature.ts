@@ -1,4 +1,4 @@
-import { sessionFailure, sessionPaused } from "../session";
+import { sessionFailure, sessionPaused, sessionStatus } from "../session";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
@@ -304,7 +304,8 @@ export const notificationsFeature: Feature = {
             inApp.ended(sessionId);
             inbox.ended(sessionId);
             if (!run) break;
-            if (reason === "completed") report(finished(sessionId, run));
+            // Not done yet when it goes on with a message that was waiting.
+            if (reason === "completed" && !sessionStatus(sessionId)) report(finished(sessionId, run));
             else if (reason === "failed") report(failed(sessionId, error));
             break;
           }

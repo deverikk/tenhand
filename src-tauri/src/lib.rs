@@ -29,6 +29,7 @@ mod preview;
 mod projects;
 mod pull_conflicts;
 mod pull_open;
+mod queue;
 mod review;
 mod search;
 mod sessions;
@@ -168,6 +169,9 @@ pub fn run() {
             sidecar::pin_session,
             sidecar::delete_session,
             sidecar::stop_session,
+            queue::list_queues,
+            queue::save_queue,
+            queue::queue_messages,
             sidecar::set_permission_mode,
             sidecar::set_model,
             sidecar::set_effort,
