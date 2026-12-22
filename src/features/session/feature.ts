@@ -19,14 +19,16 @@ import { composerDraft } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
 import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
+import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
+import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { runs } from "./runs";
 import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { CommandEnd } from "./setup";
 import type { Changes, FileStatus, FileVersions } from "./review";
-import { draftCommitMessage, type Uncommitted } from "./commit";
+import { draftCommitMessage, type CommitOutcome, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
@@ -550,21 +552,27 @@ export const sessionFeature: Feature = {
     });
     ctx.registerCommand({
       id: "project.uncommittedFiles",
-      title: "List the files a commit would include",
+      title: "List the files a commit could include",
       category: "Project",
-      run: ({ path }: { path: string }) => invoke<Uncommitted>("uncommitted_files", { path }),
+      run: (args: { path: string; sessionId?: string }) => invoke<Uncommitted>("uncommitted_files", args),
     });
     ctx.registerCommand({
       id: "project.draftCommitMessage",
       title: "Ask Claude to draft a commit message",
       category: "Project",
-      run: ({ path }: { path: string }) => draftCommitMessage(ctx.events, path),
+      run: ({ path, files }: { path: string; files: string[] }) => draftCommitMessage(ctx.events, path, files),
     });
     ctx.registerCommand({
       id: "project.commit",
-      title: "Commit all changes",
+      title: "Commit the chosen files",
       category: "Project",
-      run: (args: { path: string; message: string }) => invoke<string>("commit_changes", args),
+      run: (args: { path: string; files: string[]; message: string }) => invoke<CommitOutcome>("commit_changes", args),
+    });
+    ctx.registerCommand({
+      id: "project.undoCommit",
+      title: "Undo the last commit and keep its changes",
+      category: "Project",
+      run: (args: { path: string; sha: string }) => invoke<void>("undo_commit", args),
     });
     ctx.registerCommand({
       id: "review.sendComments",
@@ -619,6 +627,17 @@ export const sessionFeature: Feature = {
         shownFiles.show(current.id(), file);
         showPane();
         workspace.open("file", workspace.isOpen("diff") ? { tabWith: "diff" } : undefined);
+      },
+    });
+    ctx.registerCommand({
+      id: "session.showOutput",
+      title: "Show a step's output beside the chat",
+      category: "Session",
+      run: (output: ShownOutput) => {
+        shownOutputs.show(current.id(), output);
+        showPane();
+        const beside = ["diff", "file"].find((pane) => workspace.isOpen(pane));
+        workspace.open("output", beside ? { tabWith: beside } : undefined);
       },
     });
     ctx.registerCommand({
@@ -795,6 +814,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
     ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
+    ctx.registerPane({ id: "output", title: "Output", icon: TerminalIcon, component: OutputPane, place: "right" });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
       if (activePage.get() === null) return sidebarShown.toggle();

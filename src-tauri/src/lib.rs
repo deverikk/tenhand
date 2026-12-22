@@ -1,3 +1,7 @@
+// First, so every other module can use its macros.
+#[macro_use]
+mod logging;
+
 mod artifacts;
 mod cards;
 mod checkpoints;
@@ -24,6 +28,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod pictures;
 mod ports;
 mod preview;
 mod projects;
@@ -117,6 +122,7 @@ pub fn run() {
             closing::keep_in_tray,
             closing::show_window,
             closing::quit,
+            logging::log_interface_error,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,
@@ -130,6 +136,7 @@ pub fn run() {
             file_links::resolve_files,
             file_links::view_file,
             file_links::read_picture,
+            pictures::save_picture,
             file_links::renamed_file,
             file_links::open_folder,
             review::changed_files,
@@ -153,6 +160,7 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            commit::undo_commit,
             merge::check_merge,
             merge::merge_worktree,
             merge::undo_merge,
@@ -235,6 +243,7 @@ pub fn run() {
             _ => {}
         })
         .setup(|app| {
+            logging::init(app.handle());
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
@@ -250,6 +259,7 @@ pub fn run() {
                 sidecar::kill(app);
                 terminal::kill_all(app);
                 stoppable::stop_all(app);
+                logging::flush();
             }
         });
 }

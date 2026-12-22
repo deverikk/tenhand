@@ -65,7 +65,7 @@ export function MergeDialog(props: {
 
   const action = (row: CheckRow) => {
     const found = check.latest;
-    if (row.ok || !found) return null;
+    if ((row.ok && !row.note) || !found) return null;
     if (row.kind === "committed" && found.uncommitted && props.onCommit) {
       const commit = props.onCommit;
       return (
@@ -107,7 +107,10 @@ export function MergeDialog(props: {
                 <For each={checkRows(found())}>
                   {(row) => (
                     <div class="merge-row" classList={{ bad: !row.ok }}>
-                      <Show when={row.ok} fallback={<span class="merge-bad" aria-hidden="true" />}>
+                      <Show
+                        when={row.ok && !row.note}
+                        fallback={<span class={row.note ? "merge-note" : "merge-bad"} aria-hidden="true" />}
+                      >
                         <svg class="merge-ok" viewBox="0 0 16 16" aria-hidden="true">
                           <path d="M3.5 8.5l3 3 6-7" />
                         </svg>
@@ -116,11 +119,11 @@ export function MergeDialog(props: {
                         <span data-tip={row.kind === "conflicts" && !row.ok ? found().conflicts.join("\n") : undefined}>
                           {row.label}
                         </span>
-                        <Show when={!row.ok && row.detail}>
+                        <Show when={(!row.ok || row.note) && row.detail}>
                           <small>{row.detail}</small>
                         </Show>
                       </span>
-                      <Show when={row.ok && row.detail}>
+                      <Show when={row.ok && !row.note && row.detail}>
                         <span class="merge-detail">{row.detail}</span>
                       </Show>
                       {action(row)}

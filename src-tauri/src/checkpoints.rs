@@ -2,6 +2,7 @@
 //! the project's working tree and ignore rules but has its own objects, index and refs, so taking
 //! one never touches the project's own git: no commits, no stashes, nothing on any branch.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -54,7 +55,7 @@ pub fn take(app: &AppHandle, session_id: &str, cwd: &str, prompt: &str) {
         None => Ok(()),
     });
     if let Err(error) = taken {
-        eprintln!("checkpoint for {session_id} skipped: {error}");
+        log_error!("[checkpoints] skipped one for {session_id}: {error}");
     }
 }
 
@@ -89,6 +90,17 @@ pub fn rewind_code(
     let saved = shadow.snapshot(&session_id, &label)?;
     shadow.restore(&checkpoint)?;
     Ok(saved)
+}
+
+/// The files that differ from when the session's first message went out, or None when that isn't known.
+pub fn changed_since_start(
+    app: &AppHandle,
+    session_id: &str,
+    path: &str,
+) -> Option<HashSet<String>> {
+    let store = store_root(app).ok()?;
+    let shadow = Shadow::open(&store, Path::new(path)).ok()??;
+    shadow.changed_since_start(session_id)
 }
 
 fn open_required(app: &AppHandle, path: &str) -> Result<Shadow, String> {
@@ -271,6 +283,15 @@ impl Shadow {
         Ok(parse_going_back(&status, &counts))
     }
 
+    fn changed_since_start(&self, session_id: &str) -> Option<HashSet<String>> {
+        let head = self.head(session_id)?;
+        let first = self
+            .run(&["rev-list", "--max-parents=0", "-n", "1", &head])
+            .ok()?;
+        let changed = self.going_back(&first).ok()?;
+        Some(changed.into_iter().map(|file| file.path).collect())
+    }
+
     fn restore(&self, checkpoint: &str) -> Result<(), String> {
         let commit = format!("{checkpoint}^{{commit}}");
         self.run(&["rev-parse", "--verify", "--quiet", &commit])
@@ -442,6 +463,9 @@ mod tests {
                 ("D".to_string(), "c.ts".to_string()),
             ]
         );
+        let changed = shadow.changed_since_start("s1").unwrap();
+        assert!(changed.contains("a.ts") && !changed.contains(".gitignore"));
+        assert!(shadow.changed_since_start("other").is_none());
         shadow.snapshot("s1", "Before rewinding").unwrap();
         shadow.restore(&first).unwrap();
         assert_eq!(std::fs::read_to_string(repo.join("a.ts")).unwrap(), "one\n");

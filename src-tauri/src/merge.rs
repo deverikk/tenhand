@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::review::root_of;
-use crate::worktree::{git, git_output, parse_worktrees};
+use crate::worktree::{changed_count, git, git_output, parse_worktrees};
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +25,7 @@ pub struct Merged {
     main_path: String,
     folder: String,
     folder_removed: bool,
+    left_behind: u32,
     before: String,
     after: String,
 }
@@ -51,13 +52,6 @@ fn same_folder(a: &str, b: &str) -> bool {
             .to_lowercase()
     };
     plain(a) == plain(b)
-}
-
-fn changed_count(dir: &Path) -> Result<u32, String> {
-    Ok(git(dir, &["status", "--porcelain"])?
-        .lines()
-        .filter(|line| !line.is_empty())
-        .count() as u32)
 }
 
 /// `git merge-tree -z --name-only` prints the tree id, then each conflicted file, all NUL-separated.
@@ -130,7 +124,7 @@ fn check(path: &Path) -> Result<MergeCheck, String> {
 fn blocker(check: &MergeCheck) -> Option<String> {
     let files = |n: u32| format!("{n} {}", if n == 1 { "file" } else { "files" });
     let one = |n: u32, single: &str, many: &str| if n == 1 { single } else { many }.to_string();
-    if check.uncommitted > 0 {
+    if check.commits == 0 && check.uncommitted > 0 {
         let n = check.uncommitted;
         Some(format!(
             "{} here {} committed yet.",
@@ -177,13 +171,15 @@ fn merge(path: &Path, config: &[&str]) -> Result<Merged, String> {
     }
     let after = git(&main, &["rev-parse", "HEAD"])?;
     let folder = root.to_string_lossy().replace('/', "\\");
-    let folder_removed = git(&main, &["worktree", "remove", &folder]).is_ok();
+    let left_behind = changed_count(&root)?;
+    let folder_removed = left_behind == 0 && git(&main, &["worktree", "remove", &folder]).is_ok();
     Ok(Merged {
         branch: check.branch,
         target: check.target,
         main_path: check.main_path,
         folder,
         folder_removed,
+        left_behind,
         before,
         after,
     })
@@ -289,6 +285,36 @@ mod tests {
         undo(&merged).unwrap();
         assert!(!main.join("b.ts").exists());
         assert!(tree.join("b.ts").exists());
+        std::fs::remove_dir_all(main.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn merges_past_files_left_behind_and_keeps_them() {
+        let (main, tree) = repo("behind");
+        std::fs::write(tree.join("b.ts"), "two\n").unwrap();
+        commit(&tree, "feat: b");
+        std::fs::write(tree.join("a.ts"), "edited\n").unwrap();
+        std::fs::create_dir_all(tree.join("notes")).unwrap();
+        std::fs::write(tree.join("notes/one.md"), "1\n").unwrap();
+        std::fs::write(tree.join("notes/two.md"), "2\n").unwrap();
+        git(&tree, &["config", "status.showUntrackedFiles", "no"]).unwrap();
+        assert_eq!(check(&tree).unwrap().uncommitted, 3);
+
+        let merged = merge(&tree, AUTHOR).unwrap();
+        assert_eq!((merged.left_behind, merged.folder_removed), (3, false));
+        assert!(main.join("b.ts").exists() && !main.join("notes").exists());
+        assert_eq!(
+            std::fs::read_to_string(main.join("a.ts")).unwrap().trim(),
+            "one"
+        );
+        assert_eq!(
+            std::fs::read_to_string(tree.join("a.ts")).unwrap(),
+            "edited\n"
+        );
+        assert!(tree.join("notes/two.md").exists());
+
+        undo(&merged).unwrap();
+        assert!(!main.join("b.ts").exists() && tree.join("notes/one.md").exists());
         std::fs::remove_dir_all(main.parent().unwrap()).unwrap();
     }
 

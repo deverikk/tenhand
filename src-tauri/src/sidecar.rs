@@ -252,7 +252,10 @@ fn supervise(app: &AppHandle) {
             Outcome::Incompatible(error) => (None, Some(error), false),
         };
         let restarting = retry && failures <= MAX_RESTARTS;
-        eprintln!("[sidecar] exited (code {code:?}, error {error:?}), restarting: {restarting}");
+        log_error!(
+            "[sidecar] exited (code {code:?}, error {}), restarting: {restarting}",
+            error.as_deref().unwrap_or("none")
+        );
         forward(app, &exited_event(code, error, restarting));
         if !restarting {
             return;
@@ -278,7 +281,7 @@ fn run(app: &AppHandle) -> Outcome {
         Err(error) => return Outcome::Failed(error.to_string()),
     };
 
-    println!("[sidecar] spawned pid {}", child.pid());
+    log_info!("[sidecar] spawned pid {}", child.pid());
     *app.state::<Sidecar>().child.lock().unwrap() = Some(child);
 
     let mut code = None;
@@ -287,7 +290,7 @@ fn run(app: &AppHandle) -> Outcome {
             CommandEvent::Stdout(line) => match serde_json::from_slice::<Event>(&line) {
                 Ok(event) => {
                     if let Err(error) = check_ready(&event) {
-                        eprintln!("[sidecar] {error}");
+                        log_error!("[sidecar] {error}");
                         if let Some(child) = app.state::<Sidecar>().child.lock().unwrap().take() {
                             let _ = child.kill();
                         }
@@ -307,15 +310,17 @@ fn run(app: &AppHandle) -> Outcome {
                         record(app, &event);
                     }
                 }
-                Err(error) => eprintln!(
-                    "[sidecar] unreadable event ({error}): {}",
-                    String::from_utf8_lossy(&line)
+                Err(error) => log_error!(
+                    "[sidecar] unreadable event of {} bytes ({:?} error at column {})",
+                    line.len(),
+                    error.classify(),
+                    error.column()
                 ),
             },
             CommandEvent::Stderr(line) => {
-                eprintln!("[sidecar:stderr] {}", String::from_utf8_lossy(&line))
+                crate::logging::sidecar_stderr(&String::from_utf8_lossy(&line));
             }
-            CommandEvent::Error(error) => eprintln!("[sidecar:error] {error}"),
+            CommandEvent::Error(error) => log_error!("[sidecar:error] {error}"),
             CommandEvent::Terminated(status) => {
                 code = status.code;
                 break;
@@ -331,7 +336,7 @@ fn check_ready(event: &Event) -> Result<(), String> {
     if event.kind != "sidecar.ready" {
         return Ok(());
     }
-    println!("[sidecar] ready {}", event.payload);
+    log_info!("[sidecar] ready, protocol {}", event.payload["protocol"]);
     match event.payload["protocol"].as_u64() {
         Some(PROTOCOL_VERSION) => Ok(()),
         found => Err(format!(
@@ -345,7 +350,7 @@ fn forward(app: &AppHandle, event: &Event) {
     tray::observe(app, &event.kind, &event.payload);
     notify::observe(app, &event.kind, &event.payload);
     if let Err(error) = app.emit(EVENT_CHANNEL, event) {
-        eprintln!("[sidecar] could not forward {}: {error}", event.kind);
+        log_error!("[sidecar] could not forward {}: {error}", event.kind);
     }
 }
 
@@ -746,7 +751,7 @@ fn remember(
 ) -> bool {
     let result = write(&database.lock());
     if let Err(error) = &result {
-        eprintln!("[sessions] could not save {session_id}: {error}");
+        log_error!("[sessions] could not save {session_id}: {error}");
     }
     result.is_ok()
 }
@@ -785,7 +790,7 @@ fn imported(app: &AppHandle, payload: &Value) {
             }
             index(app, stale);
         }
-        Err(error) => eprintln!("[sessions] could not import Claude Code's sessions: {error}"),
+        Err(error) => log_error!("[sessions] could not import Claude Code's sessions: {error}"),
     }
 }
 
@@ -827,7 +832,7 @@ fn index(app: &AppHandle, stale: Vec<search::Stale>) {
         .state::<Sidecar>()
         .send(&Command::SessionsIndex { sessions })
     {
-        eprintln!("[search] could not ask for transcripts: {error}");
+        log_error!("[search] could not ask for transcripts: {error}");
     }
 }
 
@@ -837,7 +842,7 @@ fn stored(app: &AppHandle, payload: &Value) {
     };
     let database = app.state::<Database>();
     if let Err(error) = search::store(&database.lock(), id, text, db::now()) {
-        eprintln!("[search] could not index {id}: {error}");
+        log_error!("[search] could not index {id}: {error}");
     }
 }
 
@@ -884,7 +889,7 @@ fn record(app: &AppHandle, event: &Event) {
     match applied {
         Ok(true) => sessions_changed(app),
         Ok(false) => {}
-        Err(error) => eprintln!("[sessions] could not record {}: {error}", event.kind),
+        Err(error) => log_error!("[sessions] could not record {}: {error}", event.kind),
     }
     if let sessions::Update::Ended { id, .. } = update {
         reindex(app, id);
@@ -970,7 +975,7 @@ pub fn interrupt_runs(app: &AppHandle, outcome: &str) {
     match marked {
         Ok(true) => sessions_changed(app),
         Ok(false) => {}
-        Err(error) => eprintln!("[sessions] could not mark interrupted runs {outcome}: {error}"),
+        Err(error) => log_error!("[sessions] could not mark interrupted runs {outcome}: {error}"),
     }
 }
 
