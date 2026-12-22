@@ -9,7 +9,7 @@ describe("columnFor", () => {
 
   it("puts anything waiting on you, failures included, in Needs you", () => {
     expect(columnFor({ kind: "permission", detail: "Claude wants to run a command" })).toBe("needs-you");
-    expect(columnFor({ kind: "setup-failed" })).toBe("needs-you");
+    expect(columnFor({ kind: "setup-failed", how: "failed" })).toBe("needs-you");
     expect(columnFor({ kind: "failed", detail: "exited with code 1" })).toBe("needs-you");
     expect(columnFor({ kind: "stopped" })).toBe("needs-you");
   });
@@ -25,7 +25,10 @@ describe("phaseLine", () => {
     expect(phaseLine({ kind: "starting" })).toBe("Creating worktree");
     expect(phaseLine({ kind: "failed", detail: "exited with code 1" })).toBe("Run stopped · exited with code 1");
     expect(phaseLine({ kind: "failed", detail: "" })).toBe("Run stopped");
-    expect(isFailure({ kind: "setup-failed" })).toBe(true);
+    expect(isFailure({ kind: "setup-failed", how: "failed" })).toBe(true);
+    expect(phaseLine({ kind: "setup-failed", how: "timedOut" })).toBe("Couldn't start · setup ran too long");
+    expect(phaseLine({ kind: "setup-failed", how: "stopped" })).toBe("Couldn't start · you stopped setup");
+    expect(isFailure({ kind: "setup-failed", how: "stopped" })).toBe(false);
     expect(isFailure({ kind: "permission", detail: "x" })).toBe(false);
   });
 });

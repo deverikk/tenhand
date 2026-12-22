@@ -35,6 +35,7 @@ mod search;
 mod sessions;
 mod setup;
 mod sidecar;
+mod stoppable;
 mod taskbar;
 mod terminal;
 mod tray;
@@ -59,6 +60,7 @@ pub fn run() {
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
+        .manage(stoppable::Commands::default())
         .manage(github_auth::DeviceFlow::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
@@ -198,6 +200,7 @@ pub fn run() {
             gate::read_checks,
             gate::edit_checks,
             gate::run_check,
+            stoppable::stop_command,
             cards::save_card_checks,
             cards::card_for_session,
             cards::save_card_pull,
@@ -246,6 +249,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 sidecar::kill(app);
                 terminal::kill_all(app);
+                stoppable::stop_all(app);
             }
         });
 }

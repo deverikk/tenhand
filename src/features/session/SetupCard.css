@@ -79,8 +79,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  color: var(--text-2);
-  font-size: 10.5px;
 }
 
 .setup-button {
@@ -101,7 +99,17 @@
   color: var(--text-2);
 }
 
-.setup-button:hover {
+.setup-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.setup-button.outline {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.setup-button:not(.primary):hover {
   background-image: linear-gradient(var(--hover), var(--hover));
   color: var(--text);
 }
@@ -111,8 +119,23 @@
   padding: 9px 12px;
 }
 
-.setup-card.failed .setup-head {
-  color: var(--danger);
+.setup-stopped {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: var(--text-2);
+}
+
+.setup-quiet {
+  padding-left: 22px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.setup-card + .setup-note {
+  margin: calc(var(--space-2) - var(--space-6)) 0 var(--space-6);
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 .setup-card.failed p {

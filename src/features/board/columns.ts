@@ -89,6 +89,12 @@ export function columnFor(phase: SessionPhase | null): ColumnId | null {
   return phase.kind === "done" ? "review" : "needs-you";
 }
 
+const SETUP_ENDED = {
+  failed: "the setup script failed",
+  timedOut: "setup ran too long",
+  stopped: "you stopped setup",
+};
+
 export function phaseLine(phase: SessionPhase): string {
   switch (phase.kind) {
     case "starting":
@@ -103,7 +109,7 @@ export function phaseLine(phase: SessionPhase): string {
       return steps ? `Plan ready · ${stepCount(steps)}` : "Plan ready";
     }
     case "setup-failed":
-      return "Setup script failed";
+      return `Couldn't start · ${SETUP_ENDED[phase.how]}`;
     case "done":
       return "Finished";
     case "failed":
@@ -113,7 +119,8 @@ export function phaseLine(phase: SessionPhase): string {
   }
 }
 
-export const isFailure = (phase: SessionPhase) => phase.kind === "failed" || phase.kind === "setup-failed";
+export const isFailure = (phase: SessionPhase) =>
+  phase.kind === "failed" || (phase.kind === "setup-failed" && phase.how !== "stopped");
 
 export function runTime(card: { runMs: number; runningSince: number | null }, now: number): number {
   return card.runMs + (card.runningSince === null ? 0 : Math.max(0, now - card.runningSince));

@@ -24,6 +24,7 @@ import { runs } from "./runs";
 import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
+import type { CommandEnd } from "./setup";
 import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
@@ -367,8 +368,20 @@ export const sessionFeature: Feature = {
       id: "project.runSetup",
       title: "Run a project's setup script in a worktree",
       category: "Project",
-      run: (args: { repo: string; worktree: string; port: number | null; onOutput: Channel<string> }) =>
-        invoke<number>("run_setup", args),
+      run: (args: {
+        id: string;
+        repo: string;
+        worktree: string;
+        port: number | null;
+        minutes: number;
+        onOutput: Channel<string>;
+      }) => invoke<CommandEnd>("run_setup", args),
+    });
+    ctx.registerCommand({
+      id: "project.stopSetup",
+      title: "Stop a worktree's setup script",
+      category: "Project",
+      run: ({ id }: { id: string }) => invoke("stop_command", { id }),
     });
     ctx.registerCommand({
       id: "session.saveWorktree",
