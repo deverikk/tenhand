@@ -204,6 +204,10 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM queued_messages WHERE session_id = old.id;
     END;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN start_failure TEXT;
+    ALTER TABLE cards ADD COLUMN self_started_at INTEGER;
+",
 ];
 
 const BACKUPS: &str = "backups";

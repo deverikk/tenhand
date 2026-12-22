@@ -9,7 +9,15 @@ export { ProjectTile } from "./ProjectSwitcher";
 export { SessionMenu, type MenuAction } from "./SessionMenu";
 export type { StartInWorktree } from "./startInWorktree";
 export { branchFromMessage, type Branches, type Worktree } from "./worktrees";
-export { hasMatch, markedParts, sessionPlace, sessionTitle, type SearchHit, type SessionSummary } from "./history";
+export {
+  hasMatch,
+  markedParts,
+  sessionPlace,
+  sessionTitle,
+  timeAgo,
+  type SearchHit,
+  type SessionSummary,
+} from "./history";
 
 export type { SessionPhase } from "./phase";
 export const sessionIds = () => runs.ids();

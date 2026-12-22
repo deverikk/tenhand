@@ -5,6 +5,7 @@ import { board, type Card } from "./cards";
 export async function openCard(card: Card) {
   if (!card.sessionId) return;
   board.setOpened(card.id);
+  void board.seen(card).catch(() => {});
   await executeCommand("session.show", { sessionId: card.sessionId });
   workspace.open("diff");
   workspace.open("terminal", { below: "diff" });
