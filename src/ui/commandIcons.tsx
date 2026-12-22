@@ -5,6 +5,7 @@ const icon = (d: string) => () => (
 );
 
 export const PlusIcon = icon("M8 3v10M3 8h10");
+export const SlidersIcon = icon("M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6M10 3v3M6 10v3");
 export const StopIcon = icon("M4.5 4.5h7v7h-7z");
 export const RestartIcon = icon("M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5");
 export const FolderIcon = icon("M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z");

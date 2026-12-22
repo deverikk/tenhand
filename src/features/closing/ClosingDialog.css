@@ -1,0 +1,75 @@
+.confirm.closing {
+  width: min(460px, 100%);
+}
+
+.closing-list {
+  display: grid;
+  gap: 5px;
+  min-height: 0;
+  margin: 8px 20px 4px;
+  padding: 9px 12px;
+  overflow: auto;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+  font-size: 12.5px;
+  list-style: none;
+}
+
+.closing-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.closing-waiting {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--focus);
+}
+
+.closing-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closing-place {
+  flex: none;
+  color: var(--text-2);
+}
+
+.closing-always {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin: 12px 20px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.closing-always input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.confirm-foot .closing-quit {
+  margin-right: auto;
+  padding: 0 9px;
+  background: none;
+  color: var(--danger);
+}
+
+.confirm-foot .closing-quit:hover {
+  background: var(--hover);
+}

@@ -1,6 +1,7 @@
 mod artifacts;
 mod cards;
 mod checkpoints;
+mod closing;
 mod comments;
 mod commit;
 mod db;
@@ -40,12 +41,17 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second copy ends before it touches the database.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            notify::show_window(app)
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(artifacts::SCHEME, artifacts::protocol)
         .manage(sidecar::Sidecar::default())
         .manage(tray::Tray::default())
+        .manage(closing::Closing::default())
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
@@ -97,6 +103,10 @@ pub fn run() {
             merge_editor::abort_merge,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
+            closing::closing_received,
+            closing::keep_in_tray,
+            closing::show_window,
+            closing::quit,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,
@@ -193,10 +203,13 @@ pub fn run() {
             terminal::resize_terminal,
             terminal::kill_terminal
         ])
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Focused(true) = event {
-                sidecar::import_sessions(window.app_handle());
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Focused(true) => sidecar::import_sessions(window.app_handle()),
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                closing::request(window.app_handle(), "window");
             }
+            _ => {}
         })
         .setup(|app| {
             db::init(app.handle())?;
