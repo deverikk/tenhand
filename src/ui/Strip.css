@@ -1,0 +1,111 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-2);
+  padding: 9px 9px 9px 12px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 12.5px;
+  animation: arrive var(--dur-settle) var(--ease-settle);
+}
+
+:root[data-motion="reduce"] .strip {
+  animation: none;
+}
+
+.strip.tall {
+  align-items: flex-start;
+  padding-block: 12px;
+}
+
+.strip.tall .strip-mark {
+  margin-top: 5px;
+}
+
+.strip-icon {
+  display: grid;
+  flex: none;
+  color: var(--text-2);
+}
+
+.strip svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.strip-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 1.5px;
+  corner-shape: round;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.strip-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.strip-text b,
+.strip-text > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.strip-text b {
+  font-weight: 600;
+}
+
+.strip-text > span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.strip-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.strip-button:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.strip-button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.strip-button.quiet {
+  padding: 0 7px;
+  background-color: transparent;
+  color: var(--text-2);
+}

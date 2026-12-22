@@ -1,5 +1,5 @@
 import { runningSubagents, sessionPhase } from "./phase";
-import { runs } from "./runs";
+import { isPaused, runs } from "./runs";
 
 export { sessionFeature } from "./feature";
 export { currentProject } from "./folderState";
@@ -14,6 +14,8 @@ export type { SessionPhase } from "./phase";
 export const sessionIds = () => runs.ids();
 export const sessionPhaseOf = (id: string) => sessionPhase(runs.get(id));
 export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));
+export const sessionPaused = (id: string) => isPaused(runs.get(id));
+export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;
 export const sessionCost = (id: string) => runs.get(id)?.usage?.costUSD ?? null;
 export { formatCost } from "./usage";
 export { Markdown } from "./Markdown";

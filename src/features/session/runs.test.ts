@@ -2,7 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { current } from "./current";
 import type { ChannelEvent } from "./feature";
-import { createRuns } from "./runs";
+import { createRuns, isPaused } from "./runs";
 
 // Test events carry only the fields the store reads.
 const event = (type: string, payload: object) => ({ type, payload }) as ChannelEvent;
@@ -126,5 +126,69 @@ describe("session runs", () => {
     runs.handle(event("session.ended", { sessionId: "a", reason: "done" }));
     runs.forget("a");
     expect(runs.get("a")).toBeUndefined();
+  });
+
+  const apiError = (error: string) =>
+    message("a", {
+      type: "assistant",
+      is_api_error_message: true,
+      error,
+      message: { content: [{ type: "text", text: "API Error" }] },
+    });
+  const ended = event("session.ended", { sessionId: "a", reason: "failed", error: "API Error" });
+  const refusal = (resetsAt: number) =>
+    message("a", {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt },
+    });
+
+  it("shows a retry until Claude answers", () => {
+    const runs = setup();
+    runs.begin("a", "Go", null);
+    const retry = { type: "system", subtype: "api_retry", attempt: 1, max_retries: 10, retry_delay_ms: 5000 };
+    runs.handle(message("a", { ...retry, error_status: 529, error: "overloaded" }));
+    expect(runs.get("a")!.wait?.kind).toBe("retry");
+    runs.handle(textDelta("a", "Hi"));
+    expect(runs.get("a")!.wait).toBeNull();
+  });
+
+  it("offers to carry on after an API failure, in the same turn", () => {
+    const runs = setup();
+    runs.begin("a", "Go", null);
+    runs.handle(textDelta("a", "Half"));
+    runs.handle(apiError("server_error"));
+    runs.handle(ended);
+    expect(runs.running("a")).toBe(false);
+    expect(runs.get("a")).toMatchObject({ notice: null, failure: { title: "Claude didn't answer" } });
+
+    runs.resume("a");
+    expect(runs.running("a")).toBe(true);
+    expect(runs.get("a")).toMatchObject({ failure: null, wait: null });
+    expect(runs.get("a")!.turns).toHaveLength(1);
+  });
+
+  it("pauses at a plan limit instead of failing, even when the sidecar restarts", () => {
+    const runs = setup();
+    runs.begin("a", "Go", null);
+    runs.handle(refusal(Date.now() / 1000 + 600));
+    runs.handle(apiError("rate_limit"));
+    runs.handle(ended);
+    runs.handle(event("sidecar.exited", {}));
+    expect(isPaused(runs.get("a"))).toBe(true);
+    expect(runs.running("a")).toBe(true);
+
+    runs.stopWaiting("a");
+    expect(isPaused(runs.get("a"))).toBe(false);
+    expect(runs.get("a")!.turns[0].status).toBe("stopped");
+  });
+
+  it("fails when the limit doesn't lie ahead", () => {
+    const runs = setup();
+    runs.begin("a", "Go", null);
+    runs.handle(refusal(Date.now() / 1000 - 5));
+    runs.handle(apiError("rate_limit"));
+    runs.handle(ended);
+    expect(isPaused(runs.get("a"))).toBe(false);
+    expect(runs.get("a")!.turns[0].status).toBe("failed");
   });
 });

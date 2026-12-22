@@ -2,7 +2,6 @@ import { createInterface } from "node:readline";
 import {
   createSdkMcpServer,
   deleteSession,
-  getSessionMessages,
   listSessions,
   query,
   renameSession,
@@ -20,6 +19,7 @@ import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
+import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
 import { transcriptText } from "./transcript.ts";
 import {
@@ -169,7 +169,7 @@ function handle(command: Command) {
     }
     case "session.history": {
       const { sessionId, cwd } = command;
-      return void getSessionMessages(sessionId, { dir: cwd }).then(
+      return void sessionHistory(sessionId, cwd).then(
         (messages) => emit("session.history", { sessionId, messages }),
         (error) => emit("error", { message: errorMessage(error), command }),
       );
@@ -267,7 +267,7 @@ let indexing = Promise.resolve();
 async function indexSessions(command: Extract<Command, { type: "sessions.index" }>) {
   for (const { sessionId, cwd } of command.sessions) {
     try {
-      const messages = await getSessionMessages(sessionId, { dir: cwd });
+      const messages = await sessionHistory(sessionId, cwd);
       emit("session.text", { sessionId, text: transcriptText(messages) });
     } catch (error) {
       emit("error", { message: errorMessage(error), command });

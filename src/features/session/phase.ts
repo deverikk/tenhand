@@ -1,13 +1,14 @@
 import { permissionTitle } from "./permissions";
 import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
+import { waitNote } from "./waits";
 
 const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
 
 /** Where a session's latest turn stands, for views that summarise it, such as board cards. */
 export type SessionPhase =
   | { kind: "starting" }
-  | { kind: "running" }
+  | { kind: "running"; note?: string }
   | { kind: "permission"; detail: string }
   | { kind: "question"; detail: string }
   | { kind: "plan"; requestId: string; input: Record<string, unknown>; plan: string }
@@ -34,7 +35,9 @@ export function sessionPhase(run: SessionRun | undefined): SessionPhase | null {
   if (run.permissions.length) return { kind: "permission", detail: permissionTitle(run.permissions[0], run.workingIn) };
   if (run.setup?.status === "failed") return { kind: "setup-failed" };
   if (last.status === "running")
-    return run.setup?.status === "running" || !run.workingIn ? { kind: "starting" } : { kind: "running" };
-  if (last.status === "failed") return { kind: "failed", detail: last.detail };
+    return run.setup?.status === "running" || !run.workingIn
+      ? { kind: "starting" }
+      : { kind: "running", note: waitNote(run.wait) ?? undefined };
+  if (last.status === "failed") return { kind: "failed", detail: run.failure?.title ?? last.detail };
   return { kind: last.status };
 }

@@ -3,6 +3,7 @@ import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
 import { failureText } from "./setup";
 import { toolLabel } from "./tools";
+import { waitNote } from "./waits";
 
 export type Board = "needs" | "running" | "stopped" | "review";
 
@@ -38,6 +39,7 @@ export function activity(run: SessionRun): { verb: string; detail: string } {
   if (run.setup?.status === "running") return { verb: "Getting the worktree ready", detail: "" };
   const turn = run.turns.at(-1);
   if (!turn) return { verb: "Starting", detail: "" };
+  if (run.wait) return { verb: waitNote(run.wait)!, detail: "" };
   if (turn.streaming) return { verb: "Writing a reply", detail: "" };
   const item = turn.items.at(-1);
   if (item?.kind === "tool" && item.status === "running") {

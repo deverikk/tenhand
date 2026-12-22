@@ -6,6 +6,8 @@ interface ComposerProps {
   value: string;
   busy: boolean;
   stopping: boolean;
+  /** Busy, but waiting for something: nothing moves. */
+  paused?: boolean;
   // Writing still works while a plan limit holds Send back.
   held?: boolean;
   onInput(value: string): void;
@@ -45,7 +47,7 @@ export function Composer(props: ComposerProps) {
           {props.dropHint}
         </div>
       </Show>
-      <Show when={props.busy}>
+      <Show when={props.busy && !props.paused}>
         <span class="composer-progress" aria-hidden="true">
           <span />
         </span>

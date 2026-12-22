@@ -93,6 +93,8 @@ async function transcriptPaths(): Promise<Map<string, string>> {
   return paths;
 }
 
+export const transcriptPath = async (sessionId: string) => (await transcriptPaths()).get(sessionId);
+
 async function readHead(path: string): Promise<string> {
   const file = await open(path, "r");
   try {

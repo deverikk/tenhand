@@ -1,7 +1,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, events, executeCommand, type Command } from "../../core";
-import { LimitBanner, plan } from "../usage";
+import { LimitBanner, LimitWarning, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
@@ -10,8 +10,8 @@ import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
-import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
-import { current, type ContinueFrom, type OnBranch, type SessionStart } from "./current";
+import { branchFromMessage, continuationPrompt, samePlacePrompt, type Branches, type Worktree } from "./worktrees";
+import { current, type ContinueFrom, type OnBranch, type SamePlace, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
   defaultEffort,
@@ -52,7 +52,9 @@ import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, typ
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
-import { runs } from "./runs";
+import { resumeSession } from "./resume";
+import { isPaused, runs } from "./runs";
+import { WaitStrips } from "./WaitStrips";
 import type {
   ModelOption,
   PermissionMode,
@@ -101,6 +103,7 @@ function SessionView() {
           start={session.start}
           continueFrom={session.continueFrom}
           onBranch={session.onBranch}
+          samePlace={session.samePlace}
         />
       )}
     </Show>
@@ -113,6 +116,7 @@ function SessionPane(props: {
   start?: SessionStart;
   continueFrom?: ContinueFrom;
   onBranch?: OnBranch;
+  samePlace?: SamePlace;
 }) {
   const { sessionId, saved } = props;
   let dock: HTMLDivElement | undefined;
@@ -180,7 +184,7 @@ function SessionPane(props: {
   const [chosenBase, setChosenBase] = createSignal<string | null>(null);
   const branchName = () => typedBranch() ?? branchFromMessage(draft());
   const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
-  const inWorktree = () => !locked() && !!branches() && where() === "worktree";
+  const inWorktree = () => !locked() && !props.samePlace && !!branches() && where() === "worktree";
   const [madeWorktree, setMadeWorktree] = createSignal<WorktreePlace | null>(null);
   const worktree = (): WorktreePlace | null => {
     const saved = opened();
@@ -274,6 +278,11 @@ function SessionPane(props: {
       folders.select(props.continueFrom.project);
       setWhere("worktree");
       setChosenBase(props.continueFrom.branch);
+      input?.focus();
+    }
+    if (props.samePlace) {
+      if (props.samePlace.folder) folders.select(props.samePlace.folder);
+      setMadeWorktree(props.samePlace.worktree);
       input?.focus();
     }
     if (props.onBranch) {
@@ -454,7 +463,10 @@ function SessionPane(props: {
     const sent =
       from && !resume
         ? continuationPrompt(prompt, from, !!newWorktree && newWorktree.startFrom === from.branch)
-        : prompt;
+        : props.samePlace && !resume
+          ? samePlacePrompt(prompt, props.samePlace.title)
+          : prompt;
+    const shared = resume ? null : props.samePlace?.worktree;
     runs.begin(sessionId, sent, folder());
     setDraft("");
     setReopened(null);
@@ -488,14 +500,14 @@ function SessionPane(props: {
         );
         setMadeWorktree({ ...place, port });
       }
-      const worktree = made ? made.path : undefined;
+      const worktree = made ? made.path : shared?.path;
       await executeCommand("session.start", {
         sessionId,
         cwd: folder() || null,
         worktree,
-        worktreeBase: newWorktree ? newWorktree.startFrom : undefined,
-        worktreeBranch: made ? made.branch : undefined,
-        port: port ?? undefined,
+        worktreeBase: (newWorktree ? newWorktree.startFrom : shared?.base) ?? undefined,
+        worktreeBranch: (made ? made.branch : shared?.branch) ?? undefined,
+        port: port ?? shared?.port ?? undefined,
         prompt: sent,
         resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
@@ -550,8 +562,39 @@ function SessionPane(props: {
     queueMicrotask(() => input?.focus());
   };
 
+  const resume = (changes: { model?: string } = {}) =>
+    void resumeSession(sessionId, {
+      cwd: folder() || null,
+      model: model() ?? undefined,
+      effort: effortLevel(effort()) ?? undefined,
+      ...changes,
+    });
+
+  const modelOf = (family: string) =>
+    models().find((option) => `${option.value} ${option.displayName}`.toLowerCase().includes(family));
+
+  const switchModel = (family: string) => {
+    const other = modelOf(family);
+    if (!other) return;
+    setModel(other.value);
+    resume({ model: other.value });
+  };
+
+  const startOver = () =>
+    current.startInSamePlace({
+      title: turns()[0]?.prompt.split("\n")[0].slice(0, 80) ?? "Untitled session",
+      folder: folder(),
+      worktree: worktree(),
+    });
+
+  const usageWait = () => {
+    const wait = run()?.wait;
+    return wait?.kind === "limit" ? wait : null;
+  };
+
   const stop = async () => {
     if (!running() || stopping() || settingUp()) return;
+    if (isPaused(run())) return runs.stopWaiting(sessionId);
     runs.setStopping(sessionId, true);
     try {
       await executeCommand("session.stop", { sessionId } satisfies StopSession);
@@ -717,7 +760,21 @@ function SessionPane(props: {
                         <Show
                           when={props.onBranch}
                           fallback={
-                            <Show when={props.continueFrom} fallback="What should Claude work on?">
+                            <Show
+                              when={props.continueFrom}
+                              fallback={
+                                <Show when={props.samePlace} fallback="What should Claude work on?">
+                                  {(from) => (
+                                    <>
+                                      Continue “{from().title}”
+                                      <small class="intro-note">
+                                        Works in the same folder, so the files are where you left them.
+                                      </small>
+                                    </>
+                                  )}
+                                </Show>
+                              }
+                            >
                               {(from) => (
                                 <>
                                   Continue “{from().title}”
@@ -752,6 +809,7 @@ function SessionPane(props: {
                 project={folder() ?? ""}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
+                wait={run()?.wait}
                 onAnswerNow={
                   canAnswerLate()
                     ? (tool) => setReopened({ id: tool.id, questions: questionsOf(tool.input) })
@@ -783,7 +841,19 @@ function SessionPane(props: {
           </Show>
           <div class="column">
             <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
-            <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
+            <Show when={!usageWait() && plan.blocking()}>
+              {(limit) => <LimitBanner limit={limit()} now={plan.now()} />}
+            </Show>
+            <LimitWarning />
+            <WaitStrips
+              limit={usageWait()}
+              failure={(!running() && !readOnly() && run()?.failure) || null}
+              modelLabel={(family) => modelOf(family)?.displayName ?? null}
+              onSwitch={switchModel}
+              onStopWaiting={() => void stop()}
+              onRetry={() => resume()}
+              onNewSession={startOver}
+            />
             <Show when={permissions()[0]} keyed>
               {(request) => (
                 <Show
@@ -850,6 +920,7 @@ function SessionPane(props: {
                 value={draft()}
                 busy={running()}
                 stopping={stopping() || settingUp()}
+                paused={isPaused(run())}
                 held={Boolean(plan.blocking())}
                 onInput={setDraft}
                 onSend={send}
@@ -860,7 +931,7 @@ function SessionPane(props: {
                 lead={
                   <>
                     <PermissionMenu mode={mode()} onMode={selectMode} />
-                    <Show when={!locked()}>
+                    <Show when={!locked() && !props.samePlace}>
                       <FolderMenu
                         folder={folder()}
                         pinned={folders.pinned()}
@@ -882,7 +953,7 @@ function SessionPane(props: {
                         onCopy={copyFolder}
                       />
                     </Show>
-                    <Show when={!locked() && !props.onBranch && branches()}>
+                    <Show when={!locked() && !props.onBranch && !props.samePlace && branches()}>
                       {(found) => (
                         <WorktreeMenu
                           project={folder()}

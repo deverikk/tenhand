@@ -3,9 +3,10 @@ import { createStore, produce } from "solid-js/store";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
 import { applyMessage, finishTurn, newTurn, type Turn, type TurnStatus } from "./messages";
-import type { PermissionMode, PermissionRequest } from "./protocol";
+import type { PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
 import { nextUsage, type SessionUsage } from "./usage";
+import { failureOf, isApiError, refusedBy, retryWait, type Failure, type UsageWait, type Wait } from "./waits";
 
 export interface SessionRun {
   turns: Turn[];
@@ -20,6 +21,11 @@ export interface SessionRun {
   usage: SessionUsage | null;
   notice: Notice | null;
   setup: WorktreeSetup | null;
+  wait: Wait | null;
+  failure: Failure | null;
+  retries: { count: number; since: number } | null;
+  refused: UsageWait | null;
+  hitLimit: boolean;
 }
 
 const emptyRun = (): SessionRun => ({
@@ -35,7 +41,15 @@ const emptyRun = (): SessionRun => ({
   usage: null,
   notice: null,
   setup: null,
+  wait: null,
+  failure: null,
+  retries: null,
+  refused: null,
+  hitLimit: false,
 });
+
+/** Paused at a plan limit: nothing runs until it resets, but the turn isn't over. */
+export const isPaused = (run: SessionRun | undefined) => run?.wait?.kind === "limit" && run.wait.ended;
 
 const failure = (message: string): Notice => ({ source: "session", tone: "error", message });
 
@@ -50,12 +64,41 @@ export function createRuns() {
       }),
     );
 
+  const settle = (run: SessionRun) => {
+    run.wait = null;
+    run.failure = null;
+    run.retries = null;
+    run.hitLimit = false;
+  };
+
+  const follow = (run: SessionRun, message: SDKMessage) => {
+    if (message.type === "rate_limit_event") {
+      run.refused = refusedBy(message.rate_limit_info);
+    } else if (message.type === "system" && message.subtype === "api_retry") {
+      const now = Date.now();
+      run.retries = { count: message.attempt, since: run.retries?.since ?? now };
+      run.wait = retryWait(message, now);
+    } else if (message.type === "system" && message.subtype === "status") {
+      if (message.status === "compacting") run.wait = { kind: "compacting", since: Date.now() };
+      else if (message.status === null && run.wait?.kind === "compacting") run.wait = null;
+    } else if (message.type === "assistant" && isApiError(message)) {
+      run.failure = failureOf(message, run.retries?.count ?? 0, run.retries?.since ?? null, Date.now());
+      run.hitLimit = message.error === "rate_limit";
+    } else if (message.type === "assistant" || message.type === "stream_event") {
+      settle(run);
+    }
+  };
+
   const finish = (run: SessionRun, status: TurnStatus, detail?: string) => {
+    if (status !== "failed") run.failure = null;
+    run.wait = null;
     run.stopping = false;
     run.permissions = [];
     run.answering = false;
     const last = run.turns.at(-1);
-    if (last) finishTurn(last, status, detail);
+    if (!last) return;
+    finishTurn(last, status, detail);
+    if (run.failure) last.detail = "";
   };
 
   const needsYou = (run: SessionRun | undefined) =>
@@ -67,7 +110,9 @@ export function createRuns() {
     if (event.type === "sidecar.exited") {
       setAll(
         produce((runs) => {
-          for (const run of Object.values(runs)) finish(run, "failed", "The connection to Claude Code was lost");
+          for (const run of Object.values(runs)) {
+            if (!isPaused(run)) finish(run, "failed", "The connection to Claude Code was lost");
+          }
         }),
       );
     } else if (event.type === "error") {
@@ -83,6 +128,8 @@ export function createRuns() {
       change(sessionId, (run) => {
         run.hasHistory = true;
         if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
+        follow(run, message);
+        if (message.type === "assistant" && isApiError(message)) return;
         if (message.type === "system" && message.subtype === "init") {
           run.workingIn = message.cwd;
           run.mode = message.permissionMode;
@@ -106,9 +153,15 @@ export function createRuns() {
     } else if (event.type === "session.ended") {
       const { sessionId, reason, error } = event.payload;
       change(sessionId, (run) => {
+        if (reason === "failed" && run.hitLimit && run.refused && run.refused.until > Date.now()) {
+          run.wait = { ...run.refused };
+          run.failure = null;
+          run.stopping = false;
+          return;
+        }
         if (reason === "stopped") finish(run, "stopped", "Stopped");
         else finish(run, reason === "failed" ? "failed" : "done", error);
-        if (reason === "failed") run.notice = failure(error ?? "Claude Code stopped with an error.");
+        if (reason === "failed" && !run.failure) run.notice = failure(error ?? "Claude Code stopped with an error.");
       });
     }
   }
@@ -122,11 +175,22 @@ export function createRuns() {
     handle,
     begin(id: string, prompt: string, folder: string | null) {
       change(id, (run) => {
+        settle(run);
         run.turns.push(newTurn(prompt));
         run.folder ??= folder;
         if (run.notice?.source === "session") run.notice = null;
       });
     },
+    /** Takes the last turn up again where it stopped. */
+    resume(id: string) {
+      change(id, (run) => {
+        settle(run);
+        const last = run.turns.at(-1);
+        if (last) Object.assign(last, { status: "running", detail: "" });
+        if (run.notice?.source === "session") run.notice = null;
+      });
+    },
+    stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
     restore(id: string, turns: Turn[]) {
       change(id, (run) => {
         run.turns = turns;
