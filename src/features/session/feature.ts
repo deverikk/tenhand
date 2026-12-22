@@ -17,6 +17,9 @@ import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
 import { composerDraft } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
+import { FileLinks } from "./FileLinks";
+import { FileIcon, FilePane } from "./FilePane";
+import { shownFiles, type ShownFile } from "./shownFile";
 import { runs } from "./runs";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
@@ -569,6 +572,17 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerOverlay({ id: "session.linkCard", component: LinkCard });
+    ctx.registerOverlay({ id: "session.fileLinks", component: FileLinks });
+    ctx.registerCommand({
+      id: "session.showFile",
+      title: "Show a file beside the chat",
+      category: "Session",
+      run: (file: ShownFile) => {
+        shownFiles.show(current.id(), file);
+        showPane();
+        workspace.open("file", workspace.isOpen("diff") ? { tabWith: "diff" } : undefined);
+      },
+    });
     ctx.registerCommand({
       id: "session.review",
       title: "Review changes",
@@ -581,7 +595,7 @@ export const sessionFeature: Feature = {
         if (args?.path) diffFocus.request(args.path);
         if (sessionId !== current.id() || current.onPage()) current.open(sessionId);
         showPane();
-        workspace.open("diff");
+        workspace.open("diff", workspace.isOpen("file") ? { tabWith: "file" } : undefined);
       },
     });
     ctx.registerCommand({
@@ -741,6 +755,7 @@ export const sessionFeature: Feature = {
       opensByDefault: true,
     });
     ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
+    ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
       if (activePage.get() === null) return sidebarShown.toggle();

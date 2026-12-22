@@ -1,6 +1,7 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createEffect, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { FilesCard } from "./FilesCard";
+import type { FileContext } from "./fileChips";
 import { githubRepo, hydrateChips, promptHtml } from "./linkChips";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { Turn } from "./messages";
@@ -10,6 +11,7 @@ import { PLAN_TOOL, plansIn } from "./plan";
 import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
 import { ASK_USER } from "./questions";
+import { touchedPaths } from "./touched";
 import { ToolCard, type ToolCall } from "./ToolCard";
 import "./MessageList.css";
 
@@ -26,6 +28,8 @@ const showsProgress = (turn: Turn) => {
 interface TurnViewProps {
   turn: Turn;
   cwd: string;
+  project: string;
+  touched(): string[];
   repo: string | null;
   enter: boolean;
   first: boolean;
@@ -47,6 +51,10 @@ function Prompt(props: { text: string; repo: string | null }) {
 function TurnView(props: TurnViewProps) {
   // Rendering markdown on every streamed token grows with the reply's length.
   const streaming = perFrame(() => props.turn.streaming);
+  const files = createMemo((): FileContext => {
+    const { cwd, project, touched } = props;
+    return { message: props.turn.id, cwd, project, touched };
+  });
   return (
     <div class="turn" classList={{ enter: props.enter, first: props.first }}>
       <div class="message user">
@@ -55,7 +63,7 @@ function TurnView(props: TurnViewProps) {
       <div class="message assistant">
         <For each={props.turn.items}>
           {(item) => {
-            if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} />;
+            if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={files()} />;
             if (item.kind === "tool" && item.name === ASK_USER) {
               return (
                 <QuestionCard
@@ -103,6 +111,7 @@ interface MessageListProps {
   turns: Turn[];
   /** The folder the session works in; the chat shows file paths relative to it. */
   cwd: string;
+  project: string;
   scroller(): HTMLElement | undefined;
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
@@ -155,6 +164,8 @@ export function MessageList(props: MessageListProps) {
                   <TurnView
                     turn={turn}
                     cwd={props.cwd}
+                    project={props.project}
+                    touched={() => touchedPaths(props.turns, props.cwd)}
                     repo={repo() ?? null}
                     enter={enter}
                     first={row.index === 0}

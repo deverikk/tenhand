@@ -1,0 +1,145 @@
+.file-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.file-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}
+
+.file-bar b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-folder {
+  flex: 1 2 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-bar .link-card-button {
+  flex: none;
+}
+
+.file-pane svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.file-bar .link-card-button svg {
+  display: block;
+}
+
+.file-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.file-note span {
+  flex: 1;
+}
+
+.file-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.file-code,
+.file-code .cm-editor {
+  height: 100%;
+}
+
+.file-code .cm-editor {
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.file-code .cm-editor.cm-focused {
+  outline: none;
+}
+
+.file-code .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 21px;
+}
+
+.file-code .cm-content {
+  padding: 10px 0;
+}
+
+.file-code .cm-line {
+  padding: 0 12px 0 0;
+}
+
+.file-code .cm-gutters {
+  border: 0;
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.file-code .cm-lineNumbers .cm-gutterElement {
+  min-width: 44px;
+  padding: 0 14px 0 8px;
+}
+
+.file-code .file-line,
+.file-code .cm-gutterElement.file-line-number {
+  background: var(--accent-tint);
+}
+
+.file-code .cm-gutterElement.file-line-number {
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.file-picture {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 16px;
+  color: var(--text-2);
+}
+
+.file-picture img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.file-empty {
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-6);
+}
