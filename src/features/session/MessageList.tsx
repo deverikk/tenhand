@@ -6,7 +6,9 @@ import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
 import { Thinking } from "./Thinking";
-import { ToolCard } from "./ToolCard";
+import { QuestionCard } from "./QuestionCard";
+import { ASK_USER } from "./questions";
+import { ToolCard, type ToolCall } from "./ToolCard";
 import "./MessageList.css";
 
 const ESTIMATED_TURN_HEIGHT = 240;
@@ -27,6 +29,7 @@ interface TurnViewProps {
   first: boolean;
   expanded: ReadonlyMap<string, boolean>;
   onToggle(id: string, open: boolean): void;
+  onAnswerNow?(tool: ToolCall): void;
 }
 
 function Prompt(props: { text: string; repo: string | null }) {
@@ -50,6 +53,16 @@ function TurnView(props: TurnViewProps) {
         <For each={props.turn.items}>
           {(item) => {
             if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} />;
+            if (item.kind === "tool" && item.name === ASK_USER) {
+              return (
+                <QuestionCard
+                  tool={item}
+                  isOpen={(id) => props.expanded.get(id) ?? false}
+                  onToggle={props.onToggle}
+                  onAnswerNow={props.onAnswerNow}
+                />
+              );
+            }
             // Thinking stays open while it streams unless the reader closes it.
             const open = () => props.expanded.get(item.id) ?? (item.kind === "thinking" && item.live);
             const toggle = () => props.onToggle(item.id, !open());
@@ -87,6 +100,7 @@ interface MessageListProps {
   scroller(): HTMLElement | undefined;
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
+  onAnswerNow?(tool: ToolCall): void;
 }
 
 export function MessageList(props: MessageListProps) {
@@ -140,6 +154,7 @@ export function MessageList(props: MessageListProps) {
                     first={row.index === 0}
                     expanded={expanded()}
                     onToggle={toggle}
+                    onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                   />
                 </li>
               );

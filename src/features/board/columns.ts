@@ -95,6 +95,7 @@ export function phaseLine(phase: SessionPhase): string {
     case "running":
       return "Working";
     case "permission":
+    case "question":
       return phase.detail;
     case "plan": {
       const steps = planSteps(phase.plan).length;

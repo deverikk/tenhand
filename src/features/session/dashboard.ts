@@ -1,4 +1,5 @@
 import { permissionPreview, permissionTitle } from "./permissions";
+import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
 import { failureText } from "./setup";
 import { toolLabel } from "./tools";
@@ -46,16 +47,21 @@ export function activity(run: SessionRun): { verb: string; detail: string } {
   return { verb: "Working", detail: "" };
 }
 
-export function askOf(run: SessionRun, cwd: string): { label: string; preview: string } | null {
+export function askOf(run: SessionRun, cwd: string): { label: string; preview: string; approvable: boolean } | null {
   const request = run.permissions[0];
+  if (request && isQuestion(request)) {
+    return { label: "Has a question", preview: questionsOf(request.input)[0].question, approvable: false };
+  }
   if (request) {
     const title = permissionTitle(request, cwd).replace(/^Claude /, "");
     return {
       label: title.charAt(0).toUpperCase() + title.slice(1),
       preview: permissionPreview(request)?.text.split("\n")[0] ?? "",
+      approvable: true,
     };
   }
-  if (run.setup?.status === "failed") return { label: "Setup failed", preview: failureText(run.setup) };
+  if (run.setup?.status === "failed")
+    return { label: "Setup failed", preview: failureText(run.setup), approvable: false };
   return null;
 }
 

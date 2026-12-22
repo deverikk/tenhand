@@ -573,6 +573,13 @@ function BoardCard(props: {
             <Show when={failed().length}>
               <GateActions card={props.card} />
             </Show>
+            <Show when={now().kind === "question"}>
+              <div class="board-plan-actions" onPointerDown={(e) => e.stopPropagation()}>
+                <button type="button" class="board-button primary" onClick={() => void openCard(props.card)}>
+                  Open
+                </button>
+              </div>
+            </Show>
             <Show when={now().kind === "plan" && now()}>
               {(asking) => <PlanSteps card={props.card} asking={asking() as PlanPhase} />}
             </Show>

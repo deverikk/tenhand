@@ -46,6 +46,8 @@ import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuO
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
 import { PermissionPrompt, type PromptControls } from "./PermissionPrompt";
+import { QuestionPrompt } from "./QuestionPrompt";
+import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, type Question } from "./questions";
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
@@ -153,6 +155,8 @@ function SessionPane(props: {
     const shown = prompt();
     return !!shown && !answering() && !shown.editing();
   };
+  const [reopened, setReopened] = createSignal<{ id: string; questions: Question[] } | null>(null);
+  const canAnswerLate = () => !running() && !readOnly() && !opened()?.worktreeGone;
   const usage = () => run()?.usage ?? null;
   const notice = () => sidecarNotice() ?? run()?.notice ?? null;
   const levels = () => effortLevels(models(), model() ?? "default");
@@ -451,6 +455,7 @@ function SessionPane(props: {
         : prompt;
     runs.begin(sessionId, sent, folder());
     setDraft("");
+    setReopened(null);
     slideFrom(dock, dockTop);
     scroll.jumpToEnd();
 
@@ -521,6 +526,12 @@ function SessionPane(props: {
       runs.setAnswering(sessionId, false);
       sessionFailed(`Couldn't send your answer to Claude Code: ${String(error)}`);
     }
+  };
+
+  const answerLate = (questions: Question[], answers: Answer[]) => {
+    setReopened(null);
+    setDraft([draft().trim(), answerMessage(questions, answers)].filter(Boolean).join("\n"));
+    input?.focus();
   };
 
   const continueHere = () => {
@@ -729,6 +740,11 @@ function SessionPane(props: {
                 cwd={workingIn()}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
+                onAnswerNow={
+                  canAnswerLate()
+                    ? (tool) => setReopened({ id: tool.id, questions: questionsOf(tool.input) })
+                    : undefined
+                }
                 before={(turn) => (
                   <Show when={placed().get(turn.id)}>
                     {(mark) => (
@@ -758,14 +774,46 @@ function SessionPane(props: {
             <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
             <Show when={permissions()[0]} keyed>
               {(request) => (
-                <PermissionPrompt
-                  request={request}
-                  cwd={sessionPath()}
-                  queued={permissions().length}
-                  answering={answering()}
-                  onAnswer={(reply) => answerPermission(request, reply)}
-                  onReady={setPrompt}
-                  onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
+                <Show
+                  when={!isQuestion(request)}
+                  fallback={
+                    <QuestionPrompt
+                      requestId={request.requestId}
+                      questions={questionsOf(request.input)}
+                      queued={permissions().length}
+                      answering={answering()}
+                      onAnswer={(answers) =>
+                        answerPermission(request, {
+                          decision: "allow",
+                          input: answeredInput(request.input, questionsOf(request.input), answers),
+                        })
+                      }
+                      onLeave={() => input?.focus()}
+                    />
+                  }
+                >
+                  <PermissionPrompt
+                    request={request}
+                    cwd={sessionPath()}
+                    queued={permissions().length}
+                    answering={answering()}
+                    onAnswer={(reply) => answerPermission(request, reply)}
+                    onReady={setPrompt}
+                    onGone={(gone) => setPrompt((shown) => (shown === gone ? null : shown))}
+                  />
+                </Show>
+              )}
+            </Show>
+            <Show when={canAnswerLate() && reopened()} keyed>
+              {(late) => (
+                <QuestionPrompt
+                  late
+                  requestId={late.id}
+                  questions={late.questions}
+                  queued={0}
+                  answering={false}
+                  onAnswer={(answers) => answerLate(late.questions, answers)}
+                  onLeave={() => input?.focus()}
                 />
               )}
             </Show>
