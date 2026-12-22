@@ -26,6 +26,7 @@ mod github_pages;
 mod github_pull_detail;
 mod github_pulls;
 mod github_threads;
+mod instructions;
 mod merge;
 mod merge_editor;
 mod notifications;
@@ -203,6 +204,7 @@ pub fn run() {
             session_pulls::refresh_session_pulls,
             context::session_context,
             context::instruction_facts,
+            instructions::list_instructions,
             ports::port_in_use,
             context::read_context,
             context::turn_connector,

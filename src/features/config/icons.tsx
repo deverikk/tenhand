@@ -1,0 +1,36 @@
+function Icon(props: { path: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={props.path}
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+export const ConfigIcon = () => (
+  <Icon path="M2.5 5h6M12 5h1.5M2.5 11H4M7.5 11h6M10.2 6.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4zM5.8 12.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z" />
+);
+
+export const BookIcon = () => (
+  <Icon path="M8 4c-1.5-1.2-3.5-1.2-5.5-1v9.5c2-.2 4-.2 5.5 1 1.5-1.2 3.5-1.2 5.5-1V3c-2-.2-4-.2-5.5 1zM8 4v9.5" />
+);
+
+export const FileIcon = () => <Icon path="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />;
+
+export const LinkIcon = () => (
+  <Icon path="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.7 2.7 0 0 1 3.8 3.8L10.8 8.3M9 11.5l-1.2 1.2A2.7 2.7 0 0 1 4 8.9l1.2-1.2" />
+);
+
+export const FolderIcon = () => (
+  <Icon path="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
+);
+
+export const KeyIcon = () => <Icon path="M9.5 8.5a3 3 0 1 0-2-2L3 11v2h2v-1.5h1.5V10z" />;
+
+export const CheckIcon = () => <Icon path="M3.5 8.5l3 3 6-7" />;
