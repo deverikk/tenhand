@@ -7,6 +7,7 @@ import { sessionIds, sessionPhaseOf, sessionPlace, sessionTitle, type SessionSum
 import { SlidersIcon } from "../../ui/commandIcons";
 import { closingStep, isWorking, trayToast, type ClosingFrom, type OnClose, type WorkingItem } from "./closing";
 import { ClosingDialog } from "./ClosingDialog";
+import { EDITOR_KEYWORDS } from "../editor";
 import { GeneralSection } from "./GeneralSection";
 import { closingSettings } from "./settings";
 
@@ -80,7 +81,18 @@ export const closingFeature: Feature = {
       description: "Changes apply instantly.",
       icon: SlidersIcon,
       order: 0,
-      keywords: ["close", "closing", "quit", "exit", "tray", "startup", "window", "agents", "background"],
+      keywords: [
+        "close",
+        "closing",
+        "quit",
+        "exit",
+        "tray",
+        "startup",
+        "window",
+        "agents",
+        "background",
+        ...EDITOR_KEYWORDS,
+      ],
       component: GeneralSection,
     });
   },

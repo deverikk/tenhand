@@ -5,6 +5,7 @@ mod closing;
 mod comments;
 mod commit;
 mod db;
+mod editors;
 mod file_links;
 mod folders;
 mod gate;
@@ -114,12 +115,15 @@ pub fn run() {
             notifications::add_notification,
             notifications::read_notifications,
             projects::remove_project,
+            editors::list_editors,
+            editors::program_exists,
+            editors::open_in_editor,
+            editors::sample_file,
             file_links::resolve_files,
             file_links::view_file,
             file_links::read_picture,
             file_links::renamed_file,
             file_links::open_folder,
-            file_links::open_in_default_app,
             review::changed_files,
             cards::list_cards,
             cards::create_card,

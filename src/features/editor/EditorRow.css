@@ -1,0 +1,14 @@
+.settings-select.editor-select .menu-trigger {
+  width: 210px;
+}
+
+.settings-select.editor-select .menu {
+  right: 0;
+  left: auto;
+  width: 290px;
+  transform-origin: top right;
+}
+
+.setting-description.editor-missing {
+  color: var(--danger);
+}

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { createSignal, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { executeCommand } from "../../core";
+import { chooseEditor, editorAction, openInEditor, type EditorProblem } from "../editor";
 import { fileLinkAt, isGone, linkOf, refreshLink, type FileLink, type FileTarget } from "./fileChips";
 import { likelyTarget } from "./fileRefs";
 import { baseName } from "./paths";
@@ -13,7 +14,7 @@ type Action = "open" | "editor" | "changes" | "copy" | "reveal";
 type Card =
   | { kind: "gone"; path: string; renamed: FileTarget | null }
   | { kind: "outside"; target: FileTarget; go(): void }
-  | { kind: "runs"; target: FileTarget; app: string }
+  | { kind: "editor"; target: FileTarget; problem: EditorProblem }
   | { kind: "failed"; text: string };
 
 type Popup = { chip: HTMLElement } & (
@@ -95,16 +96,17 @@ export function FileLinks() {
     return executeCommand("session.showFile", file);
   };
 
-  async function openInEditor(chip: HTMLElement, target: FileTarget) {
-    const app = await invoke<string | null>("open_in_default_app", { path: target.path });
-    if (app) show(chip, { kind: "runs", target, app });
+  async function edit(chip: HTMLElement, link: FileLink, target: FileTarget) {
+    const remembered = link.remembered?.lineText ?? null;
+    const problem = await openInEditor({ path: target.path, line: link.ref.line, remembered });
+    if (problem) show(chip, { kind: "editor", target, problem });
   }
 
   async function open(chip: HTMLElement, link: FileLink, target: FileTarget, action: "open" | "editor") {
     const go = async () => {
       try {
         if (target.folder) await invoke("open_folder", { path: target.path });
-        else if (action === "editor") await openInEditor(chip, target);
+        else if (action === "editor") await edit(chip, link, target);
         else await openInPane(link, target);
       } catch (error) {
         failed(chip, "Couldn't open it")(error);
@@ -144,7 +146,7 @@ export function FileLinks() {
   const menuActions = (chip: HTMLElement, link: FileLink): MenuAction[] => {
     const only = link.targets.length === 1 ? link.targets[0] : null;
     const file: MenuAction[] = [
-      { label: "Open in editor", shortcut: "Ctrl+click", run: () => void act(chip, "editor") },
+      { label: editorAction(), shortcut: "Ctrl+click", run: () => void act(chip, "editor") },
       {
         label: "Show changes",
         disabledReason: only?.outside ? "This file is outside the project" : undefined,
@@ -278,23 +280,48 @@ export function FileLinks() {
           </>
         )}
       </Match>
-      <Match when={props.card.kind === "runs" && props.card}>
+      <Match when={props.card.kind === "editor" && props.card}>
         {(card) => (
           <>
-            <b>Windows would run {baseName(card().target.path)}, not open it</b>
-            <p>
-              {card().app === "Windows"
-                ? "Files of this type start when they're opened."
-                : `Its default app on this computer is ${card().app}.`}
-            </p>
+            <b>{card().problem.title}</b>
+            <p>{card().problem.body}</p>
             <div class="file-card-actions">
+              <Show
+                when={card().problem.kind === "gone"}
+                fallback={
+                  <button
+                    type="button"
+                    class="link-card-button quiet"
+                    onClick={() => reveal(props.chip, card().target.path)}
+                  >
+                    Show in File Explorer
+                  </button>
+                }
+              >
+                <button
+                  type="button"
+                  class="link-card-button quiet"
+                  onClick={() => {
+                    const { target } = card();
+                    close(true);
+                    void openInEditor({ path: target.path }, true)
+                      .then((problem) => problem && show(props.chip, { kind: "editor", target, problem }))
+                      .catch(failed(props.chip, "Couldn't open it"));
+                  }}
+                >
+                  Use default app once
+                </button>
+              </Show>
               <button
                 type="button"
                 class="link-card-button primary"
                 data-first
-                onClick={() => reveal(props.chip, card().target.path)}
+                onClick={() => {
+                  close(false);
+                  chooseEditor();
+                }}
               >
-                Show in File Explorer
+                Choose an editor
               </button>
             </div>
           </>

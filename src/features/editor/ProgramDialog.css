@@ -1,0 +1,84 @@
+.confirm.program-dialog {
+  width: min(460px, 100%);
+}
+
+.program-field {
+  display: grid;
+  gap: 5px;
+  padding: 14px 20px 0;
+}
+
+.program-field label {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.program-path {
+  display: flex;
+  gap: 7px;
+}
+
+.program-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.program-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.program-browse {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.program-browse:hover {
+  background: var(--hover);
+}
+
+.program-help {
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.confirm .program-note {
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.confirm-foot .program-try {
+  margin-right: auto;
+  padding: 0 9px;
+  background: none;
+  color: var(--text);
+}
+
+.confirm-foot .program-try:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.program-dialog button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

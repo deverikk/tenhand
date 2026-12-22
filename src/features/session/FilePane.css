@@ -70,6 +70,19 @@
   flex: 1;
 }
 
+.file-problem {
+  flex-wrap: wrap;
+}
+
+.file-problem span {
+  flex-basis: 220px;
+}
+
+.file-problem b {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .file-body {
   flex: 1;
   min-height: 0;
