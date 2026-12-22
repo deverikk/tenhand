@@ -29,7 +29,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 15;
+const PROTOCOL_VERSION: u64 = 16;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -64,6 +64,20 @@ pub enum Command {
         port: Option<u16>,
         #[serde(skip_serializing_if = "Option::is_none")]
         resume_at: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        without_connectors: Vec<String>,
+    },
+    #[serde(rename = "context.read", rename_all = "camelCase")]
+    ContextRead {
+        session_id: String,
+        cwd: String,
+        resume: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resume_at: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        without_connectors: Vec<String>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
@@ -451,6 +465,7 @@ pub fn start_session(
         )
     });
     crate::checkpoints::take(&app, &session_id, &cwd, &label);
+    let without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
@@ -463,6 +478,7 @@ pub fn start_session(
         effort,
         port,
         resume_at: resume_at.clone(),
+        without_connectors,
     });
     if sent.is_ok() && resume_at.is_some() {
         remember(&database, &session_id, |connection| {
@@ -896,6 +912,7 @@ fn record(app: &AppHandle, event: &Event) {
         }
         "sessions.listed" => return imported(app, &event.payload),
         "session.text" => return stored(app, &event.payload),
+        "session.context" => return crate::context::record(app, &event.payload),
         "session.messagesRead" => return checkpoint_turn(app, &event.payload),
         _ => {}
     }
@@ -1048,6 +1065,7 @@ mod tests {
             effort: None,
             port: None,
             resume_at: None,
+            without_connectors: Vec::new(),
         };
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
@@ -1084,6 +1102,7 @@ mod tests {
             effort: Some(EffortLevel::XHigh),
             port: Some(5174),
             resume_at: Some("u7".into()),
+            without_connectors: vec!["Linear".into()],
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
@@ -1093,6 +1112,7 @@ mod tests {
             json!([{ "kind": "image", "name": "a.png", "path": "p" }])
         );
         assert_eq!(planned["resumeAt"], json!("u7"));
+        assert_eq!(planned["withoutConnectors"], json!(["Linear"]));
         assert_eq!(planned["permissionMode"], json!("acceptEdits"));
         assert_eq!(planned["model"], json!("sonnet"));
         assert_eq!(planned["effort"], json!("xhigh"));

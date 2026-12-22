@@ -160,6 +160,8 @@ interface MessageListProps {
   before?(turn: Turn): JSX.Element;
   onAnswerNow?(tool: ToolCall): void;
   wait?: Wait | null;
+  /** Hands over a way to scroll to where a turn's conversation was last shortened. */
+  onReveal?(reveal: (turnId: string) => void): void;
 }
 
 export function MessageList(props: MessageListProps) {
@@ -188,6 +190,17 @@ export function MessageList(props: MessageListProps) {
     paddingEnd: LIST_PADDING_END,
     gap: TURN_GAP,
     onChange: () => props.onLayout(),
+  });
+
+  props.onReveal?.((turnId) => {
+    const index = props.turns.findIndex(({ id }) => id === turnId);
+    if (index < 0) return;
+    virtualizer.scrollToIndex(index, { align: "start" });
+    // The turn may only now get its row, and the line sits anywhere inside it.
+    setTimeout(() => {
+      const lines = props.scroller()?.querySelectorAll(`li[data-index="${index}"] .compacted`);
+      lines?.[lines.length - 1]?.scrollIntoView({ block: "center" });
+    }, 100);
   });
 
   return (

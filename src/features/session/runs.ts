@@ -5,7 +5,7 @@ import type { ChannelEvent } from "./feature";
 import { applyMessage, finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
-import { nextUsage, type SessionUsage } from "./usage";
+import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
 import { failureOf, isApiError, refusedBy, retryWait, type Failure, type UsageWait, type Wait } from "./waits";
 
 export interface SessionRun {
@@ -28,6 +28,8 @@ export interface SessionRun {
   retries: { count: number; since: number } | null;
   refused: UsageWait | null;
   hitLimit: boolean;
+  /** Tokens in the context window after Claude's latest message, until the session is read again. */
+  filled: number | null;
 }
 
 const emptyRun = (): SessionRun => ({
@@ -48,6 +50,7 @@ const emptyRun = (): SessionRun => ({
   retries: null,
   refused: null,
   hitLimit: false,
+  filled: null,
 });
 
 /** Paused at a plan limit: nothing runs until it resets, but the turn isn't over. */
@@ -132,6 +135,7 @@ export function createRuns() {
         if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
         follow(run, message);
         if (message.type === "assistant" && isApiError(message)) return;
+        if (message.type === "assistant") run.filled = tokensAfter(message) ?? run.filled;
         if (message.type === "system" && message.subtype === "init") {
           run.workingIn = message.cwd;
           run.mode = message.permissionMode;
@@ -144,6 +148,8 @@ export function createRuns() {
           if (last) applyMessage(last, message, run.workingIn);
         }
       });
+    } else if (event.type === "session.context") {
+      change(event.payload.sessionId, (run) => (run.filled = null));
     } else if (event.type === "session.messagesRead") {
       const { sessionId, text, attachments, ownTurn } = event.payload;
       change(sessionId, (run) => {

@@ -287,7 +287,7 @@ describe("a session that was shortened or resumed", () => {
     entry("assistant", uuid, { message: { model, content: [{ type: "text", text }] } });
 
   it("marks where the conversation was shortened", () => {
-    const compact_metadata = { pre_tokens: 168000, post_tokens: 32000, duration_ms: 41000 };
+    const compact_metadata = { pre_tokens: 168000, post_tokens: 32000, duration_ms: 41000, at: null };
     const history = [
       said("u1", "Build it"),
       answered("a1", "Half done"),
@@ -296,7 +296,7 @@ describe("a session that was shortened or resumed", () => {
     ];
     const [turn] = turnsFromHistory(history, "", null);
     expect(turn.items.map((item) => item.kind)).toEqual(["text", "compacted", "text"]);
-    expect(turn.items[1]).toEqual({ kind: "compacted", before: 168000, after: 32000, ms: 41000 });
+    expect(turn.items[1]).toEqual({ kind: "compacted", before: 168000, after: 32000, ms: 41000, at: null });
   });
 
   it("joins a turn that was taken up again after an error", () => {

@@ -35,6 +35,17 @@ describe("session runs", () => {
     expect(run).toMatchObject({ workingIn: "C:\\code\\app", mode: "plan", model: "opus", hasHistory: true });
   });
 
+  it("follows how full a session is until it is read again, on screen or not", () => {
+    const runs = setup();
+    runs.begin("a", "Refactor the store", "C:\\code\\app");
+    current.startNew();
+    const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 };
+    runs.handle(message("a", { type: "assistant", message: { content: [], usage } }));
+    expect(runs.get("a")!.filled).toBe(115);
+    runs.handle(event("session.context", { sessionId: "a", reading: {} }));
+    expect(runs.get("a")!.filled).toBeNull();
+  });
+
   it("keeps a permission prompt waiting until it is answered", () => {
     const runs = setup();
     runs.begin("a", "Run the tests", null);

@@ -21,6 +21,7 @@ const run = (over: Partial<SessionRun> = {}): SessionRun => ({
   retries: null,
   refused: null,
   hitLimit: false,
+  filled: null,
   ...over,
 });
 

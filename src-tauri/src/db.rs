@@ -230,6 +230,17 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM queued_messages WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE session_context (
+        session_id TEXT PRIMARY KEY,
+        reading TEXT,
+        read_at INTEGER,
+        off TEXT NOT NULL DEFAULT '[]'
+    ) STRICT;
+    CREATE TRIGGER session_context_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM session_context WHERE session_id = old.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

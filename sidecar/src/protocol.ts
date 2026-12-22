@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -35,6 +35,17 @@ export type Command =
       effort?: EffortLevel;
       port?: number;
       resumeAt?: string;
+      withoutConnectors?: string[];
+    }
+  | {
+      type: "context.read";
+      /** Names the answer; also the session to read, when it runs or `resume` is set. */
+      sessionId: string;
+      cwd: string;
+      resume?: boolean;
+      resumeAt?: string;
+      model?: string;
+      withoutConnectors?: string[];
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
@@ -82,7 +93,12 @@ export interface Attachment {
 }
 
 /** `midTurn` marks a message Claude read while it worked, which belongs to the turn it was working on. */
-export type HistoryMessage = SessionMessage & { midTurn?: boolean; attachments?: Attachment[] };
+export type HistoryMessage = SessionMessage & {
+  midTurn?: boolean;
+  attachments?: Attachment[];
+  /** When the conversation was shortened, on the entry that marks it. */
+  at?: number;
+};
 
 /** A message the user sent while Claude works, waiting to be read. */
 export interface WaitingMessage {
@@ -147,7 +163,21 @@ export type ModelOption = Pick<
   | "supportsAutoMode"
   | "supportsEffort"
   | "supportedEffortLevels"
-> & { defaultEffort?: EffortLevel };
+> & { defaultEffort?: EffortLevel; contextWindow?: number };
+
+export interface ContextReading {
+  model: string;
+  used: number;
+  max: number;
+  /** Where Claude Code shortens the conversation by itself, unless that is turned off. */
+  shortensAt: number | null;
+  conversation: { work: number; replies: number; files: number; messages: number };
+  connectors: { name: string; tokens: number }[];
+  builtIn: number;
+  instructions: number;
+  memory: { path: string; type: string; tokens: number }[];
+  servers: { name: string; status: string }[];
+}
 
 export interface PlanLimit {
   id: string;
@@ -169,6 +199,7 @@ export interface EventPayloads {
   "session.messagesRead": MessagesRead;
   "session.message": { sessionId: string; message: SDKMessage };
   "session.history": { sessionId: string; messages: HistoryMessage[] };
+  "session.context": { sessionId: string; reading: ContextReading };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
@@ -238,6 +269,14 @@ export function parseCommand(line: string): Command {
       if (command.effort !== undefined) requireEffort(command.effort);
       if (command.port !== undefined) requirePort(command.port);
       if (command.resumeAt !== undefined) requireString(command, "resumeAt");
+      requireNames(command, "withoutConnectors");
+      return command;
+    case "context.read":
+      requireString(command, "sessionId");
+      requireString(command, "cwd");
+      if (command.model !== undefined) requireString(command, "model");
+      if (command.resumeAt !== undefined) requireString(command, "resumeAt");
+      requireNames(command, "withoutConnectors");
       return command;
     case "session.setMode":
       requireString(command, "sessionId");
@@ -350,4 +389,11 @@ const isText = (value: unknown) => typeof value === "string" && value.length > 0
 function requireString(command: object, key: string) {
   const value = (command as Record<string, unknown>)[key];
   if (typeof value !== "string" || value.length === 0) throw new Error(`${key} must be a non-empty string`);
+}
+
+function requireNames(command: object, key: string) {
+  const value = (command as Record<string, unknown>)[key];
+  if (value !== undefined && !(Array.isArray(value) && value.every(isText))) {
+    throw new Error(`${key} must be a list of names`);
+  }
 }

@@ -12,6 +12,7 @@ interface Entry {
   uuid?: unknown;
   parentUuid?: unknown;
   logicalParentUuid?: unknown;
+  timestamp?: unknown;
   isSidechain?: unknown;
   isMeta?: unknown;
   isCompactSummary?: unknown;
@@ -150,6 +151,7 @@ function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
       message: null,
       subtype: "compact_boundary",
       compact_metadata: compacted,
+      ...(typeof entry.timestamp === "string" && { at: Date.parse(entry.timestamp) }),
     } as SessionMessage;
   }
   if (isMidTurn(entry)) {
