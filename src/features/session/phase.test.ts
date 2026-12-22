@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { askOf } from "./dashboard";
+import type { ChannelEvent } from "./feature";
 import { createRuns } from "./runs";
 import { runningSubagents, sessionPhase } from "./phase";
 
@@ -10,6 +12,22 @@ describe("sessionPhase", () => {
     expect(sessionPhase(runs.get("a"))).toEqual({ kind: "starting" });
     runs.fail("a", "exited with code 1");
     expect(sessionPhase(runs.get("a"))).toEqual({ kind: "failed", detail: "exited with code 1" });
+  });
+});
+
+describe("a question", () => {
+  it("shows the question instead of asking for approval", () => {
+    const runs = createRuns();
+    runs.begin("a", "Add sign-in", "C:/app");
+    const input = { questions: [{ question: "Which sign-in?", header: "Sign-in", options: [] }] };
+    const payload = { sessionId: "a", requestId: "q", toolName: "AskUserQuestion", input };
+    runs.handle({ type: "permission.requested", payload } as unknown as ChannelEvent);
+    expect(sessionPhase(runs.get("a"))).toEqual({ kind: "question", detail: "Which sign-in?" });
+    expect(askOf(runs.get("a")!, "")).toEqual({
+      label: "Has a question",
+      preview: "Which sign-in?",
+      approvable: false,
+    });
   });
 });
 

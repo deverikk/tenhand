@@ -52,6 +52,7 @@ describe("askOf", () => {
     expect(askOf(run({ permissions: [request("Bash", { command: "npm test\nnpm run lint" })] }), "C:\\code")).toEqual({
       label: "Wants to run a command",
       preview: "npm test",
+      approvable: true,
     });
     expect(askOf(run(), "C:\\code")).toBeNull();
   });

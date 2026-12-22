@@ -1,0 +1,56 @@
+.question-line {
+  display: flex;
+  align-items: center;
+}
+
+.question-line .tool-head {
+  min-width: 0;
+}
+
+.question-line .question-given {
+  font-family: inherit;
+}
+
+.tool-icon.question-answered {
+  color: var(--added);
+}
+
+.question-now {
+  flex: none;
+  height: 26px;
+  margin-right: 5px;
+  padding: 0 10px;
+  background: var(--surface-sunk);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.question-asked {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.question-offered {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.question-offered li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.question-writing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

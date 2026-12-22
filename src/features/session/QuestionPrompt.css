@@ -1,0 +1,186 @@
+.question-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.question-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.question-step:hover {
+  background: var(--surface-sunk);
+}
+
+.question-step[aria-current] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+}
+
+.question-step svg,
+.question-box svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.question-step svg {
+  color: var(--added);
+}
+
+.question-options {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.question-option {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 9px 10px;
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.question-option:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.question-option[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+.question-option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Inset, because the scrolling list would cut off an outer ring. */
+.question-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.question-option-text {
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.question-option-text b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+
+.question-option-text > span {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.question-tag {
+  padding: 1px 6px;
+  background: var(--surface-sunk);
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.question-radio,
+.question-box {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.question-radio {
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.question-box {
+  border-radius: 4px;
+}
+
+[aria-checked="true"] > .question-radio {
+  box-shadow: inset 0 0 0 4.5px var(--primary);
+}
+
+[aria-checked="true"] > .question-box {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--on-primary);
+}
+
+.question-option kbd {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+}
+
+.question-preview {
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.question-own {
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.question-own::placeholder {
+  color: var(--text-2);
+}
+
+.question-own:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}

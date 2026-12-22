@@ -251,7 +251,7 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
                 <span class="run-asking">{shownAsk().label}</span>
                 <span class="run-gap" />
                 <Show
-                  when={run()?.permissions.length}
+                  when={shownAsk().approvable}
                   fallback={
                     <button type="button" class="run-button" onClick={() => props.actions.open(id())}>
                       Open

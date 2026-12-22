@@ -1,4 +1,5 @@
 import { permissionTitle } from "./permissions";
+import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
 
 const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
@@ -8,6 +9,7 @@ export type SessionPhase =
   | { kind: "starting" }
   | { kind: "running" }
   | { kind: "permission"; detail: string }
+  | { kind: "question"; detail: string }
   | { kind: "plan"; requestId: string; input: Record<string, unknown>; plan: string }
   | { kind: "setup-failed" }
   | { kind: "done" }
@@ -28,6 +30,7 @@ export function sessionPhase(run: SessionRun | undefined): SessionPhase | null {
     const plan = typeof asking.input.plan === "string" ? asking.input.plan : "";
     return { kind: "plan", requestId: asking.requestId, input: asking.input, plan };
   }
+  if (asking && isQuestion(asking)) return { kind: "question", detail: questionsOf(asking.input)[0].question };
   if (run.permissions.length) return { kind: "permission", detail: permissionTitle(run.permissions[0], run.workingIn) };
   if (run.setup?.status === "failed") return { kind: "setup-failed" };
   if (last.status === "running")

@@ -88,6 +88,16 @@ describe("permissionToast", () => {
     expect(permissionToast(project, edit).approvable).toBe(false);
   });
 
+  it("asks Claude's question, with nothing to approve", () => {
+    const input = { questions: [{ question: "How should people sign in?", header: "Sign-in", options: [] }] };
+    expect(permissionToast(project, request("AskUserQuestion", input))).toEqual({
+      title: "Claude has a question",
+      body: "Invoice export · How should people sign in?",
+      urgent: true,
+      approvable: false,
+    });
+  });
+
   it("names the file relative to the project", () => {
     const edit = request("Edit", { file_path: "C:\\work\\client-portal\\src\\a.ts" });
     expect(permissionToast(project, edit).body).toBe("client-portal · Claude wants to edit src\\a.ts");

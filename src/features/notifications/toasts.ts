@@ -2,6 +2,7 @@ import type { PermissionRequest, SDKMessage } from "../session/protocol";
 import { type SessionSummary, sessionTitle } from "../session/history";
 import { baseName, comparablePath, projectFolder } from "../session/paths";
 import { permissionKind, permissionTitle } from "../session/permissions";
+import { isQuestion, questionsOf } from "../session/questions";
 
 type Session = Pick<SessionSummary, "title" | "folder">;
 
@@ -74,6 +75,14 @@ export interface PermissionToastText extends ToastText {
 }
 
 export function permissionToast(session: Session, request: PermissionRequest): PermissionToastText {
+  if (isQuestion(request)) {
+    return {
+      title: "Claude has a question",
+      body: join(sessionTitle(session), firstLine(questionsOf(request.input)[0].question)),
+      urgent: true,
+      approvable: false,
+    };
+  }
   const input = request.input.command;
   const command = permissionKind(request.toolName) === "command" && typeof input === "string" && input.trim();
   return {
