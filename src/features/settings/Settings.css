@@ -131,6 +131,10 @@
   font-weight: 600;
 }
 
+.setting-row + .settings-cap {
+  margin-top: 20px;
+}
+
 .theme-cards {
   display: flex;
   gap: var(--space-4);

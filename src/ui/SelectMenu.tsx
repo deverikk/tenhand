@@ -8,6 +8,8 @@ export interface SelectOption<T extends string> {
   value: T;
   label: string;
   detail?: string;
+  /** Short text at the end of the line. */
+  note?: string;
   extra?: boolean;
 }
 
@@ -27,6 +29,9 @@ export function SelectMenu<T extends string>(props: {
   changed?: boolean;
   moreLabel?: string;
   below?: boolean;
+  /** One more item under a line that does something instead of being chosen. */
+  action?: { label: string; run(): void };
+  onOpen?(): void;
   icon?(value: string): JSX.Element;
   onSelect(value: T): void;
 }) {
@@ -66,6 +71,7 @@ export function SelectMenu<T extends string>(props: {
     setRoom(Math.min(MAX_HEIGHT, props.below ? innerHeight - box.bottom - EDGE : box.top - EDGE));
     setSubOnLeft(box.left + MENU_WIDTH + GAP + SUBMENU_WIDTH > innerWidth - EDGE);
     setSubOpen(false);
+    props.onOpen?.();
     setOpen(true);
     addEventListener("pointerdown", onOutside, true);
     if (extraChosen()) queueMicrotask(() => moreItem?.focus());
@@ -151,6 +157,9 @@ export function SelectMenu<T extends string>(props: {
           <span class="select-detail">{itemProps.option.detail}</span>
         </Show>
       </span>
+      <Show when={itemProps.option.note}>
+        <span class="select-note">{itemProps.option.note}</span>
+      </Show>
       <Show when={itemProps.option.value === props.value}>
         <svg class="select-check" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3.5 8.5l3 3 6-7" />
@@ -192,6 +201,24 @@ export function SelectMenu<T extends string>(props: {
           onPointerOver={onMainPointerOver}
         >
           <For each={main()}>{(option) => <Item option={option} />}</For>
+          <Show when={props.action}>
+            {(action) => (
+              <>
+                <div class="menu-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item select-item"
+                  onClick={() => {
+                    close(true);
+                    action().run();
+                  }}
+                >
+                  <span class="select-text">{action().label}</span>
+                </button>
+              </>
+            )}
+          </Show>
           <Show when={extra().length > 0}>
             <div class="menu-sep" role="separator" />
             <button

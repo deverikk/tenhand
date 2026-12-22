@@ -254,7 +254,7 @@ fn ends_with_path(file: &str, ending: &str) -> bool {
         .is_some_and(|before| before.is_empty() || before.ends_with('/'))
 }
 
-fn list_files(root: &Path) -> Vec<String> {
+pub(crate) fn list_files(root: &Path) -> Vec<String> {
     git_bytes(
         root,
         &[
@@ -400,6 +400,13 @@ fn follow_line(lines: &[&str], line: usize, remembered: Option<&str>) -> usize {
         .unwrap_or(line)
 }
 
+pub(crate) fn current_line(path: &Path, line: usize, remembered: Option<&str>) -> usize {
+    match (remembered, read_text(path)) {
+        (Some(_), Some(text)) => follow_line(&text.lines().collect::<Vec<_>>(), line, remembered),
+        _ => line,
+    }
+}
+
 #[tauri::command]
 pub async fn read_picture(path: String) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -523,12 +530,8 @@ pub async fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), Stri
 }
 
 /// Opens a file in the app Windows has for it, or names the program that would run it instead.
-#[tauri::command]
-pub async fn open_in_default_app(
-    app: tauri::AppHandle,
-    path: String,
-) -> Result<Option<String>, String> {
-    let file = Path::new(&path);
+pub(crate) fn open_default(app: &tauri::AppHandle, path: &str) -> Result<Option<String>, String> {
+    let file = Path::new(path);
     if !file.is_file() {
         return Err(format!("{path} doesn't exist anymore."));
     }
@@ -539,7 +542,7 @@ pub async fn open_in_default_app(
         return Ok(Some(runner));
     }
     app.opener()
-        .open_path(&path, None::<&str>)
+        .open_path(path, None::<&str>)
         .map(|()| None)
         .map_err(|error| format!("Couldn't open it: {error}"))
 }
@@ -549,15 +552,20 @@ struct DefaultApp {
     name: String,
 }
 
+pub(crate) fn is_runner(program: &Path) -> bool {
+    let stem = program
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    RUNNERS.contains(&stem.as_str()) || stem.starts_with("python") || stem.starts_with("autohotkey")
+}
+
 fn runner_name(app: &DefaultApp) -> Option<String> {
     let stem = Path::new(&app.program)
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    let runs = app.program.starts_with('%')
-        || RUNNERS.contains(&stem.as_str())
-        || stem.starts_with("python")
-        || stem.starts_with("autohotkey");
+    let runs = app.program.starts_with('%') || is_runner(Path::new(&app.program));
     runs.then(|| {
         if app.name.is_empty() {
             stem

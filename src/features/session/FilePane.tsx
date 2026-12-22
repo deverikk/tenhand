@@ -8,6 +8,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { createEffect, createResource, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { events, executeCommand, workspace, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
+import { chooseEditor, editorAction, openInEditor, type EditorProblem } from "../editor";
 import { composerFocus } from "./composerDraft";
 import { current } from "./current";
 import { baseName } from "./paths";
@@ -181,6 +182,11 @@ function Picture(props: { path: string }) {
 
 function File(props: { file: ShownFile; onClose(): void }) {
   const [error, setError] = createSignal<string | null>(null);
+  const [problem, setProblem] = createSignal<EditorProblem | null>(null);
+  const clear = () => {
+    setError(null);
+    setProblem(null);
+  };
   const [view, { refetch }] = createResource(
     () => props.file,
     (file) => invoke<FileView>("view_file", { path: file.path, line: file.line, remembered: file.remembered }),
@@ -197,20 +203,15 @@ function File(props: { file: ShownFile; onClose(): void }) {
     sub.dispose();
     removeEventListener("focus", refresh);
   });
-  createEffect(
-    on(
-      () => props.file,
-      () => setError(null),
-      { defer: true },
-    ),
-  );
+  createEffect(on(() => props.file, clear, { defer: true }));
 
-  const run = (action: Promise<unknown>) => void action.catch((reason) => setError(String(reason)));
-  const openOutside = async () => {
-    const { path } = props.file;
-    const app = await invoke<string | null>("open_in_default_app", { path });
-    if (!app) return setError(null);
-    setError(`Windows would run ${baseName(path)}, not open it.`);
+  const run = (action: Promise<unknown>) => {
+    clear();
+    void action.catch((reason) => setError(String(reason)));
+  };
+  const edit = async (useDefault = false) => {
+    const { path, line, remembered } = props.file;
+    setProblem(await openInEditor({ path, line, remembered }, useDefault));
   };
   const name = () => baseName(props.file.path);
   const folder = () => (props.file.outside ? props.file.path.slice(0, -name().length - 1) : folderOf(props.file.shown));
@@ -251,8 +252,8 @@ function File(props: { file: ShownFile; onClose(): void }) {
           </button>
         </Show>
         <Show when={shown()?.kind === "text"}>
-          <button type="button" class="link-card-button quiet" onClick={() => run(openOutside())}>
-            Open in editor
+          <button type="button" class="link-card-button quiet" onClick={() => run(edit())}>
+            {editorAction()}
           </button>
         </Show>
         <button type="button" class="link-card-button quiet" aria-label="Close file" onClick={() => props.onClose()}>
@@ -266,12 +267,37 @@ function File(props: { file: ShownFile; onClose(): void }) {
           <div class="file-note" role="alert">
             <InfoIcon />
             <span>{text()}</span>
-            <button
-              type="button"
-              class="link-card-button quiet"
-              onClick={() => run(revealItemInDir(props.file.path).then(() => setError(null)))}
-            >
+            <button type="button" class="link-card-button quiet" onClick={() => run(revealItemInDir(props.file.path))}>
               Show in File Explorer
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={problem()}>
+        {(found) => (
+          <div class="file-note file-problem" role="alert">
+            <InfoIcon />
+            <span>
+              <b>{found().title}</b> {found().body}
+            </span>
+            <Show
+              when={found().kind === "gone"}
+              fallback={
+                <button
+                  type="button"
+                  class="link-card-button quiet"
+                  onClick={() => run(revealItemInDir(props.file.path))}
+                >
+                  Show in File Explorer
+                </button>
+              }
+            >
+              <button type="button" class="link-card-button quiet" onClick={() => run(edit(true))}>
+                Use default app once
+              </button>
+            </Show>
+            <button type="button" class="link-card-button primary" onClick={chooseEditor}>
+              Choose an editor
             </button>
           </div>
         )}
@@ -331,7 +357,7 @@ function File(props: { file: ShownFile; onClose(): void }) {
                     </button>
                   }
                 >
-                  <button type="button" class="empty-state-button" onClick={() => run(openOutside())}>
+                  <button type="button" class="empty-state-button" onClick={() => run(edit(true))}>
                     Open in default app
                   </button>
                 </Show>

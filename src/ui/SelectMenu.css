@@ -80,3 +80,15 @@
   margin-left: auto;
   color: var(--text-2);
 }
+
+.select-note {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.select-item .select-note + .select-check {
+  margin-left: 0;
+}
