@@ -1,8 +1,7 @@
 import type { SessionPhase } from "../session";
 import type { Card } from "./cards";
 import { planSteps } from "../session/plan";
-import type { CheckResult } from "./gate";
-
+import { failedChecks, problemLine, type CheckResult } from "./checks";
 import type { Notice } from "../notifications/notice";
 type PlanPhase = Extract<SessionPhase, { kind: "plan" }>;
 
@@ -25,12 +24,13 @@ export function planReady(card: Card, sessionId: string, asking: PlanPhase): Not
   };
 }
 
-export function checksFailed(card: Card, sessionId: string, failed: CheckResult[]): Notice {
+export function checksFailed(card: Card, sessionId: string, results: CheckResult[]): Notice {
+  const failed = failedChecks(results);
   return {
     sessionId,
     kind: "failed",
-    title: "Checks failed",
-    body: `${card.title} · ${failed.map((check) => check.name).join(", ")}`,
+    title: failed.length ? "Checks failed" : "Checks ran too long",
+    body: `${card.title} · ${failed.length ? failed.map((check) => check.name).join(", ") : problemLine(results)}`,
     urgent: true,
     open: open(sessionId),
     actions: [
@@ -51,5 +51,17 @@ export function readyForReview(card: Card, sessionId: string, checksPassed: bool
     urgent: false,
     open: open(sessionId),
     actions: [{ label: "Review", ...open(sessionId) }],
+  };
+}
+
+export function setupFailed(card: Card, sessionId: string, line: string): Notice {
+  return {
+    sessionId,
+    kind: "failed",
+    title: `${card.title} couldn't start`,
+    body: line,
+    urgent: true,
+    open: open(sessionId),
+    actions: [{ label: "Open", ...open(sessionId) }],
   };
 }

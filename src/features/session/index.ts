@@ -2,6 +2,7 @@ import { runningSubagents, sessionPhase } from "./phase";
 import { isPaused, runs } from "./runs";
 
 export { sessionFeature } from "./feature";
+export { answerSetup, stopSetup } from "./prepareWorktree";
 export { currentProject } from "./folderState";
 export { projectFor } from "./projects";
 export { ProjectTile } from "./ProjectSwitcher";
@@ -13,6 +14,7 @@ export { hasMatch, markedParts, sessionPlace, sessionTitle, type SearchHit, type
 export type { SessionPhase } from "./phase";
 export const sessionIds = () => runs.ids();
 export const sessionPhaseOf = (id: string) => sessionPhase(runs.get(id));
+export const settingUp = (id: string) => runs.get(id)?.setup?.status === "running";
 export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;

@@ -3,8 +3,9 @@ import { createEffect, createRoot } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
 import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board, type Card } from "./cards";
-import { failedChecks, fixWithAgent, runGate, savedChecks } from "./gate";
-import { checksFailed, planReady, readyForReview } from "./notices";
+import { savedChecks, type GateResult } from "./checks";
+import { fixWithAgent, gate as checking, runGate } from "./gate";
+import { checksFailed, planReady, readyForReview, setupFailed } from "./notices";
 import { approvePlan } from "./plan";
 import { canOpenPull, setOpeningPull } from "./pull";
 import { PullOverlay } from "./PullDialog";
@@ -12,7 +13,7 @@ import { setStartingIssue, type IssueToStart } from "./issue";
 import { IssueOverlay } from "./IssueDialog";
 import type { Notice } from "../notifications/notice";
 import { defaultChoice, startCard } from "./startCard";
-import { columnFor, type ColumnId } from "./columns";
+import { columnFor, phaseLine, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
 import { PlanPane } from "./PlanPane";
@@ -31,22 +32,31 @@ export const boardFeature: Feature = {
       activePage.set("board");
     };
 
+    const post = (notice: Notice) => ctx.events.emit("notifications.post", notice);
+
     // A finished run passes the project's checks before it reaches Review; the card's news is toasted.
     const follow = async (sessionId: string, column: ColumnId) => {
-      let gate: Awaited<ReturnType<typeof runGate>> = "none";
+      let gate: GateResult = "none";
       if (column === "review") {
         const card = await board.cardForSession(sessionId);
         if (card) gate = await runGate(card);
-        if (gate === "failed") column = "needs-you";
+        if (gate === "failed" || gate === "stopped") column = "needs-you";
       }
       const moved = await board.follow(sessionId, column);
       if (!moved) return;
       const card = await board.refreshFiles(moved.id);
       const phase = sessionPhaseOf(sessionId);
-      const post = (notice: Notice) => ctx.events.emit("notifications.post", notice);
-      if (gate === "failed") post(checksFailed(card, sessionId, failedChecks(savedChecks(card))));
+      if (gate === "stopped") return;
+      if (gate === "failed") post(checksFailed(card, sessionId, savedChecks(card)));
       else if (column === "review") post(readyForReview(card, sessionId, gate === "passed"));
       else if (phase?.kind === "plan") post(planReady(card, sessionId, phase));
+      else if (phase?.kind === "setup-failed" && phase.how !== "stopped")
+        post(setupFailed(card, sessionId, phaseLine(phase)));
+    };
+    const checkAgain = async (card: Card) => {
+      if (!card.sessionId || checking.get(card.id)) return;
+      await board.follow(card.sessionId, "running");
+      await follow(card.sessionId, "review");
     };
     const withCard = async (sessionId: string, run: (card: Card) => unknown) => {
       const card = await board.cardForSession(sessionId);
@@ -131,6 +141,12 @@ export const boardFeature: Feature = {
       title: "Ask a task's agent to fix its failed checks",
       category: "Board",
       run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, fixWithAgent),
+    });
+    ctx.registerCommand({
+      id: "board.runChecks",
+      title: "Run a task's checks again",
+      category: "Board",
+      run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, checkAgain),
     });
     ctx.registerCommand({
       id: "board.openPullRequest",

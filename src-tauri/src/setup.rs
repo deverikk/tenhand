@@ -1,10 +1,12 @@
-use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-use tauri::AppHandle;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
+
+use crate::gate::limit;
+use crate::stoppable::{Commands, End};
 
 const SCRIPT: &str = ".tenhand/setup.ps1";
 
@@ -85,29 +87,33 @@ fn copy_env(repo: &Path, worktree: &Path) -> Result<Vec<String>, String> {
 
 #[tauri::command]
 pub async fn run_setup(
+    app: AppHandle,
+    id: String,
     repo: String,
     worktree: String,
     port: Option<u16>,
+    minutes: f64,
     on_output: Channel<String>,
-) -> Result<i32, String> {
+) -> Result<End, String> {
+    let limit = limit(minutes)?;
     tauri::async_runtime::spawn_blocking(move || {
-        run(Path::new(&repo), Path::new(&worktree), port, |line| {
-            let _ = on_output.send(line);
-        })
+        let Some(command) = script_command(Path::new(&repo), Path::new(&worktree), port) else {
+            return Ok(End::Exited { code: 0 });
+        };
+        app.state::<Commands>()
+            .run(&id, command, limit, |line| {
+                let _ = on_output.send(line);
+            })
+            .map_err(|error| format!("Couldn't run {SCRIPT}: {error}"))
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-fn run(
-    repo: &Path,
-    worktree: &Path,
-    port: Option<u16>,
-    output: impl Fn(String) + Send + Sync,
-) -> Result<i32, String> {
+fn script_command(repo: &Path, worktree: &Path, port: Option<u16>) -> Option<Command> {
     let script = script_path(repo);
     if !script.is_file() {
-        return Ok(0);
+        return None;
     }
     let mut command = powershell(worktree);
     command
@@ -118,7 +124,7 @@ fn run(
     if let Some(port) = port {
         command.env("PORT", port.to_string());
     }
-    stream(command, output).map_err(|error| format!("Couldn't run {SCRIPT}: {error}"))
+    Some(command)
 }
 
 /// PowerShell without a profile or a window, in `dir`, ready for `-File` or `-Command`.
@@ -141,36 +147,11 @@ pub(crate) fn powershell(dir: &Path) -> Command {
     command
 }
 
-/// Runs the command, sending each line of its output and errors as it comes; returns its exit code.
-pub(crate) fn stream(
-    mut command: Command,
-    output: impl Fn(String) + Send + Sync,
-) -> Result<i32, String> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| error.to_string())?;
-    let stdout = child.stdout.take().unwrap();
-    let stderr = child.stderr.take().unwrap();
-    std::thread::scope(|scope| {
-        scope.spawn(|| forward(stderr, &output));
-        forward(stdout, &output);
-    });
-    let status = child.wait().map_err(|error| error.to_string())?;
-    Ok(status.code().unwrap_or(-1))
-}
-
-fn forward(stream: impl Read, output: &impl Fn(String)) {
-    for line in BufReader::new(stream).lines().map_while(Result::ok) {
-        output(line);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Mutex;
+    use std::time::Duration;
 
     fn scratch(name: &str) -> PathBuf {
         let root =
@@ -218,7 +199,7 @@ mod tests {
     fn runs_the_script_in_the_worktree_and_reports_its_exit_code() {
         let root = scratch("run");
         let (repo, wt) = (root.join("repo"), root.join("wt"));
-        assert_eq!(run(&repo, &wt, None, |_| {}).unwrap(), 0);
+        assert!(script_command(&repo, &wt, None).is_none());
 
         std::fs::create_dir_all(repo.join(".tenhand")).unwrap();
         std::fs::write(
@@ -227,12 +208,14 @@ mod tests {
         )
         .unwrap();
         let lines = Mutex::new(Vec::new());
-        let code = run(&repo, &wt, Some(5174), |line| {
-            lines.lock().unwrap().push(line)
-        })
-        .unwrap();
+        let command = script_command(&repo, &wt, Some(5174)).unwrap();
+        let end = Commands::default()
+            .run("setup", command, Some(Duration::from_secs(60)), |line| {
+                lines.lock().unwrap().push(line)
+            })
+            .unwrap();
 
-        assert_eq!(code, 3);
+        assert_eq!(end, End::Exited { code: 3 });
         assert_eq!(*lines.lock().unwrap(), ["wt", "repo", "5174"]);
         std::fs::remove_dir_all(&root).ok();
     }

@@ -1,5 +1,13 @@
 export const SETUP_SCRIPT = ".tenhand/setup.ps1";
 const MAX_LOG_LINES = 2000;
+/** Long enough for a slow install, and quiet long enough to look like a stuck one. */
+export const SETUP_MINUTES = 10;
+const QUIET_MINUTES = 2;
+
+/** How a command Tenhand ran came to its end. */
+export type CommandEnd = { how: "exited"; code: number } | { how: "stopped" } | { how: "timedOut" };
+
+export type SetupFailure = "failed" | "stopped" | "timedOut";
 
 export interface WorktreeSetup {
   branch: string;
@@ -9,9 +17,11 @@ export interface WorktreeSetup {
   script: string | null;
   scriptStartedAt: number | null;
   status: "running" | "failed" | "ready" | "skipped";
+  how: SetupFailure | null;
   code: number | null;
   error: string | null;
   log: string[];
+  lastOutputAt: number | null;
   endedAt: number | null;
 }
 
@@ -46,7 +56,19 @@ export function clock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
+export function quietText(setup: WorktreeSetup, now: number): string {
+  if (setup.lastOutputAt === null) return "";
+  const minutes = Math.floor((now - setup.lastOutputAt) / 60_000);
+  return minutes < QUIET_MINUTES ? "" : `Nothing printed for ${minutes} min. It may be stuck.`;
+}
+
+export const failureTitle = (setup: WorktreeSetup) =>
+  setup.how === "stopped" ? "You stopped setup" : setup.how === "timedOut" ? "Setup ran too long" : "Setup failed";
+
 export function failureText(setup: WorktreeSetup): string {
+  if (setup.how === "stopped") return "";
+  if (setup.how === "timedOut")
+    return `${setup.script ?? "Setup script"} was stopped after ${SETUP_MINUTES} min. Your message is waiting and hasn't been sent.`;
   if (setup.error) return `Couldn't run ${SETUP_SCRIPT}: ${setup.error}`;
   const took = seconds((setup.endedAt ?? 0) - (setup.scriptStartedAt ?? setup.startedAt));
   return `${setup.script ?? "Setup script"} stopped with exit code ${setup.code} after ${took}.`;

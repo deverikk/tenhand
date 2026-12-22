@@ -1,14 +1,16 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
-import { activePage, executeCommand } from "../../core";
+import { activePage } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, formatCost, projectFor, SessionMenu, sessionPhaseOf } from "../session";
 import { board, type Card } from "./cards";
 import { now } from "./clock";
 import { columnFor, formatRunTime, inColumn, moveActions, runTime, type ColumnId } from "./columns";
 import { BranchIcon, ChevronDownIcon, ChevronLeftIcon } from "./icons";
+import { gate } from "./gate";
 import { openCard } from "./openCard";
 import { canOpenPull, setOpeningPull } from "./pull";
 import { PullChip } from "./PullChip";
+import { stopCard } from "./startCard";
 import "./CardView.css";
 
 const STATUS: Record<ColumnId, string> = {
@@ -29,7 +31,7 @@ export function CardBar() {
   const [moving, setMoving] = createSignal<HTMLElement | null>(null);
   const [error, setError] = createSignal("");
   const phase = (card: Card) => (card.sessionId ? sessionPhaseOf(card.sessionId) : null);
-  const working = (card: Card) => columnFor(phase(card)) === "running";
+  const working = (card: Card) => columnFor(phase(card)) === "running" || !!gate.get(card.id);
 
   return (
     <header class="card-bar">
@@ -80,7 +82,7 @@ export function CardBar() {
               <button
                 type="button"
                 class="board-button"
-                onClick={() => void executeCommand("session.stop", { sessionId: card().sessionId })}
+                onClick={() => void Promise.resolve(stopCard(card())).catch((reason) => setError(String(reason)))}
               >
                 Stop
               </button>

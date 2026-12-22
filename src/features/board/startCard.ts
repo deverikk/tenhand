@@ -1,6 +1,14 @@
 import { executeCommand } from "../../core";
-import { branchFromMessage, type Branches, type StartInWorktree } from "../session";
+import {
+  branchFromMessage,
+  sessionPhaseOf,
+  settingUp,
+  stopSetup,
+  type Branches,
+  type StartInWorktree,
+} from "../session";
 import { board, type Card } from "./cards";
+import { gate, stopChecks } from "./gate";
 import type { StartChoice } from "./StartPopover";
 
 /** Starts the card in a new worktree and session; the card shows in Running straight away. */
@@ -25,6 +33,15 @@ export async function startCard(card: Card, choice: StartChoice) {
     board.reload();
     throw new Error(`Couldn't start “${card.title}”: ${String(reason)}`);
   }
+}
+
+/** Stops whatever the card is doing: its checks, its setup script or its agent. */
+export function stopCard(card: Card) {
+  if (gate.get(card.id)) return stopChecks(card.id);
+  if (!card.sessionId) return;
+  if (sessionPhaseOf(card.sessionId)?.kind === "starting" && settingUp(card.sessionId))
+    return stopSetup(card.sessionId);
+  return executeCommand("session.stop", { sessionId: card.sessionId });
 }
 
 /** What the Start popover picks on its own, for a card that starts by itself. */

@@ -2,12 +2,17 @@ import { Channel } from "@tauri-apps/api/core";
 import { executeCommand } from "../../core";
 import type { AllocatedPort } from "./feature";
 import { runs } from "./runs";
-import { appendLog, scriptLabel, type SetupChoice, type WorktreeSetup } from "./setup";
+import { appendLog, scriptLabel, SETUP_MINUTES, type CommandEnd, type SetupChoice, type WorktreeSetup } from "./setup";
 import type { Worktree } from "./worktrees";
 
 const waiting = new Map<string, (choice: SetupChoice) => void>();
 
 export const answerSetup = (sessionId: string, choice: SetupChoice) => waiting.get(sessionId)?.(choice);
+
+const commandId = (sessionId: string) => `setup-${sessionId}`;
+
+/** Ends the setup script and everything it started. */
+export const stopSetup = (sessionId: string) => executeCommand("project.stopSetup", { id: commandId(sessionId) });
 
 export async function prepareWorktree(
   sessionId: string,
@@ -28,9 +33,11 @@ export async function prepareWorktree(
     script: script === null ? null : scriptLabel(script),
     scriptStartedAt: null,
     status: "running",
+    how: null,
     code: null,
     error: null,
     log: [],
+    lastOutputAt: null,
     endedAt: null,
   });
 
@@ -51,26 +58,34 @@ export async function prepareWorktree(
 
   while (script !== null) {
     edit((setup) => {
-      Object.assign(setup, { status: "running", scriptStartedAt: Date.now(), code: null, error: null, log: [] });
+      const now = Date.now();
+      if (setup.status === "failed") setup.startedAt = now;
+      const cleared = { how: null, code: null, error: null, log: [] };
+      Object.assign(setup, { status: "running", scriptStartedAt: now, lastOutputAt: now, ...cleared });
     });
     const output = new Channel<string>();
-    output.onmessage = (line) => edit((setup) => (setup.log = appendLog(setup.log, line)));
-    let code: number | null = null;
+    output.onmessage = (line) =>
+      edit((setup) => Object.assign(setup, { log: appendLog(setup.log, line), lastOutputAt: Date.now() }));
+    let end: CommandEnd | null = null;
     let error: string | null = null;
     try {
-      code = await executeCommand<number>("project.runSetup", {
+      end = await executeCommand<CommandEnd>("project.runSetup", {
+        id: commandId(sessionId),
         repo,
         worktree: made.path,
         port: port.number,
+        minutes: SETUP_MINUTES,
         onOutput: output,
       });
     } catch (reason) {
       error = String(reason);
     }
+    const code = end?.how === "exited" ? end.code : null;
     edit((setup) => Object.assign(setup, { code, error, endedAt: Date.now() }));
     if (code === 0) break;
 
-    edit((setup) => (setup.status = "failed"));
+    const how = end && end.how !== "exited" ? end.how : "failed";
+    edit((setup) => Object.assign(setup, { status: "failed", how }));
     const choice = await new Promise<SetupChoice>((resolve) => waiting.set(sessionId, resolve));
     waiting.delete(sessionId);
     if (choice === "start") {

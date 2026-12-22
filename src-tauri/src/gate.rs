@@ -1,20 +1,33 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::setup::{powershell, stream};
+use crate::setup::powershell;
+use crate::stoppable::{Commands, End};
 use crate::worktree::git;
 
 const CHECKS: &str = ".tenhand/checks.json";
+const DEFAULT_MINUTES: f64 = 10.0;
 
 /// One of a project's quality checks, run in a card's worktree before it reaches Review.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     pub name: String,
     pub command: String,
+    /// How long it may take; 0 is no limit. Left out of the file, it's the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<f64>,
+}
+
+/// None is no limit.
+pub(crate) fn limit(minutes: f64) -> Result<Option<Duration>, String> {
+    let limit = Duration::try_from_secs_f64(minutes * 60.0)
+        .map_err(|_| format!("{minutes} minutes isn't a time limit"))?;
+    Ok((!limit.is_zero()).then_some(limit))
 }
 
 /// The worktree's own checks file, else the main checkout's, so an uncommitted file still counts.
@@ -37,7 +50,13 @@ fn read(worktree: &Path) -> Result<Vec<Check>, String> {
         return Ok(Vec::new());
     };
     let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    serde_json::from_str(&text).map_err(|error| format!("{CHECKS} isn't a list of checks: {error}"))
+    let mut checks: Vec<Check> = serde_json::from_str(&text)
+        .map_err(|error| format!("{CHECKS} isn't a list of checks: {error}"))?;
+    for check in &mut checks {
+        let minutes = *check.minutes.get_or_insert(DEFAULT_MINUTES);
+        limit(minutes).map_err(|error| format!("{} in {CHECKS}: {error}", check.name))?;
+    }
+    Ok(checks)
 }
 
 #[tauri::command]
@@ -90,6 +109,7 @@ fn starter(repo: &Path) -> String {
             checks.push(Check {
                 name: name.into(),
                 command,
+                minutes: None,
             });
         }
     }
@@ -97,10 +117,12 @@ fn starter(repo: &Path) -> String {
         checks.push(Check {
             name: "Rust tests".into(),
             command: "cargo test --quiet".into(),
+            minutes: None,
         });
         checks.push(Check {
             name: "Clippy".into(),
             command: "cargo clippy --quiet -- -D warnings".into(),
+            minutes: None,
         });
     }
     serde_json::to_string_pretty(&checks).unwrap_or_else(|_| "[]".into()) + "\n"
@@ -108,14 +130,18 @@ fn starter(repo: &Path) -> String {
 
 #[tauri::command]
 pub async fn run_check(
+    app: AppHandle,
+    id: String,
     worktree: String,
     command: String,
+    minutes: f64,
     on_output: Channel<String>,
-) -> Result<i32, String> {
+) -> Result<End, String> {
+    let limit = limit(minutes)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut shell = powershell(Path::new(&worktree));
         shell.args(["-Command", &command]);
-        stream(shell, |line| {
+        app.state::<Commands>().run(&id, shell, limit, |line| {
             let _ = on_output.send(line);
         })
     })
@@ -148,6 +174,7 @@ mod tests {
         let names: Vec<&str> = checks.iter().map(|check| check.name.as_str()).collect();
         assert_eq!(names, ["Tests", "Lint", "Rust tests", "Clippy"]);
         assert_eq!(checks[0].command, "npm test");
+        assert!(!starter(&root).contains("minutes"));
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -162,6 +189,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read(&root).unwrap()[0].name, "Lint");
+        assert_eq!(read(&root).unwrap()[0].minutes, Some(DEFAULT_MINUTES));
+        std::fs::write(
+            root.join(CHECKS),
+            r#"[{"name":"Tests","command":"npm test","minutes":20},{"name":"Lint","command":"x","minutes":0}]"#,
+        )
+        .unwrap();
+        let limits: Vec<_> = read(&root)
+            .unwrap()
+            .iter()
+            .map(|check| limit(check.minutes.unwrap()).unwrap())
+            .collect();
+        assert_eq!(limits, [Some(Duration::from_secs(1200)), None]);
+        std::fs::write(
+            root.join(CHECKS),
+            r#"[{"name":"Tests","command":"npm test","minutes":-1}]"#,
+        )
+        .unwrap();
+        assert!(read(&root).unwrap_err().contains("isn't a time limit"));
         std::fs::write(root.join(CHECKS), "{}").unwrap();
         assert!(read(&root).unwrap_err().contains("isn't a list of checks"));
         std::fs::remove_dir_all(&root).ok();
