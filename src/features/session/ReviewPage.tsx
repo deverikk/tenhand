@@ -23,6 +23,9 @@ import { diffFocus, matchFocus } from "./diffFocus";
 import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
+import { commitRestText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
+import { firstChoice, neverIncluded } from "./commitFiles";
+import { isWithin } from "./paths";
 import { MergeDialog } from "./MergeDialog";
 import { mergedText, resolvePrompt, type MergeCheck, type Merged } from "./merge";
 import { SessionMenu } from "./SessionMenu";
@@ -265,16 +268,23 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     }
   };
 
-  const askToResolve = async (check: MergeCheck) => {
-    setMerging(false);
+  const askClaude = async (prompt: string) => {
     const session = opened();
     if (!session || replying()) return;
     try {
       await loadTranscript(props.sessionId, session);
-      await beginTurn(session, resolvePrompt(check));
+      await beginTurn(session, prompt);
     } catch (error) {
       setSendError(`Couldn't ask Claude: ${String(error)}`);
     }
+  };
+  const askToResolve = (check: MergeCheck) => {
+    setMerging(false);
+    return askClaude(resolvePrompt(check));
+  };
+  const askToFixHook = (output: string) => {
+    setCommitting(null);
+    return askClaude(fixHookPrompt(output));
   };
 
   const sendComments = async () => {
@@ -367,10 +377,39 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     setViewedTick((n) => n + 1);
   };
   const viewedCount = () => counted().filter(isViewed).length;
-  const [committing, setCommitting] = createSignal(false);
-  const [committed, setCommitted] = createSignal<string | null>(null);
-  let committedTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(committedTimer));
+  const [committing, setCommitting] = createSignal<{ only?: ReadonlySet<string> } | null>(null);
+  const [committed, setCommitted] = createSignal<Committed | null>(null);
+  const [undoingCommit, setUndoingCommit] = createSignal(false);
+  const [commitMenu, setCommitMenu] = createSignal<{
+    at: { x: number; y: number };
+    trigger: HTMLElement;
+    viewed: ReadonlySet<string>;
+    all: number;
+  }>();
+  const viewedPaths = () =>
+    new Set(
+      files()
+        .filter(isViewed)
+        .map((file) => file.path),
+    );
+  const workingHere = () => {
+    const path = place()?.path;
+    return !!path && runs.ids().some((id) => runs.running(id) && isWithin(runs.get(id)?.workingIn ?? "", path));
+  };
+  /** Offers only the files already read, when that is some but not all of them. */
+  const startCommit = async (trigger: HTMLElement) => {
+    const path = place()?.path;
+    if (commitMenu()) return setCommitMenu(undefined);
+    if (!path || !viewedPaths().size) return setCommitting({});
+    const found = await executeCommand<Uncommitted>("project.uncommittedFiles", {
+      path,
+      sessionId: props.sessionId,
+    }).catch(() => null);
+    const viewed = found && firstChoice(found.files, neverIncluded(found.project), viewedPaths()).ticked;
+    if (!found || !viewed?.size || viewed.size === found.files.length) return setCommitting({});
+    const box = trigger.getBoundingClientRect();
+    setCommitMenu({ trigger, viewed, all: found.files.length, at: { x: box.right - 240, y: box.bottom + 4 } });
+  };
   const [merging, setMerging] = createSignal(false);
   const [merged, setMerged] = createSignal<Merged | null>(null);
   const [undoing, setUndoing] = createSignal(false);
@@ -381,6 +420,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   };
   const onMerged = (result: Merged) => {
     setMerging(false);
+    setCommitted(null);
     setMerged(result);
     void refetchOpened();
   };
@@ -398,12 +438,24 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
       setUndoing(false);
     }
   };
-  const onCommitted = (sha: string) => {
-    setCommitting(false);
-    setCommitted(sha);
-    clearTimeout(committedTimer);
-    committedTimer = setTimeout(() => setCommitted(null), 6000);
+  const onCommitted = (done: Committed) => {
+    setCommitting(null);
+    setCommitted(done);
     refresh();
+  };
+  const undoCommit = async () => {
+    const done = committed();
+    if (!done || undoingCommit()) return;
+    setUndoingCommit(true);
+    try {
+      await executeCommand("project.undoCommit", { path: done.path, sha: done.sha });
+      setCommitted(null);
+      refresh();
+    } catch (error) {
+      setSendError(`Couldn't undo the commit: ${String(error)}`);
+    } finally {
+      setUndoingCommit(false);
+    }
   };
 
   const shownGroups = () => groupByFolder(counted().filter((file) => matchesFilter(file, filter())));
@@ -512,7 +564,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               class="review-button"
               disabled={replying()}
               data-tip={replying() ? "Claude is still replying in this session" : "Ctrl+Enter commits in the dialog"}
-              onClick={() => setCommitting(true)}
+              onClick={(event) => void startCommit(event.currentTarget)}
             >
               Commit…
             </button>
@@ -566,13 +618,37 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
           </div>
         </Show>
         <Show when={committed()}>
-          {(sha) => (
+          {(done) => (
             <div class="review-banner" role="status">
               <span class="review-added">✓</span>
               <span>
-                Committed <code class="review-mono">{sha()}</code>
+                {committedText(done().count)} as <code class="review-mono">{done().sha}</code>
                 {changes.latest?.branch ? ` to ${changes.latest.branch}` : ""}. Nothing was pushed.
               </span>
+              <span class="review-gap" />
+              <button
+                type="button"
+                class="review-button quiet"
+                disabled={undoingCommit() || replying()}
+                onClick={() => void undoCommit()}
+              >
+                Undo
+              </button>
+              <Show when={done().left}>
+                {(left) => (
+                  <button
+                    type="button"
+                    class="review-button quiet"
+                    disabled={replying()}
+                    onClick={() => setCommitting({})}
+                  >
+                    {commitRestText(left())}
+                  </button>
+                )}
+              </Show>
+              <button type="button" class="review-button quiet" onClick={() => setCommitted(null)}>
+                Dismiss
+              </button>
             </div>
           )}
         </Show>
@@ -733,19 +809,44 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
             onMerged={onMerged}
             onCommit={() => {
               setMerging(false);
-              setCommitting(true);
+              setCommitting({});
             }}
             onResolve={opened() && !replying() ? (check) => void askToResolve(check) : undefined}
           />
         )}
       </Show>
-      <Show when={committing() && place()}>
-        {(where) => (
+      <Show when={commitMenu()} keyed>
+        {(shown) => (
+          <SessionMenu
+            label="What to commit"
+            at={shown.at}
+            trigger={shown.trigger}
+            actions={[
+              {
+                label: `Commit ${shown.viewed.size} viewed ${shown.viewed.size === 1 ? "file" : "files"}…`,
+                run: () => setCommitting({ only: shown.viewed }),
+              },
+              { label: `Commit all ${shown.all} files…`, run: () => setCommitting({}) },
+            ]}
+            onClose={(refocus) => {
+              const trigger = shown.trigger;
+              setCommitMenu(undefined);
+              if (refocus) trigger.focus();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={place() && committing()}>
+        {(start) => (
           <CommitDialog
-            path={where().path}
-            unviewed={counted().length - viewedCount()}
-            onClose={() => setCommitting(false)}
+            path={place()!.path}
+            sessionId={props.sessionId}
+            viewed={viewedPaths()}
+            only={start().only}
+            working={workingHere()}
+            onClose={() => setCommitting(null)}
             onCommitted={onCommitted}
+            onFix={opened() && !replying() ? (output) => void askToFixHook(output) : undefined}
           />
         )}
       </Show>

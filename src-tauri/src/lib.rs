@@ -156,6 +156,7 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            commit::undo_commit,
             merge::check_merge,
             merge::merge_worktree,
             merge::undo_merge,
