@@ -24,7 +24,14 @@ const pull = (patch: Partial<Pull> = {}): Pull => ({
   ...patch,
 });
 
-const list = (...pulls: Pull[]): PullList => ({ viewer: "deverikk", pulls, openIssues: 0 });
+const list = (...pulls: Pull[]): PullList => ({
+  viewer: "deverikk",
+  pulls,
+  openIssues: 0,
+  openPulls: pulls.length,
+  nextOpen: null,
+  nextMerged: null,
+});
 const kinds = (before: Pull, after: Pull) =>
   noticesBetween("deverikk/tenhand", list(before), list(after)).map((notice) => notice.kind);
 

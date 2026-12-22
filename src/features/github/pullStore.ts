@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createRoot, createSignal } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { noticesBetween, type GithubNotice, type PullTab } from "./githubEvents";
-import { anyRunning, away, dueAt, needsFullRead, pollDelay } from "./polling";
-import type { Filter, ListError, PullList } from "./pulls";
+import { asError, createSearch, createTask, createTurns, PAGE, readCount, type Page } from "./paging";
+import { anyRunning, away, AWAY_EVERY, dueAt, needsFullRead, pollDelay } from "./polling";
+import { addPulls, mergePulls, openLoaded, type Filter, type ListError, type Pull, type PullList } from "./pulls";
 
 /** undefined while looking, null when the folder has no GitHub remote. */
 type Repo = string | null | undefined;
@@ -14,12 +15,15 @@ export const pullStore = createRoot(() => {
   const [checkedAt, setCheckedAt] = createSignal<number>();
   const [triedAt, setTriedAt] = createSignal(0);
   let fullAt: number | undefined;
+  let allAt = 0;
   let listedRepo: string | null = null;
   const listeners = new Set<(notices: GithubNotice[]) => void>();
   const [inFlight, setInFlight] = createSignal(0);
   const [filter, setFilter] = createSignal<Filter>("yours");
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<number | null>(null);
+  const [added, setAdded] = createSignal(0);
+  const turns = createTurns();
   /** A tab to show once that pull request is on screen, set when a notification is opened. */
   const [wanted, setWanted] = createSignal<{ number: number; tab: PullTab } | null>(null);
   /** News about the pull request on screen, shown on the page instead of a toast. */
@@ -27,31 +31,35 @@ export const pullStore = createRoot(() => {
   let asked = 0;
   let openedFolder: string | null = null;
 
-  const asError = (reason: unknown): ListError =>
-    typeof reason === "object" && reason && "kind" in reason
-      ? (reason as ListError)
-      : { kind: "failed", message: String(reason) };
+  /** Reads every loaded row now, as the refresh button does. */
+  const refresh = () => read(true);
 
-  /** Reads the whole list now, as the refresh button does. */
-  async function refresh() {
+  /** Reads all loaded rows again, or only the newest page and keeps the older rows as they were. */
+  async function read(all: boolean) {
     const slug = repo();
     if (!slug) return;
     const ask = ++asked;
     setTriedAt(Date.now());
     setInFlight((count) => count + 1);
     try {
-      const fetched = await invoke<PullList>("github_pull_requests", { repo: slug });
-      if (ask !== asked) return;
-      const before = listedRepo === slug ? list() : undefined;
-      setList(fetched);
-      listedRepo = slug;
-      setError(null);
-      fullAt = Date.now();
-      if (before) {
-        const notices = noticesBetween(slug, before, fetched);
-        if (notices.length) for (const listener of listeners) listener(notices);
-      }
-      setCheckedAt(fullAt);
+      await turns.take(async () => {
+        if (ask !== asked) return;
+        const before = listedRepo === slug ? list() : undefined;
+        const count = all && before ? readCount(openLoaded(before)) : PAGE;
+        const fetched = await invoke<PullList>("github_pull_requests", { repo: slug, count });
+        if (ask !== asked) return;
+        const after = before ? mergePulls(before, fetched) : fetched;
+        setList(after);
+        listedRepo = slug;
+        setError(null);
+        fullAt = Date.now();
+        if (all) allAt = fullAt;
+        if (before) {
+          const notices = noticesBetween(slug, before, after);
+          if (notices.length) for (const listener of listeners) listener(notices);
+        }
+        setCheckedAt(fullAt);
+      });
     } catch (reason) {
       if (ask !== asked) return;
       setError(asError(reason));
@@ -60,11 +68,55 @@ export const pullStore = createRoot(() => {
     }
   }
 
+  const loadMore = (merged: boolean) =>
+    turns.take(async () => {
+      const slug = repo();
+      const after = merged ? list()?.nextMerged : list()?.nextOpen;
+      if (!slug || !after) return;
+      const page = await invoke<Page<Pull>>("github_more_pulls", { repo: slug, merged, after });
+      const current = list();
+      if (slug !== repo() || !current) return;
+      batch(() => {
+        setAdded((count) => count + 1);
+        setList(addPulls(current, page, merged));
+      });
+    });
+  const repoKey = () => repo() ?? "";
+  const moreOpen = createTask(repoKey, () => loadMore(false));
+  const moreMerged = createTask(repoKey, () => loadMore(true));
+  const search = createSearch<Pull>(
+    () => JSON.stringify([repo(), filter(), query().trim()]),
+    async () => {
+      const found = await invoke<{ pulls: Pull[]; total: number }>("github_search_pulls", {
+        repo: repo(),
+        filter: filter(),
+        text: query(),
+      });
+      return { rows: found.pulls, total: found.total };
+    },
+  );
+
+  const [picked, setPicked] = createSignal<Pull>();
+  const known = (number: number) =>
+    list()?.pulls.find((pull) => pull.number === number) ?? search.found()?.rows.find((pull) => pull.number === number);
+  function select(number: number | null) {
+    setPicked(number === null ? undefined : known(number));
+    setSelected(number);
+  }
+  /** The pull request on screen. One found by searching stays there after the search is cleared. */
+  const selectedPull = () => {
+    const number = selected();
+    if (number === null) return undefined;
+    return known(number) ?? (picked()?.number === number ? picked() : undefined);
+  };
+
   /** A timed check: asks GitHub cheaply whether anything changed, and reads the list only if it might have. */
   async function poll() {
     const slug = repo();
     if (!slug || inFlight() > 0) return;
-    if (needsFullRead(anyRunning(list()), fullAt, Date.now())) return refresh();
+    // Older pages are costly to read, so timed checks go through them only as often as while you're away.
+    const all = Date.now() - allAt >= AWAY_EVERY;
+    if (needsFullRead(anyRunning(list()), fullAt, Date.now())) return read(all);
     const ask = asked;
     setTriedAt(Date.now());
     setInFlight((count) => count + 1);
@@ -80,7 +132,7 @@ export const pullStore = createRoot(() => {
     } finally {
       setInFlight((count) => count - 1);
     }
-    if (changed && ask === asked) await refresh();
+    if (changed && ask === asked) await read(all);
   }
 
   async function open(folder: string) {
@@ -90,7 +142,8 @@ export const pullStore = createRoot(() => {
     setRepo(undefined);
     setList(undefined);
     setError(null);
-    setSelected(null);
+    select(null);
+    turns.reset();
     fullAt = undefined;
     listedRepo = null;
     const slug = folder ? await invoke<string | null>("github_repo", { path: folder }).catch(() => null) : null;
@@ -132,7 +185,12 @@ export const pullStore = createRoot(() => {
     query,
     setQuery,
     selected,
-    select: setSelected,
+    select,
+    selectedPull,
+    added,
+    moreOpen,
+    moreMerged,
+    search,
     wanted,
     want: setWanted,
     banner,

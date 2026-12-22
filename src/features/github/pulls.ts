@@ -1,5 +1,6 @@
 import { timeAgo } from "../session/history";
 import type { ChangedFile } from "../session/review";
+import { addRows, mergeHead, type Page } from "./paging";
 
 export interface Checks {
   passed: number;
@@ -70,6 +71,47 @@ export interface PullList {
   viewer: string;
   pulls: Pull[];
   openIssues: number;
+  /** How many are open on GitHub, loaded or not. */
+  openPulls: number;
+  nextOpen: string | null;
+  nextMerged: string | null;
+}
+
+const openOf = (list: PullList) => list.pulls.filter((pull) => !pull.merged);
+const mergedOf = (list: PullList) => list.pulls.filter((pull) => pull.merged);
+
+export function addPulls(list: PullList, page: Page<Pull>, merged: boolean): PullList {
+  if (merged)
+    return { ...list, pulls: [...openOf(list), ...addRows(mergedOf(list), page.rows)], nextMerged: page.next };
+  return {
+    ...list,
+    pulls: [...addRows(openOf(list), page.rows), ...mergedOf(list)],
+    openPulls: page.total,
+    nextOpen: page.next,
+  };
+}
+
+/** A new read of the list, keeping the rows loaded before that it didn't read again. */
+export function mergePulls(before: PullList, fetched: PullList): PullList {
+  const merged = mergeHead(
+    { rows: mergedOf(before), next: before.nextMerged },
+    { rows: mergedOf(fetched), next: fetched.nextMerged },
+  );
+  const nowMerged = new Set(merged.rows.map((pull) => pull.number));
+  const open = mergeHead(
+    { rows: openOf(before).filter((pull) => !nowMerged.has(pull.number)), next: before.nextOpen },
+    { rows: openOf(fetched), next: fetched.nextOpen },
+  );
+  return { ...fetched, pulls: [...open.rows, ...merged.rows], nextOpen: open.next, nextMerged: merged.next };
+}
+
+export const openLoaded = (list: PullList) => openOf(list).length;
+export const mergedLoaded = (list: PullList) => mergedOf(list).length;
+
+/** Whether pull requests merged this week may still be missing. Merging updates one, so older updates rule it out. */
+export function moreMergedThisWeek(list: PullList, now: number) {
+  const oldest = mergedOf(list).at(-1);
+  return list.nextMerged !== null && oldest !== undefined && now - time(oldest.updatedAt) <= WEEK;
 }
 
 export type ListError =
@@ -171,10 +213,12 @@ export function badgeOf(pull: Pull): Badge {
   return "passed";
 }
 
+export const updatedAgo = (checkedAt: number, now: number) => `Updated ${lower(timeAgo(checkedAt, now))}`;
+
 export function freshness(checkedAt: number, now: number) {
   const seconds = Math.max(0, Math.round((now - checkedAt) / 1000));
   if (seconds < 60) return `Updated ${seconds} s ago`;
-  return `Updated ${lower(timeAgo(checkedAt, now))}`;
+  return updatedAgo(checkedAt, now);
 }
 
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

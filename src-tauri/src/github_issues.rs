@@ -2,14 +2,31 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::github_api::{self, ApiError};
+use crate::github_pages::{PAGE, Page, page_of, read_up_to, rows_of, search_words, typed_number};
+
+const LARGEST_PAGE: usize = 100;
 
 const LIST: &str = r#"
-query($owner: String!, $name: String!, $states: [IssueState!]) {
+query($owner: String!, $name: String!, $states: [IssueState!], $first: Int!, $after: String) {
   viewer { login }
   repository(owner: $owner, name: $name) {
-    issues(states: $states, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Issue } }
+    issues(states: $states, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount pageInfo { hasNextPage endCursor } nodes { ...Issue }
+    }
   }
 }
+"#;
+
+const SEARCH: &str = r#"
+query($owner: String!, $name: String!, $search: String!, $number: Int!, $byNumber: Boolean!) {
+  search(type: ISSUE, query: $search, first: 50) { issueCount nodes { ...Issue } }
+  repository(owner: $owner, name: $name) {
+    exact: issue(number: $number) @include(if: $byNumber) { ...Issue }
+  }
+}
+"#;
+
+const FIELDS: &str = r#"
 fragment Issue on Issue {
   number title url state stateReason createdAt updatedAt
   author { login }
@@ -73,6 +90,15 @@ pub struct Issue {
 pub struct IssueList {
     pub viewer: String,
     pub issues: Vec<Issue>,
+    pub total: u32,
+    pub next: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundIssues {
+    pub issues: Vec<Issue>,
+    pub total: u32,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -163,25 +189,115 @@ fn query(query: &str, repo: &str, mut variables: Value) -> Result<Value, ApiErro
     let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
     variables["owner"] = json!(owner);
     variables["name"] = json!(name);
-    let reply = github_api::graphql(query, variables)?;
+    let reply = github_api::graphql(&format!("{query}{FIELDS}"), variables)?;
     if reply["data"]["repository"].is_null() {
         return Err(ApiError::NoAccess);
     }
     Ok(reply["data"].clone())
 }
 
+/// One page of issues, and who is asking.
+fn read(
+    repo: &str,
+    closed: bool,
+    first: usize,
+    after: Option<&str>,
+) -> Result<(String, Page<Issue>), ApiError> {
+    let states = if closed { "CLOSED" } else { "OPEN" };
+    let data = query(
+        LIST,
+        repo,
+        json!({ "states": [states], "first": first, "after": after }),
+    )?;
+    let issues = &data["repository"]["issues"];
+    if issues.is_null() {
+        return Err(ApiError::failed("GitHub sent no issues."));
+    }
+    Ok((text(&data["viewer"]["login"]), page_of(issues, issue_of)))
+}
+
+/// The newest `count` issues.
 #[tauri::command]
-pub async fn github_issues(repo: String, closed: bool) -> Result<IssueList, ApiError> {
+pub async fn github_issues(
+    repo: String,
+    closed: bool,
+    count: usize,
+) -> Result<IssueList, ApiError> {
     github_api::blocking(move || {
-        let states = if closed { "CLOSED" } else { "OPEN" };
-        let data = query(LIST, &repo, json!({ "states": [states] }))?;
+        let (viewer, page) = read(&repo, closed, count.clamp(1, LARGEST_PAGE), None)?;
+        let page = read_up_to(page, count, LARGEST_PAGE, |first, after| {
+            read(&repo, closed, first, Some(after)).map(|(_, page)| page)
+        })?;
         Ok(IssueList {
-            viewer: text(&data["viewer"]["login"]),
-            issues: nodes(&data["repository"]["issues"])
-                .iter()
-                .map(issue_of)
-                .collect(),
+            viewer,
+            issues: page.rows,
+            total: page.total,
+            next: page.next,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn github_more_issues(
+    repo: String,
+    closed: bool,
+    after: String,
+) -> Result<Page<Issue>, ApiError> {
+    github_api::blocking(move || read(&repo, closed, PAGE, Some(&after)).map(|(_, page)| page))
+        .await
+}
+
+fn search_for(repo: &str, closed: bool, filter: &str, text: &str) -> String {
+    let state = if closed { "closed" } else { "open" };
+    let whose = if filter == "assigned" {
+        " assignee:@me"
+    } else {
+        ""
+    };
+    format!(
+        "repo:{repo} is:issue is:{state}{whose} sort:updated-desc in:title {}",
+        search_words(text)
+    )
+}
+
+fn found_in(data: &Value, closed: bool) -> FoundIssues {
+    let mut issues = rows_of(&data["search"], issue_of);
+    let mut total = data["search"]["issueCount"].as_u64().unwrap_or(0) as u32;
+    let exact = &data["repository"]["exact"];
+    if !exact.is_null() {
+        let exact = issue_of(exact);
+        if exact.closed == closed && !issues.iter().any(|issue| issue.number == exact.number) {
+            issues.insert(0, exact);
+            total += 1;
+        }
+    }
+    FoundIssues { issues, total }
+}
+
+/// Every issue GitHub finds for the filter box, not only the loaded ones.
+#[tauri::command]
+pub async fn github_search_issues(
+    repo: String,
+    closed: bool,
+    filter: String,
+    text: String,
+) -> Result<FoundIssues, ApiError> {
+    github_api::blocking(move || {
+        let number = typed_number(&text);
+        let data = query(
+            SEARCH,
+            &repo,
+            json!({
+                "search": search_for(&repo, closed, &filter, &text),
+                "number": number.unwrap_or(1),
+                "byNumber": number.is_some(),
+            }),
+        )?;
+        if data["search"].is_null() {
+            return Err(ApiError::failed("GitHub couldn't search."));
+        }
+        Ok(found_in(&data, closed))
     })
     .await
 }
@@ -189,12 +305,7 @@ pub async fn github_issues(repo: String, closed: bool) -> Result<IssueList, ApiE
 #[tauri::command]
 pub async fn github_issue(repo: String, number: u64) -> Result<IssueDetail, ApiError> {
     github_api::blocking(move || {
-        let fragment = LIST.split_once("fragment").map_or("", |(_, rest)| rest);
-        let data = query(
-            &format!("{DETAIL}\nfragment{fragment}"),
-            &repo,
-            json!({ "number": number }),
-        )?;
+        let data = query(DETAIL, &repo, json!({ "number": number }))?;
         let node = &data["repository"]["issue"];
         if node.is_null() {
             return Err(ApiError::failed(format!("#{number} isn't an issue here.")));
@@ -299,6 +410,29 @@ mod tests {
             "a locked issue takes comments only from people who can update it"
         );
         assert!(!detail.issue.closed);
+    }
+
+    #[test]
+    fn searches_the_repo_for_the_filter() {
+        assert_eq!(
+            search_for("a/b", true, "assigned", "color"),
+            "repo:a/b is:issue is:closed assignee:@me sort:updated-desc in:title color"
+        );
+        assert!(!search_for("a/b", false, "open", "").contains("assignee"));
+    }
+
+    #[test]
+    fn a_typed_number_is_found_only_in_the_state_asked_for() {
+        let data = json!({
+            "search": { "issueCount": 1, "nodes": [{ "number": 40, "state": "OPEN" }] },
+            "repository": { "exact": { "number": 12, "state": "OPEN" } }
+        });
+        let numbers = |found: FoundIssues| {
+            let numbers: Vec<_> = found.issues.iter().map(|issue| issue.number).collect();
+            (numbers, found.total)
+        };
+        assert_eq!(numbers(found_in(&data, false)), (vec![12, 40], 2));
+        assert_eq!(numbers(found_in(&data, true)), (vec![40], 1));
     }
 
     #[test]

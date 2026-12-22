@@ -3,16 +3,40 @@ use serde_json::{Value, json};
 
 use crate::github::Checks;
 use crate::github_api::{self, ApiError};
+use crate::github_pages::{PAGE, Page, page_of, read_up_to, rows_of, search_words, typed_number};
 
 const QUERY: &str = r#"
 query($owner: String!, $name: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
-    open: pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Pull } }
+    open: pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { ...Pulls }
     openIssues: issues(states: OPEN) { totalCount }
-    merged: pullRequests(states: MERGED, first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Pull } }
+    merged: pullRequests(states: MERGED, first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { ...Pulls }
   }
 }
+fragment Pulls on PullRequestConnection { totalCount pageInfo { hasNextPage endCursor } nodes { ...Pull } }
+"#;
+
+const MORE: &str = r#"
+query($owner: String!, $name: String!, $states: [PullRequestState!], $first: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    pulls: pullRequests(states: $states, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount pageInfo { hasNextPage endCursor } nodes { ...Pull }
+    }
+  }
+}
+"#;
+
+const SEARCH: &str = r#"
+query($owner: String!, $name: String!, $search: String!, $number: Int!, $byNumber: Boolean!) {
+  search(type: ISSUE, query: $search, first: 50) { issueCount nodes { ...Pull } }
+  repository(owner: $owner, name: $name) {
+    exact: pullRequest(number: $number) @include(if: $byNumber) { state ...Pull }
+  }
+}
+"#;
+
+const FIELDS: &str = r#"
 fragment Pull on PullRequest {
   number title url isDraft updatedAt mergedAt headRefName mergeable
   author { login }
@@ -61,6 +85,16 @@ pub struct PullList {
     pub viewer: String,
     pub pulls: Vec<PullRequest>,
     pub open_issues: u32,
+    pub open_pulls: u32,
+    pub next_open: Option<String>,
+    pub next_merged: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundPulls {
+    pub pulls: Vec<PullRequest>,
+    pub total: u32,
 }
 
 fn logins(nodes: &Value, pick: impl Fn(&Value) -> Option<&Value>) -> Vec<String> {
@@ -167,29 +201,25 @@ fn pull_of(node: &Value) -> PullRequest {
     }
 }
 
-fn list_of(data: &Value) -> PullList {
-    let nodes = |key: &str| {
-        data["repository"][key]["nodes"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    };
+fn list_of(data: &Value, open: Page<PullRequest>) -> PullList {
+    let merged = page_of(&data["repository"]["merged"], pull_of);
     PullList {
         viewer: data["viewer"]["login"].as_str().unwrap_or("").to_string(),
         open_issues: data["repository"]["openIssues"]["totalCount"]
             .as_u64()
             .unwrap_or(0) as u32,
-        pulls: nodes("open")
-            .iter()
-            .chain(nodes("merged").iter())
-            .map(pull_of)
-            .collect(),
+        open_pulls: open.total,
+        next_open: open.next,
+        next_merged: merged.next,
+        pulls: open.rows.into_iter().chain(merged.rows).collect(),
     }
 }
 
-fn fetch(repo: &str) -> Result<PullList, ApiError> {
+fn query(query: &str, repo: &str, mut variables: Value) -> Result<Value, ApiError> {
     let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
-    let reply = github_api::graphql(QUERY, json!({ "owner": owner, "name": name }))?;
+    variables["owner"] = json!(owner);
+    variables["name"] = json!(name);
+    let reply = github_api::graphql(&format!("{query}{FIELDS}"), variables)?;
     if reply["data"]["repository"].is_null() {
         let not_found = reply["errors"][0]["type"] == "NOT_FOUND";
         return Err(if not_found || reply["errors"].is_null() {
@@ -202,12 +232,99 @@ fn fetch(repo: &str) -> Result<PullList, ApiError> {
             )
         });
     }
-    Ok(list_of(&reply["data"]))
+    Ok(reply["data"].clone())
+}
+
+fn more(
+    repo: &str,
+    merged: bool,
+    first: usize,
+    after: &str,
+) -> Result<Page<PullRequest>, ApiError> {
+    let states = if merged { "MERGED" } else { "OPEN" };
+    let data = query(
+        MORE,
+        repo,
+        json!({ "states": [states], "first": first, "after": after }),
+    )?;
+    let pulls = &data["repository"]["pulls"];
+    if pulls.is_null() {
+        return Err(ApiError::failed("GitHub sent no pull requests."));
+    }
+    Ok(page_of(pulls, pull_of))
+}
+
+fn fetch(repo: &str, count: usize) -> Result<PullList, ApiError> {
+    let data = query(QUERY, repo, json!({}))?;
+    let open = page_of(&data["repository"]["open"], pull_of);
+    let open = read_up_to(open, count, PAGE, |first, after| {
+        more(repo, false, first, after)
+    })?;
+    Ok(list_of(&data, open))
+}
+
+/// The newest `count` open pull requests, and the newest merged ones.
+#[tauri::command]
+pub async fn github_pull_requests(repo: String, count: usize) -> Result<PullList, ApiError> {
+    github_api::blocking(move || fetch(&repo, count)).await
 }
 
 #[tauri::command]
-pub async fn github_pull_requests(repo: String) -> Result<PullList, ApiError> {
-    github_api::blocking(move || fetch(&repo)).await
+pub async fn github_more_pulls(
+    repo: String,
+    merged: bool,
+    after: String,
+) -> Result<Page<PullRequest>, ApiError> {
+    github_api::blocking(move || more(&repo, merged, PAGE, &after)).await
+}
+
+fn search_for(repo: &str, filter: &str, text: &str) -> String {
+    let whose = match filter {
+        "yours" => " author:@me",
+        "review" => " review-requested:@me",
+        _ => "",
+    };
+    format!(
+        "repo:{repo} is:pr is:open{whose} sort:updated-desc in:title {}",
+        search_words(text)
+    )
+}
+
+fn found_in(data: &Value) -> FoundPulls {
+    let mut pulls = rows_of(&data["search"], pull_of);
+    let mut total = data["search"]["issueCount"].as_u64().unwrap_or(0) as u32;
+    let exact = &data["repository"]["exact"];
+    if exact["state"] == "OPEN" && !pulls.iter().any(|pull| pull.number == exact["number"]) {
+        pulls.insert(0, pull_of(exact));
+        total += 1;
+    }
+    FoundPulls { pulls, total }
+}
+
+/// Every open pull request GitHub finds for the filter box, not only the loaded ones.
+#[tauri::command]
+pub async fn github_search_pulls(
+    repo: String,
+    filter: String,
+    text: String,
+) -> Result<FoundPulls, ApiError> {
+    github_api::blocking(move || {
+        let number = typed_number(&text);
+        let data = query(
+            SEARCH,
+            &repo,
+            json!({
+                "search": search_for(&repo, &filter, &text),
+                "number": number.unwrap_or(1),
+                "byNumber": number.is_some(),
+            }),
+        )?;
+        if data["search"].is_null() {
+            return Err(ApiError::failed("GitHub couldn't search."));
+        }
+        Ok(found_in(&data))
+    })
+    .await
 }
 
 /// Whether any pull request changed since the last check. An unchanged answer doesn't count against the limit,
@@ -287,16 +404,58 @@ mod tests {
     #[test]
     fn lists_open_then_merged() {
         let data = json!({ "viewer": { "login": "me" }, "repository": {
-            "open": { "nodes": [{ "number": 2 }] }, "merged": { "nodes": [{ "number": 1, "mergedAt": "x" }] }
+            "openIssues": { "totalCount": 9 },
+            "open": {
+                "totalCount": 137, "pageInfo": { "hasNextPage": true, "endCursor": "o" },
+                "nodes": [{ "number": 2 }]
+            },
+            "merged": { "nodes": [{ "number": 1, "mergedAt": "x" }] }
         }});
-        let list = list_of(&data);
+        let list = list_of(&data, page_of(&data["repository"]["open"], pull_of));
         assert_eq!(list.viewer, "me");
+        assert_eq!((list.open_issues, list.open_pulls), (9, 137));
+        assert_eq!(list.next_open.as_deref(), Some("o"));
+        assert_eq!(list.next_merged, None);
         assert_eq!(
             list.pulls
                 .iter()
                 .map(|pull| pull.number)
                 .collect::<Vec<_>>(),
             vec![2, 1]
+        );
+    }
+
+    #[test]
+    fn searches_the_repo_for_the_filter() {
+        assert_eq!(
+            search_for("a/b", "yours", "dark color"),
+            "repo:a/b is:pr is:open author:@me sort:updated-desc in:title dark color"
+        );
+        assert!(search_for("a/b", "review", "").contains(" review-requested:@me "));
+    }
+
+    #[test]
+    fn a_typed_number_is_found_once_and_only_while_open() {
+        let found = |exact: Value| {
+            let data = json!({
+                "search": { "issueCount": 1, "nodes": [{ "number": 40 }] },
+                "repository": { "exact": exact }
+            });
+            let found = found_in(&data);
+            let numbers: Vec<_> = found.pulls.iter().map(|pull| pull.number).collect();
+            (numbers, found.total)
+        };
+        assert_eq!(
+            found(json!({ "number": 12, "state": "OPEN" })),
+            (vec![12, 40], 2)
+        );
+        assert_eq!(
+            found(json!({ "number": 40, "state": "OPEN" })),
+            (vec![40], 1)
+        );
+        assert_eq!(
+            found(json!({ "number": 12, "state": "CLOSED" })),
+            (vec![40], 1)
         );
     }
 

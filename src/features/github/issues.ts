@@ -1,4 +1,5 @@
 import { timeAgo } from "../session/history";
+import { addRows, mergeHead, type Page } from "./paging";
 
 export interface Label {
   name: string;
@@ -30,6 +31,9 @@ export interface Issue {
 export interface IssueList {
   viewer: string;
   issues: Issue[];
+  /** How many there are on GitHub, loaded or not. */
+  total: number;
+  next: string | null;
 }
 
 export interface IssueComment {
@@ -70,6 +74,22 @@ export function filterIssues(list: IssueList, filter: IssueFilter, text: string)
       (!needle || issue.title.toLowerCase().includes(needle) || String(issue.number).startsWith(needle)),
   );
 }
+
+/** A new read of the list, keeping a row that newer ones pushed past the end of what was read. */
+export const mergeIssues = (before: IssueList, fetched: IssueList): IssueList => {
+  const { rows, next } = mergeHead(
+    { rows: before.issues, next: before.next },
+    { rows: fetched.issues, next: fetched.next },
+  );
+  return { ...fetched, issues: rows, next };
+};
+
+export const addIssues = (list: IssueList, page: Page<Issue>): IssueList => ({
+  ...list,
+  issues: addRows(list.issues, page.rows),
+  total: page.total,
+  next: page.next,
+});
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
