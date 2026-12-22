@@ -1,5 +1,6 @@
 import { executeCommand } from "../../core";
 import {
+  answerSetup,
   branchFromMessage,
   sessionPhaseOf,
   settingUp,
@@ -11,11 +12,18 @@ import { board, type Card } from "./cards";
 import { gate, stopChecks } from "./gate";
 import type { StartChoice } from "./StartPopover";
 
+const starting = new Set<number>();
+
+interface StartOptions {
+  byItself?: boolean;
+  started?(sessionId: string): void;
+}
+
 /** Starts the card in a new worktree and session; the card shows in Running straight away. */
-export async function startCard(card: Card, choice: StartChoice) {
-  const repo = board.project();
-  if (!repo) return;
+async function start(card: Card, repo: string, choice: StartChoice, on: StartOptions = {}) {
+  if (starting.has(card.id)) return;
   const sessionId = crypto.randomUUID();
+  starting.add(card.id);
   board.starting(card);
   try {
     await executeCommand("session.startInWorktree", {
@@ -26,13 +34,50 @@ export async function startCard(card: Card, choice: StartChoice) {
       prompt: card.prompt || card.title,
       runSetupScript: choice.runSetupScript,
       permissionMode: card.planFirst ? "plan" : undefined,
-      onWorktree: (made) =>
-        board.started(card, { sessionId, branch: made.branch, path: made.path, base: choice.startFrom }),
+      onWorktree: async (made) => {
+        const place = { sessionId, branch: made.branch, path: made.path, base: choice.startFrom };
+        await board.started(card, { ...place, byItself: !!on.byItself });
+        on.started?.(sessionId);
+      },
     } satisfies StartInWorktree);
+  } finally {
+    starting.delete(card.id);
+  }
+}
+
+export async function startCard(card: Card, choice: StartChoice) {
+  const repo = board.project();
+  if (!repo) return;
+  try {
+    await start(card, repo, choice);
   } catch (reason) {
     board.reload();
     throw new Error(`Couldn't start “${card.title}”: ${String(reason)}`);
   }
+}
+
+/** Starts a card without asking how. One that can't start waits in Needs you, saying why. */
+export async function startAsIs(card: Card, repo: string, on: StartOptions & { failed?(reason: string): void } = {}) {
+  let hasSession = false;
+  const started = (sessionId: string) => {
+    hasSession = true;
+    on.started?.(sessionId);
+  };
+  try {
+    await start(card, repo, await defaultChoice(card, repo), { byItself: on.byItself, started });
+  } catch (error) {
+    // Once it has a session, that session shows what went wrong.
+    if (hasSession) return;
+    const reason = String(error).replace(/^Error: /, "");
+    await board.failStart(card.id, reason);
+    on.failed?.(reason);
+  }
+}
+
+/** Tries again after a card couldn't start, or after its setup failed or was stopped. */
+export function retryStart(card: Card, repo: string) {
+  if (card.sessionId) answerSetup(card.sessionId, "retry");
+  else return startAsIs(card, repo);
 }
 
 /** Stops whatever the card is doing: its checks, its setup script or its agent. */

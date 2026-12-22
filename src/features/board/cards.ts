@@ -29,6 +29,8 @@ export interface Card {
   pullRepo: string | null;
   pullNumber: number | null;
   issueNumber: number | null;
+  startFailure: string | null;
+  selfStartedAt: number | null;
 }
 
 export interface CardWorktree {
@@ -36,6 +38,7 @@ export interface CardWorktree {
   branch: string;
   path: string;
   base: string;
+  byItself: boolean;
 }
 
 export interface Draft {
@@ -56,6 +59,7 @@ export const board = createRoot(() => {
   );
   const [deleted, setDeleted] = createSignal<Card | null>(null);
   const [failure, setFailure] = createSignal("");
+  const [saved, setSaved] = createSignal(0);
   const [openedId, setOpened] = createSignal<number | null>(null);
   createEffect(
     on(
@@ -71,8 +75,12 @@ export const board = createRoot(() => {
   const replace = (card: Card) => mutate((all) => all?.map((other) => (other.id === card.id ? card : other)));
   const replaceIfShown = (card: Card) => cards.latest?.some((other) => other.id === card.id) && replace(card);
 
+  // Any project's card may have started or finished, so waiting cards are looked at again.
+  const changed = () => setSaved((count) => count + 1);
+
   return {
     project,
+    changes: saved,
     cards: () => cards.latest ?? [],
     loading: () => cards.loading && !cards.latest,
     error: () => (cards.error ? String(cards.error) : ""),
@@ -88,6 +96,7 @@ export const board = createRoot(() => {
     },
     async update(id: number, draft: Draft) {
       replace(await invoke<Card>("update_card", { id, draft }));
+      changed();
     },
     // index places it among the column's other cards; the bottom when left out.
     moveTo(card: Card, to: ColumnId, index?: number) {
@@ -99,7 +108,8 @@ export const board = createRoot(() => {
     async move(card: Card, status: Card["status"], position: number) {
       replace({ ...card, status, position });
       try {
-        replace(await invoke<Card>("move_card", { id: card.id, status, position }));
+        replaceIfShown(await invoke<Card>("move_card", { id: card.id, status, position }));
+        changed();
       } catch (reason) {
         void refetch();
         throw reason;
@@ -107,10 +117,16 @@ export const board = createRoot(() => {
     },
     // Shown in Running at once; saved as started only once its worktree exists.
     starting(card: Card) {
-      replace({ ...card, status: "running", position: Number.MAX_SAFE_INTEGER });
+      replaceIfShown({ ...card, status: "running", position: Number.MAX_SAFE_INTEGER, startFailure: null });
     },
     async started(card: Card, worktree: CardWorktree) {
-      replace(await invoke<Card>("start_card", { id: card.id, worktree }));
+      replaceIfShown(await invoke<Card>("start_card", { id: card.id, worktree }));
+    },
+    async failStart(id: number, reason: string) {
+      replaceIfShown(await invoke<Card>("fail_card_start", { id, reason }));
+    },
+    async seen(card: Card) {
+      if (card.selfStartedAt !== null) replaceIfShown(await invoke<Card>("card_seen", { id: card.id }));
     },
     async recordCost(sessionId: string, costUsd: number) {
       const card = await invoke<Card | null>("card_cost", { sessionId, costUsd });

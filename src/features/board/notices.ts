@@ -54,6 +54,39 @@ export function readyForReview(card: Card, sessionId: string, checksPassed: bool
   };
 }
 
+/** Good news from an agent you didn't start, so it makes no sound. */
+export function startedByItself(card: Card, sessionId: string, project: string, blocker: string): Notice {
+  return {
+    sessionId,
+    kind: "finished",
+    title: `${card.title} started`,
+    body: `${project} · ${blocker} is done, so it could begin`,
+    urgent: false,
+    silent: true,
+    open: open(sessionId),
+    actions: [
+      { label: "Open", ...open(sessionId) },
+      { label: "Stop", command: "board.stopCard", args: { sessionId } },
+    ],
+  };
+}
+
+export function couldntStart(card: Card, path: string, project: string, reason: string): Notice {
+  const show = { command: "board.showProject", args: { path } };
+  return {
+    sessionId: null,
+    kind: "failed",
+    title: `${card.title} couldn't start`,
+    body: `${project} · ${reason}`,
+    urgent: true,
+    open: show,
+    actions: [
+      { label: "Try again", command: "board.retryStart", args: { path, cardId: card.id } },
+      { label: "Open", ...show },
+    ],
+  };
+}
+
 export function setupFailed(card: Card, sessionId: string, line: string): Notice {
   return {
     sessionId,

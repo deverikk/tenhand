@@ -51,12 +51,27 @@ pub struct Card {
     pull_repo: Option<String>,
     pull_number: Option<i64>,
     issue_number: Option<i64>,
+    /// Why it couldn't start, until it's started again or moved away.
+    #[serde(default)]
+    start_failure: Option<String>,
+    /// When it started by itself; cleared once you open the card.
+    #[serde(default)]
+    self_started_at: Option<i64>,
+}
+
+/// A waiting card that can start by itself now, with what it needs from its own project.
+#[derive(Debug, Serialize)]
+pub struct Ready {
+    card: Card,
+    project: String,
+    /// The card it waited for.
+    blocker: String,
 }
 
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
-    waits_for, auto_start, pull_repo, pull_number, issue_number";
+    waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -93,6 +108,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         pull_repo: row.get(22)?,
         pull_number: row.get(23)?,
         issue_number: row.get(24)?,
+        start_failure: row.get(25)?,
+        self_started_at: row.get(26)?,
     })
 }
 
@@ -150,6 +167,29 @@ pub fn start_card(
 ) -> Result<Card, String> {
     start(&database.lock(), id, &worktree, db::now())
         .map_err(|error| format!("Couldn't start the task: {error}"))
+}
+
+/// Every project's waiting cards whose turn has come. `open` is the project on screen.
+#[tauri::command(async)]
+pub fn ready_cards(
+    open: Option<String>,
+    database: State<'_, Database>,
+) -> Result<Vec<Ready>, String> {
+    ready(&database.lock(), open.as_deref()).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn fail_card_start(
+    id: i64,
+    reason: String,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    fail_start(&database.lock(), id, &reason, db::now()).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn card_seen(id: i64, database: State<'_, Database>) -> Result<Card, String> {
+    seen(&database.lock(), id).map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -376,7 +416,8 @@ pub fn move_to(
     connection
         .query_row(
             &format!(
-                "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4, {}
+                "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4,
+                 start_failure = CASE WHEN ?2 = 'needs-you' THEN start_failure END, {}
                  WHERE id = ?1 RETURNING {COLUMNS}",
                 timed("?4")
             ),
@@ -399,6 +440,65 @@ pub struct Worktree {
     pub branch: String,
     pub path: String,
     pub base: String,
+    #[serde(default)]
+    pub by_itself: bool,
+}
+
+/// Cards of a removed project stay put, unless it's `open` again.
+fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Ready>> {
+    let columns = COLUMNS
+        .split(',')
+        .map(|column| format!("cards.{}", column.trim()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut statement = connection.prepare(&format!(
+        "SELECT {columns}, cards.project_key, blocker.title FROM cards
+         JOIN cards AS blocker ON blocker.id = cards.waits_for AND blocker.status = 'done'
+         LEFT JOIN projects ON projects.key = cards.project_key
+         WHERE cards.auto_start AND cards.status = 'backlog' AND cards.session_id IS NULL
+           AND (NOT coalesce(projects.removed, 0) OR cards.project_key = folder_key(?1))
+         ORDER BY cards.position, cards.id"
+    ))?;
+    statement
+        .query_map([open], |row| {
+            Ok(Ready {
+                card: from_row(row)?,
+                project: true_path(row.get(27)?),
+                blocker: row.get(28)?,
+            })
+        })?
+        .collect()
+}
+
+/// A board only knows its folder in lower case; the disk knows how the name is written.
+fn true_path(key: String) -> String {
+    std::fs::canonicalize(&key)
+        .ok()
+        .and_then(|path| path.to_str()?.strip_prefix(r"\\?\").map(str::to_string))
+        .filter(|path| path.to_lowercase() == key)
+        .unwrap_or(key)
+}
+
+/// Puts a card that couldn't start at the bottom of Needs you, saying why.
+fn fail_start(connection: &Connection, id: i64, reason: &str, now: i64) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET status = ?2, start_failure = ?3, updated_at = ?4,
+             position = {BOTTOM_OF_TARGET}, {}
+             WHERE id = ?1 RETURNING {COLUMNS}",
+            timed("?4")
+        ),
+        params![id, "needs-you", reason, now],
+        from_row,
+    )
+}
+
+fn seen(connection: &Connection, id: i64) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!("UPDATE cards SET self_started_at = NULL WHERE id = ?1 RETURNING {COLUMNS}"),
+        [id],
+        from_row,
+    )
 }
 
 /// Links the card to its session and moves it to the bottom of Running.
@@ -412,7 +512,8 @@ pub fn start(
         .query_row(
             &format!(
                 "UPDATE cards SET status = ?2, session_id = ?3, branch = ?4, worktree = ?5, base = ?6,
-                     updated_at = ?7, position = {BOTTOM_OF_TARGET}, {}
+                     updated_at = ?7, position = {BOTTOM_OF_TARGET}, start_failure = NULL,
+                     self_started_at = CASE WHEN ?8 THEN ?7 END, {}
                  WHERE id = ?1 RETURNING {COLUMNS}",
                 timed("?7")
             ),
@@ -423,7 +524,8 @@ pub fn start(
                 worktree.branch,
                 worktree.path,
                 worktree.base,
-                now
+                now,
+                worktree.by_itself
             ],
             from_row,
         )
@@ -557,9 +659,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
             "INSERT INTO cards
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
-              plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number)
+              plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number,
+              start_failure, self_started_at)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26)",
+              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28)",
             params![
                 card.id,
                 project,
@@ -586,7 +689,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.auto_start,
                 card.pull_repo,
                 card.pull_number,
-                card.issue_number
+                card.issue_number,
+                card.start_failure,
+                card.self_started_at
             ],
         )
         .map(drop)
@@ -718,7 +823,90 @@ mod tests {
             branch: branch.into(),
             path: format!("C:/app/.worktrees/{branch}"),
             base: "main".into(),
+            by_itself: false,
         }
+    }
+
+    #[test]
+    fn waiting_cards_of_every_project_are_ready_once_their_blocker_is_done() {
+        let connection = db::in_memory();
+        let waiting = |project: &str, auto_start: bool| {
+            let blocker = create(&connection, project, draft("Errors", ""), 1).unwrap();
+            let card = Draft {
+                waits_for: Some(blocker.id),
+                auto_start,
+                ..draft("Banner", "")
+            };
+            (
+                blocker.id,
+                create(&connection, project, card, 2).unwrap().id,
+            )
+        };
+        let ids = |open| -> Vec<i64> {
+            let ready = ready(&connection, open).unwrap();
+            ready.iter().map(|ready| ready.card.id).collect()
+        };
+        let (first, first_waiting) = waiting("C:/one", true);
+        let (second, second_waiting) = waiting("C:/two", true);
+        let (by_hand, _) = waiting("C:/two", false);
+        assert!(ids(None).is_empty());
+
+        for blocker in [first, second, by_hand] {
+            move_to(&connection, blocker, "done", 0.0, 3).unwrap();
+        }
+        assert_eq!(ids(None), [first_waiting, second_waiting]);
+        let found = ready(&connection, None).unwrap();
+        assert_eq!(found[0].blocker, "Errors");
+        assert_eq!(found[0].project, r"c:\one");
+
+        connection
+            .execute(
+                "INSERT INTO projects (key, path, added_at, removed)
+                 VALUES (folder_key('C:/one'), 'C:/one', 0, 1)",
+                [],
+            )
+            .unwrap();
+        assert_eq!(ids(None), [second_waiting]);
+        assert_eq!(ids(Some("C:/One")), [first_waiting, second_waiting]);
+
+        start(&connection, second_waiting, &place("s1", "feat/banner"), 4).unwrap();
+        fail_start(&connection, first_waiting, "the disk is full", 4).unwrap();
+        assert!(ids(Some("C:/one")).is_empty());
+    }
+
+    #[test]
+    fn a_card_says_why_it_couldnt_start_until_it_starts_or_moves_away() {
+        let connection = db::in_memory();
+        let card = create(&connection, "C:/app", draft("Banner", ""), 1).unwrap();
+        let failed = fail_start(&connection, card.id, "the disk is full", 2).unwrap();
+        assert_eq!(failed.status, "needs-you");
+        assert_eq!(failed.start_failure.as_deref(), Some("the disk is full"));
+        let back = move_to(&connection, card.id, "backlog", 0.0, 3).unwrap();
+        assert_eq!(back.start_failure, None);
+
+        fail_start(&connection, card.id, "again", 4).unwrap();
+        let by_itself = Worktree {
+            by_itself: true,
+            ..place("s1", "feat/banner")
+        };
+        let started = start(&connection, card.id, &by_itself, 5).unwrap();
+        assert_eq!(
+            (started.start_failure, started.self_started_at),
+            (None, Some(5))
+        );
+        assert_eq!(seen(&connection, card.id).unwrap().self_started_at, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_project_folder_gets_its_own_spelling_back() {
+        let folder = std::env::temp_dir().join(format!("Tenhand-Case-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let folder = std::fs::canonicalize(folder).unwrap();
+        let path = folder.to_str().unwrap().strip_prefix(r"\\?\").unwrap();
+        assert_eq!(true_path(path.to_lowercase()), path);
+        assert_eq!(true_path(r"c:\not\there".into()), r"c:\not\there");
+        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

@@ -4,7 +4,6 @@ import { executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import {
-  answerSetup,
   currentProject,
   projectFor,
   ProjectTile,
@@ -12,10 +11,11 @@ import {
   formatCost,
   sessionPhaseOf,
   sessionSubagents,
+  timeAgo,
   type MenuAction,
   type SessionPhase,
 } from "../session";
-import { startCard } from "./startCard";
+import { retryStart, startCard } from "./startCard";
 import { canOpenPull, setOpeningPull } from "./pull";
 import { PullChip } from "./PullChip";
 import { board, type Card } from "./cards";
@@ -534,7 +534,7 @@ function StartAgain(props: { card: Card }) {
           <button
             type="button"
             class="board-button primary"
-            onClick={() => run(() => answerSetup(props.card.sessionId!, "retry"))}
+            onClick={() => run(() => retryStart(props.card, board.project() ?? ""))}
           >
             Try again
           </button>
@@ -615,11 +615,13 @@ function BoardCard(props: {
     return ["failed", "stopped"].includes(gateResult(results)) ? results : null;
   };
   const passedChecks = () => gateResult(savedChecks(props.card)) === "passed";
+  const couldntStart = () => props.card.status === "needs-you" && !props.card.sessionId && props.card.startFailure;
   const mark = () => {
     if (props.card.status !== "needs-you") return null;
     const now = phase();
     const results = problem();
-    if ((now && isFailure(now)) || (results && gateResult(results) === "failed")) return "board-card-failed";
+    if (couldntStart() || (now && isFailure(now)) || (results && gateResult(results) === "failed"))
+      return "board-card-failed";
     return now && "board-card-dot";
   };
   const statusLine = (now: SessionPhase) =>
@@ -666,7 +668,15 @@ function BoardCard(props: {
         when={props.card.status !== "done" && phase()}
         fallback={
           <>
-            <Show when={props.card.prompt}>
+            <Show when={couldntStart()}>
+              {(reason) => (
+                <>
+                  <span class="board-card-status wrap">Couldn't start · {reason()}</span>
+                  <StartAgain card={props.card} />
+                </>
+              )}
+            </Show>
+            <Show when={!couldntStart() && props.card.prompt}>
               <p class="board-card-prompt">{props.card.prompt}</p>
             </Show>
             <Show when={waiting()}>
@@ -716,6 +726,14 @@ function BoardCard(props: {
           </>
         )}
       </Show>
+      <Show when={props.card.status !== "done" && props.card.selfStartedAt}>
+        {(at) => (
+          <div class="board-card-wait">
+            <LinkIcon />
+            Started by itself {timeAgo(at(), now()).toLowerCase()}
+          </div>
+        )}
+      </Show>
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
@@ -723,6 +741,10 @@ function BoardCard(props: {
         <Show when={waiting()}>
           <span class="board-gap" />
           <span>{props.card.autoStart ? "Starts when it's done" : "Start by hand"}</span>
+        </Show>
+        <Show when={couldntStart() && props.card.autoStart}>
+          <span class="board-gap" />
+          <span>Was starting by itself</span>
         </Show>
         <Show when={props.card.sessionId}>
           <span class="board-gap" />

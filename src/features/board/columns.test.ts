@@ -28,6 +28,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   pullRepo: null,
   pullNumber: null,
   issueNumber: null,
+  startFailure: null,
+  selfStartedAt: null,
 });
 
 describe("inColumn", () => {
