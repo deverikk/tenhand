@@ -28,6 +28,8 @@ export interface FileLink {
   context: FileContext;
   targets: FileTarget[];
   remembered?: Remembered;
+  /** What the line said when a tool found it, so a click still lands there after the file changed. */
+  lineText?: string;
 }
 
 const FILE_ICON = '<path d="M4 2h5l3 3v9H4z M9 2v3h3"/>';
@@ -48,9 +50,13 @@ const links = new WeakMap<Element, FileLink>();
 const plain = new WeakMap<Element, Node[]>();
 
 export const fileLinkAt = (node: EventTarget | null) =>
-  node instanceof Element ? node.closest<HTMLElement>(".file-chip") : null;
+  node instanceof Element ? node.closest<HTMLElement>(".file-chip, [data-file]") : null;
 
 export const linkOf = (chip: Element) => links.get(chip);
+
+/** Makes an element with `data-file` act as a link to a file. Whether the file is there is checked on a click. */
+export const bindFile = (element: Element, context: FileContext, ref: FileRef, lineText?: string) =>
+  void links.set(element, { ref, context, targets: [], lineText });
 
 const refKey = (ref: FileRef) => ref.path + placeText(ref);
 

@@ -12,7 +12,7 @@ pub fn show(app: &AppHandle, running: usize, waiting: usize) {
         return;
     };
     if let Err(error) = window.set_progress_bar(progress(running, waiting)) {
-        eprintln!("[taskbar] could not show progress: {error}");
+        log_error!("[taskbar] could not show progress: {error}");
     }
     #[cfg(windows)]
     if let Err(error) = window
@@ -20,7 +20,7 @@ pub fn show(app: &AppHandle, running: usize, waiting: usize) {
         .map_err(|e| e.to_string())
         .and_then(|hwnd| overlay::set(hwnd, waiting).map_err(|e| e.to_string()))
     {
-        eprintln!("[taskbar] could not show the waiting count: {error}");
+        log_error!("[taskbar] could not show the waiting count: {error}");
     }
 }
 

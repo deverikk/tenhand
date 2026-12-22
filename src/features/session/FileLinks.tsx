@@ -91,13 +91,13 @@ export function FileLinks() {
       outside: target.outside,
       line: link.ref.line,
       endLine: link.ref.endLine,
-      remembered: link.remembered?.lineText ?? null,
+      remembered: link.remembered?.lineText ?? link.lineText ?? null,
     };
     return executeCommand("session.showFile", file);
   };
 
   async function edit(chip: HTMLElement, link: FileLink, target: FileTarget) {
-    const remembered = link.remembered?.lineText ?? null;
+    const remembered = link.remembered?.lineText ?? link.lineText ?? null;
     const problem = await openInEditor({ path: target.path, line: link.ref.line, remembered });
     if (problem) show(chip, { kind: "editor", target, problem });
   }

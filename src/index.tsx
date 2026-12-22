@@ -1,4 +1,6 @@
 /* @refresh reload */
+// First, so an error while another module loads is recorded too.
+import "./captureErrors";
 import "@fontsource-variable/public-sans";
 import { render } from "solid-js/web";
 import { getCurrentWindow } from "@tauri-apps/api/window";
