@@ -1,7 +1,7 @@
 use std::{
     error::Error,
-    fs,
-    path::Path,
+    fs, io,
+    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -206,6 +206,9 @@ const MIGRATIONS: &[&str] = &[
 ",
 ];
 
+const BACKUPS: &str = "backups";
+const KEPT_BACKUPS: usize = 3;
+
 pub struct Database(Mutex<Connection>);
 
 impl Database {
@@ -244,12 +247,70 @@ fn open(path: &Path, migrations: &[&str]) -> Result<Connection> {
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.busy_timeout(Duration::from_secs(5))?;
     crate::projects::add_functions(&connection)?;
+    let version = schema_version(&connection)?;
+    if version > 0 && usize::try_from(version)? < migrations.len() {
+        back_up(&connection, &path.with_file_name(BACKUPS), version).map_err(|error| {
+            format!("could not back up the database, so it was not upgraded: {error}")
+        })?;
+    }
     migrate(&mut connection, migrations)?;
     Ok(connection)
 }
 
+fn schema_version(connection: &Connection) -> rusqlite::Result<u32> {
+    connection.pragma_query_value(None, "user_version", |row| row.get(0))
+}
+
+fn back_up(connection: &Connection, dir: &Path, version: u32) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let backup = dir.join(format!("tenhand-v{version}.db"));
+    let unfinished = backup.with_extension("partial");
+    if unfinished.exists() {
+        fs::remove_file(&unfinished)?;
+    }
+    let target = unfinished
+        .to_str()
+        .ok_or("the path to the backup is not valid Unicode")?;
+    connection.execute("VACUUM INTO ?1", [target])?;
+    // SQLite leaves the copy in the system's cache, which a power cut during the upgrade loses.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&unfinished)?
+        .sync_all()?;
+    fs::rename(&unfinished, &backup)?;
+    log_info!("[db] backed up schema version {version}");
+    if let Err(error) = prune_backups(dir, &backup) {
+        log_error!("[db] could not remove old backups: {error}");
+    }
+    Ok(())
+}
+
+fn prune_backups(dir: &Path, newest: &Path) -> io::Result<()> {
+    let mut older: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path != newest && is_backup(&path) {
+            older.push((entry.metadata()?.modified()?, path));
+        }
+    }
+    older.sort();
+    let extra = (older.len() + 1).saturating_sub(KEPT_BACKUPS);
+    for (_, path) in older.into_iter().take(extra) {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+fn is_backup(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("tenhand-v")?.strip_suffix(".db"))
+        .is_some_and(|version| version.parse::<u32>().is_ok())
+}
+
 fn migrate(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
-    let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let version = schema_version(connection)?;
     let applied = usize::try_from(version)?;
     if applied > migrations.len() {
         return Err(format!(
@@ -275,10 +336,33 @@ mod tests {
     const TAGS: &str =
         "CREATE TABLE tags (note_id INTEGER NOT NULL REFERENCES notes(id), tag TEXT NOT NULL);";
 
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("tenhand-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn database(&self) -> PathBuf {
+            self.0.join("tenhand.db")
+        }
+
+        fn backup(&self, version: u32) -> PathBuf {
+            self.0.join(BACKUPS).join(format!("tenhand-v{version}.db"))
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     fn version(connection: &Connection) -> u32 {
-        connection
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .unwrap()
+        schema_version(connection).unwrap()
     }
 
     fn has_table(connection: &Connection, name: &str) -> bool {
@@ -396,5 +480,90 @@ mod tests {
         assert_eq!(mode, "wal");
         assert!(foreign_keys);
         assert!(orphan.is_err());
+    }
+
+    #[test]
+    fn backs_up_an_existing_database_before_upgrading_it() {
+        let dir = TempDir::new("db-backup");
+        let connection = open(&dir.database(), &[NOTES]).unwrap();
+        connection
+            .execute("INSERT INTO notes (body) VALUES ('kept')", [])
+            .unwrap();
+        // Still open, so the note is only in the write-ahead log.
+        let upgraded = open(&dir.database(), &[NOTES, TAGS]).unwrap();
+        assert_eq!(version(&upgraded), 2);
+
+        let backup = Connection::open(dir.backup(1)).unwrap();
+        let body: String = backup
+            .query_row("SELECT body FROM notes", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(body, "kept");
+        assert_eq!(version(&backup), 1);
+        assert!(!has_table(&backup, "tags"));
+    }
+
+    #[test]
+    fn backs_up_the_real_schema() {
+        let dir = TempDir::new("db-backup-schema");
+        let previous = MIGRATIONS.len() - 1;
+        drop(open(&dir.database(), &MIGRATIONS[..previous]).unwrap());
+        open(&dir.database(), MIGRATIONS).unwrap();
+        let backup = Connection::open(dir.backup(previous as u32)).unwrap();
+        assert!(has_table(&backup, "session_text"));
+    }
+
+    #[test]
+    fn makes_no_backup_when_nothing_changes() {
+        let dir = TempDir::new("db-no-backup");
+        for _ in 0..2 {
+            open(&dir.database(), &[NOTES, TAGS]).unwrap();
+        }
+        assert!(open(&dir.database(), &[NOTES]).is_err());
+        assert!(!dir.0.join(BACKUPS).exists());
+    }
+
+    #[test]
+    fn does_not_upgrade_when_the_backup_fails() {
+        let dir = TempDir::new("db-backup-fails");
+        drop(open(&dir.database(), &[NOTES]).unwrap());
+        fs::write(dir.0.join(BACKUPS), "a file, not a folder").unwrap();
+        let error = open(&dir.database(), &[NOTES, TAGS]).unwrap_err();
+        assert!(error.to_string().contains("could not back up the database"));
+
+        let untouched = Connection::open(dir.database()).unwrap();
+        assert_eq!(version(&untouched), 1);
+        assert!(!has_table(&untouched, "tags"));
+    }
+
+    #[test]
+    fn replaces_a_backup_that_was_cut_short() {
+        let dir = TempDir::new("db-backup-partial");
+        drop(open(&dir.database(), &[NOTES]).unwrap());
+        fs::create_dir_all(dir.0.join(BACKUPS)).unwrap();
+        let unfinished = dir.backup(1).with_extension("partial");
+        fs::write(&unfinished, "half a copy").unwrap();
+        open(&dir.database(), &[NOTES, TAGS]).unwrap();
+        assert!(dir.backup(1).exists());
+        assert!(!unfinished.exists());
+    }
+
+    #[test]
+    fn keeps_only_the_latest_backups() {
+        let dir = TempDir::new("db-prune");
+        let folder = dir.0.join(BACKUPS);
+        fs::create_dir_all(&folder).unwrap();
+        for (version, age) in [(4, 30), (5, 20), (6, 10)] {
+            let file = fs::File::create(dir.backup(version)).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(age))
+                .unwrap();
+        }
+        let copied_by_hand = folder.join("tenhand-v1 copy.db");
+        fs::write(&copied_by_hand, "").unwrap();
+
+        drop(open(&dir.database(), &[NOTES]).unwrap());
+        open(&dir.database(), &[NOTES, TAGS]).unwrap();
+        let kept = [1, 4, 5, 6].map(|version| dir.backup(version).exists());
+        assert_eq!(kept, [true, false, true, true]);
+        assert!(copied_by_hand.exists());
     }
 }

@@ -1,3 +1,7 @@
+// First, so every other module can use its macros.
+#[macro_use]
+mod logging;
+
 mod artifacts;
 mod cards;
 mod checkpoints;
@@ -115,6 +119,7 @@ pub fn run() {
             closing::keep_in_tray,
             closing::show_window,
             closing::quit,
+            logging::log_interface_error,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,
@@ -232,6 +237,7 @@ pub fn run() {
             _ => {}
         })
         .setup(|app| {
+            logging::init(app.handle());
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
@@ -246,6 +252,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 sidecar::kill(app);
                 terminal::kill_all(app);
+                logging::flush();
             }
         });
 }
