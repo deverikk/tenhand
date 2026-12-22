@@ -4,7 +4,12 @@ import {
   countTokens,
   everySession,
   instructionGroups,
+  newInstructions,
+  newPlaces,
   placesToLook,
+  sizeChange,
+  swapImport,
+  withoutImports,
   type InstructionFile,
 } from "./instructions";
 
@@ -73,4 +78,40 @@ it("offers folders with instructions of their own", () => {
 it("takes off the settings at the top", () => {
   expect(bodyOf("---\npaths: a\n---\n# Tests")).toBe("# Tests");
   expect(bodyOf("# Tests\n---\nmore")).toBe("# Tests\n---\nmore");
+});
+
+describe("a file that isn't there yet", () => {
+  const HOME = "C:\\me\\.claude";
+  const kindAt = (path: string) => {
+    const made = newInstructions(path, HOME, ROOT);
+    return made && [made.kind, made.when];
+  };
+
+  it("knows what it will be from where it goes", () => {
+    expect(newPlaces(HOME, ROOT, "app").map(({ path }) => kindAt(path))).toEqual([
+      ["yours", "always"],
+      ["project", "always"],
+      ["private", "always"],
+    ]);
+    expect(kindAt(`${ROOT}\\core\\CLAUDE.md`)).toEqual(["project", "folder"]);
+    expect(kindAt(`${ROOT}\\.claude\\skills\\a\\SKILL.md`)).toBeNull();
+  });
+
+  it("offers only your own without a project", () => {
+    expect(newPlaces(HOME, null, "").map(({ label }) => label)).toEqual(["For every project"]);
+  });
+});
+
+it("changes only the line that names a missing file", () => {
+  expect(swapImport("see @a.md\n@b.md", "b.md", "c d.md")).toBe("see @a.md\n@c\\ d.md");
+});
+
+it("leaves lines that only pull in a file out of the preview", () => {
+  expect(withoutImports("# A\n@docs/a.md\nsee @b.md")).toBe("# A\n\nsee @b.md");
+});
+
+it("says how much an edit adds or saves", () => {
+  expect(sizeChange(30, 10, String)).toBe(", 20 more than before");
+  expect(sizeChange(10, 30, String)).toBe(", 20 less than before");
+  expect(sizeChange(10, 10, String)).toBe("");
 });

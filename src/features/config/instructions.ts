@@ -1,4 +1,4 @@
-import { baseName, relativePath, samePath } from "../session/paths";
+import { baseName, isWithin, relativePath, samePath } from "../session/paths";
 
 export interface InstructionFile {
   path: string;
@@ -35,7 +35,7 @@ const MEMORY_CHARS = 25_000;
 export const countTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 /** Claude reads only the start of its index of notes. */
-const readPart = (file: InstructionFile) =>
+export const readPart = (file: InstructionFile) =>
   file.kind === "memory" ? file.text.split("\n").slice(0, MEMORY_LINES).join("\n").slice(0, MEMORY_CHARS) : file.text;
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -76,13 +76,17 @@ function aboutFile(file: InstructionFile, files: InstructionFile[], lookFrom: st
   return file.kind === "rule" ? `A rule from ${baseName(file.folder)}` : "A folder above";
 }
 
-export function instructionGroups(files: InstructionFile[], lookFrom: string): InstructionGroup[] {
+export function instructionGroups(
+  files: InstructionFile[],
+  lookFrom: string,
+  size = (file: InstructionFile) => countTokens(readPart(file)),
+): InstructionGroup[] {
   const group = (title: string, belongs: (file: InstructionFile) => boolean): InstructionGroup => {
     const rows = files.filter(belongs).map((file) => ({
       file,
       name: instructionName(file, files, lookFrom),
       about: aboutFile(file, files, lookFrom),
-      tokens: countTokens(readPart(file)),
+      tokens: size(file),
     }));
     return { title, rows, tokens: rows.reduce((sum, { tokens }) => sum + tokens, 0) };
   };
@@ -110,3 +114,59 @@ export function whoReads(file: InstructionFile): string {
 
 /** The text without the settings at the top. */
 export const bodyOf = (text: string) => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[^\S\n]*(?:\r?\n|$)/, "");
+
+const PRIVATE_NOTES = "CLAUDE.local.md";
+
+const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
+
+/** A file that is being written but isn't on disk. Null when it isn't an instruction file. */
+export function newInstructions(path: string, home: string, lookFrom: string): InstructionFile | null {
+  const folder = folderOf(path);
+  const name = baseName(path);
+  if (name !== "CLAUDE.md" && name !== PRIVATE_NOTES) return null;
+  const yours = home !== "" && samePath(folder, home);
+  const inside = isWithin(folder, lookFrom) && !samePath(folder, lookFrom);
+  return {
+    path,
+    kind: yours ? "yours" : name === PRIVATE_NOTES ? "private" : "project",
+    when: inside ? "folder" : "always",
+    folder,
+    globs: [],
+    parent: null,
+    shared: false,
+    text: "",
+  };
+}
+
+export interface NewPlace {
+  label: string;
+  path: string;
+}
+
+export const newPlaces = (home: string, project: string | null, name: string): NewPlace[] => [
+  { label: "For every project", path: `${home}\\CLAUDE.md` },
+  ...(project
+    ? [
+        { label: `For ${name}`, path: `${project}\\CLAUDE.md` },
+        { label: "Private notes", path: `${project}\\${PRIVATE_NOTES}` },
+      ]
+    : []),
+];
+
+export interface CheckedImport {
+  written: string;
+  path: string;
+  length: number | null;
+  suggestion: string | null;
+}
+
+export const swapImport = (text: string, written: string, instead: string) =>
+  text.replace(`@${written.replaceAll(" ", "\\ ")}`, () => `@${instead.replaceAll(" ", "\\ ")}`);
+
+/** The part of a preview that isn't only about pulling in files. */
+export const withoutImports = (text: string) => text.replace(/^[^\S\n]*@\S+[^\S\n]*$/gm, "");
+
+export function sizeChange(now: number, before: number, format: (count: number) => string): string {
+  if (now === before) return "";
+  return `, ${format(Math.abs(now - before))} ${now > before ? "more" : "less"} than before`;
+}
