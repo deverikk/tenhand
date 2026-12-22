@@ -914,6 +914,7 @@ fn record(app: &AppHandle, event: &Event) {
         "session.text" => return stored(app, &event.payload),
         "session.context" => return crate::context::record(app, &event.payload),
         "session.messagesRead" => return checkpoint_turn(app, &event.payload),
+        "session.message" => crate::session_pulls::note_opened(app, &event.payload),
         _ => {}
     }
     let Some(update) = sessions::update_for(&event.kind, &event.payload) else {

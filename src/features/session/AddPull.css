@@ -1,0 +1,19 @@
+.add-pull-input {
+  height: 32px;
+  margin: var(--space-3) 20px 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+}
+
+.add-pull-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.confirm .add-pull-error {
+  color: var(--danger);
+}

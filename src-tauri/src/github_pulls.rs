@@ -112,7 +112,7 @@ fn reviewers_with(reviews: &Value, state: &str) -> Vec<String> {
     })
 }
 
-fn checks_of(contexts: &Value) -> Option<Checks> {
+pub fn checks_of(contexts: &Value) -> Option<Checks> {
     let nodes = contexts.as_array()?;
     if nodes.is_empty() {
         return None;

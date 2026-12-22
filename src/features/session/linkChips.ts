@@ -14,7 +14,10 @@ import {
 import "./LinkChips.css";
 
 const BRANCHES = '<circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/>';
+const CHECKED = `${BRANCHES}<path d="M4.5 5.1v5.8M11.5 8V6.5a2 2 0 0 0-2-2H7.6M9.2 2.9 7.6 4.5l1.6 1.6"/>`;
 const PULL_ICONS: Record<string, string> = {
+  ready: `${CHECKED}<path d="m9.2 12.6 1.7 1.6 2.9-3.4"/>`,
+  failed: `${CHECKED}<path d="m9.8 10.8 3.4 3.4M13.2 10.8l-3.4 3.4"/>`,
   open: `${BRANCHES}<circle cx="11.5" cy="12.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 10.9V6.5a2 2 0 0 0-2-2H7.6M9.2 2.9 7.6 4.5l1.6 1.6"/>`,
   draft: `${BRANCHES}<circle cx="11.5" cy="12.5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 4v1.2M11.5 7.4v1.2"/>`,
   merged: `${BRANCHES}<circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.1v5.8M4.5 5.1c.4 2.2 2.6 2.9 5.4 2.9"/>`,
