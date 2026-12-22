@@ -1,0 +1,311 @@
+.config-sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 4px 12px 6px 4px;
+}
+
+.config-project {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 10px 8px 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.config-project .project-tile {
+  width: 32px;
+  height: 32px;
+}
+
+.config-project > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.config-project b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-project b + span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.config-nav:hover {
+  background: var(--hover);
+}
+
+.config-nav[aria-current] {
+  background: var(--sel);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.config-nav > span:not(.config-count) {
+  flex: 1;
+}
+
+.config-count {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.config-nav svg,
+.config-item > svg,
+.config-notes svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.config-page {
+  display: flex;
+  height: 100%;
+}
+
+.config-list {
+  display: flex;
+  flex: 0 1 292px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+.config-list > * {
+  flex: none;
+}
+
+.config-list h2 {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 32px;
+}
+
+.config-list h3 {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 11px 10px 4px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.config-list h3 span {
+  font-weight: 400;
+}
+
+.config-look {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.config-look .select-menu {
+  min-width: 0;
+}
+
+.config-look .menu-trigger {
+  background: var(--surface-sunk);
+}
+
+.config-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  --press-scale: var(--press-scale-wide);
+}
+
+.config-item > svg,
+.config-notes svg {
+  color: var(--text-2);
+}
+
+.config-item:hover {
+  background: var(--hover);
+}
+
+.config-item[aria-current] {
+  background: var(--sel);
+}
+
+.config-item:focus-visible,
+.config-nav:focus-visible,
+.config-notes button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-item-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-item-text b {
+  font-weight: 500;
+}
+
+.config-item-text span,
+.config-item-size {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-list .config-note {
+  padding: 11px 10px 4px;
+}
+
+.config-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.config-detail.empty {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.config-detail > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 14px 8px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.config-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-title > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-title b {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.config-title > span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.config-body {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+
+.config-notes {
+  display: grid;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+}
+
+.config-notes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 3px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  --press-scale: 1;
+}
+
+.config-notes button + button {
+  border-top: 1px solid var(--line);
+}
+
+.config-notes button:hover {
+  background: var(--hover);
+}
+
+.config-notes button > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

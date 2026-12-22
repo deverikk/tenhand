@@ -1,0 +1,1 @@
+export { configFeature } from "./feature";
