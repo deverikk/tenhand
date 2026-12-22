@@ -192,7 +192,7 @@ async function loadTranscript(sessionId: string, session: OpenedSession) {
     });
   });
   if (!runs.get(sessionId)?.turns.length)
-    runs.restore(sessionId, turnsFromHistory(history, session.cwd, session.outcome));
+    runs.restore(sessionId, turnsFromHistory(history, session.cwd, session.outcome), history.length > 0);
 }
 
 export function ReviewPage(props: { sessionId: string; onFileCount?: (count: number | null) => void }) {

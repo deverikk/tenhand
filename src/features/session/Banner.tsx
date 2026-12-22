@@ -5,6 +5,8 @@ import "./Banner.css";
 export interface Notice {
   source: "sidecar" | "session";
   tone: "info" | "error";
+  /** Something is under way, so it shows a spinner. */
+  busy?: boolean;
   message: string;
   action?: { label: string; run(): void };
 }
@@ -17,7 +19,7 @@ export function Banner(props: { notice: Notice; onDismiss(): void }) {
       role={props.notice.tone === "error" ? "alert" : "status"}
     >
       <span class="banner-icon" aria-hidden="true">
-        <Show when={props.notice.tone === "error"} fallback={<Spinner />}>
+        <Show when={!props.notice.busy} fallback={<Spinner />}>
           <svg viewBox="0 0 16 16">
             <circle cx="8" cy="8" r="6" />
             <path d="M8 5v3.5M8 11h.01" />

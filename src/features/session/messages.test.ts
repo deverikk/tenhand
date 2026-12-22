@@ -267,6 +267,13 @@ describe("turnsFromHistory", () => {
     expect(turnsFromHistory(history, cwd, "failed").at(-1)?.status).toBe("failed");
   });
 
+  it("keeps a reply to a prompt that isn't shown", () => {
+    const hidden = prompt("<task-notification>done</task-notification>", { origin: { kind: "task-notification" } });
+    const turns = turnsFromHistory([hidden, reply({ type: "text", text: "Done." }), prompt("Thanks")], cwd, null);
+    expect(turns.map((turn) => turn.prompt)).toEqual(["", "Thanks"]);
+    expect(turns[0].items).toEqual([{ kind: "text", text: "Done." }]);
+  });
+
   it("has no turns for a missing transcript", () => {
     expect(turnsFromHistory([], cwd, "completed")).toEqual([]);
   });

@@ -224,6 +224,7 @@ function SessionPane(props: {
   const reconnecting = (): Notice => ({
     source: "sidecar",
     tone: "info",
+    busy: true,
     message: "Lost the connection to Claude Code. Reconnecting…",
   });
 
@@ -266,14 +267,16 @@ function SessionPane(props: {
 
   function showHistory(history: SessionMessage[]) {
     const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null, opened()?.resumeAt);
-    runs.restore(sessionId, restored);
+    runs.restore(sessionId, restored, history.length > 0);
     setLoading(false);
     scroll.jumpToEnd();
     if (!restored.length) {
       runs.setNotice(sessionId, {
         source: "session",
         tone: "info",
-        message: "Couldn't find this session's messages, so your next prompt starts it over.",
+        message: history.length
+          ? "This session has no messages to show."
+          : "Couldn't find this session's messages, so your next prompt starts it over.",
       });
     }
   }
@@ -680,7 +683,7 @@ function SessionPane(props: {
 
   const startOver = () =>
     current.startInSamePlace({
-      title: titleOf(turns()[0])?.slice(0, 80) ?? "Untitled session",
+      title: titleOf(turns()[0])?.slice(0, 80) || "Untitled session",
       folder: folder(),
       worktree: worktree(),
     });
@@ -825,7 +828,7 @@ function SessionPane(props: {
             {(place) => (
               <SessionHeader
                 sessionId={sessionId}
-                fallbackTitle={titleOf(turns()[0]) ?? "New session"}
+                fallbackTitle={titleOf(turns()[0]) || "New session"}
                 worktree={place()}
                 onError={sessionFailed}
                 onContinue={(from) => current.continueIn({ ...from, project: folder() })}

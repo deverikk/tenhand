@@ -105,3 +105,18 @@ test("keeps messages read mid-turn from before a compaction", () => {
   assert.deepEqual(ids(messages), ["u1", "r1", "q1", "b1"]);
   assert.deepEqual(messages![2].message, { role: "user", content: "And the date" });
 });
+
+test("finds the messages before a compaction that names an entry which was never saved", () => {
+  const entries = [
+    user("u1", null, "Build it"),
+    reply("a1", "u1", "m1", [{ type: "text", text: "Built" }]),
+    boundary("b1", "lost"),
+    user("u2", "b1", "Go on"),
+    reply("a2", "u2", "m2", [{ type: "text", text: "Going" }]),
+    user("side", "a2", "A subagent's prompt", { isSidechain: true }),
+    boundary("b2", "lost too"),
+    user("u3", "b2", "And on"),
+  ];
+  const messages = withEarlier("s", [sdk("system", "b2"), sdk("user", "u3")], entries);
+  assert.deepEqual(ids(messages), ["u1", "a1", "b1", "u2", "a2", "b2", "u3"]);
+});
