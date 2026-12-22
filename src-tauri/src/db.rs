@@ -241,6 +241,25 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM session_context WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE session_pulls (
+        session_id TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('branch', 'opened', 'added', 'removed')),
+        PRIMARY KEY (session_id, repo, number)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TRIGGER session_pulls_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM session_pulls WHERE session_id = old.id;
+    END;
+    CREATE TABLE pull_marks (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        mark TEXT NOT NULL,
+        checked_at INTEGER NOT NULL,
+        PRIMARY KEY (repo, number)
+    ) STRICT, WITHOUT ROWID;
+",
 ];
 
 const BACKUPS: &str = "backups";

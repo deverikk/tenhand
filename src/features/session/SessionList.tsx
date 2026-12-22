@@ -4,6 +4,10 @@ import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../..
 import { createEntrances } from "../../ui/motion";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
+import { AddPull } from "./AddPull";
+import { PullMark } from "./PullMark";
+import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
+import { sessionPulls } from "./sessionPulls";
 import { waitNote } from "./waits";
 import { collapsed } from "./collapsed";
 import { current } from "./current";
@@ -59,6 +63,7 @@ export function SessionList() {
   const [menu, setMenu] = createSignal<OpenMenu | null>(null);
   const [editing, setEditing] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
+  const [addingTo, setAddingTo] = createSignal<SessionSummary | null>(null);
   const [query, setQuery] = createSignal("");
   const [searchOpen, setSearchOpen] = createSignal(false);
   const searching = () => query().trim().length > 0;
@@ -67,8 +72,9 @@ export function SessionList() {
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
     if (event.type === "sessions.changed") {
-      void refetch();
+      void Promise.resolve(refetch()).then(() => sessionPulls.reload(folderOf));
       refreshGit();
+      refreshPulls();
     }
     if (event.type !== "error" || typeof event.payload.command !== "object") return;
     const { type } = event.payload.command;
@@ -78,6 +84,7 @@ export function SessionList() {
   });
 
   const all = () => sessions.latest ?? [];
+  const folderOf = (sessionId: string) => all().find((session) => session.id === sessionId)?.folder ?? "";
   const firstLoad = () => sessions.state === "pending" || (sessions.state === "unresolved" && !sessions.error);
   const loadPhase = createLoadPhase(firstLoad);
 
@@ -119,6 +126,24 @@ export function SessionList() {
         ? groups().some((group) => unfolded(group.top, group.subs).includes(session))
         : unfolded(tree().tops, tree().subs).includes(session)));
   const liveElsewhere = () => liveSessions().filter((session) => !listed(session));
+
+  const pullFolders = createMemo(
+    () => [...new Map(shown().map((session) => [projectKey(session.folder), session.folder ?? ""])).values()],
+    [],
+    { equals: (a, b) => a.join("|") === b.join("|") },
+  );
+  const refreshPulls = () => {
+    for (const folder of pullFolders()) void sessionPulls.refresh(folder);
+  };
+  createEffect(refreshPulls);
+  void sessionPulls.reload(folderOf);
+  // Checks finish without anything changing here.
+  const pullClock = setInterval(() => document.hasFocus() && refreshPulls(), 60_000);
+  addEventListener("focus", refreshPulls);
+  onCleanup(() => {
+    clearInterval(pullClock);
+    removeEventListener("focus", refreshPulls);
+  });
 
   const choose = (choice: ProjectChoice) => void executeCommand("project.switch", choice);
 
@@ -191,6 +216,31 @@ export function SessionList() {
     </svg>
   );
 
+  const pullIcon = (sign: string) =>
+    icon(
+      `M4.5 5.1v5.8M6.1 3.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0zM6.1 12.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0z${sign}`,
+    );
+
+  const notFrom = (session: SessionSummary, pull: SessionPull) =>
+    sessionPulls.link(session.folder ?? "", { sessionId: session.id, repo: pull.repo, number: pull.number }, "removed");
+
+  const pullActions = (session: SessionSummary): MenuAction[] => {
+    const pulls = sessionPulls.of(session.id).filter(known);
+    return [
+      {
+        label: "Add a pull request…",
+        icon: pullIcon("M11 5.5v5M8.5 8h5"),
+        separated: true,
+        run: () => setAddingTo(session),
+      },
+      ...pulls.map((pull) => ({
+        label: pulls.length > 1 ? `#${pull.number} is not from this session` : "Not from this session",
+        icon: pullIcon("M8.5 8h5"),
+        run: () => void notFrom(session, pull).catch(failed),
+      })),
+    ];
+  };
+
   const actions = (session: SessionSummary): MenuAction[] => [
     {
       label: session.pinned ? "Unpin" : "Pin",
@@ -204,8 +254,10 @@ export function SessionList() {
       disabledReason: running(session) ? WAIT : undefined,
       run: () => startRename(session),
     },
+    ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     {
       label: "Delete…",
+      separated: true,
       icon: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"),
       shortcut: "Del",
       danger: true,
@@ -303,16 +355,27 @@ export function SessionList() {
     e.preventDefault();
   };
 
-  const Row = (props: { session: SessionSummary; pin?: boolean; subs?: number }) => {
+  const Row = (props: { session: SessionSummary; pin?: boolean; subs?: SessionSummary[] }) => {
     const session = () => props.session;
+    const groups = createMemo(() =>
+      props.pin ? [] : pullGroups(session(), props.subs ?? [], collapsed.has(session().id), sessionPulls.of),
+    );
+    const pulls = createMemo(() => pullsIn(groups()));
     return (
       <li
         class="session-item"
         classList={{
           "menu-open": isMenuOpen(`session:${session().id}`),
           pin: props.pin,
-          parent: !!props.subs,
+          parent: !!props.subs?.length,
           arrive: primed && arrivals.fresh(session().id),
+        }}
+        style={{
+          "--mark": pulls().length
+            ? pulls().length > 1
+              ? `${28 + 7 * String(pulls().length).length}px`
+              : "24px"
+            : "0px",
         }}
         onContextMenu={(e) => onContextMenu(session(), e)}
       >
@@ -351,7 +414,17 @@ export function SessionList() {
                   </svg>
                 </Match>
               </Switch>
-              <span class="session-title">{sessionTitle(session())}</span>
+              <span class="session-line">
+                <span class="session-title">{sessionTitle(session())}</span>
+                <Show when={pulls()[0]?.mark.state === "failed"}>
+                  <span class="session-checks" aria-hidden="true">
+                    Checks failed
+                  </span>
+                </Show>
+              </span>
+              <Show when={pulls().length}>
+                <span class="visually-hidden">, {spokenMark(pulls())}</span>
+              </Show>
               <Show when={needsYou(session())}>
                 <span class="session-needs">Needs you</span>
               </Show>
@@ -384,6 +457,9 @@ export function SessionList() {
             onBlur={(e) => finishRename(session(), e.currentTarget.value)}
           />
         </Show>
+        <Show when={editing() !== session().id && pulls().length}>
+          <PullMark groups={groups()} now={now()} />
+        </Show>
         <Show when={editing() !== session().id && !props.pin}>
           <button
             type="button"
@@ -400,11 +476,11 @@ export function SessionList() {
             </svg>
           </button>
         </Show>
-        <Show when={editing() !== session().id && props.subs}>
+        <Show when={editing() !== session().id && props.subs?.length}>
           <button
             type="button"
             class="session-fold"
-            aria-label={`Subsessions of ${sessionTitle(session())}, ${props.subs}`}
+            aria-label={`Subsessions of ${sessionTitle(session())}, ${props.subs?.length}`}
             aria-expanded={!collapsed.has(session().id)}
             data-tip={collapsed.has(session().id) ? "Show subsessions" : "Hide subsessions"}
             onClick={() => collapsed.toggle(session().id)}
@@ -420,7 +496,7 @@ export function SessionList() {
 
   const Family = (props: { session: SessionSummary; subs: SessionSummary[] }) => (
     <>
-      <Row session={props.session} subs={props.subs.length} />
+      <Row session={props.session} subs={props.subs} />
       <Show when={props.subs.length && !collapsed.has(props.session.id)}>
         <li class="session-subs">
           <ul aria-label={`Subsessions of ${sessionTitle(props.session)}`}>
@@ -687,6 +763,7 @@ export function SessionList() {
           </Show>
         </Show>
       </Show>
+      <Show when={addingTo()}>{(session) => <AddPull session={session()} onClose={() => setAddingTo(null)} />}</Show>
       <Show when={menu()}>
         {(open) => (
           <SessionMenu

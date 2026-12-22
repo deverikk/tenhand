@@ -39,6 +39,7 @@ mod pull_open;
 mod queue;
 mod review;
 mod search;
+mod session_pulls;
 mod sessions;
 mod setup;
 mod sidecar;
@@ -197,6 +198,9 @@ pub fn run() {
             sidecar::set_permission_mode,
             sidecar::set_model,
             sidecar::set_effort,
+            session_pulls::session_pulls,
+            session_pulls::link_session_pull,
+            session_pulls::refresh_session_pulls,
             context::session_context,
             context::read_context,
             context::turn_connector,

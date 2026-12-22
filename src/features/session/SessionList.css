@@ -170,16 +170,51 @@
   box-shadow: inset 0 0 0 1.5px var(--focus);
 }
 
-.session-item:hover .session-row,
-.session-item.menu-open .session-row,
-.session-row:focus-visible {
-  padding-right: 34px;
+.session-item {
+  --fold: 0px;
+  --mark: 0px;
+}
+
+.session-item.parent {
+  --fold: 26px;
+}
+
+.session-item:not(.pin) .session-row {
+  padding-right: calc(10px + var(--fold) + var(--mark));
+}
+
+.session-item:not(.pin):hover .session-row,
+.session-item:not(.pin).menu-open .session-row,
+.session-item:not(.pin):focus-within .session-row {
+  padding-right: calc(34px + var(--fold) + var(--mark));
+}
+
+.session-line {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+
+.session-line .session-title {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.session-checks {
+  flex: none;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: 1lh;
 }
 
 .session-more {
   position: absolute;
   top: 50%;
-  right: 3px;
+  right: calc(3px + var(--fold) + var(--mark));
   display: grid;
   place-items: center;
   width: 24px;
@@ -213,20 +248,6 @@
   stroke: currentColor;
   stroke-width: 2.4;
   stroke-linecap: round;
-}
-
-.session-item.parent .session-row {
-  padding-right: 34px;
-}
-
-.session-item.parent:hover .session-row,
-.session-item.parent.menu-open .session-row,
-.session-item.parent .session-row:focus-visible {
-  padding-right: 60px;
-}
-
-.session-item.parent .session-more {
-  right: 29px;
 }
 
 .session-fold {
