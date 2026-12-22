@@ -6,6 +6,27 @@
   transform-origin: top left;
 }
 
+.session-menu.wide {
+  width: max-content;
+  min-width: 232px;
+  max-width: min(420px, calc(100vw - 16px));
+}
+
+.session-menu.wide .menu-icon {
+  display: none;
+}
+
+.session-menu.wide .menu-text {
+  font-family: var(--font-mono);
+}
+
+.menu-heading {
+  padding: 7px 9px 5px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 .session-menu .menu-item {
   height: 30px;
   min-height: 0;

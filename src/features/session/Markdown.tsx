@@ -2,11 +2,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import MarkdownIt from "markdown-it";
 import { createEffect } from "solid-js";
 import { highlight } from "./highlight";
+import { hydrateFiles, type FileContext } from "./fileChips";
+import { fileRefs } from "./fileRefs";
 import { copyLink, githubChips, hydrateChips } from "./linkChips";
 import "./Markdown.css";
 
 // Raw HTML off: replies are untrusted.
-const md = new MarkdownIt({ html: false, linkify: true }).use(githubChips);
+const md = new MarkdownIt({ html: false, linkify: true }).use(githubChips).use(fileRefs);
 const { escapeHtml } = md.utils;
 
 md.renderer.rules.fence = (tokens, idx) => {
@@ -55,12 +57,16 @@ export const onChipMenu = (e: MouseEvent) => {
   void copyLink(chip);
 };
 
-/** `repo` is the session's GitHub repository, so links into it read as just #123. */
-export function Markdown(props: { text: string; repo?: string | null; chips?: boolean }) {
+/**
+ * `repo` is the session's GitHub repository, so links into it read as just #123.
+ * `files` says where the text's file paths point; without it they stay as text.
+ */
+export function Markdown(props: { text: string; repo?: string | null; chips?: boolean; files?: FileContext }) {
   let root!: HTMLDivElement;
   createEffect(() => {
-    root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips });
+    root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips, files: !!props.files });
     hydrateChips(root);
+    if (props.files) void hydrateFiles(root, props.text, props.files);
   });
   return <div class="markdown" ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }

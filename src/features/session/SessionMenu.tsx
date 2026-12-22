@@ -11,6 +11,8 @@ export interface MenuAction {
   shortcut?: string;
   danger?: boolean;
   disabledReason?: string;
+  /** Starts a new group with a line above it. */
+  separated?: boolean;
   run(): void;
 }
 
@@ -22,6 +24,10 @@ export function SessionMenu(props: {
   at: { x: number; y: number };
   trigger?: HTMLElement;
   actions: MenuAction[];
+  /** Shows the label above the choices. */
+  heading?: boolean;
+  /** Grows with long labels, such as file paths. */
+  wide?: boolean;
   onClose(refocus: boolean): void;
 }) {
   let menu!: HTMLDivElement;
@@ -76,6 +82,7 @@ export function SessionMenu(props: {
     <Portal>
       <div
         class="menu session-menu"
+        classList={{ wide: props.wide }}
         role="menu"
         aria-label={props.label}
         ref={(el) => {
@@ -85,10 +92,15 @@ export function SessionMenu(props: {
         onKeyDown={onKeyDown}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <Show when={props.heading}>
+          <div class="menu-heading" aria-hidden="true">
+            {props.label}
+          </div>
+        </Show>
         <For each={props.actions}>
           {(action) => (
             <>
-              <Show when={action.danger}>
+              <Show when={action.danger || action.separated}>
                 <div class="menu-sep" role="separator" />
               </Show>
               <button

@@ -132,7 +132,7 @@ pub fn changes(
     })
 }
 
-fn parse_name_status(output: &str) -> Vec<ChangedFile> {
+pub(crate) fn parse_name_status(output: &str) -> Vec<ChangedFile> {
     let mut tokens = output.split('\0').filter(|token| !token.is_empty());
     let mut files = Vec::new();
     while let Some(code) = tokens.next() {

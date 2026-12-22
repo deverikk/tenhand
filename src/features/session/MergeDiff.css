@@ -134,45 +134,45 @@
   content: none;
 }
 
-.merge-host .tok-keyword,
-.merge-host .tok-operatorKeyword,
-.merge-host .tok-modifier {
+:is(.merge-host, .file-code) .tok-keyword,
+:is(.merge-host, .file-code) .tok-operatorKeyword,
+:is(.merge-host, .file-code) .tok-modifier {
   color: var(--syn-keyword);
 }
 
-.merge-host .tok-string,
-.merge-host .tok-string2,
-.merge-host .tok-inserted {
+:is(.merge-host, .file-code) .tok-string,
+:is(.merge-host, .file-code) .tok-string2,
+:is(.merge-host, .file-code) .tok-inserted {
   color: var(--syn-string);
 }
 
-.merge-host .tok-number,
-.merge-host .tok-bool,
-.merge-host .tok-atom,
-.merge-host .tok-literal {
+:is(.merge-host, .file-code) .tok-number,
+:is(.merge-host, .file-code) .tok-bool,
+:is(.merge-host, .file-code) .tok-atom,
+:is(.merge-host, .file-code) .tok-literal {
   color: var(--syn-number);
 }
 
-.merge-host .tok-typeName,
-.merge-host .tok-className,
-.merge-host .tok-namespace {
+:is(.merge-host, .file-code) .tok-typeName,
+:is(.merge-host, .file-code) .tok-className,
+:is(.merge-host, .file-code) .tok-namespace {
   color: var(--syn-type);
 }
 
-.merge-host .tok-definition,
-.merge-host .tok-macroName,
-.merge-host .tok-heading {
+:is(.merge-host, .file-code) .tok-definition,
+:is(.merge-host, .file-code) .tok-macroName,
+:is(.merge-host, .file-code) .tok-heading {
   color: var(--syn-title);
 }
 
-.merge-host .tok-propertyName,
-.merge-host .tok-attributeName,
-.merge-host .tok-labelName {
+:is(.merge-host, .file-code) .tok-propertyName,
+:is(.merge-host, .file-code) .tok-attributeName,
+:is(.merge-host, .file-code) .tok-labelName {
   color: var(--syn-attr);
 }
 
-.merge-host .tok-comment,
-.merge-host .tok-meta {
+:is(.merge-host, .file-code) .tok-comment,
+:is(.merge-host, .file-code) .tok-meta {
   color: var(--syn-comment);
   font-style: italic;
 }
