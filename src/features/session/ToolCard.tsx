@@ -8,7 +8,7 @@ import { SHOW_ARTIFACT, shownArtifact, toolLabel } from "./tools";
 import type { EditPatch } from "./turnFiles";
 import "./ToolCard.css";
 
-export type ToolStatus = "running" | "done" | "failed";
+export type ToolStatus = "running" | "done" | "failed" | "stopped";
 
 export interface ToolCall {
   kind: "tool";
@@ -21,7 +21,12 @@ export interface ToolCall {
   patch?: EditPatch;
 }
 
-const STATUS_LABEL: Record<ToolStatus, string> = { running: "Running", done: "Done", failed: "Failed" };
+const STATUS_LABEL: Record<ToolStatus, string> = {
+  running: "Running",
+  done: "Done",
+  failed: "Failed",
+  stopped: "Stopped",
+};
 
 const seenRunning = new Set<string>();
 const checks = createEntrances();
@@ -49,6 +54,11 @@ function StatusIcon(props: { id: string; status: ToolStatus }) {
         <Match when={props.status === "failed"}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4.5 4.5l7 7m0-7l-7 7" />
+          </svg>
+        </Match>
+        <Match when={props.status === "stopped"}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 8h8" />
           </svg>
         </Match>
       </Switch>
@@ -118,6 +128,9 @@ export function ToolCard(props: { tool: ToolCall; open: boolean; onToggle(): voi
         </span>
         <Show when={denial()}>
           <span class="tool-denied">Denied</span>
+        </Show>
+        <Show when={props.tool.status === "stopped"}>
+          <span class="tool-denied">Stopped</span>
         </Show>
         <svg class="tool-chevron" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M6 4l4 4-4 4" />

@@ -191,6 +191,19 @@ const MIGRATIONS: &[&str] = &[
 ",
     // The session this one was launched from. That one may be deleted or not imported yet.
     "ALTER TABLE sessions ADD COLUMN parent TEXT;",
+    "
+    CREATE TABLE queued_messages (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        text TEXT NOT NULL CHECK (text <> ''),
+        held INTEGER NOT NULL CHECK (held IN (0, 1))
+    ) STRICT;
+    CREATE INDEX queued_messages_by_session ON queued_messages (session_id, position);
+    CREATE TRIGGER queued_messages_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM queued_messages WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

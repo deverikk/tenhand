@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { getSessionMessages, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { transcriptPath } from "./inspect.ts";
+import type { HistoryMessage } from "./protocol.ts";
 
 interface Entry {
   type?: unknown;
@@ -13,6 +14,7 @@ interface Entry {
   isMeta?: unknown;
   isCompactSummary?: unknown;
   message?: { id?: unknown; content?: unknown };
+  attachment?: { type?: unknown; prompt?: unknown; source_uuid?: unknown; commandMode?: unknown };
   compactMetadata?: { trigger?: unknown; preTokens?: unknown; postTokens?: unknown; durationMs?: unknown };
 }
 
@@ -20,13 +22,34 @@ interface Entry {
  * A session's messages, including those from before it was compacted. The SDK starts at the last
  * compaction, so what came earlier is read from the transcript.
  */
-export async function sessionHistory(sessionId: string, cwd: string): Promise<SessionMessage[]> {
+export async function sessionHistory(sessionId: string, cwd: string): Promise<HistoryMessage[]> {
   const messages = await getSessionMessages(sessionId, { dir: cwd, includeSystemMessages: true });
   const conversation = messages.filter((message) => message.type !== "system");
-  if (conversation.length === messages.length) return conversation;
+  const compacted = conversation.length < messages.length;
+  if (!compacted && !mayHoldMidTurn(conversation)) return conversation;
   const path = await transcriptPath(sessionId);
   const entries = path ? await readEntries(path).catch(() => []) : [];
-  return withEarlier(sessionId, messages, entries) ?? conversation;
+  return markMidTurn((compacted && withEarlier(sessionId, messages, entries)) || conversation, entries);
+}
+
+const hasToolResult = (message: SessionMessage) =>
+  message.type === "user" && isToolResult({ type: "user", message: message.message as Entry["message"] });
+
+/** The SDK returns such a message like any other, but only ever after a tool result. */
+export const mayHoldMidTurn = (messages: SessionMessage[]) =>
+  messages.some(
+    (message, index) =>
+      index > 0 && message.type === "user" && !hasToolResult(message) && hasToolResult(messages[index - 1]),
+  );
+
+const isMidTurn = ({ type, attachment }: Entry) =>
+  type === "attachment" && attachment?.type === "queued_command" && attachment.commandMode === "prompt";
+
+const midTurnId = ({ uuid, attachment }: Entry) => attachment?.source_uuid ?? uuid;
+
+export function markMidTurn(messages: SessionMessage[], entries: Entry[]): HistoryMessage[] {
+  const read = new Set(entries.filter(isMidTurn).map(midTurnId));
+  return messages.map((message) => (read.has(message.uuid) ? { ...message, midTurn: true } : message));
 }
 
 async function readEntries(path: string): Promise<Entry[]> {
@@ -106,6 +129,10 @@ function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
       subtype: "compact_boundary",
       compact_metadata: compacted,
     } as SessionMessage;
+  }
+  if (isMidTurn(entry)) {
+    const message = { role: "user", content: entry.attachment!.prompt };
+    return { ...base, uuid: midTurnId(entry) as string, type: "user", message };
   }
   if ((entry.type !== "user" && entry.type !== "assistant") || entry.isCompactSummary) return null;
   return { ...base, type: entry.type, message: entry.message };

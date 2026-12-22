@@ -45,6 +45,16 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand('{"type":"sessions.index"}'), /sessionId and cwd/);
   });
 
+  it("accepts the messages waiting for Claude", () => {
+    const command = { type: "session.queue", sessionId: "s1", messages: [{ id: "m1", text: "And the date" }] };
+    assert.deepEqual(parseCommand(JSON.stringify(command)), command);
+    const none = { ...command, messages: [] };
+    assert.deepEqual(parseCommand(JSON.stringify(none)), none);
+    const bad = { ...command, messages: [{ id: "m1", text: "" }] };
+    assert.throws(() => parseCommand(JSON.stringify(bad)), /messages must be a list/);
+    assert.throws(() => parseCommand('{"type":"session.queue","sessionId":"s1"}'), /messages must be a list/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

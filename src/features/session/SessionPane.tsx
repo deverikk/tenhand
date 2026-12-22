@@ -3,7 +3,7 @@ import { createEffect, createResource, createSignal, on, onCleanup, onMount, Sho
 import { commands, events, executeCommand, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
-import { Composer } from "./Composer";
+import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
 import { SessionHeader, type WorktreePlace } from "./SessionHeader";
 import { SetupCard } from "./SetupCard";
@@ -52,7 +52,9 @@ import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, typ
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
-import { resumeSession } from "./resume";
+import { rememberStart, resumeSession } from "./resume";
+import { queues } from "./messageQueue";
+import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { WaitStrips } from "./WaitStrips";
 import type {
@@ -446,9 +448,46 @@ function SessionPane(props: {
     onDrop: selectFolder,
   });
 
-  const send = async () => {
+  let focusLastWaiting: () => boolean = () => false;
+  const canInterrupt = () => running() && !stopping() && !settingUp() && !isPaused(run());
+
+  const sendNow = (messageId: string) => {
+    if (!running()) rememberStart(startSettings());
+    queues.sendNow(sessionId, messageId).catch((error) => sessionFailed(`Couldn't stop Claude: ${String(error)}`));
+  };
+
+  const sendLater = (text: string, when: SendWhen) => {
+    const id = queues.add(sessionId, text, when === "held");
+    if (when === "now") sendNow(id);
+  };
+
+  // What the session goes on with, also when it was opened again and never ran in this window.
+  const startSettings = (): StartSession => {
+    const current = mode();
+    return {
+      sessionId,
+      cwd: folder() || null,
+      prompt: "",
+      resume: true,
+      permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
+      model: model() ?? undefined,
+      effort: effortLevel(effort()) ?? undefined,
+    };
+  };
+
+  const sendUnsent = () => {
+    if (!running()) rememberStart(startSettings());
+    queues.sendUnsent(sessionId);
+    scroll.jumpToEnd();
+  };
+
+  const send = async (when: SendWhen = "step") => {
     const prompt = draft().trim();
-    if (!prompt || running() || loading()) return;
+    if (!prompt || loading()) return;
+    if (running()) {
+      setDraft("");
+      return sendLater(prompt, when);
+    }
     const onBranch = !hasHistory() ? props.onBranch : undefined;
     const newWorktree = inWorktree() && {
       repo: folder(),
@@ -901,6 +940,23 @@ function SessionPane(props: {
                 />
               )}
             </Show>
+            <Show when={!readOnly() && !opened()?.worktreeGone}>
+              <QueueList
+                sessionId={sessionId}
+                running={running()}
+                asking={permissions().length > 0}
+                paused={isPaused(run())}
+                canStop={canInterrupt()}
+                onSendNow={sendNow}
+                onSendUnsent={sendUnsent}
+                onSendNew={(text) => {
+                  if (!running()) rememberStart(startSettings());
+                  queues.add(sessionId, text);
+                }}
+                onLeave={() => input?.focus()}
+                ref={(focusLast) => (focusLastWaiting = focusLast)}
+              />
+            </Show>
             <Show
               when={!readOnly() && !opened()?.worktreeGone}
               fallback={
@@ -925,6 +981,8 @@ function SessionPane(props: {
                 onInput={setDraft}
                 onSend={send}
                 onStop={stop}
+                canInterrupt={canInterrupt()}
+                onUp={() => focusLastWaiting()}
                 textareaRef={(el) => (input = el)}
                 formRef={(el) => (composer = el)}
                 dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}

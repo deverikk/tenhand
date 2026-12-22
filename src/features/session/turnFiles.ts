@@ -87,7 +87,8 @@ const size = (file: ChangedFile) => (file.added ?? 0) + (file.removed ?? 0);
 export function turnFiles(turn: Turn, cwd: string): TurnFiles {
   const byPath = new Map<string, TurnFile>();
   for (const item of turn.items) {
-    if (item.kind !== "tool" || !EDIT_TOOLS.has(item.name) || item.status === "failed") continue;
+    if (item.kind !== "tool" || !EDIT_TOOLS.has(item.name) || item.status === "failed" || item.status === "stopped")
+      continue;
     const raw = text(item.input?.file_path);
     if (!raw) continue;
     const path = toSlashes(relativePath(raw, cwd));

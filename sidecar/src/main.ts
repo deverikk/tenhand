@@ -97,7 +97,11 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
-  const session: Session = { abortController, run: new Run(abortController), permissions: new Map() };
+  const session: Session = {
+    abortController,
+    run: new Run(abortController, (read) => emit("session.messagesRead", { sessionId, ...read })),
+    permissions: new Map(),
+  };
   sessions.set(sessionId, session);
   emit("session.started", { sessionId });
 
@@ -152,9 +156,10 @@ function handle(command: Command) {
     case "session.stop": {
       const session = sessions.get(command.sessionId);
       if (!session) return emit("error", { message: `no such session: ${command.sessionId}`, command });
-      denyAll(session);
-      return session.run.stop();
+      return session.run.stop(() => denyAll(session));
     }
+    case "session.queue":
+      return sessions.get(command.sessionId)?.run.queue(command.messages);
     case "session.setMode": {
       const session = sessions.get(command.sessionId);
       return void session?.query

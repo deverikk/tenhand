@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { createEffect, createRoot, on } from "solid-js";
+import { batch, createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
@@ -21,6 +21,7 @@ import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
 import { shownFiles, type ShownFile } from "./shownFile";
 import { runs } from "./runs";
+import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { Changes, FileStatus, FileVersions } from "./review";
@@ -44,7 +45,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
-import { rememberStart, resumeAfterLimits } from "./resume";
+import { rememberSettings, rememberStart, resumeAfterLimits } from "./resume";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DiffIcon, DiffPane } from "./DiffPane";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
@@ -172,7 +173,19 @@ export const sessionFeature: Feature = {
   activate(ctx) {
     const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
-    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
+    // In one batch, so a session that goes on with a waiting message never looks finished to the board.
+    const follow = (event: ChannelEvent) =>
+      batch(() => {
+        const { type, payload } = event;
+        const stopping = "sessionId" in payload && !!runs.get(payload.sessionId as string)?.stopping;
+        const reread = type === "session.messagesRead" && queues.rereads(payload.sessionId, payload.messageIds);
+        if (!reread) runs.handle(event);
+        queues.handle(event, stopping);
+        // Stop can overtake the start of a reply, and then found nothing to stop.
+        if (type === "session.started" && stopping) void invoke("stop_session", { sessionId: payload.sessionId });
+      });
+    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => follow(payload)));
+    void loadQueues();
     ctx.track(toDisposable(resumeAfterLimits()));
 
     // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
@@ -205,6 +218,7 @@ export const sessionFeature: Feature = {
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
+      createEffect(queues.keepStranded);
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
       createEffect(() => workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder())));
@@ -236,13 +250,19 @@ export const sessionFeature: Feature = {
       id: "session.setModel",
       title: "Switch the model",
       category: "Session",
-      run: (args: SetModel) => invoke("set_model", { ...args }),
+      run: (args: SetModel) => {
+        rememberSettings(args.sessionId, { model: args.model });
+        return invoke("set_model", { ...args });
+      },
     });
     ctx.registerCommand({
       id: "session.setEffort",
       title: "Switch the effort level",
       category: "Session",
-      run: (args: SetEffort) => invoke("set_effort", { ...args }),
+      run: (args: SetEffort) => {
+        rememberSettings(args.sessionId, { effort: args.effort ?? undefined });
+        return invoke("set_effort", { ...args });
+      },
     });
     ctx.registerCommand({
       id: "session.listModels",
@@ -747,6 +767,7 @@ export const sessionFeature: Feature = {
         if (session.id === current.id()) current.startNew();
         await invoke("delete_session", { sessionId: session.id });
         runs.forget(session.id);
+        queues.forget(session.id);
         return true;
       },
     });
@@ -790,6 +811,18 @@ export const sessionFeature: Feature = {
     });
     const fixed = [
       { id: "composer.send", title: "Send the message", category: "Message box", bindings: ["Enter"] },
+      {
+        id: "composer.hold",
+        title: "Hold the message until Claude finishes",
+        category: "Message box",
+        bindings: ["Alt+Enter"],
+      },
+      {
+        id: "composer.sendNow",
+        title: "Stop Claude and send the message now",
+        category: "Message box",
+        bindings: ["Ctrl+Enter"],
+      },
       { id: "composer.newLine", title: "New line", category: "Message box", bindings: ["Shift+Enter"] },
       { id: "project.switcher", title: "Open the project switcher", category: "Project", bindings: ["Ctrl+P"] },
       { id: "project.all", title: "Show all projects", category: "Project", bindings: ["Ctrl+0"] },

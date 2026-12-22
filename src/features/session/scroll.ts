@@ -62,7 +62,11 @@ export function createFollowScroll() {
           away = true;
           return;
         }
-        if (!away) return;
+        if (!away) {
+          // The message box and what sits on it take their room from the chat.
+          if (pinned()) el.scrollTop = el.scrollHeight;
+          return;
+        }
         away = false;
         el.scrollTop = pinned() ? el.scrollHeight : lastTop;
         el.dispatchEvent(new Event("scroll"));

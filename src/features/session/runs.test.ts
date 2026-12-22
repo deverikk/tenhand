@@ -55,6 +55,33 @@ describe("session runs", () => {
     expect(runs.needsYou("b")).toBe(true);
   });
 
+  it("puts a message Claude read into its turn, or opens the next turn with it", () => {
+    const runs = setup();
+    const read = (text: string, ownTurn: boolean) =>
+      event("session.messagesRead", { sessionId: "a", messageIds: ["1"], text, ownTurn });
+    runs.begin("a", "Build it", null);
+    runs.handle(read("And the date", false));
+    expect(runs.get("a")!.turns).toHaveLength(1);
+    runs.handle(read("Now the changelog", true));
+    const { turns } = runs.get("a")!;
+    expect(turns.map(({ prompt, status }) => [prompt, status])).toEqual([
+      ["Build it", "done"],
+      ["Now the changelog", "running"],
+    ]);
+  });
+
+  it("says why a turn was stopped", () => {
+    const runs = setup();
+    const stopped = event("session.ended", { sessionId: "a", reason: "stopped" });
+    runs.begin("a", "Run the tests", null);
+    runs.setStopping("a", true, "Stopped to read your message");
+    runs.handle(stopped);
+    runs.begin("a", "Wait", null);
+    runs.setStopping("a", true);
+    runs.handle(stopped);
+    expect(runs.get("a")!.turns.map(({ detail }) => detail)).toEqual(["Stopped to read your message", "Stopped"]);
+  });
+
   it("needs you when a worktree's setup fails, until it is answered", () => {
     const runs = setup();
     runs.begin("a", "Fix the tray", "C:\\code\\app");

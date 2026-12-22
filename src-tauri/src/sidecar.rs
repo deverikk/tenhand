@@ -28,7 +28,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 13;
+const PROTOCOL_VERSION: u64 = 14;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -62,6 +62,11 @@ pub enum Command {
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
+    #[serde(rename = "session.queue", rename_all = "camelCase")]
+    SessionQueue {
+        session_id: String,
+        messages: Vec<crate::queue::Waiting>,
+    },
     #[serde(rename = "session.history", rename_all = "camelCase")]
     SessionHistory { session_id: String, cwd: String },
     #[serde(rename = "session.rename", rename_all = "camelCase")]
@@ -288,11 +293,19 @@ fn run(app: &AppHandle) -> Outcome {
                         }
                         return Outcome::Incompatible(error);
                     }
+                    // The window can start the next run as soon as it hears this one ended, so
+                    // the ending has to be saved by then.
+                    let ended = event.kind == "session.ended";
+                    if ended {
+                        record(app, &event);
+                    }
                     // Transcript text only feeds the search index.
                     if event.kind != "session.text" {
                         forward(app, &event);
                     }
-                    record(app, &event);
+                    if !ended {
+                        record(app, &event);
+                    }
                 }
                 Err(error) => eprintln!(
                     "[sidecar] unreadable event ({error}): {}",
@@ -828,6 +841,28 @@ fn stored(app: &AppHandle, payload: &Value) {
     }
 }
 
+// A waiting message that opens a turn gets its checkpoint like one that was sent. Claude has only
+// just read it, so its first change is still seconds away.
+fn checkpoint_turn(app: &AppHandle, payload: &Value) {
+    let (Some(true), Some(id), Some(text)) = (
+        payload["ownTurn"].as_bool(),
+        payload["sessionId"].as_str(),
+        payload["text"].as_str(),
+    ) else {
+        return;
+    };
+    let saved = sessions::saved(&app.state::<Database>().lock(), id);
+    let Some(cwd) = saved
+        .ok()
+        .flatten()
+        .and_then(|saved| saved.worktree.or(saved.folder))
+    else {
+        return;
+    };
+    let (app, id, text) = (app.clone(), id.to_string(), text.to_string());
+    thread::spawn(move || crate::checkpoints::take(&app, &id, &cwd, &text));
+}
+
 fn record(app: &AppHandle, event: &Event) {
     match event.kind.as_str() {
         "sidecar.ready" => {
@@ -838,6 +873,7 @@ fn record(app: &AppHandle, event: &Event) {
         }
         "sessions.listed" => return imported(app, &event.payload),
         "session.text" => return stored(app, &event.payload),
+        "session.messagesRead" => return checkpoint_turn(app, &event.payload),
         _ => {}
     }
     let Some(update) = sessions::update_for(&event.kind, &event.payload) else {
@@ -991,6 +1027,18 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&start).unwrap(),
             json!({ "type": "session.start", "sessionId": "s1", "cwd": r"C:\work", "prompt": "hi", "resume": false })
+        );
+
+        let queue = Command::SessionQueue {
+            session_id: "s1".into(),
+            messages: vec![crate::queue::Waiting {
+                id: "m1".into(),
+                text: "And the date".into(),
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(&queue).unwrap(),
+            json!({ "type": "session.queue", "sessionId": "s1", "messages": [{ "id": "m1", "text": "And the date" }] })
         );
 
         let planned = Command::SessionStart {
