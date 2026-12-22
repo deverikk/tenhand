@@ -1,15 +1,9 @@
 .tool {
-  justify-self: start;
-  max-width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   font-size: var(--text-xs);
   line-height: 1.5;
-}
-
-.tool.open {
-  justify-self: stretch;
 }
 
 .tool-head {
@@ -42,7 +36,6 @@
   flex: none;
   width: 14px;
   height: 14px;
-  margin-left: auto;
   fill: none;
   stroke: var(--text-2);
   stroke-width: 1.6;
@@ -66,21 +59,69 @@
   border-top: 1px solid var(--line);
 }
 
-.tool-section {
+.tool-body.flush {
+  display: block;
+  padding: 0;
+}
+
+.tool-sections {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  min-width: 0;
+  padding: var(--space-3);
 }
 
 .tool-label,
-.tool-empty {
+.tool-note {
   margin: 0;
-  font-size: var(--text-xs);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
-.tool-label {
-  font-weight: 500;
+.tool-note {
+  padding: 6px var(--space-3);
+}
+
+.picture-text {
+  max-height: 160px;
+  padding-top: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-sections .tool-note {
+  padding: 0;
+}
+
+.tool-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.tool-foot .link-card-button {
+  flex: none;
+}
+
+.tool-gap {
+  flex: 1;
+}
+
+.tool-hint {
+  padding-left: 6px;
+  color: var(--text-2);
+}
+
+.tool-link {
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tool-pre {
@@ -126,37 +167,68 @@
   stroke-linejoin: round;
 }
 
-.tool[data-status="failed"] .tool-icon {
-  color: var(--danger);
+.tool-failed {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: var(--bad);
+  rotate: 45deg;
 }
 
 .tool-name {
-  flex: none;
-  font-weight: 500;
-}
-
-.tool-summary {
   min-width: 0;
   overflow: hidden;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Gives way long before the name does. */
+.tool-summary {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-summary.code,
+.tool-summary.path {
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-2);
 }
 
-.tool-summary.plain {
-  font-family: inherit;
+/* Cut from the left, so the file name stays. */
+.tool-summary.path {
+  direction: rtl;
+  text-align: left;
 }
 
-.tool-denied {
+.tool-where {
+  font-family: var(--font-sans);
+  white-space: pre;
+}
+
+.tool-fact {
+  display: flex;
   flex: none;
-  margin-left: auto;
+  align-items: center;
+  gap: 6px;
   color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 
-.tool-denied + .tool-chevron {
-  margin-left: 0;
+.tool-fact.bad {
+  color: var(--danger);
+}
+
+.tool-tag {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
 .tool-reason {
@@ -178,4 +250,332 @@
 
 :root[data-motion="reduce"] .tool-icon svg.draw path {
   animation: none;
+}
+
+.term {
+  max-height: 372px;
+  margin: 0;
+  padding: 10px var(--space-3);
+  overflow: auto;
+  background: var(--code);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.term.all {
+  max-height: 320px;
+}
+
+.term:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.term-quiet {
+  color: var(--text-2);
+  user-select: none;
+}
+
+.term.failed .term-command {
+  color: var(--text-2);
+}
+
+.term.failed .term-output {
+  color: var(--danger);
+}
+
+.ansi-red {
+  color: var(--danger);
+}
+
+.ansi-green {
+  color: var(--added);
+}
+
+.ansi-yellow {
+  color: var(--syn-number);
+}
+
+.ansi-blue {
+  color: var(--syn-title);
+}
+
+.ansi-magenta {
+  color: var(--merged);
+}
+
+.ansi-cyan {
+  color: var(--syn-type);
+}
+
+.ansi-black,
+.ansi-white {
+  color: var(--text);
+}
+
+.ansi-grey,
+.ansi-dim {
+  color: var(--text-2);
+}
+
+.ansi-bold {
+  font-weight: 600;
+}
+
+.tool-diff {
+  padding-block: 6px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  tab-size: 4;
+}
+
+.tool-diff > div {
+  display: grid;
+  grid-template-columns: 20px auto;
+  width: max-content;
+  min-width: 100%;
+}
+
+.tool-diff.numbered > div {
+  grid-template-columns: 38px 16px auto;
+}
+
+.tool-diff i {
+  padding-right: var(--space-2);
+  color: var(--text-2);
+  font-style: normal;
+  text-align: right;
+  user-select: none;
+}
+
+.tool-diff span:last-child {
+  padding-right: var(--space-3);
+  white-space: pre;
+}
+
+.tool-diff span:not(:last-child) {
+  text-align: center;
+  user-select: none;
+}
+
+.tool-diff .add {
+  background: color-mix(in srgb, var(--added) 12%, transparent);
+}
+
+.tool-diff .add span:not(:last-child) {
+  color: var(--added);
+}
+
+.tool-diff .remove {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.tool-diff .remove span:not(:last-child) {
+  color: var(--danger);
+}
+
+.found {
+  max-height: 480px;
+  padding-block: 4px 6px;
+  overflow: auto;
+}
+
+.found-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+}
+
+.found.lined .found-head {
+  padding-top: 4px;
+}
+
+.found-file,
+.found-line,
+.found-more {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px var(--space-3);
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.found-file {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.found-file span {
+  color: var(--text-2);
+}
+
+.found-count,
+.found-more {
+  color: var(--text-2);
+}
+
+.found-more {
+  width: 100%;
+}
+
+.found-line {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding-block: 1px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.found-line i {
+  flex: none;
+  min-width: 24px;
+  color: var(--text-2);
+  font-style: normal;
+  text-align: right;
+}
+
+.found-line > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.found-line.around {
+  color: var(--text-2);
+}
+
+.found mark {
+  border-radius: 2px;
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px var(--accent-line);
+  color: inherit;
+}
+
+.found button:hover,
+.web-results a:hover {
+  background: var(--hover);
+}
+
+.found button:focus-visible,
+.web-results a:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.web-results a {
+  display: block;
+  padding: 7px var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.web-results a + a {
+  border-top: 1px solid var(--line);
+}
+
+.web-results b,
+.web-results span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-results b {
+  font-weight: 500;
+}
+
+.web-results span {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.tool-page {
+  max-height: 320px;
+  padding: var(--space-3);
+  overflow: auto;
+  font-size: var(--text-sm);
+}
+
+.fields {
+  margin: 0;
+  padding: 2px var(--space-3) var(--space-1);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(74px, max-content) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 6px 0;
+}
+
+.field + .field {
+  border-top: 1px solid var(--line);
+}
+
+.field dt {
+  max-width: 140px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.field dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.field-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.field-value.json {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.field-value.error {
+  color: var(--danger);
+}
+
+.field-value.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.field-value.open {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.field-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }

@@ -19,7 +19,9 @@ import { composerDraft } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
 import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
+import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
+import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { runs } from "./runs";
 import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
@@ -609,6 +611,17 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "session.showOutput",
+      title: "Show a step's output beside the chat",
+      category: "Session",
+      run: (output: ShownOutput) => {
+        shownOutputs.show(current.id(), output);
+        showPane();
+        const beside = ["diff", "file"].find((pane) => workspace.isOpen(pane));
+        workspace.open("output", beside ? { tabWith: beside } : undefined);
+      },
+    });
+    ctx.registerCommand({
       id: "session.review",
       title: "Review changes",
       category: "Session",
@@ -782,6 +795,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
     ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
+    ctx.registerPane({ id: "output", title: "Output", icon: TerminalIcon, component: OutputPane, place: "right" });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
       if (activePage.get() === null) return sidebarShown.toggle();

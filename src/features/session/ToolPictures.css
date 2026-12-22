@@ -1,0 +1,161 @@
+.pictures {
+  padding: 10px;
+}
+
+.pictures.several {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(110px, 25% - 8px), 1fr));
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.picture {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--code);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  cursor: zoom-in;
+}
+
+.pictures.several .picture {
+  width: 100%;
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.picture-missing {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+
+.picture-missing > span:first-child {
+  flex: 1 1 200px;
+}
+
+.picture-problem {
+  color: var(--danger);
+}
+
+.viewer {
+  position: fixed;
+  z-index: 950;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.viewer-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.viewer-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: min(420px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  outline: none;
+  background: var(--surface);
+  box-shadow: var(--pop);
+}
+
+.viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}
+
+.viewer-bar b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-count {
+  margin-right: auto;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.viewer svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.viewer-stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 160px;
+  background: var(--code);
+}
+
+.viewer-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 106px);
+  object-fit: contain;
+}
+
+.viewer-arrow {
+  position: absolute;
+  top: calc(50% - 17px);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--pop);
+  cursor: pointer;
+}
+
+.viewer-arrow.previous {
+  left: 12px;
+}
+
+.viewer-arrow.next {
+  right: 12px;
+}
+
+.viewer-arrow:disabled {
+  visibility: hidden;
+}

@@ -1,0 +1,36 @@
+.output-find {
+  flex: 0 1 180px;
+  min-width: 70px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+}
+
+.output-find::placeholder {
+  color: var(--text-2);
+}
+
+.output-find:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.output-count {
+  flex: none;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.output-found {
+  border-radius: 2px;
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.output-found.current {
+  background: var(--accent-line);
+}
