@@ -54,19 +54,29 @@ export function fixPrompt(failed: CheckResult[]): string {
 // Live runs by card, for the Running card's check rows.
 export const gate = createRoot(() => {
   const [runs, setRuns] = createStore<Record<number, CheckRun[]>>({});
+  const cards = new Map<number, Card>();
   const edit = (id: number, index: number, change: (run: CheckRun) => void) =>
     setRuns(produce((all) => all[id] && change(all[id][index])));
   return {
     get: (id: number): CheckRun[] | undefined => runs[id],
-    start: (id: number, checks: Check[]) =>
+    cards: () => [...cards.values()],
+    start: (card: Card, checks: Check[]) => {
+      cards.set(card.id, card);
       setRuns(
-        id,
+        card.id,
         checks.map((check) => ({ ...check, status: "waiting", startedAt: null, ms: null, output: [] })),
-      ),
+      );
+    },
     edit,
-    finish: (id: number) => setRuns(produce((all) => void delete all[id])),
+    finish: (id: number) => {
+      cards.delete(id);
+      setRuns(produce((all) => void delete all[id]));
+    },
   };
 });
+
+/** Cards whose checks are running now, in any project. */
+export const checkingCards = () => gate.cards();
 
 /**
  * Runs the project's checks one after another in the card's worktree and keeps the result.
@@ -86,7 +96,7 @@ export async function runGate(card: Card): Promise<"passed" | "failed" | "none">
   }
   if (!checks.length) return "none";
 
-  gate.start(card.id, checks);
+  gate.start(card, checks);
   const results: CheckResult[] = [];
   for (const [index, check] of checks.entries()) {
     const startedAt = Date.now();
@@ -105,8 +115,7 @@ export async function runGate(card: Card): Promise<"passed" | "failed" | "none">
     gate.edit(card.id, index, (run) => Object.assign(run, { status: passed ? "passed" : "failed", ms }));
     results.push({ ...check, passed, ms, output: passed ? [] : (gate.get(card.id)?.[index].output ?? []) });
   }
-  await board.saveChecks(card.id, results);
-  gate.finish(card.id);
+  await board.saveChecks(card.id, results).finally(() => gate.finish(card.id));
   return failedChecks(results).length ? "failed" : "passed";
 }
 

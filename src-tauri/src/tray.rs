@@ -9,6 +9,7 @@ use tauri::{
 };
 
 use crate::{
+    closing,
     db::Database,
     notify, sessions,
     taskbar::{self, BRASS},
@@ -146,7 +147,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => notify::show_window(app),
-            QUIT => app.exit(0),
+            QUIT => closing::request(app, "tray"),
             id => {
                 if let Some(session_id) = id.strip_prefix(SESSION) {
                     notify::open_session(app, session_id);
@@ -250,7 +251,12 @@ fn menu(
         true,
         None::<&str>,
     )?)?;
-    menu.append(&MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?)?;
+    let quit = if activity.is_idle() {
+        "Quit Tenhand"
+    } else {
+        "Quit Tenhand…"
+    };
+    menu.append(&MenuItem::with_id(app, QUIT, quit, true, None::<&str>)?)?;
     Ok(menu)
 }
 

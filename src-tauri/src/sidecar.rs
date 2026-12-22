@@ -929,7 +929,9 @@ pub fn kill(app: &AppHandle) {
 }
 
 pub fn interrupt_runs(app: &AppHandle, outcome: &str) {
-    match sessions::interrupted(&app.state::<Database>().lock(), outcome) {
+    // Apart from the match, which would hold the lock while the tray reads titles through it.
+    let marked = sessions::interrupted(&app.state::<Database>().lock(), outcome);
+    match marked {
         Ok(true) => sessions_changed(app),
         Ok(false) => {}
         Err(error) => eprintln!("[sessions] could not mark interrupted runs {outcome}: {error}"),

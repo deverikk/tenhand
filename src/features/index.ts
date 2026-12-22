@@ -5,6 +5,7 @@ import { sessionFeature } from "./session";
 import { settingsFeature } from "./settings";
 import { artifactsFeature } from "./artifacts";
 import { boardFeature } from "./board";
+import { closingFeature } from "./closing";
 import { githubFeature } from "./github";
 import { previewFeature } from "./preview";
 import { terminalFeature } from "./terminal";
@@ -20,5 +21,6 @@ export const builtinFeatures: Feature[] = [
   githubFeature,
   notificationsFeature,
   usageFeature,
+  closingFeature,
   paletteFeature,
 ];
