@@ -8,6 +8,7 @@ import {
   projectInitials,
   projectKey,
   projectsByName,
+  sessionTree,
   switcherProjects,
 } from "./projects";
 
@@ -15,6 +16,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   id,
   title: id,
   worktree: null,
+  parent: null,
   port: null,
   folder,
   outcome: null,
@@ -102,6 +104,37 @@ describe("switcherProjects", () => {
     expect(projects.map((p) => [p.name, p.sessions.length])).toEqual([
       ["api", 0],
       ["site", 1],
+    ]);
+  });
+});
+
+describe("sessionTree", () => {
+  const child = (id: string, parent: string) => ({ ...session(id, "C:\\code\\Tenhand", 0), parent });
+  const shape = (sessions: SessionSummary[]) => {
+    const { tops, subs } = sessionTree(sessions);
+    return tops.map((top) => [top.id, (subs.get(top.id) ?? []).map((sub) => sub.id)]);
+  };
+
+  it("puts subsessions under their parent, at the place of the family's first session", () => {
+    const sessions = [child("b", "a"), session("x", null, 0), session("a", null, 0), child("c", "a")];
+    expect(shape(sessions)).toEqual([
+      ["a", ["b", "c"]],
+      ["x", []],
+    ]);
+  });
+
+  it("keeps a whole chain under its topmost session", () => {
+    expect(shape([session("a", null, 0), child("b", "a"), child("c", "b")])).toEqual([["a", ["b", "c"]]]);
+  });
+
+  it("lists a subsession on its own when its parent isn't there", () => {
+    expect(shape([child("b", "gone")])).toEqual([["b", []]]);
+  });
+
+  it("loses no session when parents form a loop", () => {
+    expect(shape([child("a", "b"), child("b", "a")])).toEqual([
+      ["a", []],
+      ["b", []],
     ]);
   });
 });

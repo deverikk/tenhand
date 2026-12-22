@@ -189,6 +189,8 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE cards ADD COLUMN issue_number INTEGER;
 ",
+    // The session this one was launched from. That one may be deleted or not imported yet.
+    "ALTER TABLE sessions ADD COLUMN parent TEXT;",
 ];
 
 pub struct Database(Mutex<Connection>);

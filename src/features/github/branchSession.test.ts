@@ -7,6 +7,7 @@ const session = (id: string, folder: string | null, worktree: string | null, upd
   title: null,
   folder,
   worktree,
+  parent: null,
   port: null,
   outcome: null,
   pinned: false,

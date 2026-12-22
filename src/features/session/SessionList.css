@@ -64,7 +64,8 @@
   list-style: none;
 }
 
-.session-list .session-project-list {
+.session-list .session-project-list,
+.session-list .session-project-list ul {
   gap: 4px;
 }
 
@@ -163,6 +164,7 @@
 
 .session-row:focus-visible,
 .session-more:focus-visible,
+.session-fold:focus-visible,
 .session-rename:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus);
@@ -211,6 +213,61 @@
   stroke: currentColor;
   stroke-width: 2.4;
   stroke-linecap: round;
+}
+
+.session-item.parent .session-row {
+  padding-right: 34px;
+}
+
+.session-item.parent:hover .session-row,
+.session-item.parent.menu-open .session-row,
+.session-item.parent .session-row:focus-visible {
+  padding-right: 60px;
+}
+
+.session-item.parent .session-more {
+  right: 29px;
+}
+
+.session-fold {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.session-fold:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.session-fold svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.session-fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.session-subs {
+  padding-left: 20px;
 }
 
 .session-rename {

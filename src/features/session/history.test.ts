@@ -13,6 +13,7 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   id: "s1",
   title: null,
   worktree: null,
+  parent: null,
   port: null,
   folder: null,
   outcome: null,

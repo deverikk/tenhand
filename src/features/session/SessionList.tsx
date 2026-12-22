@@ -1,14 +1,23 @@
-import { createEffect, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { events, executeCommand, shortcutOf } from "../../core";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
+import { collapsed } from "./collapsed";
 import { current } from "./current";
 import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
 import { runs } from "./runs";
-import { groupProjects, projectFor, projectKey, projectsByName, switcherProjects, type Project } from "./projects";
+import {
+  groupProjects,
+  projectFor,
+  projectKey,
+  projectsByName,
+  sessionTree,
+  switcherProjects,
+  type Project,
+} from "./projects";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import type { GitStatus } from "./feature";
 import { SearchResults } from "./SessionSearch";
@@ -93,13 +102,20 @@ export function SessionList() {
   const liveKeys = () => new Set(liveSessions().map((session) => projectKey(session.folder)));
   const groups = () =>
     projectsByName(recent()).map((project) => {
-      const top = project.sessions.slice(0, GROUP_SIZE);
-      for (const session of project.sessions) if (live(session) && !top.includes(session)) top.push(session);
-      return { project, top, more: project.sessions.length - top.length };
+      const { tops, subs } = sessionTree(project.sessions);
+      const family = (session: SessionSummary) => [session, ...(subs.get(session.id) ?? [])];
+      const top = tops.filter((session, index) => index < GROUP_SIZE || family(session).some(live));
+      return { project, top, subs, more: project.sessions.length - top.flatMap(family).length };
     });
+  const tree = createMemo(() => sessionTree(recent()));
+  const unfolded = (tops: SessionSummary[], subs: Map<string, SessionSummary[]>) =>
+    tops.flatMap((session) => [session, ...(collapsed.has(session.id) ? [] : (subs.get(session.id) ?? []))]);
   const listed = (session: SessionSummary) =>
     inView(session) &&
-    (!currentProject.all() || session.pinned || groups().some((group) => group.top.includes(session)));
+    (session.pinned ||
+      (currentProject.all()
+        ? groups().some((group) => unfolded(group.top, group.subs).includes(session))
+        : unfolded(tree().tops, tree().subs).includes(session)));
   const liveElsewhere = () => liveSessions().filter((session) => !listed(session));
 
   const choose = (choice: ProjectChoice) => void executeCommand("project.switch", choice);
@@ -285,7 +301,7 @@ export function SessionList() {
     e.preventDefault();
   };
 
-  const Row = (props: { session: SessionSummary; pin?: boolean }) => {
+  const Row = (props: { session: SessionSummary; pin?: boolean; subs?: number }) => {
     const session = () => props.session;
     return (
       <li
@@ -293,6 +309,7 @@ export function SessionList() {
         classList={{
           "menu-open": isMenuOpen(`session:${session().id}`),
           pin: props.pin,
+          parent: !!props.subs,
           arrive: primed && arrivals.fresh(session().id),
         }}
         onContextMenu={(e) => onContextMenu(session(), e)}
@@ -373,9 +390,36 @@ export function SessionList() {
             </svg>
           </button>
         </Show>
+        <Show when={editing() !== session().id && props.subs}>
+          <button
+            type="button"
+            class="session-fold"
+            aria-label={`Subsessions of ${sessionTitle(session())}, ${props.subs}`}
+            aria-expanded={!collapsed.has(session().id)}
+            data-tip={collapsed.has(session().id) ? "Show subsessions" : "Hide subsessions"}
+            onClick={() => collapsed.toggle(session().id)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m6 3.5 4.5 4.5L6 12.5" />
+            </svg>
+          </button>
+        </Show>
       </li>
     );
   };
+
+  const Family = (props: { session: SessionSummary; subs: SessionSummary[] }) => (
+    <>
+      <Row session={props.session} subs={props.subs.length} />
+      <Show when={props.subs.length && !collapsed.has(props.session.id)}>
+        <li class="session-subs">
+          <ul aria-label={`Subsessions of ${sessionTitle(props.session)}`}>
+            <For each={props.subs}>{(session) => <Row session={session} />}</For>
+          </ul>
+        </li>
+      </Show>
+    </>
+  );
 
   const startHint = () => {
     const keys = shortcutOf("session.new");
@@ -578,7 +622,9 @@ export function SessionList() {
                 when={currentProject.all()}
                 fallback={
                   <ul class="session-project-list" aria-label={`${selected().name} sessions`}>
-                    <For each={recent()}>{(session) => <Row session={session} />}</For>
+                    <For each={tree().tops}>
+                      {(session) => <Family session={session} subs={tree().subs.get(session.id) ?? []} />}
+                    </For>
                   </ul>
                 }
               >
@@ -599,7 +645,9 @@ export function SessionList() {
                         </svg>
                       </button>
                       <ul>
-                        <For each={group.top}>{(session) => <Row session={session} />}</For>
+                        <For each={group.top}>
+                          {(session) => <Family session={session} subs={group.subs.get(session.id) ?? []} />}
+                        </For>
                       </ul>
                       <Show when={group.more > 0}>
                         <button

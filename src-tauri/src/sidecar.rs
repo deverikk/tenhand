@@ -782,7 +782,7 @@ fn reindex(app: &AppHandle, id: &str) {
             app,
             vec![search::Stale {
                 id: id.into(),
-                folder: saved.folder,
+                folder: saved.worktree.or(saved.folder),
             }],
         );
     }

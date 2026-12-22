@@ -121,6 +121,7 @@ pub struct Summary {
     pub title: Option<String>,
     pub folder: Option<String>,
     pub worktree: Option<String>,
+    pub parent: Option<String>,
     pub port: Option<u16>,
     pub outcome: Option<String>,
     pub pinned: bool,
@@ -135,7 +136,7 @@ pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, Stri
 pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
-            "SELECT id, title, folder, worktree, port, outcome, pinned, updated_at FROM sessions
+            "SELECT id, title, folder, worktree, parent, port, outcome, pinned, updated_at FROM sessions
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
@@ -145,10 +146,11 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 title: row.get(1)?,
                 folder: row.get(2)?,
                 worktree: row.get(3)?,
-                port: row.get(4)?,
-                outcome: row.get(5)?,
-                pinned: row.get(6)?,
-                updated_at: row.get(7)?,
+                parent: row.get(4)?,
+                port: row.get(5)?,
+                outcome: row.get(6)?,
+                pinned: row.get(7)?,
+                updated_at: row.get(8)?,
             })
         })?
         .collect()
@@ -201,11 +203,13 @@ pub struct Found {
     pub last_modified: i64,
     #[serde(default)]
     pub spawned: bool,
+    pub parent: Option<String>,
 }
 
 // Claude Code's sessions join the list. One already saved keeps its place and folder:
 // only a name given with /rename, or in Tenhand, follows it. Runs another session started
 // (test probes, `claude -p` from a tool call) stay out unless they were continued here.
+// One in a git worktree belongs to the worktree's project, not to a project of its own.
 pub fn import(
     connection: &mut Connection,
     found: &[Found],
@@ -215,11 +219,19 @@ pub fn import(
     let mut changed = false;
     {
         let mut upsert = transaction.prepare(
-            "INSERT INTO sessions (id, title, folder, created_at, updated_at, imported)
-             VALUES (?1, ?2, ?3, ?4, ?5, 1)
+            "INSERT INTO sessions (id, title, folder, created_at, updated_at, worktree, parent, imported)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?7, ?8, 1)
              ON CONFLICT (id) DO UPDATE SET title = excluded.title
              WHERE ?6 AND sessions.title IS NOT excluded.title",
         )?;
+        // For sessions imported before Tenhand knew about worktrees and parents.
+        let mut place = transaction.prepare(
+            "UPDATE sessions SET folder = ?2, worktree = ?3
+             WHERE id = ?1 AND imported = 1 AND worktree IS NULL
+                 AND folder_key(folder) = folder_key(?3)",
+        )?;
+        let mut adopt = transaction
+            .prepare("UPDATE sessions SET parent = ?2 WHERE id = ?1 AND parent IS NOT ?2")?;
         let mut remove =
             transaction.prepare("DELETE FROM sessions WHERE id = ?1 AND imported = 1")?;
         let mut deleted = transaction.prepare("SELECT 1 FROM deleted_sessions WHERE id = ?1")?;
@@ -234,7 +246,11 @@ pub fn import(
             let Some(cwd) = &session.cwd else { continue };
             let named = session.custom_title.as_deref().and_then(name_from);
             let title = named.clone().or_else(|| title_from(&session.summary));
-            let folder = (!Path::new(cwd).starts_with(scratch)).then_some(cwd);
+            let repo = crate::worktree::main_repo(Path::new(cwd));
+            let worktree = repo.as_ref().map(|_| cwd);
+            let folder = repo
+                .as_ref()
+                .or_else(|| (!Path::new(cwd).starts_with(scratch)).then_some(cwd));
             changed |= upsert.execute(params![
                 session.session_id,
                 title,
@@ -242,7 +258,15 @@ pub fn import(
                 session.created_at.unwrap_or(session.last_modified),
                 session.last_modified,
                 named.is_some(),
+                worktree,
+                session.parent,
             ])? > 0;
+            if repo.is_some() {
+                changed |= place.execute(params![session.session_id, repo, worktree])? > 0;
+            }
+            if session.parent.is_some() {
+                changed |= adopt.execute(params![session.session_id, session.parent])? > 0;
+            }
         }
     }
     transaction.commit()?;
@@ -748,6 +772,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: Some(r"C:\work".into()),
                     worktree: None,
+                    parent: None,
                     port: None,
                     outcome: Some("failed".into()),
                     pinned: false,
@@ -758,6 +783,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    parent: None,
                     port: None,
                     outcome: None,
                     pinned: false,
@@ -768,6 +794,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    parent: None,
                     port: None,
                     outcome: None,
                     pinned: false,
@@ -870,6 +897,7 @@ mod manage_tests {
                 created_at: None,
                 last_modified: 120,
                 spawned: false,
+                parent: None,
             }],
             Path::new(r"C:\scratch"),
         )
@@ -915,6 +943,7 @@ mod import_tests {
             created_at: Some(100),
             last_modified: 500,
             spawned: false,
+            parent: None,
         }
     }
 
@@ -1062,6 +1091,56 @@ mod import_tests {
         assert!(!imported(&connection, "own"));
         started(&connection, "a", None, "Go on", &Settings::default(), 600).unwrap();
         assert!(!imported(&connection, "a"));
+    }
+
+    const GONE: &str = r"C:\work\app\.claude\worktrees\gone-fox-1";
+
+    #[test]
+    fn a_session_in_a_worktree_joins_its_project_and_keeps_its_parent() {
+        let mut connection = db::in_memory();
+        let child = || Found {
+            parent: Some("lead".into()),
+            ..found("a", None, Some(GONE))
+        };
+        assert!(import_all(&mut connection, &[child()]));
+        assert!(!import_all(&mut connection, &[child()]));
+        let summary = list(&connection).unwrap().remove(0);
+        assert_eq!(summary.folder.as_deref(), Some(r"C:\work\app"));
+        assert_eq!(summary.worktree.as_deref(), Some(GONE));
+        assert_eq!(summary.parent.as_deref(), Some("lead"));
+    }
+
+    #[test]
+    fn moves_a_session_imported_before_worktrees_were_known() {
+        let mut connection = db::in_memory();
+        let insert = |id: &str, imported: bool| {
+            connection
+                .execute(
+                    "INSERT INTO sessions (id, title, folder, created_at, updated_at, imported)
+                     VALUES (?1, 'Kept', ?2, 1, 300, ?3)",
+                    params![id, GONE, imported],
+                )
+                .unwrap();
+        };
+        insert("old", true);
+        insert("own", false);
+        let again = [
+            found("old", None, Some(GONE)),
+            found("own", None, Some(GONE)),
+        ];
+        assert!(import_all(&mut connection, &again));
+        assert!(!import_all(&mut connection, &again));
+        let old = saved(&connection, "old").unwrap().unwrap();
+        assert_eq!(old.folder.as_deref(), Some(r"C:\work\app"));
+        assert_eq!(old.worktree.as_deref(), Some(GONE));
+        let own = saved(&connection, "own").unwrap().unwrap();
+        assert_eq!(own.folder.as_deref(), Some(GONE));
+        assert!(
+            list(&connection)
+                .unwrap()
+                .iter()
+                .all(|s| s.updated_at == 300)
+        );
     }
 
     #[test]

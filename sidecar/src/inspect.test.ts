@@ -7,6 +7,7 @@ import {
   eachLimited,
   inAgentScratch,
   inspectSessions,
+  launchedFrom,
   startedBySession,
   transcriptCwd,
   windowsPath,
@@ -34,6 +35,17 @@ describe("startedBySession", () => {
 
   it("ignores a line cut off at the end of the head", () => {
     assert.equal(startedBySession(`${owner}\n${derived("subprocess").slice(0, 40)}`), false);
+  });
+});
+
+describe("launchedFrom", () => {
+  it("names the session that launched this one", () => {
+    assert.equal(launchedFrom(`${owner}\n${derived("launch")}\n`), "p");
+  });
+
+  it("is undefined for tool-call runs and plain transcripts", () => {
+    assert.equal(launchedFrom(`${derived("subprocess")}\n`), undefined);
+    assert.equal(launchedFrom(`${owner}\n`), undefined);
   });
 });
 
@@ -88,6 +100,7 @@ describe("inspectSessions", () => {
     await mkdir(project, { recursive: true });
     await writeFile(join(project, "probe.jsonl"), `${owner}\n${derived("subprocess")}\n`);
     await writeFile(join(project, "chat.jsonl"), `${owner}\n${user("C:\\work\\app")}\n`);
+    await writeFile(join(project, "child.jsonl"), `${derived("launch")}\n${user("C:\\work\\app")}\n`);
     process.env.CLAUDE_CONFIG_DIR = config;
   });
 
@@ -98,10 +111,11 @@ describe("inspectSessions", () => {
   });
 
   it("finds runs other sessions started and folders the SDK left out", async () => {
-    const inspected = await inspectSessions([{ sessionId: "probe" }, { sessionId: "chat" }, { sessionId: "missing" }]);
-    assert.deepEqual(inspected.get("probe"), { spawned: true, cwd: undefined });
-    assert.deepEqual(inspected.get("chat"), { spawned: false, cwd: "C:\\work\\app" });
-    assert.deepEqual(inspected.get("missing"), { spawned: false, cwd: undefined });
+    const inspected = await inspectSessions(["probe", "chat", "child", "missing"].map((sessionId) => ({ sessionId })));
+    assert.deepEqual(inspected.get("probe"), { spawned: true, parent: undefined, cwd: undefined });
+    assert.deepEqual(inspected.get("chat"), { spawned: false, parent: undefined, cwd: "C:\\work\\app" });
+    assert.deepEqual(inspected.get("child"), { spawned: false, parent: "p", cwd: "C:\\work\\app" });
+    assert.deepEqual(inspected.get("missing"), { spawned: false, parent: undefined, cwd: undefined });
   });
 
   it("counts a run in an agent's scratch folder", async () => {

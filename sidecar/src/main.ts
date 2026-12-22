@@ -196,6 +196,7 @@ function handle(command: Command) {
               createdAt,
               lastModified,
               spawned: inspected.get(sessionId)?.spawned ?? false,
+              parent: inspected.get(sessionId)?.parent,
             })),
           });
         })
