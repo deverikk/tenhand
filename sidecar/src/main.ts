@@ -19,6 +19,7 @@ import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
+import { Run } from "./run.ts";
 import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
 import { transcriptText } from "./transcript.ts";
@@ -31,14 +32,14 @@ import {
   type PermissionReply,
 } from "./protocol.ts";
 
-interface Run {
-  query?: Query;
+interface Session {
   abortController: AbortController;
-  stopping: boolean;
+  run: Run;
+  query?: Query;
   permissions: Map<string, (reply: PermissionReply | null) => void>;
 }
 
-const sessions = new Map<string, Run>();
+const sessions = new Map<string, Session>();
 
 const STOPPED = "The session stopped before the user answered.";
 
@@ -46,7 +47,7 @@ function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
 }
 
-function askPermission(sessionId: string, run: Run): CanUseTool {
+function askPermission(sessionId: string, permissions: Session["permissions"]): CanUseTool {
   return async (toolName, input, options) => {
     const fileContent = await currentContent(toolName, input);
     const alwaysAllow = alwaysAllowRules(options.suggestions, options.suppressAlwaysAllowRule);
@@ -54,7 +55,7 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
       const requestId = options.toolUseID;
       const onAbort = () => answer(null);
       const answer = (reply: PermissionReply | null) => {
-        if (!run.permissions.delete(requestId)) return;
+        if (!permissions.delete(requestId)) return;
         options.signal.removeEventListener("abort", onAbort);
         emit("permission.settled", { sessionId, requestId });
         if (!reply) return resolve({ behavior: "deny", message: STOPPED });
@@ -72,7 +73,7 @@ function askPermission(sessionId: string, run: Run): CanUseTool {
       };
 
       if (options.signal.aborted) return resolve({ behavior: "deny", message: STOPPED, interrupt: true });
-      run.permissions.set(requestId, answer);
+      permissions.set(requestId, answer);
       options.signal.addEventListener("abort", onAbort, { once: true });
       emit("permission.requested", {
         sessionId,
@@ -96,8 +97,8 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
-  const run: Run = { abortController, stopping: false, permissions: new Map() };
-  sessions.set(sessionId, run);
+  const session: Session = { abortController, run: new Run(abortController), permissions: new Map() };
+  sessions.set(sessionId, session);
   emit("session.started", { sessionId });
 
   try {
@@ -105,7 +106,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...baseOptions(command.cwd),
       abortController,
       includePartialMessages: true,
-      canUseTool: askPermission(sessionId, run),
+      canUseTool: askPermission(sessionId, session.permissions),
       mcpServers: {
         tenhand: createSdkMcpServer({
           name: "tenhand",
@@ -121,20 +122,24 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
-      ...(command.port && { env: { ...process.env, PORT: String(command.port) } }),
+      env: {
+        ...process.env,
+        CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+        ...(command.port && { PORT: String(command.port) }),
+      },
       ...(command.resume ? { resume: sessionId } : { sessionId }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     };
-    run.query = query({ prompt: command.prompt, options });
-    for await (const message of run.query) {
-      emit("session.message", { sessionId, message });
-    }
-    emit("session.ended", { sessionId, reason: run.stopping ? "stopped" : "completed" });
+    session.run.inbox.send(command.prompt);
+    session.query = query({ prompt: session.run.inbox, options });
+    const ending = await session.run.follow(session.query, (message) =>
+      emit("session.message", { sessionId, message }),
+    );
+    emit("session.ended", { sessionId, ...ending });
   } catch (error) {
-    if (run.stopping || abortController.signal.aborted) emit("session.ended", { sessionId, reason: "stopped" });
-    else emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
+    emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
   } finally {
-    denyAll(run);
+    denyAll(session);
     cancelPreview(sessionId);
     sessions.delete(sessionId);
   }
@@ -145,25 +150,26 @@ function handle(command: Command) {
     case "session.start":
       return void runSession(command).catch((error) => emit("error", { message: errorMessage(error), command }));
     case "session.stop": {
-      const run = sessions.get(command.sessionId);
-      if (!run) return emit("error", { message: `no such session: ${command.sessionId}`, command });
-      return stop(run);
+      const session = sessions.get(command.sessionId);
+      if (!session) return emit("error", { message: `no such session: ${command.sessionId}`, command });
+      denyAll(session);
+      return session.run.stop();
     }
     case "session.setMode": {
-      const run = sessions.get(command.sessionId);
-      return void run?.query
+      const session = sessions.get(command.sessionId);
+      return void session?.query
         ?.setPermissionMode(command.mode)
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.setModel": {
-      const run = sessions.get(command.sessionId);
-      return void run?.query
+      const session = sessions.get(command.sessionId);
+      return void session?.query
         ?.setModel(command.model)
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.setEffort": {
-      const run = sessions.get(command.sessionId);
-      return void run?.query
+      const session = sessions.get(command.sessionId);
+      return void session?.query
         ?.applyFlagSettings({ effortLevel: command.effort })
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
@@ -213,7 +219,7 @@ function handle(command: Command) {
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
     case "plan.usage": {
-      const live = [...sessions.values()].find((run) => run.query)?.query;
+      const live = [...sessions.values()].find((session) => session.query)?.query;
       return void readPlanUsage(live)
         .then((usage) => emit("plan.usage", { usage }))
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
@@ -275,19 +281,12 @@ async function indexSessions(command: Extract<Command, { type: "sessions.index" 
   }
 }
 
-function denyAll(run: Run) {
-  for (const answer of [...run.permissions.values()]) answer(null);
-}
-
-function stop(run: Run) {
-  run.stopping = true;
-  denyAll(run);
-  if (!run.query) return run.abortController.abort();
-  run.query.interrupt().catch(() => run.abortController.abort());
+function denyAll(session: Session) {
+  for (const answer of [...session.permissions.values()]) answer(null);
 }
 
 function shutdown() {
-  for (const run of sessions.values()) run.abortController.abort();
+  for (const { abortController } of sessions.values()) abortController.abort();
   process.exit(0);
 }
 
