@@ -1,4 +1,5 @@
 import type { Component } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { Registry } from "./registry";
 
 export interface ActivityBarPopupProps {
@@ -22,5 +23,10 @@ export interface ActivityBarItem {
   run?(): void;
   popup?: Component<ActivityBarPopupProps>;
 }
+
+const [asked, setAsked] = createRoot(() => createSignal<{ id: string } | null>(null));
+
+export const askedPopup = asked;
+export const openActivityBarPopup = (id: string) => void setAsked({ id });
 
 export const activityBar = new Registry<ActivityBarItem>("activity bar item");

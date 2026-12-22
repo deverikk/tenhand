@@ -1,0 +1,112 @@
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
+import { getSessionMessages, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { transcriptPath } from "./inspect.ts";
+
+interface Entry {
+  type?: unknown;
+  subtype?: unknown;
+  uuid?: unknown;
+  parentUuid?: unknown;
+  logicalParentUuid?: unknown;
+  isSidechain?: unknown;
+  isMeta?: unknown;
+  isCompactSummary?: unknown;
+  message?: { id?: unknown; content?: unknown };
+  compactMetadata?: { trigger?: unknown; preTokens?: unknown; postTokens?: unknown; durationMs?: unknown };
+}
+
+/**
+ * A session's messages, including those from before it was compacted. The SDK starts at the last
+ * compaction, so what came earlier is read from the transcript.
+ */
+export async function sessionHistory(sessionId: string, cwd: string): Promise<SessionMessage[]> {
+  const messages = await getSessionMessages(sessionId, { dir: cwd, includeSystemMessages: true });
+  const conversation = messages.filter((message) => message.type !== "system");
+  if (conversation.length === messages.length) return conversation;
+  const path = await transcriptPath(sessionId);
+  const entries = path ? await readEntries(path).catch(() => []) : [];
+  return withEarlier(sessionId, messages, entries) ?? conversation;
+}
+
+async function readEntries(path: string): Promise<Entry[]> {
+  const entries: Entry[] = [];
+  const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
+  for await (const line of lines) {
+    try {
+      const entry = JSON.parse(line) as Entry | null;
+      if (typeof entry?.uuid === "string") entries.push(entry);
+    } catch {
+      // A transcript that is being written can end mid-line.
+    }
+  }
+  return entries;
+}
+
+export function withEarlier(sessionId: string, messages: SessionMessage[], entries: Entry[]): SessionMessage[] | null {
+  const byId = new Map(entries.map((entry) => [entry.uuid, entry]));
+  const isBoundary = (entry: Entry | undefined) => entry?.type === "system" && entry.subtype === "compact_boundary";
+  const first = messages.find((message) => isBoundary(byId.get(message.uuid)));
+  if (!first) return null;
+
+  const chain = new Set<unknown>();
+  let at = byId.get(byId.get(first.uuid)!.logicalParentUuid);
+  while (at && !chain.has(at.uuid)) {
+    chain.add(at.uuid);
+    at = byId.get(at.parentUuid ?? at.logicalParentUuid);
+  }
+
+  // Tool calls made in parallel branch off the chain, so their results are found by their parent.
+  const replies = new Set<unknown>();
+  for (const entry of entries) if (chain.has(entry.uuid) && entry.message?.id) replies.add(entry.message.id);
+  const kept = new Set<unknown>(chain);
+  const earlier: SessionMessage[] = [];
+  for (const entry of entries) {
+    if (entry.uuid === first.uuid) break;
+    const sameReply = entry.type === "assistant" && replies.has(entry.message?.id);
+    if (!kept.has(entry.uuid) && (sameReply || (isToolResult(entry) && kept.has(entry.parentUuid)))) {
+      kept.add(entry.uuid);
+    }
+    if (!kept.has(entry.uuid) || entry.isSidechain || entry.isMeta) continue;
+    const message = asMessage(sessionId, entry);
+    if (message) earlier.push(message);
+  }
+
+  const seen = new Set(earlier.map((message) => message.uuid));
+  const rest = messages.flatMap((message) => {
+    if (seen.has(message.uuid)) return [];
+    const entry = byId.get(message.uuid);
+    if (message.type !== "system") return entry?.isCompactSummary ? [] : [message];
+    const boundary = entry && asMessage(sessionId, entry);
+    return boundary ? [boundary] : [];
+  });
+  return [...earlier, ...rest];
+}
+
+const isToolResult = ({ type, message }: Entry) =>
+  type === "user" &&
+  Array.isArray(message?.content) &&
+  message.content.some((block: unknown) => (block as { type?: unknown } | null)?.type === "tool_result");
+
+function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
+  const base = {
+    uuid: entry.uuid as string,
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    parent_agent_id: null,
+  };
+  if (entry.type === "system") {
+    if (entry.subtype !== "compact_boundary") return null;
+    const { trigger, preTokens, postTokens, durationMs } = entry.compactMetadata ?? {};
+    const compacted = { trigger, pre_tokens: preTokens, post_tokens: postTokens, duration_ms: durationMs };
+    return {
+      ...base,
+      type: "system",
+      message: null,
+      subtype: "compact_boundary",
+      compact_metadata: compacted,
+    } as SessionMessage;
+  }
+  if ((entry.type !== "user" && entry.type !== "assistant") || entry.isCompactSummary) return null;
+  return { ...base, type: entry.type, message: entry.message };
+}

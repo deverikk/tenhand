@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
-import { alert, blockingLimit, createPlanUsage, limitNotice, nextReset, resetText, summary } from "./limits";
+import { alert, blockingLimit, createPlanUsage, limitNotice, nearLimit, nextReset, resetText, summary } from "./limits";
 
 const now = Date.parse("2026-12-12T13:00:00");
 const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -71,6 +71,12 @@ describe("nextReset", () => {
     );
     expect(nextReset(usage(limit("a", 10, null)), now)).toBeNull();
   });
+});
+
+it("warns about a limit only when Claude does", () => {
+  const info = { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.829, resetsAt: 1000 };
+  expect(nearLimit(info)).toEqual({ id: "five_hour", percent: 82, resetsAt: 1_000_000 });
+  expect(nearLimit({ ...info, status: "allowed" })).toBeNull();
 });
 
 describe("limitNotice", () => {

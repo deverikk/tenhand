@@ -94,7 +94,7 @@ export function phaseLine(phase: SessionPhase): string {
     case "starting":
       return "Creating worktree";
     case "running":
-      return "Working";
+      return phase.note ?? "Working";
     case "permission":
     case "question":
       return phase.detail;

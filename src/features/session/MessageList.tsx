@@ -13,6 +13,8 @@ import { QuestionCard } from "./QuestionCard";
 import { ASK_USER } from "./questions";
 import { touchedPaths } from "./touched";
 import { ToolCard, type ToolCall } from "./ToolCard";
+import { CompactedLine, WaitLine } from "./WaitLine";
+import type { Wait } from "./waits";
 import "./MessageList.css";
 
 const ESTIMATED_TURN_HEIGHT = 240;
@@ -37,6 +39,7 @@ interface TurnViewProps {
   onToggle(id: string, open: boolean): void;
   onAnswerNow?(tool: ToolCall): void;
   planNumber(id: string): number;
+  wait: Wait | null;
 }
 
 function Prompt(props: { text: string; repo: string | null }) {
@@ -63,6 +66,7 @@ function TurnView(props: TurnViewProps) {
       <div class="message assistant">
         <For each={props.turn.items}>
           {(item) => {
+            if (item.kind === "compacted") return <CompactedLine made={item} />;
             if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={files()} />;
             if (item.kind === "tool" && item.name === ASK_USER) {
               return (
@@ -93,9 +97,7 @@ function TurnView(props: TurnViewProps) {
         </Show>
         <FilesCard turn={props.turn} cwd={props.cwd} />
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
-          <p class="meta" role="status">
-            Working…
-          </p>
+          <WaitLine wait={props.wait} />
         </Show>
         <Show when={props.turn.status !== "running" && props.turn.detail}>
           <p class="meta" classList={{ error: props.turn.status === "failed" }}>
@@ -116,6 +118,7 @@ interface MessageListProps {
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
   onAnswerNow?(tool: ToolCall): void;
+  wait?: Wait | null;
 }
 
 export function MessageList(props: MessageListProps) {
@@ -171,6 +174,7 @@ export function MessageList(props: MessageListProps) {
                     first={row.index === 0}
                     expanded={expanded()}
                     onToggle={toggle}
+                    wait={props.wait ?? null}
                     planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                     onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                   />

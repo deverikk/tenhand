@@ -37,8 +37,8 @@ export function summary(usage: PlanUsage | null | undefined, now: number): strin
     : `${top.label} ${top.percent}%`;
 }
 
-export function resetText(iso: string, now: number): string {
-  const at = new Date(iso);
+export function resetText(when: string | number, now: number): string {
+  const at = new Date(when);
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (at.toDateString() === new Date(now).toDateString()) return time;
   if (at.getTime() - now < 6 * DAY) return `${at.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
@@ -48,6 +48,33 @@ export function resetText(iso: string, now: number): string {
 export function nextReset(usage: PlanUsage | null | undefined, now: number): number | null {
   const times = (usage?.limits ?? []).map(resetTime).filter((time) => time > now && Number.isFinite(time));
   return times.length ? Math.min(...times) : null;
+}
+
+const NAMES: Record<string, string> = {
+  five_hour: "5-hour limit",
+  seven_day: "Weekly limit",
+  seven_day_opus: "Weekly Opus limit",
+  seven_day_sonnet: "Weekly Sonnet limit",
+};
+
+export const limitName = (id: string | undefined) => NAMES[id ?? ""] ?? "Usage limit";
+
+export interface NearLimit {
+  id: string;
+  percent: number;
+  resetsAt: number;
+}
+
+/** Claude's own warning that a limit is close. */
+export function nearLimit(info: {
+  status: string;
+  rateLimitType?: string;
+  utilization?: number;
+  resetsAt?: number;
+}): NearLimit | null {
+  if (info.status !== "allowed_warning" || !info.utilization || !info.resetsAt) return null;
+  const percent = Math.floor(info.utilization <= 1 ? info.utilization * 100 : info.utilization);
+  return { id: info.rateLimitType ?? "", percent, resetsAt: info.resetsAt * 1000 };
 }
 
 export interface LimitNotice {

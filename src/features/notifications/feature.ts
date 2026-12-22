@@ -1,3 +1,4 @@
+import { sessionFailure, sessionPaused } from "../session";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
@@ -103,8 +104,9 @@ export const notificationsFeature: Feature = {
     }
 
     async function failed(sessionId: string, error?: string) {
+      if (sessionPaused(sessionId)) return;
       const [place, session] = await lookUp(sessionId);
-      const text = failedToast(session, error);
+      const text = failedToast(session, sessionFailure(sessionId) ?? error);
       await inbox.add({ sessionId, kind: "failed", title: text.title, body: text.body, read: place === "none" });
       await toast(place, sessionId, "failed", text);
     }

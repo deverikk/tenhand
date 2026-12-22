@@ -4,10 +4,18 @@ import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import { toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
+import { RESUME_PROMPT } from "./waits";
 
 export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
-export type TurnItem = { kind: "text"; text: string } | ToolCall | ThinkingBlock;
+export interface Compacted {
+  kind: "compacted";
+  before: number;
+  after: number | null;
+  ms: number | null;
+}
+
+export type TurnItem = { kind: "text"; text: string } | ToolCall | ThinkingBlock | Compacted;
 
 export interface Turn {
   id: string;
@@ -21,6 +29,7 @@ export interface Turn {
   lastUuid?: string;
 }
 
+type CompactBoundary = Extract<SDKMessage, { subtype: "compact_boundary" }>;
 type StreamEvent = Extract<SDKMessage, { type: "stream_event" }>["event"];
 type AssistantMessage = Extract<SDKMessage, { type: "assistant" }>;
 type UserMessage = Extract<SDKMessage, { type: "user" }>;
@@ -148,6 +157,13 @@ function applyToolResults(turn: Turn, message: UserMessage) {
   }
 }
 
+const compacted = ({ compact_metadata: made }: CompactBoundary): Compacted => ({
+  kind: "compacted",
+  before: made.pre_tokens,
+  after: made.post_tokens ?? null,
+  ms: made.duration_ms ?? null,
+});
+
 export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   if ((message.type === "assistant" || message.type === "user") && !message.parent_tool_use_id && message.uuid) {
     turn.lastUuid = message.uuid;
@@ -155,6 +171,7 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   if (message.type === "stream_event") applyStreamEvent(turn, message.event, cwd);
   else if (message.type === "assistant") applyAssistant(turn, message, cwd);
   else if (message.type === "user") applyToolResults(turn, message);
+  else if (message.type === "system" && message.subtype === "compact_boundary") turn.items.push(compacted(message));
   else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }
@@ -175,6 +192,9 @@ function promptOf(entry: SessionMessage): string | null {
   return text && !INJECTED.test(text) ? text : null;
 }
 
+const isSynthetic = (entry: SessionMessage) =>
+  entry.type === "assistant" && (entry.message as { model?: string } | null)?.model === "<synthetic>";
+
 /** `until` is a rewind point: the conversation continues from that entry, so later ones are left out. */
 export function turnsFromHistory(
   history: SessionMessage[],
@@ -183,14 +203,19 @@ export function turnsFromHistory(
   until?: string | null,
 ): Turn[] {
   const turns: Turn[] = [];
-  for (const entry of history) {
+  for (const [index, entry] of history.entries()) {
     if (entry.parent_tool_use_id) continue;
-    const prompt = promptOf(entry);
+    const resumes = turns.length > 0 && promptOf(entry) === RESUME_PROMPT;
+    // The error that stopped the turn before it was resumed is no longer news.
+    const next = history[index + 1];
+    if (isSynthetic(entry) && next && promptOf(next) === RESUME_PROMPT) continue;
+    const prompt = resumes ? null : promptOf(entry);
     if (prompt !== null) turns.push(newTurn(prompt));
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;
-    if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
+    if (entry.type === "system") turn.items.push(compacted(entry as unknown as CompactBoundary));
+    else if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
     else if (prompt === null && entry.type === "user") applyToolResults(turn, entry as UserMessage);
     if (entry.uuid === until) {
       outcome = null;

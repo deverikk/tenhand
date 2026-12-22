@@ -2,6 +2,7 @@ import { createEffect, createRoot, untrack } from "solid-js";
 import { toDisposable, type Feature } from "../../core";
 import { limitNotice, type LimitNotice } from "./limits";
 import { plan } from "./plan";
+import { warning } from "./warning";
 import { GaugeIcon, PlanUsagePanel } from "./PlanUsagePanel";
 
 declare module "../../core/events" {
@@ -55,7 +56,9 @@ export const usageFeature: Feature = {
             plan.refresh();
             break;
           case "session.message":
-            if (event.payload.message.type === "rate_limit_event") plan.refresh();
+            if (event.payload.message.type !== "rate_limit_event") break;
+            warning.follow(event.payload.message.rate_limit_info);
+            plan.refresh();
             break;
         }
       }),

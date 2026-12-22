@@ -1,6 +1,6 @@
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { activityBar, withShortcut, type ActivityBarItem } from "./core";
+import { activityBar, askedPopup, withShortcut, type ActivityBarItem } from "./core";
 import "./ActivityBar.css";
 
 export function ActivityBar(props: { edge: boolean }) {
@@ -22,6 +22,7 @@ export function ActivityBar(props: { edge: boolean }) {
 function ActivityButton(props: { item: ActivityBarItem }) {
   const [open, setOpen] = createSignal(false);
   let button!: HTMLButtonElement;
+  createEffect(on(askedPopup, (asked) => asked?.id === props.item.id && setOpen(true), { defer: true }));
   const badge = () => props.item.badge?.() ?? null;
   const title = () => {
     const name = props.item.command ? withShortcut(props.item.title, props.item.command) : props.item.title;

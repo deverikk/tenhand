@@ -1,0 +1,33 @@
+.wait-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.wait-muted {
+  color: var(--text-2);
+}
+
+.wait-end {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.compacted {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--space-2) 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.compacted::before,
+.compacted::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}

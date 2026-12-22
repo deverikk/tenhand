@@ -2,13 +2,15 @@ import { createEffect, createMemo, createResource, createSignal, For, Match, onC
 import { events, executeCommand, shortcutOf } from "../../core";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
+import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
+import { waitNote } from "./waits";
 import { collapsed } from "./collapsed";
 import { current } from "./current";
 import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
-import { runs } from "./runs";
+import { isPaused, runs } from "./runs";
 import {
   groupProjects,
   projectFor,
@@ -332,6 +334,11 @@ export function SessionList() {
                 <Match when={needsYou(session())}>
                   <NeedsYouGlyph session={session()} />
                 </Match>
+                <Match when={isPaused(runs.get(session().id))}>
+                  <span class="session-glyph paused">
+                    <ClockIcon />
+                  </span>
+                </Match>
                 <Match when={running(session())}>
                   <Spinner />
                 </Match>
@@ -347,6 +354,9 @@ export function SessionList() {
               <span class="session-title">{sessionTitle(session())}</span>
               <Show when={needsYou(session())}>
                 <span class="session-needs">Needs you</span>
+              </Show>
+              <Show when={!needsYou(session()) && waitNote(runs.get(session().id)?.wait)}>
+                {(note) => <span class="session-wait">{note()}</span>}
               </Show>
               <Show when={didFail(session()) && !props.pin}>
                 <span class="session-failed">Failed</span>
@@ -576,13 +586,23 @@ export function SessionList() {
             data-tip={sessionTitle(session)}
             onClick={() => current.open(session.id)}
           >
-            <Show when={needsYou(session)} fallback={<Spinner />}>
+            <Show
+              when={needsYou(session)}
+              fallback={
+                <Show when={isPaused(runs.get(session.id))} fallback={<Spinner />}>
+                  <span class="session-glyph paused">
+                    <ClockIcon />
+                  </span>
+                </Show>
+              }
+            >
               <NeedsYouGlyph session={session} />
             </Show>
             <span class="session-elsewhere-text">
               <b>{sessionTitle(session)}</b>
               <span>
-                {needsYou(session) ? "Needs you" : "Running"} in {sessionPlace(session)}
+                {needsYou(session) ? "Needs you" : isPaused(runs.get(session.id)) ? "Waiting" : "Running"} in{" "}
+                {sessionPlace(session)}
               </span>
             </span>
             <Show when={projectOf(session)}>{(project) => <ProjectTile project={project()} />}</Show>

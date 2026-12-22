@@ -44,6 +44,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
+import { rememberStart, resumeAfterLimits } from "./resume";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DiffIcon, DiffPane } from "./DiffPane";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
@@ -172,6 +173,7 @@ export const sessionFeature: Feature = {
     const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
     ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => runs.handle(payload)));
+    ctx.track(toDisposable(resumeAfterLimits()));
 
     // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
     const lastReply = new Map<string, string>();
@@ -213,7 +215,10 @@ export const sessionFeature: Feature = {
       id: "session.start",
       title: "Start a session",
       category: "Session",
-      run: (args: StartSession) => invoke("start_session", { request: args }),
+      run: (args: StartSession) => {
+        rememberStart(args);
+        return invoke("start_session", { request: args });
+      },
     });
     ctx.registerCommand({
       id: "session.stop",

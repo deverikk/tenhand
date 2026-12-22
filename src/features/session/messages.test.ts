@@ -245,3 +245,40 @@ describe("turnsFromHistory", () => {
     expect(turnsFromHistory([], cwd, "completed")).toEqual([]);
   });
 });
+
+describe("a session that was shortened or resumed", () => {
+  const entry = (type: string, uuid: string, more: object) =>
+    ({ type, uuid, parent_tool_use_id: null, ...more }) as unknown as SessionMessage;
+  const said = (uuid: string, content: string) => entry("user", uuid, { message: { content } });
+  const answered = (uuid: string, text: string, model = "opus") =>
+    entry("assistant", uuid, { message: { model, content: [{ type: "text", text }] } });
+
+  it("marks where the conversation was shortened", () => {
+    const compact_metadata = { pre_tokens: 168000, post_tokens: 32000, duration_ms: 41000 };
+    const history = [
+      said("u1", "Build it"),
+      answered("a1", "Half done"),
+      entry("system", "b1", { subtype: "compact_boundary", compact_metadata }),
+      answered("a2", "Done"),
+    ];
+    const [turn] = turnsFromHistory(history, "", null);
+    expect(turn.items.map((item) => item.kind)).toEqual(["text", "compacted", "text"]);
+    expect(turn.items[1]).toEqual({ kind: "compacted", before: 168000, after: 32000, ms: 41000 });
+  });
+
+  it("joins a turn that was taken up again after an error", () => {
+    const history = [
+      said("u1", "Build it"),
+      answered("a1", "Half done"),
+      answered("e1", "API Error: Overloaded", "<synthetic>"),
+      said("u2", "Continue from where you left off."),
+      answered("a2", "Done"),
+    ];
+    const turns = turnsFromHistory(history, "", null);
+    expect(turns).toHaveLength(1);
+    expect(turns[0].items).toEqual([
+      { kind: "text", text: "Half done" },
+      { kind: "text", text: "Done" },
+    ]);
+  });
+});
