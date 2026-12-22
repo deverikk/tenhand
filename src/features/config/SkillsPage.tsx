@@ -2,8 +2,10 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
+import { SessionMenu } from "../session";
+import { AddFromLink } from "./AddFromLink";
 import { drafts } from "./drafts";
-import { BoltIcon, BoxIcon, PlusIcon, PromptIcon } from "./icons";
+import { BoltIcon, BoxIcon, LinkIcon, PlusIcon, PromptIcon } from "./icons";
 import { NewSkill } from "./NewSkill";
 import { keepFresh, moveInList } from "./pageHelpers";
 import { SkillEditor } from "./SkillEditor";
@@ -15,7 +17,9 @@ const iconOf = (skill: Skill) => (skill.command ? PromptIcon : skill.plugin ? Bo
 
 export function SkillsPage() {
   keepFresh(store.refresh);
-  const [adding, setAdding] = createSignal(false);
+  let addButton!: HTMLButtonElement;
+  const [adding, setAdding] = createSignal<"new" | "link" | null>(null);
+  const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
   const unused = (skill: Skill) => skill.listing === "off" || !!hiddenBy(skill, store.listed());
 
   return (
@@ -28,10 +32,32 @@ export function SkillsPage() {
             class="config-icon-button"
             aria-label="Add a skill"
             data-tip="Add a skill"
-            onClick={() => setAdding(true)}
+            aria-haspopup="menu"
+            ref={addButton}
+            onClick={() => {
+              const box = addButton.getBoundingClientRect();
+              setMenuAt(menuAt() ? null : { x: box.left, y: box.bottom + 4 });
+            }}
           >
             <PlusIcon />
           </button>
+          <Show when={menuAt()}>
+            {(at) => (
+              <SessionMenu
+                label="Add a skill"
+                at={at()}
+                trigger={addButton}
+                actions={[
+                  { label: "New skill…", icon: <BoltIcon />, run: () => setAdding("new") },
+                  { label: "From a link…", icon: <LinkIcon />, run: () => setAdding("link") },
+                ]}
+                onClose={(refocus) => {
+                  setMenuAt(null);
+                  if (refocus) addButton.focus();
+                }}
+              />
+            )}
+          </Show>
         </div>
         <For each={store.groups()}>
           {(group) => (
@@ -84,7 +110,7 @@ export function SkillsPage() {
               title="No skills yet"
               body="A skill is a short guide that Claude opens when a task calls for it."
               action={
-                <button type="button" class="empty-state-button primary" onClick={() => setAdding(true)}>
+                <button type="button" class="empty-state-button primary" onClick={() => setAdding("new")}>
                   New skill
                 </button>
               }
@@ -92,8 +118,11 @@ export function SkillsPage() {
           </section>
         </Match>
       </Switch>
-      <Show when={adding()}>
-        <NewSkill onClose={() => setAdding(false)} />
+      <Show when={adding() === "new"}>
+        <NewSkill onClose={() => setAdding(null)} />
+      </Show>
+      <Show when={adding() === "link"}>
+        <AddFromLink onClose={() => setAdding(null)} />
       </Show>
     </div>
   );

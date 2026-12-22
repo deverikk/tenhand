@@ -316,7 +316,7 @@ pub fn save_skill(
     })
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+pub fn check_name(name: &str) -> Result<(), String> {
     let plain = !name.is_empty()
         && name.len() <= 64
         && !name.starts_with('-')

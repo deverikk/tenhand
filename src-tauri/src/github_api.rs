@@ -64,7 +64,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// GitHub's "slow down": out of requests until the reset time, or told to retry after a while.
-fn limited(status: u16, headers: &HeaderMap, now: u64) -> Option<ApiError> {
+pub fn limited(status: u16, headers: &HeaderMap, now: u64) -> Option<ApiError> {
     if status != 403 && status != 429 {
         return None;
     }
