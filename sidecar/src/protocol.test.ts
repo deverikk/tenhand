@@ -218,6 +218,13 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ ...draft, recent: [1] })), /recent/);
   });
 
+  it("parses a start that isn't kept as a session", () => {
+    const start = { type: "session.start", sessionId: "try-1", cwd: "C:\\a", prompt: "hi" };
+    const trial = { ...start, trial: { withoutUserSettings: true } };
+    assert.deepEqual(parseCommand(JSON.stringify(trial)), trial);
+    assert.throws(() => parseCommand(JSON.stringify({ ...start, trial: true })), /trial/);
+  });
+
   it("parses a skill draft request", () => {
     const draft = { type: "skill.draft", requestId: "r1", cwd: "C:\\a", need: "Release notes" };
     assert.deepEqual(parseCommand(JSON.stringify(draft)), draft);

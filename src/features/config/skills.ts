@@ -1,3 +1,4 @@
+import type { Turn } from "../session/messages";
 import { samePath } from "../session/paths";
 
 export interface SkillFile {
@@ -121,6 +122,12 @@ export function setWhoStarts(text: string, who: Starter): string {
 
 export const typedAs = ({ name, plugin }: Pick<Skill, "name" | "plugin">) =>
   plugin ? `/${plugin}:${name}` : `/${name}`;
+
+/** Whether Claude opened the skill by itself. */
+export const openedSkill = (turns: Turn[], name: string) =>
+  turns.some(({ items }) =>
+    items.some((item) => item.kind === "tool" && item.name === "Skill" && item.input?.skill === name),
+  );
 
 export const slug = (text: string) =>
   text

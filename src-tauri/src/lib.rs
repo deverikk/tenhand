@@ -50,6 +50,7 @@ mod stoppable;
 mod taskbar;
 mod terminal;
 mod tray;
+mod trials;
 mod worktree;
 
 use tauri::Manager;
@@ -215,6 +216,9 @@ pub fn run() {
             skills::save_skill,
             skills::set_skill_listing,
             skills::draft_skill,
+            trials::start_trial,
+            trials::stop_trial,
+            trials::close_trial,
             ports::port_in_use,
             context::read_context,
             context::turn_connector,
@@ -283,6 +287,7 @@ pub fn run() {
             // Runs still open from a previous launch ended when Tenhand was killed.
             sidecar::interrupt_runs(app.handle(), "failed");
             attachments::sweep(app.handle());
+            trials::sweep(app.handle());
             sidecar::start(app.handle());
             Ok(())
         })

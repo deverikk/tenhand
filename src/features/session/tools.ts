@@ -36,6 +36,8 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
   switch (name) {
     case SHOW_ARTIFACT:
       return shownArtifact(input);
+    case "Skill":
+      return text(input.skill);
     case "Read":
     case "Write":
     case "Edit":

@@ -475,11 +475,18 @@ fn repo_of(folder: &Path) -> Option<PathBuf> {
 fn memory_folder(config: &Path, folder: &Path) -> PathBuf {
     let repo = repo_of(folder).unwrap_or_else(|| folder.to_path_buf());
     let project = worktree::main_repo(&repo).unwrap_or_else(|| repo.display().to_string());
-    let name: String = project
+    config
+        .join("projects")
+        .join(project_key(&project))
+        .join("memory")
+}
+
+/// What Claude Code calls the folder it keeps for a project.
+pub fn project_key(project: &str) -> String {
+    project
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    config.join("projects").join(name).join("memory")
+        .collect()
 }
 
 fn notes(folder: &Path) -> Vec<Instructions> {

@@ -46,6 +46,7 @@ interface TurnViewProps {
   onAnswerNow?(tool: ToolCall): void;
   planNumber(id: string): number;
   wait: Wait | null;
+  withoutFiles?: boolean;
 }
 
 function Prompt(props: { text: string; repo: string | null }) {
@@ -136,7 +137,9 @@ function TurnView(props: TurnViewProps) {
           {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
           <Markdown text={streaming()} repo={props.repo} chips={false} />
         </Show>
-        <FilesCard turn={props.turn} cwd={props.cwd} />
+        <Show when={!props.withoutFiles}>
+          <FilesCard turn={props.turn} cwd={props.cwd} />
+        </Show>
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
           <WaitLine wait={props.wait} />
         </Show>
@@ -160,6 +163,8 @@ interface MessageListProps {
   before?(turn: Turn): JSX.Element;
   onAnswerNow?(tool: ToolCall): void;
   wait?: Wait | null;
+  /** Leaves out the changed files, whose diff only opens for the session on screen. */
+  withoutFiles?: boolean;
   /** Hands over a way to scroll to where a turn's conversation was last shortened. */
   onReveal?(reveal: (turnId: string) => void): void;
 }
@@ -233,6 +238,7 @@ export function MessageList(props: MessageListProps) {
                       onToggle={toggle}
                       onEnlarge={setEnlarged}
                       wait={props.wait ?? null}
+                      withoutFiles={props.withoutFiles}
                       planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                       onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                     />

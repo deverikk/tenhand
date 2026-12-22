@@ -6,6 +6,7 @@ import {
   query,
   renameSession,
   type CanUseTool,
+  type Options,
   type PermissionResult,
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -95,7 +96,27 @@ function askPermission(sessionId: string, permissions: Session["permissions"]): 
   };
 }
 
-async function runSession(command: Extract<Command, { type: "session.start" }>) {
+type StartCommand = Extract<Command, { type: "session.start" }>;
+
+const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]>): Partial<Options> => ({
+  persistSession: false,
+  ...(withoutUserSettings && { settingSources: ["project", "local"] }),
+});
+
+const keptOptions = ({ sessionId, cwd, resume, attachmentsFolder }: StartCommand): Partial<Options> => ({
+  ...(resume ? { resume: sessionId } : { sessionId }),
+  mcpServers: {
+    tenhand: createSdkMcpServer({
+      name: "tenhand",
+      tools: [artifactTool(cwd), ...previewTools(sessionId, (request) => emit("preview.requested", request))],
+    }),
+  },
+  // These only touch the session's own .artifacts folder and its own preview, which the
+  // user watches and can take back, so they never need asking. Attachments are the user's own.
+  allowedTools: [ARTIFACT_TOOL, ...PREVIEW_TOOLS, ...(attachmentsFolder ? [readRule(attachmentsFolder)] : [])],
+});
+
+async function runSession(command: StartCommand) {
   const { sessionId } = command;
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
@@ -114,22 +135,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       abortController,
       includePartialMessages: true,
       canUseTool: askPermission(sessionId, session.permissions),
-      mcpServers: {
-        tenhand: createSdkMcpServer({
-          name: "tenhand",
-          tools: [
-            artifactTool(command.cwd),
-            ...previewTools(sessionId, (request) => emit("preview.requested", request)),
-          ],
-        }),
-      },
-      // These only touch the session's own .artifacts folder and its own preview, which the
-      // user watches and can take back, so they never need asking. Attachments are the user's own.
-      allowedTools: [
-        ARTIFACT_TOOL,
-        ...PREVIEW_TOOLS,
-        ...(command.attachmentsFolder ? [readRule(command.attachmentsFolder)] : []),
-      ],
+      ...(command.trial ? trialOptions(command.trial) : keptOptions(command)),
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
@@ -138,7 +144,6 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
         ...(command.port && { PORT: String(command.port) }),
       },
-      ...(command.resume ? { resume: sessionId } : { sessionId }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
       ...withoutConnectors(command.withoutConnectors),
     };
