@@ -63,6 +63,36 @@ export function groupProjects(sessions: SessionSummary[]): Project[] {
   return [...byKey.values()];
 }
 
+export interface SessionTree {
+  tops: SessionSummary[];
+  subs: Map<string, SessionSummary[]>;
+}
+
+// Subsessions sit under the topmost session listed with them, so one level holds a whole chain.
+// A family takes the place of its first session, so a busy subsession keeps its parent in reach.
+export function sessionTree(sessions: SessionSummary[]): SessionTree {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const topOf = (session: SessionSummary) => {
+    const seen = new Set([session.id]);
+    let top = session;
+    for (;;) {
+      const parent = top.parent ? byId.get(top.parent) : undefined;
+      if (!parent) return top;
+      if (seen.has(parent.id)) return session;
+      seen.add(parent.id);
+      top = parent;
+    }
+  };
+  const tops = new Set<SessionSummary>();
+  const subs = new Map<string, SessionSummary[]>();
+  for (const session of sessions) {
+    const top = topOf(session);
+    tops.add(top);
+    if (top !== session) subs.set(top.id, [...(subs.get(top.id) ?? []), session]);
+  }
+  return { tops: [...tops], subs };
+}
+
 // Sorted by name so the list and its Ctrl 1–9 shortcuts stay put while sessions change.
 const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 

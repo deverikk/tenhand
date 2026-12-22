@@ -378,6 +378,26 @@ fn branches(repo: &Path) -> Result<Branches, String> {
     })
 }
 
+/// The project a linked worktree belongs to; None for any other folder. The `.git` file says so,
+/// and once the folder is gone, the place Claude Code keeps its worktrees still does.
+pub fn main_repo(folder: &Path) -> Option<String> {
+    let linked = std::fs::read_to_string(folder.join(".git"))
+        .ok()
+        .and_then(|link| {
+            let git_dir = PathBuf::from(link.strip_prefix("gitdir:")?.trim());
+            let worktrees = git_dir.parent()?;
+            let common = worktrees.parent()?;
+            (git_dir.is_absolute() && worktrees.ends_with("worktrees") && common.ends_with(".git"))
+                .then(|| common.parent().map(Path::to_path_buf))?
+        });
+    let repo = linked.or_else(|| {
+        let worktrees = folder.parent()?;
+        (!folder.exists() && worktrees.ends_with(r".claude\worktrees"))
+            .then(|| worktrees.parent()?.parent().map(Path::to_path_buf))?
+    })?;
+    Some(repo.to_string_lossy().replace('/', "\\"))
+}
+
 pub fn worktrees_folder(repo: &Path) -> PathBuf {
     let name = repo
         .file_name()
@@ -633,6 +653,35 @@ mod tests {
         let taken = ["feat/x", "feat/x-2"];
         assert_eq!(free_name("feat/y", |n| taken.contains(&n)), "feat/y");
         assert_eq!(free_name("feat/x", |n| taken.contains(&n)), "feat/x-3");
+    }
+
+    #[test]
+    fn finds_the_project_of_a_worktree() {
+        let root = std::env::temp_dir().join(format!("tenhand-main-repo-{}", std::process::id()));
+        let linked = |name: &str, git_dir: &str| {
+            let folder = root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(".git"), format!("gitdir: {git_dir}\n")).unwrap();
+            main_repo(&folder)
+        };
+        let worktree = linked("tree", "C:/work/app/.git/worktrees/tree");
+        let submodule = linked("module", "C:/work/app/.git/modules/module");
+        std::fs::create_dir_all(root.join("repo/.git")).unwrap();
+        let repo = main_repo(&root.join("repo"));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(worktree.as_deref(), Some(r"C:\work\app"));
+        assert_eq!(submodule, None);
+        assert_eq!(repo, None);
+    }
+
+    #[test]
+    fn finds_the_project_of_a_deleted_claude_code_worktree() {
+        let gone = |path: &str| main_repo(Path::new(path));
+        assert_eq!(
+            gone(r"C:\nowhere\app\.claude\worktrees\fox-1").as_deref(),
+            Some(r"C:\nowhere\app")
+        );
+        assert_eq!(gone(r"C:\nowhere\app\src"), None);
     }
 
     #[test]

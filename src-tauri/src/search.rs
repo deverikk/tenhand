@@ -40,8 +40,9 @@ pub fn stale(connection: &Connection, found: &[Found]) -> rusqlite::Result<Vec<S
         .iter()
         .map(|session| (session.session_id.as_str(), session.last_modified))
         .collect();
-    let mut statement = connection
-        .prepare("SELECT id, folder, indexed_at FROM sessions ORDER BY updated_at DESC")?;
+    let mut statement = connection.prepare(
+        "SELECT id, coalesce(worktree, folder), indexed_at FROM sessions ORDER BY updated_at DESC",
+    )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -146,6 +147,7 @@ mod tests {
             created_at: None,
             last_modified,
             spawned: false,
+            parent: None,
         }
     }
 

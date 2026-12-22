@@ -8,6 +8,8 @@ const HEAD_BYTES = 8 * 1024;
 
 export interface Inspected {
   spawned: boolean;
+  /** The session this one was launched from, as a session of its own. */
+  parent?: string;
   cwd?: string;
 }
 
@@ -26,15 +28,19 @@ function records(head: string): Record<string, unknown>[] {
   return parsed;
 }
 
-// Claude Code writes this record first when another Claude Code session started the run,
-// such as `claude -p` from a tool call. It isn't in the SDK, so it is read from the transcript.
-export function startedBySession(head: string): boolean {
-  return records(head).some(
-    (record) =>
-      record.type === "derived-from" &&
-      Array.isArray(record.sessions) &&
-      record.sessions.some((source) => isRecord(source) && source.via === "subprocess"),
-  );
+// Claude Code writes this record first when another Claude Code session started this one: via
+// "subprocess" for `claude -p` from a tool call, via "launch" for a session of its own.
+// It isn't in the SDK, so it is read from the transcript.
+const sources = (head: string) =>
+  records(head)
+    .filter((record) => record.type === "derived-from")
+    .flatMap((record) => (Array.isArray(record.sessions) ? record.sessions.filter(isRecord) : []));
+
+export const startedBySession = (head: string) => sources(head).some((source) => source.via === "subprocess");
+
+export function launchedFrom(head: string): string | undefined {
+  const id = sources(head).find((source) => source.via === "launch")?.id;
+  return typeof id === "string" ? id : undefined;
 }
 
 // A session run from Git Bash records its folder as /c/Users/…, which the SDK can't read back.
@@ -118,7 +124,11 @@ export async function inspectSessions(
     const path = paths.get(sessionId);
     const head = path ? await readHead(path).catch(() => "") : "";
     const folder = cwd || (path ? await transcriptCwd(path) : undefined);
-    inspected.set(sessionId, { spawned: startedBySession(head) || inAgentScratch(folder), cwd: folder });
+    inspected.set(sessionId, {
+      spawned: startedBySession(head) || inAgentScratch(folder),
+      parent: launchedFrom(head),
+      cwd: folder,
+    });
   });
   return inspected;
 }
