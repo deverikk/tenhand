@@ -7,7 +7,7 @@ import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
 import { SessionHeader, type WorktreePlace } from "./SessionHeader";
 import { SetupCard } from "./SetupCard";
-import { answerSetup, prepareWorktree } from "./prepareWorktree";
+import { answerSetup, prepareWorktree, stopSetup } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
 import { branchFromMessage, continuationPrompt, samePlacePrompt, type Branches, type Worktree } from "./worktrees";
@@ -834,7 +834,13 @@ function SessionPane(props: {
           </Show>
           <div class="column">
             <Show when={run()?.setup}>
-              {(setup) => <SetupCard setup={setup()} onChoice={(choice) => answerSetup(sessionId, choice)} />}
+              {(setup) => (
+                <SetupCard
+                  setup={setup()}
+                  onChoice={(choice) => answerSetup(sessionId, choice)}
+                  onStop={() => void stopSetup(sessionId)}
+                />
+              )}
             </Show>
             <Show
               when={turns().length}

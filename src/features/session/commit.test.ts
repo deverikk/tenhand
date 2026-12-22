@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitTitle, joinMessage, splitMessage, unviewedNote } from "./commit";
+import { commitRestText, commitTitle, committedText, joinMessage, splitMessage, unviewedNote } from "./commit";
 
 describe("commit", () => {
   it("splits a drafted message into a subject and details", () => {
@@ -16,6 +16,10 @@ describe("commit", () => {
   });
 
   it("names how many files and how many weren't viewed", () => {
+    expect(commitTitle(0)).toBe("Commit changes");
+    expect(committedText(4)).toBe("Committed 4 files");
+    expect(commitRestText(2)).toBe("Commit the other 2…");
+    expect(commitRestText(1)).toBe("Commit the other one…");
     expect(commitTitle(1)).toBe("Commit 1 file");
     expect(commitTitle(7)).toBe("Commit 7 files");
     expect(unviewedNote(0)).toBeNull();

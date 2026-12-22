@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { appendLog, busyText, clock, copiedText, failureText, scriptLabel, seconds, type WorktreeSetup } from "./setup";
+import {
+  appendLog,
+  busyText,
+  clock,
+  copiedText,
+  failureText,
+  failureTitle,
+  quietText,
+  scriptLabel,
+  seconds,
+  type WorktreeSetup,
+} from "./setup";
 
 describe("scriptLabel", () => {
   it("names a one-command script after its command", () => {
@@ -49,9 +60,11 @@ describe("failureText", () => {
     script: "npm ci",
     scriptStartedAt: 1_000,
     status: "failed",
+    how: "failed",
     code: 1,
     error: null,
     log: [],
+    lastOutputAt: 1_000,
     endedAt: 23_000,
   };
 
@@ -63,6 +76,25 @@ describe("failureText", () => {
     expect(failureText({ ...failed, code: null, error: "not found" })).toBe(
       "Couldn't run .tenhand/setup.ps1: not found",
     );
+  });
+});
+
+describe("setup that didn't finish", () => {
+  const setup = { script: "npm ci", how: null, lastOutputAt: 60_000 } as unknown as WorktreeSetup;
+
+  it("says after two silent minutes that it may be stuck", () => {
+    expect(quietText(setup, 179_000)).toBe("");
+    expect(quietText(setup, 185_000)).toBe("Nothing printed for 2 min. It may be stuck.");
+    expect(quietText({ ...setup, lastOutputAt: null }, 999_000)).toBe("");
+  });
+
+  it("tells ran too long, stopped and failed apart", () => {
+    const late: WorktreeSetup = { ...setup, how: "timedOut" };
+    expect(failureTitle(late)).toBe("Setup ran too long");
+    expect(failureText(late)).toBe("npm ci was stopped after 10 min. Your message is waiting and hasn't been sent.");
+    expect(failureTitle({ ...setup, how: "stopped" })).toBe("You stopped setup");
+    expect(failureText({ ...setup, how: "stopped" })).toBe("");
+    expect(failureTitle({ ...setup, how: "failed" })).toBe("Setup failed");
   });
 });
 

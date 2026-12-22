@@ -1,9 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { events as bus } from "../../core";
+import type { PendingFile } from "./commitFiles";
 
 export interface Uncommitted {
   branch: string | null;
-  files: string[];
+  project: string;
+  files: PendingFile[];
+}
+
+export type CommitOutcome = { state: "done"; sha: string; left: number } | { state: "hookStopped"; output: string };
+
+export interface Committed {
+  sha: string;
+  count: number;
+  left: number;
+  path: string;
 }
 
 export function splitMessage(message: string): { subject: string; details: string } {
@@ -14,7 +25,16 @@ export function splitMessage(message: string): { subject: string; details: strin
 export const joinMessage = (subject: string, details: string) =>
   [subject.trim(), details.trim()].filter(Boolean).join("\n\n");
 
-export const commitTitle = (count: number) => `Commit ${count} ${count === 1 ? "file" : "files"}`;
+const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
+
+export const commitTitle = (count: number) => (count ? `Commit ${files(count)}` : "Commit changes");
+
+export const committedText = (count: number) => `Committed ${files(count)}`;
+
+export const commitRestText = (left: number) => (left === 1 ? "Commit the other one…" : `Commit the other ${left}…`);
+
+export const fixHookPrompt = (output: string) =>
+  `A git hook stopped my commit. Fix what it reports, but don't commit. It said:\n\n${output}`;
 
 export function unviewedNote(count: number): string | null {
   if (!count) return null;
@@ -22,7 +42,7 @@ export function unviewedNote(count: number): string | null {
 }
 
 /** The draft comes back as a sidecar event, matched to this request by its id. */
-export function draftCommitMessage(events: typeof bus, path: string): Promise<string> {
+export function draftCommitMessage(events: typeof bus, path: string, files: string[]): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -35,7 +55,7 @@ export function draftCommitMessage(events: typeof bus, path: string): Promise<st
         reject(new Error("The connection to Claude Code was lost."));
       }
     });
-    invoke("draft_commit_message", { path, requestId }).catch((error) => {
+    invoke("draft_commit_message", { path, files, requestId }).catch((error) => {
       sub.dispose();
       reject(error);
     });

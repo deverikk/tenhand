@@ -9,12 +9,14 @@ export interface NoticeAction extends NoticeCommand {
 
 /** A toast and inbox entry another feature posts; opening it and its buttons run commands. */
 export interface Notice {
-  sessionId: string;
+  /** Null for a card that never got one. */
+  sessionId: string | null;
   /** Which notification setting decides how it's delivered. */
   kind: "finished" | "failed" | "permission";
   title: string;
   body: string;
   urgent: boolean;
+  silent?: boolean;
   open: NoticeCommand;
   actions: NoticeAction[];
 }

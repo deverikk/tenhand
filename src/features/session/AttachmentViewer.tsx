@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { createResource, createRoot, createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
-import { pictureUrl } from "./pictures";
+import { pictureUrl } from "./preparePicture";
 import type { Attachment } from "./protocol";
 import "../../ui/Confirm.css";
 import "./AttachmentViewer.css";

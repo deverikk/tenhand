@@ -2,7 +2,7 @@ import { createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
-import { applyMessage, finishTurn, newTurn, readMidTurn, type Turn, type TurnStatus } from "./messages";
+import { applyMessage, finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
 import { nextUsage, type SessionUsage } from "./usage";
@@ -159,6 +159,9 @@ export function createRuns() {
       const { sessionId, requestId } = event.payload;
       change(sessionId, (run) => {
         if (run.permissions[0]?.requestId === requestId) run.answering = false;
+        const last = run.turns.at(-1);
+        // The sidecar names a permission request after the step that asked.
+        if (last) restartClock(last, requestId);
         run.permissions = run.permissions.filter((request) => request.requestId !== requestId);
       });
     } else if (event.type === "session.ended") {

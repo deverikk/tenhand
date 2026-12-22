@@ -8,6 +8,7 @@ import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
 import { Thinking } from "./Thinking";
+import { picturesIn } from "./pictures";
 import { PLAN_TOOL, plansIn } from "./plan";
 import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
@@ -15,6 +16,8 @@ import { ASK_USER } from "./questions";
 import type { Attachment } from "./protocol";
 import { touchedPaths } from "./touched";
 import { ToolCard, type ToolCall } from "./ToolCard";
+import { cardLabel, opensItself } from "./toolFacts";
+import { PictureViewer } from "./ToolPictures";
 import { CompactedLine, WaitLine } from "./WaitLine";
 import type { Wait } from "./waits";
 import "./MessageList.css";
@@ -39,6 +42,7 @@ interface TurnViewProps {
   first: boolean;
   expanded: ReadonlyMap<string, boolean>;
   onToggle(id: string, open: boolean): void;
+  onEnlarge(pictureId: string): void;
   onAnswerNow?(tool: ToolCall): void;
   planNumber(id: string): number;
   wait: Wait | null;
@@ -104,13 +108,25 @@ function TurnView(props: TurnViewProps) {
               );
             }
             // Thinking stays open while it streams unless the reader closes it.
-            const open = () => props.expanded.get(item.id) ?? (item.kind === "thinking" && item.live);
+            const open = () =>
+              props.expanded.get(item.id) ??
+              (item.kind === "thinking" ? item.live : item.name !== PLAN_TOOL && opensItself(item));
             const toggle = () => props.onToggle(item.id, !open());
             if (item.kind === "tool" && item.name === PLAN_TOOL) {
               return <PlanCard tool={item} number={props.planNumber(item.id)} open={open()} onToggle={toggle} />;
             }
             return item.kind === "tool" ? (
-              <ToolCard tool={item} open={open()} onToggle={toggle} />
+              <ToolCard
+                tool={item}
+                files={files()}
+                open={open()}
+                onToggle={toggle}
+                view={{
+                  is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
+                  set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
+                }}
+                onEnlarge={props.onEnlarge}
+              />
             ) : (
               <Thinking block={item} open={open()} onToggle={toggle} />
             );
@@ -156,6 +172,8 @@ export function MessageList(props: MessageListProps) {
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
 
+  const [enlarged, setEnlarged] = createSignal<string | null>(null);
+
   const [repo] = createResource(() => props.cwd || false, githubRepo);
 
   const virtualizer = createVirtualizer({
@@ -173,42 +191,55 @@ export function MessageList(props: MessageListProps) {
   });
 
   return (
-    <ol class="messages" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-      <For each={virtualizer.getVirtualItems()}>
-        {(row) => (
-          <Show when={props.turns[row.index]} keyed>
-            {(turn) => {
-              const enter = !seen.has(turn.id);
-              seen.add(turn.id);
-              return (
-                <li
-                  data-index={row.index}
-                  aria-posinset={row.index + 1}
-                  aria-setsize={props.turns.length}
-                  ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
-                  style={{ transform: `translateY(${row.start}px)` }}
-                >
-                  {props.before?.(turn)}
-                  <TurnView
-                    turn={turn}
-                    cwd={props.cwd}
-                    project={props.project}
-                    touched={() => touchedPaths(props.turns, props.cwd)}
-                    repo={repo() ?? null}
-                    enter={enter}
-                    first={row.index === 0}
-                    expanded={expanded()}
-                    onToggle={toggle}
-                    wait={props.wait ?? null}
-                    planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
-                    onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
-                  />
-                </li>
-              );
-            }}
-          </Show>
+    <>
+      <ol class="messages" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        <For each={virtualizer.getVirtualItems()}>
+          {(row) => (
+            <Show when={props.turns[row.index]} keyed>
+              {(turn) => {
+                const enter = !seen.has(turn.id);
+                seen.add(turn.id);
+                return (
+                  <li
+                    data-index={row.index}
+                    aria-posinset={row.index + 1}
+                    aria-setsize={props.turns.length}
+                    ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
+                    style={{ transform: `translateY(${row.start}px)` }}
+                  >
+                    {props.before?.(turn)}
+                    <TurnView
+                      turn={turn}
+                      cwd={props.cwd}
+                      project={props.project}
+                      touched={() => touchedPaths(props.turns, props.cwd)}
+                      repo={repo() ?? null}
+                      enter={enter}
+                      first={row.index === 0}
+                      expanded={expanded()}
+                      onToggle={toggle}
+                      onEnlarge={setEnlarged}
+                      wait={props.wait ?? null}
+                      planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
+                      onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
+                    />
+                  </li>
+                );
+              }}
+            </Show>
+          )}
+        </For>
+      </ol>
+      <Show when={enlarged()}>
+        {(id) => (
+          <PictureViewer
+            pictures={picturesIn(props.turns, (tool) => cardLabel(tool.name))}
+            shown={id()}
+            onShow={setEnlarged}
+            onClose={() => setEnlarged(null)}
+          />
         )}
-      </For>
-    </ol>
+      </Show>
+    </>
   );
 }

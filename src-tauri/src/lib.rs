@@ -1,3 +1,7 @@
+// First, so every other module can use its macros.
+#[macro_use]
+mod logging;
+
 mod artifacts;
 mod attachments;
 mod cards;
@@ -25,6 +29,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod pictures;
 mod ports;
 mod preview;
 mod projects;
@@ -36,6 +41,7 @@ mod search;
 mod sessions;
 mod setup;
 mod sidecar;
+mod stoppable;
 mod taskbar;
 mod terminal;
 mod tray;
@@ -60,6 +66,7 @@ pub fn run() {
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
+        .manage(stoppable::Commands::default())
         .manage(github_auth::DeviceFlow::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
@@ -116,6 +123,7 @@ pub fn run() {
             closing::keep_in_tray,
             closing::show_window,
             closing::quit,
+            logging::log_interface_error,
             notify::show_toast,
             notify::play_sound,
             notifications::list_notifications,
@@ -129,6 +137,7 @@ pub fn run() {
             file_links::resolve_files,
             file_links::view_file,
             file_links::read_picture,
+            pictures::save_picture,
             file_links::renamed_file,
             file_links::open_folder,
             review::changed_files,
@@ -137,6 +146,9 @@ pub fn run() {
             cards::update_card,
             cards::move_card,
             cards::start_card,
+            cards::ready_cards,
+            cards::fail_card_start,
+            cards::card_seen,
             cards::follow_session_card,
             cards::card_cost,
             cards::refresh_card_files,
@@ -152,6 +164,7 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            commit::undo_commit,
             merge::check_merge,
             merge::merge_worktree,
             merge::undo_merge,
@@ -206,6 +219,7 @@ pub fn run() {
             gate::read_checks,
             gate::edit_checks,
             gate::run_check,
+            stoppable::stop_command,
             cards::save_card_checks,
             cards::card_for_session,
             cards::save_card_pull,
@@ -240,6 +254,7 @@ pub fn run() {
             _ => {}
         })
         .setup(|app| {
+            logging::init(app.handle());
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
@@ -255,6 +270,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 sidecar::kill(app);
                 terminal::kill_all(app);
+                stoppable::stop_all(app);
+                logging::flush();
             }
         });
 }

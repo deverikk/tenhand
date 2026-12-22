@@ -38,7 +38,7 @@ pub fn request(app: &AppHandle, from: &str) {
         Next::Ask => match app.emit(CHANNEL, from) {
             Ok(()) => *asked = Some(Instant::now()),
             Err(error) => {
-                eprintln!("[closing] could not ask the interface: {error}");
+                log_error!("[closing] could not ask the interface: {error}");
                 app.exit(0);
             }
         },

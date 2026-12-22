@@ -5,7 +5,7 @@ import { Spinner } from "../../ui/Spinner";
 import { spokenName, tilesThatFit, tooltipOf } from "./attachments";
 import type { TrayItem } from "./attachmentTray";
 import { viewer } from "./AttachmentViewer";
-import { pictureUrl } from "./pictures";
+import { pictureUrl } from "./preparePicture";
 import type { Attachment } from "./protocol";
 import type { ShownFile } from "./shownFile";
 import "./AttachmentTiles.css";

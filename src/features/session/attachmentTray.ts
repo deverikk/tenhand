@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
 import { aboutFile, aboutText, MOST_PICTURES, problemWith, TOO_MANY, type Added } from "./attachments";
-import { preparePicture } from "./pictures";
+import { preparePicture } from "./preparePicture";
 import type { Attachment } from "./protocol";
 
 const SHOWN_AFTER_MS = 500;

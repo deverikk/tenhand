@@ -158,7 +158,7 @@ pub(crate) fn parse_name_status(output: &str) -> Vec<ChangedFile> {
 }
 
 /// Binary files have no line counts, so they map to None.
-fn parse_numstat(output: &str) -> HashMap<String, (Option<u32>, Option<u32>)> {
+pub(crate) fn parse_numstat(output: &str) -> HashMap<String, (Option<u32>, Option<u32>)> {
     let mut tokens = output.split('\0');
     let mut counts = HashMap::new();
     while let Some(record) = tokens.next() {

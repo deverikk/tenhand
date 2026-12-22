@@ -119,7 +119,8 @@ export const notificationsFeature: Feature = {
     };
 
     async function posted(notice: Notice) {
-      const [where] = await lookUp(notice.sessionId);
+      const sessionId = notice.sessionId ?? "";
+      const [where] = await lookUp(sessionId);
       const target = commandTarget(notice.open);
       const kind = notice.kind === "failed" ? "failed" : "finished";
       await inbox.add({
@@ -132,15 +133,16 @@ export const notificationsFeature: Feature = {
       });
       const preference = preferences.value().events[notice.kind];
       const place = deliver(where, preference.delivery);
+      const sound = preference.sound && !notice.silent;
       if (place === "none") return;
       const text = { title: notice.title, body: notice.body, urgent: notice.urgent };
       const actions = notice.actions.map((action) => ({ label: action.label, target: commandTarget(action) }));
       if (place === "app") {
-        inApp.add({ ...text, sessionId: notice.sessionId, kind: "card", target, actions });
-        if (preference.sound) await invoke("play_sound");
+        inApp.add({ ...text, sessionId, kind: "card", target, actions });
+        if (sound) await invoke("play_sound");
       } else {
         await invoke("show_toast", {
-          toast: { ...text, sessionId: notice.sessionId, target, actions, sound: preference.sound },
+          toast: { ...text, sessionId, target, actions, sound },
         });
       }
     }

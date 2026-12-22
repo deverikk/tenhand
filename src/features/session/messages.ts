@@ -2,6 +2,8 @@ import type { Outcome } from "./history";
 import type { Attachment, HistoryMessage, SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
+import type { Picture } from "./pictures";
+import { patchHunks } from "./toolFacts";
 import { toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
 import { RESUME_PROMPT } from "./waits";
@@ -59,10 +61,30 @@ export const newTurn = (prompt: string, attachments: Attachment[] = []): Turn =>
   startedAt: Date.now(),
 });
 
+type ToolResultBlock = Exclude<ToolResultContent, string | undefined>[number];
+
+const pictureOf = (block: ToolResultBlock): Picture | null =>
+  block.type === "image" && block.source?.type === "base64"
+    ? { type: block.source.media_type, data: block.source.data }
+    : null;
+
+const blockText = (block: ToolResultBlock) => {
+  if (block.type === "text") return block.text;
+  return block.type === "tool_reference" ? block.tool_name : `[${block.type}]`;
+};
+
 const resultText = (content: ToolResultContent) =>
   typeof content === "string"
     ? content
-    : (content ?? []).map((block) => (block.type === "text" ? block.text : `[${block.type}]`)).join("\n");
+    : (content ?? [])
+        .filter((block) => !pictureOf(block))
+        .map(blockText)
+        .join("\n");
+
+const resultPictures = (content: ToolResultContent) => {
+  const pictures = typeof content === "string" ? [] : (content ?? []).flatMap((block) => pictureOf(block) ?? []);
+  return pictures.length ? pictures : undefined;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -174,8 +196,28 @@ function applyToolResults(turn: Turn, message: UserMessage) {
     if (!tool) continue;
     tool.status = block.is_error ? "failed" : "done";
     tool.output = resultText(block.content);
-    if (!block.is_error && single) tool.patch = editPatch(message.tool_use_result);
+    const pictures = resultPictures(block.content);
+    if (pictures) tool.pictures = pictures;
+    if (block.is_error || !single) continue;
+    tool.patch = editPatch(message.tool_use_result);
+    if (tool.patch) tool.hunks = patchHunks((message.tool_use_result as { structuredPatch: unknown }).structuredPatch);
   }
+}
+
+/** Times the steps as their messages arrive; a saved transcript has no times to go by. */
+function timeTools(turn: Turn) {
+  const now = Date.now();
+  for (const item of turn.items) {
+    if (item.kind !== "tool") continue;
+    if (item.status === "running") item.startedAt ??= now;
+    else if (item.startedAt !== undefined) item.ms ??= now - item.startedAt;
+  }
+}
+
+/** A step that waited for permission only starts once it has it. */
+export function restartClock(turn: Turn, toolId: string) {
+  const tool = findTool(turn, toolId);
+  if (tool?.status === "running") tool.startedAt = Date.now();
 }
 
 export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[]) {
@@ -196,9 +238,13 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
     turn.lastUuid = message.uuid;
   }
   if (message.type === "stream_event") applyStreamEvent(turn, message.event, cwd);
-  else if (message.type === "assistant") applyAssistant(turn, message, cwd);
-  else if (message.type === "user") applyToolResults(turn, message);
-  else if (message.type === "system" && message.subtype === "compact_boundary") turn.items.push(compacted(message));
+  else if (message.type === "assistant") {
+    applyAssistant(turn, message, cwd);
+    timeTools(turn);
+  } else if (message.type === "user") {
+    applyToolResults(turn, message);
+    timeTools(turn);
+  } else if (message.type === "system" && message.subtype === "compact_boundary") turn.items.push(compacted(message));
   else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }

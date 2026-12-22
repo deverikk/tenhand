@@ -2,11 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { createRoot } from "solid-js";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Added } from "./attachments";
-import { preparePicture } from "./pictures";
+import { preparePicture } from "./preparePicture";
 import { createTray, relocate } from "./attachmentTray";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("./pictures", () => ({
+vi.mock("./preparePicture", () => ({
   preparePicture: vi.fn(async (name: string, content: Blob) => ({ name, content, width: 2, height: 1 })),
 }));
 

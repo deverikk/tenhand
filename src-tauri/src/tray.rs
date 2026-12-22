@@ -178,7 +178,7 @@ pub fn observe(app: &AppHandle, kind: &str, payload: &Value) {
     tray.titles.lock().unwrap().extend(found);
     let handle = app.clone();
     if let Err(error) = app.run_on_main_thread(move || draw(&handle)) {
-        eprintln!("[tray] could not update: {error}");
+        log_error!("[tray] could not update: {error}");
     }
 }
 
@@ -189,7 +189,7 @@ fn titles(app: &AppHandle, ids: &[String]) -> HashMap<String, String> {
         .filter_map(|id| match sessions::title(&connection, id) {
             Ok(title) => Some((id.clone(), title?)),
             Err(error) => {
-                eprintln!("[tray] could not read the title of {id}: {error}");
+                log_error!("[tray] could not read the title of {id}: {error}");
                 None
             }
         })
@@ -216,7 +216,7 @@ fn draw(app: &AppHandle) {
         }))
     });
     if let Err(error) = drawn {
-        eprintln!("[tray] could not draw: {error}");
+        log_error!("[tray] could not draw: {error}");
     }
     taskbar::show(app, activity.running(), activity.waiting());
 }

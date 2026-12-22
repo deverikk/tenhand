@@ -1,5 +1,6 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde::Serialize;
 
@@ -211,9 +212,7 @@ fn list(repo: &Path) -> Result<Vec<Listed>, String> {
             if listed.missing {
                 return listed;
             }
-            listed.changed = git(dir, &["status", "--porcelain"])
-                .map(|out| out.lines().filter(|line| !line.is_empty()).count() as u32)
-                .unwrap_or(0);
+            listed.changed = changed_count(dir).unwrap_or(0);
             if let (false, Some(main)) = (listed.main, main_branch.as_deref()) {
                 if let Ok(counts) = git(
                     dir,
@@ -356,6 +355,12 @@ pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+    git_command(dir, args)
+        .output()
+        .map_err(|error| format!("Couldn't run git: {error}"))
+}
+
+fn git_command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
@@ -365,8 +370,49 @@ pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Outp
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
-        .output()
-        .map_err(|error| format!("Couldn't run git: {error}"))
+}
+
+/// Runs git with an index file of its own when `index` is given, feeding it `input`.
+pub(crate) fn git_fed(
+    dir: &Path,
+    index: Option<&Path>,
+    args: &[&str],
+    input: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    let failed = |error: std::io::Error| format!("Couldn't run git: {error}");
+    let mut command = git_command(dir, args);
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    // Written from another thread, because git blocks once its own output fills the pipe.
+    let feeding = std::thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+    });
+    let output = child.wait_with_output().map_err(failed)?;
+    let _ = feeding.join();
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+/// Asks for untracked files by name, so a folder of new files isn't counted as one and a
+/// `status.showUntrackedFiles` setting can't hide them.
+pub(crate) fn changed_count(dir: &Path) -> Result<u32, String> {
+    Ok(
+        git(dir, &["status", "--porcelain", "--untracked-files=all"])?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .count() as u32,
+    )
 }
 
 fn branches(repo: &Path) -> Result<Branches, String> {
@@ -512,9 +558,7 @@ fn clean_merged(repo: &Path, branch: &str, head_sha: &str) -> Result<CleanUp, St
         .skip(1)
         .find(|(path, on, _)| on.as_deref() == Some(branch) && Path::new(path).is_dir())
     {
-        let changed = git(Path::new(path), &["status", "--porcelain"])
-            .map(|out| out.lines().filter(|line| !line.is_empty()).count())
-            .unwrap_or(0);
+        let changed = changed_count(Path::new(path)).unwrap_or(0) as usize;
         let kept = if *locked {
             Some("you chose to keep it".to_string())
         } else if changed > 0 {

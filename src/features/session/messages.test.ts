@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyMessage, finishTurn, newTurn, readMidTurn, turnsFromHistory, type Turn } from "./messages";
+import { applyMessage, finishTurn, newTurn, readMidTurn, restartClock, turnsFromHistory, type Turn } from "./messages";
 import type { SDKMessage, SessionMessage } from "./protocol";
 
 const cwd = "C:\\work\\app";
@@ -89,6 +89,32 @@ describe("tool calls", () => {
       { status: "failed", output: "no match" },
       { status: "done", output: "Image:\n[image]" },
     ]);
+  });
+
+  it("keeps the pictures a step returned apart from its text", () => {
+    const turn = newTurn("hi");
+    assistant(turn, { type: "tool_use", id: "t1", name: "mcp__tenhand__preview_screenshot", input: {} });
+    const source = { type: "base64", media_type: "image/png", data: "AAAA" };
+    toolResult(turn, {
+      tool_use_id: "t1",
+      content: [
+        { type: "text", text: "The page" },
+        { type: "image", source },
+      ],
+    });
+    expect(turn.items).toMatchObject([{ output: "The page", pictures: [{ type: "image/png", data: "AAAA" }] }]);
+  });
+
+  it("times steps that run while the app is open", () => {
+    const turn = newTurn("hi");
+    assistant(turn, { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } });
+    vi.setSystemTime(5000);
+    restartClock(turn, "t1");
+    vi.setSystemTime(7000);
+    toolResult(turn, { tool_use_id: "t1", content: "a" });
+    vi.setSystemTime(9000);
+    assistant(turn, { type: "tool_use", id: "t2", name: "Bash", input: { command: "ls" } });
+    expect(turn.items).toMatchObject([{ startedAt: 5000, ms: 2000 }, { startedAt: 9000 }]);
   });
 
   it("ignores results for unknown calls", () => {

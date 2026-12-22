@@ -94,9 +94,11 @@ describe("session runs", () => {
       script: "npm ci",
       scriptStartedAt: 0,
       status: "running",
+      how: null,
       code: null,
       error: null,
       log: [],
+      lastOutputAt: null,
       endedAt: null,
     });
     expect(runs.needsYou("a")).toBe(false);

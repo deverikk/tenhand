@@ -14,6 +14,7 @@ export interface Merged {
   mainPath: string;
   folder: string;
   folderRemoved: boolean;
+  leftBehind: number;
   before: string;
   after: string;
 }
@@ -23,6 +24,8 @@ export type CheckKind = "committed" | "mainClean" | "conflicts";
 export interface CheckRow {
   kind: CheckKind;
   ok: boolean;
+  /** Worth knowing, but doesn't stop the merge. */
+  note?: boolean;
   label: string;
   detail?: string;
 }
@@ -30,17 +33,31 @@ export interface CheckRow {
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 const commits = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
 
+const staysBehind = (n: number) => `${files(n)} ${n === 1 ? "stays" : "stay"} behind`;
+
+function committedRow(check: MergeCheck): CheckRow {
+  const { commits: count, uncommitted } = check;
+  if (count && uncommitted) {
+    return {
+      kind: "committed",
+      ok: true,
+      note: true,
+      label: staysBehind(uncommitted),
+      detail: `Not committed, so only the ${commits(count)} here ${count === 1 ? "is" : "are"} merged`,
+    };
+  }
+  if (count) return { kind: "committed", ok: true, label: "All changes committed", detail: commits(count) };
+  return {
+    kind: "committed",
+    ok: false,
+    label: uncommitted
+      ? `${files(uncommitted)} ${uncommitted === 1 ? "isn't" : "aren't"} committed`
+      : `No commits to merge into ${check.target}`,
+  };
+}
+
 export function checkRows(check: MergeCheck): CheckRow[] {
-  const committed: CheckRow =
-    check.uncommitted > 0
-      ? {
-          kind: "committed",
-          ok: false,
-          label: `${files(check.uncommitted)} ${check.uncommitted === 1 ? "isn't" : "aren't"} committed`,
-        }
-      : check.commits === 0
-        ? { kind: "committed", ok: false, label: `No commits to merge into ${check.target}` }
-        : { kind: "committed", ok: true, label: "All changes committed", detail: commits(check.commits) };
+  const committed = committedRow(check);
   const mainClean: CheckRow = check.mainUncommitted
     ? {
         kind: "mainClean",
@@ -58,10 +75,12 @@ export function checkRows(check: MergeCheck): CheckRow[] {
 
 export const canMerge = (check: MergeCheck) => checkRows(check).every((row) => row.ok);
 
-export const mergedText = (merged: Merged) =>
-  merged.folderRemoved
-    ? `Merged into ${merged.target}. Folder removed, branch kept.`
-    : `Merged into ${merged.target}. The worktree is kept, so its folder stays.`;
+export function mergedText(merged: Merged): string {
+  const done = `Merged into ${merged.target}.`;
+  if (merged.folderRemoved) return `${done} Folder removed, branch kept.`;
+  if (merged.leftBehind) return `${done} ${staysBehind(merged.leftBehind)}, so the worktree is kept.`;
+  return `${done} The worktree is kept, so its folder stays.`;
+}
 
 export function resolvePrompt(check: MergeCheck): string {
   return [

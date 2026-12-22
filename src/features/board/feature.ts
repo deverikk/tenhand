@@ -1,18 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createEffect, createRoot } from "solid-js";
-import { activePage, toDisposable, type Feature } from "../../core";
-import { sessionCost, sessionIds, sessionPhaseOf } from "../session";
+import { createEffect, createRoot, on } from "solid-js";
+import { activePage, executeCommand, toDisposable, type Feature } from "../../core";
+import { projectFor, sessionCost, sessionIds, sessionPhaseOf } from "../session";
 import { board, type Card } from "./cards";
-import { failedChecks, fixWithAgent, runGate, savedChecks } from "./gate";
-import { checksFailed, planReady, readyForReview } from "./notices";
+import { createAutoStart, type ReadyCard } from "./autoStart";
+import { savedChecks, type GateResult } from "./checks";
+import { fixWithAgent, gate as checking, runGate } from "./gate";
+import { checksFailed, couldntStart, planReady, readyForReview, setupFailed, startedByItself } from "./notices";
 import { approvePlan } from "./plan";
 import { canOpenPull, setOpeningPull } from "./pull";
 import { PullOverlay } from "./PullDialog";
 import { setStartingIssue, type IssueToStart } from "./issue";
 import { IssueOverlay } from "./IssueDialog";
 import type { Notice } from "../notifications/notice";
-import { defaultChoice, startCard } from "./startCard";
-import { columnFor, type ColumnId } from "./columns";
+import { retryStart, startAsIs, stopCard } from "./startCard";
+import { columnFor, phaseLine, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
 import { PlanPane } from "./PlanPane";
@@ -31,23 +33,43 @@ export const boardFeature: Feature = {
       activePage.set("board");
     };
 
+    const post = (notice: Notice) => ctx.events.emit("notifications.post", notice);
+
     // A finished run passes the project's checks before it reaches Review; the card's news is toasted.
     const follow = async (sessionId: string, column: ColumnId) => {
-      let gate: Awaited<ReturnType<typeof runGate>> = "none";
+      let gate: GateResult = "none";
       if (column === "review") {
         const card = await board.cardForSession(sessionId);
         if (card) gate = await runGate(card);
-        if (gate === "failed") column = "needs-you";
+        if (gate === "failed" || gate === "stopped") column = "needs-you";
       }
       const moved = await board.follow(sessionId, column);
       if (!moved) return;
       const card = await board.refreshFiles(moved.id);
       const phase = sessionPhaseOf(sessionId);
-      const post = (notice: Notice) => ctx.events.emit("notifications.post", notice);
-      if (gate === "failed") post(checksFailed(card, sessionId, failedChecks(savedChecks(card))));
+      if (gate === "stopped") return;
+      if (gate === "failed") post(checksFailed(card, sessionId, savedChecks(card)));
       else if (column === "review") post(readyForReview(card, sessionId, gate === "passed"));
       else if (phase?.kind === "plan") post(planReady(card, sessionId, phase));
+      else if (phase?.kind === "setup-failed" && phase.how !== "stopped")
+        post(setupFailed(card, sessionId, phaseLine(phase)));
     };
+    const checkAgain = async (card: Card) => {
+      if (!card.sessionId || checking.get(card.id)) return;
+      await board.follow(card.sessionId, "running");
+      await follow(card.sessionId, "review");
+    };
+    const startWaiting = createAutoStart(
+      () => invoke<ReadyCard[]>("ready_cards", { open: board.project() }),
+      ({ card, project, blocker }) => {
+        const { name } = projectFor(project);
+        return startAsIs(card, project, {
+          byItself: true,
+          started: (sessionId) => post(startedByItself(card, sessionId, name, blocker)),
+          failed: (reason) => post(couldntStart(card, project, name, reason)),
+        });
+      },
+    );
     const withCard = async (sessionId: string, run: (card: Card) => unknown) => {
       const card = await board.cardForSession(sessionId);
       if (card) await run(card);
@@ -65,21 +87,12 @@ export const boardFeature: Feature = {
           if (before && before !== column) void follow(id, column).catch(() => board.reload());
         }
       });
-      // A waiting card set to start on its own goes once what it waits for is done; one try per run of the app.
-      const tried = new Set<number>();
-      createEffect(() => {
-        const cards = board.cards();
-        const repo = board.project();
-        if (!repo) return;
-        for (const card of cards) {
-          if (!card.autoStart || card.sessionId || card.status !== "backlog" || tried.has(card.id)) continue;
-          if (cards.find((other) => other.id === card.waitsFor)?.status !== "done") continue;
-          tried.add(card.id);
-          void defaultChoice(card, repo)
-            .then((choice) => startCard(card, choice))
-            .catch((reason: Error) => board.setFailure(reason.message));
-        }
-      });
+      // Looked at again whenever a card of any project may have finished, or another project opens.
+      createEffect(
+        on([board.changes, board.project], () => {
+          void startWaiting().catch((reason) => board.setFailure(String(reason)));
+        }),
+      );
       const sentCost = new Map<string, number>();
       createEffect(() => {
         for (const id of sessionIds()) {
@@ -131,6 +144,36 @@ export const boardFeature: Feature = {
       title: "Ask a task's agent to fix its failed checks",
       category: "Board",
       run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, fixWithAgent),
+    });
+    ctx.registerCommand({
+      id: "board.runChecks",
+      title: "Run a task's checks again",
+      category: "Board",
+      run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, checkAgain),
+    });
+    ctx.registerCommand({
+      id: "board.stopCard",
+      title: "Stop a task's agent, setup or checks",
+      category: "Board",
+      run: ({ sessionId }: { sessionId: string }) => withCard(sessionId, stopCard),
+    });
+    ctx.registerCommand({
+      id: "board.retryStart",
+      title: "Try again to start a task that couldn't",
+      category: "Board",
+      run: async ({ path, cardId }: { path: string; cardId: number }) => {
+        const card = (await invoke<Card[]>("list_cards", { project: path })).find((other) => other.id === cardId);
+        if (card?.startFailure) await retryStart(card, path);
+      },
+    });
+    ctx.registerCommand({
+      id: "board.showProject",
+      title: "Show a project's board",
+      category: "Board",
+      run: async ({ path }: { path: string }) => {
+        await executeCommand("project.switch", { path });
+        await executeCommand("board.show");
+      },
     });
     ctx.registerCommand({
       id: "board.openPullRequest",
