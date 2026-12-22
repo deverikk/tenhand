@@ -4,8 +4,8 @@ import { EFFORT_LEVELS, type EffortLevel, type ModelOption } from "./protocol.ts
 
 interface Listing {
   models: Promise<ModelOption[]>;
-  // The same list with each model's default effort, which takes several seconds longer to find out.
-  withEfforts: Promise<ModelOption[]>;
+  // The same list with each model's default effort and window, which take several seconds longer to find out.
+  complete: Promise<ModelOption[]>;
 }
 
 let listing: Listing | undefined;
@@ -15,15 +15,15 @@ export function listModels(): Listing {
   if (listing) return listing;
   const idle = idleQuery();
   const models = idle.supportedModels().then(modelOptions);
-  const withEfforts = models
+  const complete = models
     .then(async (list) => {
       const copy = list.map((model) => ({ ...model }));
-      await addDefaultEfforts(idle, copy);
+      await addDetails(idle, copy);
       return copy;
     })
     .finally(() => idle.close());
-  const current: Listing = { models, withEfforts };
-  withEfforts.catch(() => {
+  const current: Listing = { models, complete };
+  complete.catch(() => {
     if (listing === current) listing = undefined;
   });
   return (listing = current);
@@ -34,14 +34,14 @@ type SettingsReader = { getSettings?(): Promise<{ applied?: { effort?: unknown }
 
 // Claude Code reports only the level it will apply next, so each model is switched to in turn; the user's
 // effort settings for that model are already counted.
-async function addDefaultEfforts(idle: Query, models: ModelOption[]) {
+async function addDetails(idle: Query, models: ModelOption[]) {
   const reader = idle as Query & SettingsReader;
-  if (typeof reader.getSettings !== "function") return;
   for (const model of models) {
-    if (!model.supportsEffort) continue;
     try {
       await idle.setModel(model.value === "default" ? undefined : model.value);
-      const effort = (await reader.getSettings()).applied?.effort;
+      model.contextWindow = (await idle.getContextUsage({ detail: "summary" })).rawMaxTokens;
+      if (!model.supportsEffort) continue;
+      const effort = (await reader.getSettings?.())?.applied?.effort;
       if (isEffortLevel(effort)) model.defaultEffort = effort;
     } catch {
       // Some models refuse the switch, e.g. without usage credits; the menu then offers "Default" for them.

@@ -216,6 +216,13 @@
   white-space: nowrap;
 }
 
+.options-name small {
+  display: block;
+  padding-bottom: 4px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
 .options-tag {
   margin-left: auto;
   color: var(--text-2);

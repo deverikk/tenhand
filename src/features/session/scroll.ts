@@ -80,6 +80,7 @@ export function createFollowScroll() {
       setPinned(true);
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     },
+    letGo: () => setPinned(false),
     followEnd() {
       if (pinned() && scroller) scroller.scrollTop = scroller.scrollHeight;
     },

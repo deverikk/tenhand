@@ -31,6 +31,14 @@ export function nextUsage(current: SessionUsage | null, result: Result): Session
   return models.length > 0 || result.total_cost_usd > 0 ? { costUSD: result.total_cost_usd, models } : current;
 }
 
+/** What the next message starts from: all that Claude read for this one, and what it wrote. */
+export function tokensAfter({ message }: Extract<SDKMessage, { type: "assistant" }>): number | null {
+  const usage = message.usage;
+  if (!usage) return null;
+  const read = usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+  return read ? read + usage.output_tokens : null;
+}
+
 export const modelTokens = (spend: ModelSpend) => spend.input + spend.output + spend.cacheRead + spend.cacheWrite;
 
 export const totalTokens = (usage: SessionUsage) => usage.models.reduce((sum, spend) => sum + modelTokens(spend), 0);

@@ -127,6 +127,18 @@ test("ends once Claude is idle, and passes every message on", async () => {
   assert.deepEqual(seen, [state("running"), init, done, state("idle")]);
 });
 
+test("stays open for an answer it is waiting on", async () => {
+  const { run, claude, ending } = start();
+  let answer = () => {};
+  run.hold(new Promise<void>((resolve) => (answer = resolve)));
+  await claude.say(state("running"), done, state("idle"));
+  assert.equal(run.inbox.closed, false);
+  answer();
+  await settled();
+  assert.equal(run.inbox.closed, true);
+  assert.deepEqual(await ending, { reason: "completed" });
+});
+
 test("ends at the result when Claude Code doesn't report its state", async () => {
   const { claude, ending } = start();
   await claude.say(init, done);

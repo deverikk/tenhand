@@ -1,5 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
-import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, events, executeCommand, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
@@ -32,6 +32,9 @@ import type {
   StartSession,
   StopSession,
 } from "./feature";
+import { ContextMeter, type ContextView } from "./ContextMeter";
+import { modelNote, NEARLY_FULL, connectorName, shortenedIn, tokensText, toolNames } from "./context";
+import { createSessionContext } from "./sessionContext";
 import { DropOverlay } from "./DropOverlay";
 import { createDrop } from "./fileDrop";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -74,6 +77,7 @@ import type {
 import { createFollowScroll } from "./scroll";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
+import { Strip } from "../../ui/Strip";
 import { AllowIcon, DenyIcon, EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
 import "./SessionPane.css";
 
@@ -117,6 +121,22 @@ function SessionView() {
     </Show>
   );
 }
+
+/** Sessions where the user has already waved away that they are nearly full. */
+const [fullNoted, setFullNoted] = createSignal<ReadonlySet<string>>(new Set());
+
+const FullIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 5v3.5M8 11v.01" />
+  </svg>
+);
+
+const PlugIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-8 0zM8 11.5v2" />
+  </svg>
+);
 
 const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
 
@@ -200,6 +220,52 @@ function SessionPane(props: {
     const saved = opened();
     if (madeWorktree() || !saved?.worktree) return madeWorktree();
     return { path: saved.worktree, base: saved.worktreeBase, branch: saved.worktreeBranch, port: saved.port };
+  };
+
+  const windowOf = (value: string) => models().find((option) => option.value === value)?.contextWindow;
+  const context = createSessionContext({
+    sessionId,
+    saved,
+    cwd: () => {
+      if (saved && (!opened() || readOnly() || opened()?.worktreeGone)) return null;
+      return sessionPath();
+    },
+    model,
+    window: () => windowOf(model() ?? "default"),
+    outdated: () => !!opened()?.imported,
+  });
+  const [contextView, setContextView] = createSignal<ContextView | null>(null);
+  const [turnedOff, setTurnedOff] = createSignal<{ name: string; tokens: number } | null>(null);
+  const shortened = () => shortenedIn(turns());
+  const tools = createMemo(() => toolNames(turns()));
+  const nearlyFull = () =>
+    !running() && !fullNoted().has(sessionId) && context.started() && (context.percent() ?? 0) >= NEARLY_FULL;
+  let revealTurn: (turnId: string) => void = () => {};
+
+  const turnConnector = async (name: string, on: boolean, tokens = 0) => {
+    try {
+      await context.turn(name, on);
+      setTurnedOff(on ? null : { name, tokens });
+    } catch (error) {
+      sessionFailed(String(error));
+    }
+  };
+
+  const shorten = async (keep: string) => {
+    setContextView(null);
+    setTooLong(null);
+    if (running()) return;
+    runs.begin(sessionId, "", folder());
+    scroll.jumpToEnd();
+    input?.focus();
+    try {
+      await executeCommand("session.start", {
+        ...startSettings(),
+        prompt: `/compact ${keep}`.trim(),
+      } satisfies StartSession);
+    } catch (error) {
+      runs.fail(sessionId, String(error));
+    }
   };
 
   createEffect(
@@ -409,7 +475,13 @@ function SessionPane(props: {
     }
   };
 
+  const [tooLong, setTooLong] = createSignal<string | null>(null);
+
   const selectModel = async (next: string) => {
+    const window = windowOf(next);
+    const used = context.started() ? (context.reading()?.used ?? 0) : 0;
+    if (window && used > window) return void setTooLong(next);
+    setTooLong(null);
     setModel(next);
     if (!running()) return;
     try {
@@ -540,6 +612,10 @@ function SessionPane(props: {
     }
     const prompt = draft().trim();
     if (!prompt && !tray.ready().length) return;
+    if (prompt === "/context") {
+      setDraft("");
+      return void setContextView("card");
+    }
     let attachments = tray.release();
     if (running()) {
       setDraft("");
@@ -796,6 +872,15 @@ function SessionPane(props: {
       run: selectEffort,
     },
     {
+      id: "session.current.context",
+      title: "How full is this?",
+      description: "What fills the conversation, and how to make room",
+      category: "Session",
+      palette: true,
+      enabled: () => !readOnly() && !opened()?.worktreeGone,
+      run: () => void setContextView("card"),
+    },
+    {
       id: "session.current.checkpoints",
       title: "Show checkpoints",
       category: "Session",
@@ -927,6 +1012,7 @@ function SessionPane(props: {
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
                 wait={run()?.wait}
+                onReveal={(reveal) => (revealTurn = reveal)}
                 onAnswerNow={
                   canAnswerLate()
                     ? (tool) => setReopened({ id: tool.id, questions: questionsOf(tool.input) })
@@ -971,6 +1057,51 @@ function SessionPane(props: {
               onRetry={() => resume()}
               onNewSession={startOver}
             />
+            <Show when={!readOnly() && nearlyFull() && !run()?.failure}>
+              <Strip
+                icon={<FullIcon />}
+                title={`This conversation is ${context.percent()}% full`}
+                body="A fresh session costs less per message"
+                onDismiss={() => setFullNoted((noted) => new Set(noted).add(sessionId))}
+              >
+                <button type="button" class="strip-button" onClick={startOver}>
+                  Continue in a new session
+                </button>
+              </Strip>
+            </Show>
+            <Show when={turnedOff()}>
+              {(off) => (
+                <Strip
+                  icon={<PlugIcon />}
+                  title={`${connectorName(off().name)} is off in this session`}
+                  body={`Frees ${tokensText(off().tokens)} from your next message`}
+                  onDismiss={() => setTurnedOff(null)}
+                >
+                  <button type="button" class="strip-button" onClick={() => void turnConnector(off().name, true)}>
+                    Undo
+                  </button>
+                </Strip>
+              )}
+            </Show>
+            <Show when={tooLong()}>
+              {(other) => (
+                <Strip
+                  icon={<FullIcon />}
+                  title={`Too long for ${modelLabel(models(), other())}`}
+                  body={`It holds ${tokensText(windowOf(other()) ?? 0)}, and this is ${tokensText(context.reading()?.used ?? 0)}.`}
+                  onDismiss={() => setTooLong(null)}
+                >
+                  <button
+                    type="button"
+                    class="strip-button"
+                    disabled={running()}
+                    onClick={() => setContextView("shorten")}
+                  >
+                    Shorten first
+                  </button>
+                </Strip>
+              )}
+            </Show>
             <Show when={permissions()[0]} keyed>
               {(request) => (
                 <Show
@@ -1110,6 +1241,26 @@ function SessionPane(props: {
                 }
                 tools={
                   <div class="composer-tools">
+                    <ContextMeter
+                      context={context}
+                      view={contextView()}
+                      onView={setContextView}
+                      tools={tools()}
+                      shortened={shortened()}
+                      blocked={running() ? "Claude is still replying" : hasHistory() ? null : "Nothing to shorten yet"}
+                      onShorten={(keep) => void shorten(keep)}
+                      onContinue={startOver}
+                      onShowShortened={() => {
+                        scroll.letGo();
+                        const at = shortened();
+                        if (at) revealTurn(at.turnId);
+                      }}
+                      onTurnOff={(name, tokens) => {
+                        setContextView(null);
+                        void turnConnector(name, false, tokens);
+                      }}
+                      onLeave={() => input?.focus()}
+                    />
                     <SessionOptions
                       models={models()}
                       model={model() ?? "default"}
@@ -1121,6 +1272,10 @@ function SessionPane(props: {
                           : undefined
                       }
                       usage={usage()}
+                      modelNote={(other) => {
+                        const reading = context.started() && context.reading();
+                        return reading ? modelNote(reading.used, reading.max, windowOf(other)) : null;
+                      }}
                       onModel={selectModel}
                       onEffort={selectEffort}
                     />

@@ -178,6 +178,8 @@ export function SessionOptions(props: {
   levels: EffortLevel[];
   folder?: { path: string; onReveal(): void; onCopy(): Promise<void> };
   usage?: SessionUsage | null;
+  /** What to know about a model before switching to it. */
+  modelNote?(model: string): string | null;
   onModel(model: string): void;
   onEffort(effort: EffortChoice): void;
 }) {
@@ -295,7 +297,10 @@ export function SessionOptions(props: {
       <Show when={pickedModel(rowProps.option)} fallback={<span class="options-check" />}>
         <Check />
       </Show>
-      <span class="options-name">{rowProps.option.label}</span>
+      <span class="options-name">
+        {rowProps.option.label}
+        <Show when={props.modelNote?.(rowProps.option.value)}>{(note) => <small>{note()}</small>}</Show>
+      </span>
       <Show when={rowProps.option.isDefault && rowProps.option.alias}>
         <span class="options-tag">Default</span>
       </Show>

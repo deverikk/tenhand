@@ -13,6 +13,7 @@ import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
+import { readContext, readIdleContext, withoutConnectors } from "./context.ts";
 import { draftCommitMessage } from "./commit.ts";
 import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
@@ -138,12 +139,16 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       },
       ...(command.resume ? { resume: sessionId } : { sessionId }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
+      ...withoutConnectors(command.withoutConnectors),
     };
     session.run.inbox.send(command.prompt, command.attachments);
     session.query = query({ prompt: session.run.inbox, options });
-    const ending = await session.run.follow(session.query, (message) =>
-      emit("session.message", { sessionId, message }),
-    );
+    const live = session.query;
+    const ending = await session.run.follow(live, (message) => {
+      emit("session.message", { sessionId, message });
+      if (message.type !== "result") return;
+      session.run.hold(readContext(live).then((reading) => emit("session.context", { sessionId, reading })));
+    });
     emit("session.ended", { sessionId, ...ending });
   } catch (error) {
     emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
@@ -154,10 +159,26 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
   }
 }
 
+function contextOf(command: Extract<Command, { type: "context.read" }>) {
+  const live = sessions.get(command.sessionId)?.query;
+  if (live) return readContext(live);
+  return readIdleContext(command.cwd, {
+    ...(command.model && { model: command.model }),
+    ...(command.resume && { resume: command.sessionId }),
+    ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
+    ...withoutConnectors(command.withoutConnectors),
+  });
+}
+
 function handle(command: Command) {
   switch (command.type) {
     case "session.start":
       return void runSession(command).catch((error) => emit("error", { message: errorMessage(error), command }));
+    case "context.read":
+      return void contextOf(command).then(
+        (reading) => emit("session.context", { sessionId: command.sessionId, reading }),
+        (error) => emit("error", { message: errorMessage(error), command }),
+      );
     case "session.stop": {
       const session = sessions.get(command.sessionId);
       if (!session) return emit("error", { message: `no such session: ${command.sessionId}`, command });
@@ -220,11 +241,11 @@ function handle(command: Command) {
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     case "models.list": {
-      const { models, withEfforts } = listModels();
+      const { models, complete } = listModels();
       return void models
         .then(async (list) => {
           emit("models.listed", { models: list });
-          emit("models.listed", { models: await withEfforts });
+          emit("models.listed", { models: await complete });
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }

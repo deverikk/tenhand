@@ -15,6 +15,7 @@ export interface Compacted {
   before: number;
   after: number | null;
   ms: number | null;
+  at: number | null;
 }
 
 /** A message Claude read while it worked, at the point where it read it. */
@@ -226,11 +227,12 @@ export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[]
   turn.items.push({ kind: "prompt", text, ...(attachments?.length && { attachments }) });
 }
 
-const compacted = ({ compact_metadata: made }: CompactBoundary): Compacted => ({
+const compacted = ({ compact_metadata: made }: CompactBoundary, at: number | null): Compacted => ({
   kind: "compacted",
   before: made.pre_tokens,
   after: made.post_tokens ?? null,
   ms: made.duration_ms ?? null,
+  at,
 });
 
 export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
@@ -244,8 +246,9 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   } else if (message.type === "user") {
     applyToolResults(turn, message);
     timeTools(turn);
-  } else if (message.type === "system" && message.subtype === "compact_boundary") turn.items.push(compacted(message));
-  else if (message.type === "result") {
+  } else if (message.type === "system" && message.subtype === "compact_boundary") {
+    turn.items.push(compacted(message, Date.now()));
+  } else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }
 }
@@ -297,8 +300,10 @@ export function turnsFromHistory(
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;
-    if (entry.type === "system") turn.items.push(compacted(entry as unknown as CompactBoundary));
-    else if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
+    if (entry.type === "system") {
+      const { at } = entry as HistoryMessage;
+      turn.items.push(compacted(entry as unknown as CompactBoundary, at ?? null));
+    } else if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
     else if (prompt === null && entry.type === "user") applyToolResults(turn, entry as UserMessage);
     if (entry.uuid === until) {
       outcome = null;

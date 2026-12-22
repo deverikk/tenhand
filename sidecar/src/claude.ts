@@ -29,9 +29,9 @@ export function baseOptions(cwd: string): Options {
   };
 }
 
-// Answers account-wide questions (models, plan limits) without a session; close it when done.
-export function idleQuery(): Query {
-  return query({ prompt: never(), options: { ...baseOptions(homedir()), persistSession: false } });
+// Answers questions (models, plan limits, how full a session is) without sending a message; close it when done.
+export function idleQuery(options: Options = {}): Query {
+  return query({ prompt: never(), options: { ...baseOptions(homedir()), ...options, persistSession: false } });
 }
 
 async function* never(): AsyncGenerator<never> {

@@ -9,6 +9,7 @@ mod checkpoints;
 mod closing;
 mod comments;
 mod commit;
+mod context;
 mod db;
 mod editors;
 mod file_links;
@@ -196,6 +197,9 @@ pub fn run() {
             sidecar::set_permission_mode,
             sidecar::set_model,
             sidecar::set_effort,
+            context::session_context,
+            context::read_context,
+            context::turn_connector,
             sidecar::list_models,
             sidecar::read_plan_usage,
             sidecar::respond_permission,

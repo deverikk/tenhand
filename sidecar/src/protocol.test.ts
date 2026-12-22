@@ -155,6 +155,18 @@ describe("parseCommand", () => {
     );
   });
 
+  it("accepts a request for what fills a session, with the connectors turned off in it", () => {
+    const read = {
+      type: "context.read",
+      sessionId: "s1",
+      cwd: "C:\\work",
+      resume: true,
+      withoutConnectors: ["Linear"],
+    };
+    assert.deepEqual(parseCommand(JSON.stringify(read)), read);
+    assert.throws(() => parseCommand(JSON.stringify({ ...read, withoutConnectors: [""] })), /withoutConnectors/);
+  });
+
   it("accepts a model to start with or switch to, and a request for the model list", () => {
     const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", model: "sonnet" };
     assert.deepEqual(parseCommand(JSON.stringify(start)), start);
