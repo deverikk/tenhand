@@ -1,4 +1,5 @@
 mod artifacts;
+mod attachments;
 mod cards;
 mod checkpoints;
 mod closing;
@@ -172,6 +173,13 @@ pub fn run() {
             queue::list_queues,
             queue::save_queue,
             queue::queue_messages,
+            attachments::add_attachment,
+            attachments::save_attachment,
+            attachments::save_attachment_as,
+            attachments::remove_attachment,
+            attachments::read_pasted_text,
+            attachments::attachment_exists,
+            attachments::clipboard_files,
             sidecar::set_permission_mode,
             sidecar::set_model,
             sidecar::set_effort,
@@ -237,6 +245,7 @@ pub fn run() {
             tray::create(app.handle())?;
             // Runs still open from a previous launch ended when Tenhand was killed.
             sidecar::interrupt_runs(app.handle(), "failed");
+            attachments::sweep(app.handle());
             sidecar::start(app.handle());
             Ok(())
         })

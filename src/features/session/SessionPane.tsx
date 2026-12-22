@@ -32,7 +32,12 @@ import type {
   StartSession,
   StopSession,
 } from "./feature";
-import { createFolderDrop } from "./folderDrop";
+import { DropOverlay } from "./DropOverlay";
+import { createDrop } from "./fileDrop";
+import { AttachmentViewer } from "./AttachmentViewer";
+import { PictureIcon } from "./AttachmentTiles";
+import { labelOf, quotedPath } from "./attachments";
+import { createTray, relocate } from "./attachmentTray";
 import { FolderMenu } from "./FolderMenu";
 import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
@@ -41,7 +46,7 @@ import { MessageList } from "./MessageList";
 import { composerDraft, composerFocus } from "./composerDraft";
 import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
 import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
-import { turnsFromHistory } from "./messages";
+import { turnsFromHistory, type Turn } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
@@ -64,6 +69,7 @@ import type {
   PermissionRequest,
   SessionMessage,
   SessionMode,
+  Attachment,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
@@ -111,6 +117,8 @@ function SessionView() {
     </Show>
   );
 }
+
+const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
 
 function SessionPane(props: {
   sessionId: string;
@@ -359,16 +367,23 @@ function SessionPane(props: {
       }
       if (cut) {
         await executeCommand("session.rewindConversation", { sessionId, resumeAt: cut.resumeAt });
-        const dropped = turns()[cut.keep]?.prompt ?? "";
+        const { prompt: dropped = "", attachments = [] } = turns()[cut.keep] ?? {};
         runs.truncate(sessionId, cut.keep);
-        if (!draft().trim()) setDraft(dropped);
+        if (!draft().trim() && !tray.items().length) {
+          setDraft(dropped);
+          tray.restore(attachments);
+        }
         input?.focus();
       }
     } finally {
       void refetchCheckpoints();
     }
   }
-  const placed = () => placeCheckpoints(turns(), checkpoints.latest?.checkpoints ?? []);
+  const placed = () =>
+    placeCheckpoints(
+      turns().map(({ id, prompt, attachments }) => ({ id, prompt: labelOf(prompt, attachments) })),
+      checkpoints.latest?.checkpoints ?? [],
+    );
   const checkpointSub = events.on("sidecar.event", ({ payload: event }) => {
     if ((event.type === "session.started" || event.type === "session.ended") && event.payload.sessionId === sessionId) {
       void refetchCheckpoints();
@@ -441,12 +456,44 @@ function SessionPane(props: {
   );
   const firstLaunch = () => noProjectYet() && hasSessions() === false && !turns().length;
 
-  const dropFolder = createFolderDrop({
-    target: () => (firstLaunch() ? pane : composer),
-    enabled: () => !locked(),
-    isFolder: async (path) => (await checkFolders([path]))[0] ?? false,
-    onDrop: selectFolder,
+  const addToDraft = (text: string) => {
+    setDraft((draft) => (draft && !/\s$/.test(draft) ? `${draft} ${text}` : draft + text));
+    input?.focus();
+  };
+  const tray = createTray({
+    sessionId,
+    place: () => ({
+      cwd: props.samePlace?.worktree?.path || sessionPath() || folder() || null,
+      project: folder() || null,
+    }),
+    onFolder: (path) => addToDraft(quotedPath(path)),
   });
+  const [sending, setSending] = createSignal(false);
+  onCleanup(() => !sending() && tray.discard());
+
+  const canAttach = () => !readOnly() && !opened()?.worktreeGone && !firstLaunch();
+  const attachFiles = async () => {
+    const picked = await executeCommand<string[] | null>("session.chooseFiles", { defaultPath: folder() || undefined });
+    if (picked) tray.addPaths(picked);
+    input?.focus();
+  };
+
+  const dragged = createDrop({
+    folderTarget: () => (firstLaunch() ? pane : composer),
+    takesFolder: () => !locked(),
+    onFolder: selectFolder,
+    fileTarget: () => pane,
+    takesFiles: canAttach,
+    onFiles(paths) {
+      tray.addPaths(paths);
+      input?.focus();
+    },
+    areFolders: checkFolders,
+  });
+  const dropFolder = () => {
+    const now = dragged();
+    return now?.kind === "folder" ? now.path : "";
+  };
 
   let focusLastWaiting: () => boolean = () => false;
   const canInterrupt = () => running() && !stopping() && !settingUp() && !isPaused(run());
@@ -456,8 +503,8 @@ function SessionPane(props: {
     queues.sendNow(sessionId, messageId).catch((error) => sessionFailed(`Couldn't stop Claude: ${String(error)}`));
   };
 
-  const sendLater = (text: string, when: SendWhen) => {
-    const id = queues.add(sessionId, text, when === "held");
+  const sendLater = (text: string, attachments: Attachment[], when: SendWhen) => {
+    const id = queues.add(sessionId, text, when === "held", attachments);
     if (when === "now") sendNow(id);
   };
 
@@ -482,11 +529,18 @@ function SessionPane(props: {
   };
 
   const send = async (when: SendWhen = "step") => {
+    if (loading() || sending()) return;
+    if (tray.items().length) {
+      setSending(true);
+      const complete = await tray.settle().finally(() => setSending(false));
+      if (!complete) return;
+    }
     const prompt = draft().trim();
-    if (!prompt || loading()) return;
+    if (!prompt && !tray.ready().length) return;
+    let attachments = tray.release();
     if (running()) {
       setDraft("");
-      return sendLater(prompt, when);
+      return sendLater(prompt, attachments, when);
     }
     const onBranch = !hasHistory() ? props.onBranch : undefined;
     const newWorktree = inWorktree() && {
@@ -506,7 +560,7 @@ function SessionPane(props: {
           ? samePlacePrompt(prompt, props.samePlace.title)
           : prompt;
     const shared = resume ? null : props.samePlace?.worktree;
-    runs.begin(sessionId, sent, folder());
+    runs.begin(sessionId, sent, folder(), attachments);
     setDraft("");
     setReopened(null);
     slideFrom(dock, dockTop);
@@ -533,11 +587,14 @@ function SessionPane(props: {
             worktreeBranch: made.branch,
             port,
             prompt: sent,
+            attachments,
             model: model() ?? undefined,
             effort: effortLevel(effort()) ?? undefined,
           } satisfies SaveWorktreeSession),
         );
         setMadeWorktree({ ...place, port });
+        attachments = await relocate(sessionId, attachments, { cwd: made.path, project: newWorktree.repo });
+        runs.setAttachments(sessionId, attachments);
       }
       const worktree = made ? made.path : shared?.path;
       await executeCommand("session.start", {
@@ -548,6 +605,7 @@ function SessionPane(props: {
         worktreeBranch: (made ? made.branch : shared?.branch) ?? undefined,
         port: port ?? shared?.port ?? undefined,
         prompt: sent,
+        attachments,
         resume,
         permissionMode: modeKnown() && isSessionMode(current) ? current : undefined,
         model: model() ?? undefined,
@@ -563,6 +621,7 @@ function SessionPane(props: {
     if (start.model) setModel(start.model);
     if (start.effort) setEffort(start.effort);
     setDraft(start.prompt);
+    if (start.attachments) tray.restore(start.attachments);
     void send();
   }
 
@@ -621,7 +680,7 @@ function SessionPane(props: {
 
   const startOver = () =>
     current.startInSamePlace({
-      title: turns()[0]?.prompt.split("\n")[0].slice(0, 80) ?? "Untitled session",
+      title: titleOf(turns()[0])?.slice(0, 80) ?? "Untitled session",
       folder: folder(),
       worktree: worktree(),
     });
@@ -643,6 +702,16 @@ function SessionPane(props: {
   };
 
   const paletteCommands: Command[] = [
+    {
+      id: "session.current.attach",
+      title: "Attach images or files",
+      category: "Session",
+      keybinding: "Ctrl+U",
+      palette: true,
+      icon: PictureIcon,
+      enabled: canAttach,
+      run: attachFiles,
+    },
     {
       id: "session.current.stop",
       title: "Stop the running reply",
@@ -756,7 +825,7 @@ function SessionPane(props: {
             {(place) => (
               <SessionHeader
                 sessionId={sessionId}
-                fallbackTitle={turns()[0]?.prompt.split("\n")[0] ?? "New session"}
+                fallbackTitle={titleOf(turns()[0]) ?? "New session"}
                 worktree={place()}
                 onError={sessionFailed}
                 onContinue={(from) => current.continueIn({ ...from, project: folder() })}
@@ -949,9 +1018,9 @@ function SessionPane(props: {
                 canStop={canInterrupt()}
                 onSendNow={sendNow}
                 onSendUnsent={sendUnsent}
-                onSendNew={(text) => {
+                onSendNew={(text, attachments) => {
                   if (!running()) rememberStart(startSettings());
-                  queues.add(sessionId, text);
+                  queues.add(sessionId, text, false, attachments);
                 }}
                 onLeave={() => input?.focus()}
                 ref={(focusLast) => (focusLastWaiting = focusLast)}
@@ -974,6 +1043,9 @@ function SessionPane(props: {
             >
               <Composer
                 value={draft()}
+                tray={tray}
+                sending={sending()}
+                onAttach={() => void attachFiles()}
                 busy={running()}
                 stopping={stopping() || settingUp()}
                 paused={isPaused(run())}
@@ -1049,13 +1121,15 @@ function SessionPane(props: {
             </Show>
           </div>
         </div>
+        <DropOverlay dragged={dragged()} />
       </section>
+      <AttachmentViewer />
       <Show when={showCheckpoints() && checkpoints.latest}>
         {(found) => (
           <CheckpointsPanel
             checkpoints={found().checkpoints}
             nowFiles={found().nowFiles}
-            nowPrompt={turns().at(-1)?.prompt ?? null}
+            nowPrompt={titleOf(turns().at(-1)) ?? null}
             checkedAt={checkedAt()}
             selected={rewinding()?.checkpoint.id ?? null}
             canRewind={canRewind()}

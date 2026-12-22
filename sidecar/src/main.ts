@@ -9,6 +9,7 @@ import {
   type PermissionResult,
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
+import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
@@ -121,8 +122,12 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
         }),
       },
       // These only touch the session's own .artifacts folder and its own preview, which the
-      // user watches and can take back, so they never need asking.
-      allowedTools: [ARTIFACT_TOOL, ...PREVIEW_TOOLS],
+      // user watches and can take back, so they never need asking. Attachments are the user's own.
+      allowedTools: [
+        ARTIFACT_TOOL,
+        ...PREVIEW_TOOLS,
+        ...(command.attachmentsFolder ? [readRule(command.attachmentsFolder)] : []),
+      ],
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
@@ -134,7 +139,7 @@ async function runSession(command: Extract<Command, { type: "session.start" }>) 
       ...(command.resume ? { resume: sessionId } : { sessionId }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     };
-    session.run.inbox.send(command.prompt);
+    session.run.inbox.send(command.prompt, command.attachments);
     session.query = query({ prompt: session.run.inbox, options });
     const ending = await session.run.follow(session.query, (message) =>
       emit("session.message", { sessionId, message }),

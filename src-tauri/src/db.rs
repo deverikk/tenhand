@@ -204,6 +204,28 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM queued_messages WHERE session_id = old.id;
     END;
 ",
+    // A message of attachments alone has no text.
+    "
+    DROP TRIGGER queued_messages_forget;
+    DROP INDEX queued_messages_by_session;
+    ALTER TABLE queued_messages RENAME TO queued_messages_old;
+    CREATE TABLE queued_messages (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        held INTEGER NOT NULL CHECK (held IN (0, 1)),
+        attachments TEXT NOT NULL DEFAULT '[]',
+        CHECK (text <> '' OR attachments <> '[]')
+    ) STRICT;
+    INSERT INTO queued_messages (id, session_id, position, text, held)
+        SELECT id, session_id, position, text, held FROM queued_messages_old;
+    DROP TABLE queued_messages_old;
+    CREATE INDEX queued_messages_by_session ON queued_messages (session_id, position);
+    CREATE TRIGGER queued_messages_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM queued_messages WHERE session_id = old.id;
+    END;
+",
 ];
 
 pub struct Database(Mutex<Connection>);

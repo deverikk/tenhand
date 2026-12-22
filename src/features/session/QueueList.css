@@ -228,6 +228,21 @@
   color: var(--text);
 }
 
+.queue-editor .sent-attachments {
+  justify-self: start;
+  justify-items: start;
+  max-width: 100%;
+}
+
+.queue-editor .sent-row {
+  justify-content: flex-start;
+}
+
+.queue-editor .sent-row .attachment.picture {
+  width: 44px;
+  height: 44px;
+}
+
 .queue-editor {
   display: grid;
   gap: var(--space-2);

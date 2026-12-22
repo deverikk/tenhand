@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -24,7 +24,11 @@ export type Command =
       type: "session.start";
       sessionId: string;
       cwd: string;
+      /** Empty when only attachments are sent. */
       prompt: string;
+      attachments?: Attachment[];
+      /** Where the session's attachments are kept, which Claude may read. */
+      attachmentsFolder?: string;
       resume?: boolean;
       permissionMode?: SessionMode;
       model?: string;
@@ -66,19 +70,32 @@ export type Command =
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
 
+/** `project` is a file Claude works on where it is; the others are the app's own copies. */
+export type AttachmentKind = "image" | "file" | "project" | "text";
+
+export interface Attachment {
+  kind: AttachmentKind;
+  name: string;
+  path: string;
+  /** A few words on what it is, such as its size. */
+  about?: string;
+}
+
 /** `midTurn` marks a message Claude read while it worked, which belongs to the turn it was working on. */
-export type HistoryMessage = SessionMessage & { midTurn?: boolean };
+export type HistoryMessage = SessionMessage & { midTurn?: boolean; attachments?: Attachment[] };
 
 /** A message the user sent while Claude works, waiting to be read. */
 export interface WaitingMessage {
   id: string;
   text: string;
+  attachments?: Attachment[];
 }
 
 export interface MessagesRead {
   sessionId: string;
   messageIds: string[];
   text: string;
+  attachments?: Attachment[];
   /** Read after a reply had ended, so it opens the next turn instead of joining this one. */
   ownTurn: boolean;
 }
@@ -193,7 +210,7 @@ export function parseCommand(line: string): Command {
     case "session.queue":
       requireString(command, "sessionId");
       if (!Array.isArray(command.messages) || !command.messages.every(isWaitingMessage)) {
-        throw new Error("messages must be a list of messages with an id and text");
+        throw new Error("messages must be a list of messages with an id, and text or attachments");
       }
       return command;
     case "session.rename":
@@ -210,7 +227,12 @@ export function parseCommand(line: string): Command {
     case "session.start":
       requireString(command, "sessionId");
       requireString(command, "cwd");
-      requireString(command, "prompt");
+      if (command.attachments !== undefined && !isAttachments(command.attachments)) {
+        throw new Error("attachments must be a list with a kind, name and path");
+      }
+      if (command.attachmentsFolder !== undefined) requireString(command, "attachmentsFolder");
+      if (!command.attachments?.length) requireString(command, "prompt");
+      else if (typeof command.prompt !== "string") throw new Error("prompt must be a string");
       if (command.permissionMode !== undefined) requireMode(command.permissionMode);
       if (command.model !== undefined) requireString(command, "model");
       if (command.effort !== undefined) requireEffort(command.effort);
@@ -285,8 +307,25 @@ export function parseCommand(line: string): Command {
   }
 }
 
-const isWaitingMessage = (value: unknown) =>
-  isObject(value) && isText((value as WaitingMessage).id) && isText((value as WaitingMessage).text);
+const ATTACHMENT_KINDS: unknown[] = ["image", "file", "project", "text"] satisfies AttachmentKind[];
+
+const isAttachments = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every(
+    (item: Attachment) =>
+      isObject(item) &&
+      ATTACHMENT_KINDS.includes(item.kind) &&
+      isText(item.name) &&
+      isText(item.path) &&
+      (item.about === undefined || typeof item.about === "string"),
+  );
+
+function isWaitingMessage(value: unknown) {
+  if (!isObject(value)) return false;
+  const { id, text, attachments } = value as WaitingMessage;
+  if (!isText(id) || (attachments !== undefined && !isAttachments(attachments))) return false;
+  return isText(text) || (text === "" && !!attachments?.length);
+}
 
 function requireMode(mode: unknown) {
   if (!SESSION_MODES.includes(mode as SessionMode)) throw new Error(`mode must be one of ${SESSION_MODES.join(", ")}`);

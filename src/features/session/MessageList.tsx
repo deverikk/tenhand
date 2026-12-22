@@ -1,5 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createEffect, createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { SentAttachments } from "./AttachmentTiles";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import { githubRepo, hydrateChips, promptHtml } from "./linkChips";
@@ -11,6 +12,7 @@ import { PLAN_TOOL, plansIn } from "./plan";
 import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
 import { ASK_USER } from "./questions";
+import type { Attachment } from "./protocol";
 import { touchedPaths } from "./touched";
 import { ToolCard, type ToolCall } from "./ToolCard";
 import { CompactedLine, WaitLine } from "./WaitLine";
@@ -51,6 +53,21 @@ function Prompt(props: { text: string; repo: string | null }) {
   return <p ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }
 
+function UserMessage(props: { text: string; attachments?: Attachment[]; repo: string | null }) {
+  return (
+    <>
+      <Show when={props.attachments?.length}>
+        <SentAttachments attachments={props.attachments!} />
+      </Show>
+      <Show when={props.text}>
+        <div class="message user">
+          <Prompt text={props.text} repo={props.repo} />
+        </div>
+      </Show>
+    </>
+  );
+}
+
 function TurnView(props: TurnViewProps) {
   // Rendering markdown on every streamed token grows with the reply's length.
   const streaming = perFrame(() => props.turn.streaming);
@@ -60,8 +77,8 @@ function TurnView(props: TurnViewProps) {
   });
   return (
     <div class="turn" classList={{ enter: props.enter, first: props.first }}>
-      <div class="message user">
-        <Prompt text={props.turn.prompt} repo={props.repo} />
+      <div class="user-message">
+        <UserMessage text={props.turn.prompt} attachments={props.turn.attachments} repo={props.repo} />
       </div>
       <div class="message assistant">
         <For each={props.turn.items}>
@@ -70,9 +87,7 @@ function TurnView(props: TurnViewProps) {
             if (item.kind === "prompt") {
               return (
                 <div class="mid-turn">
-                  <div class="message user">
-                    <Prompt text={item.text} repo={props.repo} />
-                  </div>
+                  <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} />
                   <span class="meta">Read while Claude worked</span>
                 </div>
               );

@@ -12,7 +12,7 @@ import {
   toDisposable,
   type Feature,
 } from "../../core";
-import type { EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
+import type { Attachment, EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
 import { composerDraft } from "./composerDraft";
@@ -69,6 +69,7 @@ export interface StartSession {
   worktreeBranch?: string;
   port?: number;
   prompt: string;
+  attachments?: Attachment[];
   resume: boolean;
   permissionMode?: SessionMode;
   model?: string;
@@ -83,6 +84,7 @@ export interface SaveWorktreeSession {
   worktreeBranch: string;
   port: number | null;
   prompt: string;
+  attachments?: Attachment[];
   model?: string;
   effort?: EffortLevel;
 }
@@ -282,6 +284,13 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: ({ defaultPath }: { defaultPath?: string } = {}) =>
         open({ directory: true, title: "Choose the folder Claude works in", defaultPath }),
+    });
+    ctx.registerCommand({
+      id: "session.chooseFiles",
+      title: "Choose files to attach",
+      category: "Session",
+      run: ({ defaultPath }: { defaultPath?: string } = {}) =>
+        open({ multiple: true, title: "Attach images or files", defaultPath }),
     });
     ctx.registerCommand({
       id: "session.foldersExist",

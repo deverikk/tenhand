@@ -1,11 +1,12 @@
 //! Messages the user wrote while Claude was working and Claude hasn't read yet. They are kept here
 //! so that a crash or closing the app never loses one.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, params, types::Type};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::{
+    attachments::Attachment,
     db::Database,
     sidecar::{Command, Sidecar},
 };
@@ -15,6 +16,8 @@ pub struct Queued {
     id: String,
     text: String,
     held: bool,
+    #[serde(default)]
+    attachments: Vec<Attachment>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -28,6 +31,8 @@ pub struct SessionQueue {
 pub struct Waiting {
     pub id: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
 }
 
 #[tauri::command(async)]
@@ -59,7 +64,8 @@ pub fn queue_messages(
 
 fn list(connection: &Connection) -> rusqlite::Result<Vec<SessionQueue>> {
     let mut statement = connection.prepare(
-        "SELECT session_id, id, text, held FROM queued_messages ORDER BY session_id, position",
+        "SELECT session_id, id, text, held, attachments FROM queued_messages
+         ORDER BY session_id, position",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -68,6 +74,9 @@ fn list(connection: &Connection) -> rusqlite::Result<Vec<SessionQueue>> {
                 id: row.get(1)?,
                 text: row.get(2)?,
                 held: row.get(3)?,
+                attachments: serde_json::from_str(&row.get::<_, String>(4)?).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(4, Type::Text, Box::new(error))
+                })?,
             },
         ))
     })?;
@@ -97,14 +106,15 @@ fn save(
     )?;
     for (position, message) in messages.iter().enumerate() {
         transaction.execute(
-            "INSERT INTO queued_messages (id, session_id, position, text, held)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO queued_messages (id, session_id, position, text, held, attachments)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 message.id,
                 session_id,
                 position as i64,
                 message.text,
-                message.held
+                message.held,
+                serde_json::json!(message.attachments).to_string()
             ],
         )?;
     }
@@ -114,14 +124,32 @@ fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
+    use crate::{attachments::Kind, db};
 
     fn message(id: &str, held: bool) -> Queued {
         Queued {
             id: id.into(),
             text: format!("text of {id}"),
             held,
+            attachments: Vec::new(),
         }
+    }
+
+    #[test]
+    fn keeps_a_message_of_attachments_alone() {
+        let mut connection = db::in_memory();
+        let picture = Queued {
+            text: String::new(),
+            attachments: vec![Attachment {
+                kind: Kind::Image,
+                name: "shot.png".into(),
+                path: r"C:\shot.png".into(),
+                about: Some("20 × 10".into()),
+            }],
+            ..message("1", false)
+        };
+        save(&mut connection, "a", std::slice::from_ref(&picture)).unwrap();
+        assert_eq!(list(&connection).unwrap()[0].messages, [picture]);
     }
 
     #[test]

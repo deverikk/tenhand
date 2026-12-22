@@ -3,7 +3,7 @@ import { createStore, produce } from "solid-js/store";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
 import { applyMessage, finishTurn, newTurn, readMidTurn, type Turn, type TurnStatus } from "./messages";
-import type { PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
+import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
 import { nextUsage, type SessionUsage } from "./usage";
 import { failureOf, isApiError, refusedBy, retryWait, type Failure, type UsageWait, type Wait } from "./waits";
@@ -145,13 +145,13 @@ export function createRuns() {
         }
       });
     } else if (event.type === "session.messagesRead") {
-      const { sessionId, text, ownTurn } = event.payload;
+      const { sessionId, text, attachments, ownTurn } = event.payload;
       change(sessionId, (run) => {
         const last = run.turns.at(-1);
-        if (last && !ownTurn) return readMidTurn(last, text);
+        if (last && !ownTurn) return readMidTurn(last, text, attachments);
         if (last) finishTurn(last, "done");
         settle(run);
-        run.turns.push(newTurn(text));
+        run.turns.push(newTurn(text, attachments));
       });
     } else if (event.type === "permission.requested") {
       change(event.payload.sessionId, (run) => run.permissions.push(event.payload));
@@ -184,12 +184,18 @@ export function createRuns() {
     needsYou: (id: string) => needsYou(all[id]),
     waiting: () => Object.values(all).filter(needsYou).length,
     handle,
-    begin(id: string, prompt: string, folder: string | null) {
+    begin(id: string, prompt: string, folder: string | null, attachments?: Attachment[]) {
       change(id, (run) => {
         settle(run);
-        run.turns.push(newTurn(prompt));
+        run.turns.push(newTurn(prompt, attachments));
         run.folder ??= folder;
         if (run.notice?.source === "session") run.notice = null;
+      });
+    },
+    setAttachments(id: string, attachments: Attachment[]) {
+      change(id, (run) => {
+        const last = run.turns.at(-1);
+        if (last) last.attachments = attachments;
       });
     },
     /** Takes the last turn up again where it stopped. */

@@ -1,0 +1,253 @@
+.attachment-tray {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 0 8px 5px;
+  overflow: hidden;
+}
+
+.attachment-tray.all {
+  max-height: 160px;
+  padding-top: 2px;
+  overflow-y: auto;
+}
+
+.attachment-tray:empty {
+  display: none;
+}
+
+.attachment-place {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Kept in the page to be measured. */
+.attachment-place.beyond {
+  position: absolute;
+  visibility: hidden;
+}
+
+.attachment {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 210px;
+  height: 44px;
+  align-items: center;
+  border-radius: 10px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.attachment.failed {
+  max-width: 260px;
+}
+
+.attachment.picture {
+  width: 44px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.attachment-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attachment-open[aria-disabled="true"] {
+  cursor: default;
+}
+
+.attachment-open:not([aria-disabled="true"]):hover {
+  background: var(--hover);
+}
+
+.attachment-open:focus-visible,
+.attachment-more:focus-visible,
+.attachment-remove:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.attachment.picture .attachment-open {
+  padding: 0;
+}
+
+.attachment.picture .attachment-open:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.attachment svg,
+.attachment-count svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.attachment-open > svg {
+  color: var(--text-2);
+}
+
+.attachment-words {
+  min-width: 0;
+}
+
+.attachment-words > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-words b {
+  font-weight: 500;
+}
+
+.attachment-words span {
+  color: var(--text-2);
+  font-size: 0.6875rem;
+}
+
+.attachment.failed .attachment-words span {
+  color: var(--danger);
+}
+
+.attachment-problem {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 1.5px;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.attachment-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 6px 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.attachment-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.attachment-remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.attachment.picture .attachment-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--tip);
+  color: #f5f5f7;
+}
+
+.attachment.picture .attachment-remove svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2;
+}
+
+.attachment-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-sunk);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sent-attachments {
+  display: grid;
+  gap: 6px;
+  justify-self: end;
+  justify-items: end;
+  max-width: 80%;
+}
+
+.sent-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sent-row .attachment.picture {
+  width: 88px;
+  height: 88px;
+}
+
+.attachment-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-right: 6px;
+  padding: 0 6px 0 5px;
+  border-radius: 6px;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.queue-dock .attachment-count svg {
+  width: 13px;
+  height: 13px;
+}

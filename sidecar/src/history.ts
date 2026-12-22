@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { getSessionMessages, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { withAttachments } from "./attachments.ts";
 import { transcriptPath } from "./inspect.ts";
 import type { HistoryMessage } from "./protocol.ts";
 
@@ -23,6 +24,10 @@ interface Entry {
  * compaction, so what came earlier is read from the transcript.
  */
 export async function sessionHistory(sessionId: string, cwd: string): Promise<HistoryMessage[]> {
+  return (await conversationOf(sessionId, cwd)).map(withAttachments);
+}
+
+async function conversationOf(sessionId: string, cwd: string): Promise<HistoryMessage[]> {
   const messages = await getSessionMessages(sessionId, { dir: cwd, includeSystemMessages: true });
   const conversation = messages.filter((message) => message.type !== "system");
   const compacted = conversation.length < messages.length;

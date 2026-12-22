@@ -45,6 +45,11 @@
   white-space: pre-wrap;
 }
 
+.user-message {
+  display: grid;
+  gap: 6px;
+}
+
 .message.user {
   justify-self: end;
   max-width: 80%;

@@ -378,3 +378,21 @@ test("goes by the result when Claude Code doesn't say what it read", async () =>
   await claude.say({ ...done, user_message_uuids: [uuid] } as SDKMessage);
   assert.deepEqual(reads, [{ messageIds: ["1"], text: "one", ownTurn: false }]);
 });
+
+test("hands a message over again when its attachments change", async () => {
+  const { run, claude, reads } = start();
+  await claude.say(init, working);
+  const attachments = [{ kind: "file" as const, name: "a.txt", path: "C:\\a.txt" }];
+  run.queue([{ id: "1", text: "", attachments }]);
+  await settled();
+  run.queue([{ id: "1", text: "Look", attachments: [] }]);
+  await settled();
+  assert.deepEqual(
+    claude.waiting.map(({ text }) => text),
+    ["Look"],
+  );
+  run.queue([{ id: "1", text: "Look", attachments }]);
+  await settled();
+  await claude.read();
+  assert.deepEqual(reads, [{ messageIds: ["1"], text: "Look", attachments, ownTurn: false }]);
+});

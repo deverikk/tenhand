@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { MessagesRead, WaitingMessage } from "./protocol.ts";
+import { promptBlocks } from "./attachments.ts";
+import type { Attachment, MessagesRead, WaitingMessage } from "./protocol.ts";
 
 // A finished background task starts a turn of its own a moment later, unless nobody asked for the news.
 const NEWS_GRACE_MS = 2_000;
@@ -52,11 +53,11 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
     return this.#closed;
   }
 
-  send(text: string, uuid?: SDKUserMessage["uuid"]) {
+  send(text: string, attachments?: Attachment[], uuid?: SDKUserMessage["uuid"]) {
     if (this.#closed) throw new Error("the run doesn't take messages anymore");
     this.#waiting.push({
       type: "user",
-      message: { role: "user", content: [{ type: "text", text }] },
+      message: { role: "user", content: promptBlocks(text, attachments) },
       parent_tool_use_id: null,
       ...(uuid && { uuid }),
     });
@@ -185,12 +186,12 @@ export class Run {
     }
   }
 
-  #hand({ id, text }: WaitingMessage) {
+  #hand({ id, text, attachments }: WaitingMessage) {
     const uuid = randomUUID();
     let arrive = () => {};
     const arrived = new Promise<void>((resolve) => (arrive = resolve));
-    this.#handed.push({ id, text, uuid, arrived, arrive });
-    this.inbox.send(text, uuid);
+    this.#handed.push({ id, text, attachments, uuid, arrived, arrive });
+    this.inbox.send(text, attachments, uuid);
   }
 
   /** Afterwards none of the messages waits with Claude Code: they are back here, or read. */
@@ -224,7 +225,7 @@ export class Run {
     this.#drop(message);
     this.#read.add(message.id);
     if (this.#turnOver) this.#opening.push(message);
-    else this.#onRead({ messageIds: [message.id], text: message.text, ownTurn: false });
+    else this.#onRead(readTogether([message], false));
   }
 
   /** Messages that wait when a turn ends open the next one together, as one prompt. */
@@ -233,11 +234,7 @@ export class Run {
     const messages = this.#opening;
     this.#opening = [];
     this.#turnOver = false;
-    this.#onRead({
-      messageIds: messages.map(({ id }) => id),
-      text: messages.map(({ text }) => text).join("\n"),
-      ownTurn: true,
-    });
+    this.#onRead(readTogether(messages, true));
   }
 
   #trackMessage({ command_uuid: uuid, state }: CommandLifecycle) {
@@ -315,11 +312,24 @@ export class Run {
   }
 }
 
+function readTogether(messages: WaitingMessage[], ownTurn: boolean): Read {
+  const attachments = messages.flatMap((message) => message.attachments ?? []);
+  return {
+    messageIds: messages.map(({ id }) => id),
+    text: messages.flatMap(({ text }) => text || []).join("\n"),
+    ...(attachments.length && { attachments }),
+    ownTurn,
+  };
+}
+
+const sameMessage = (one: WaitingMessage, other: WaitingMessage | undefined) =>
+  one.id === other?.id &&
+  one.text === other.text &&
+  JSON.stringify(one.attachments ?? []) === JSON.stringify(other.attachments ?? []);
+
 function sharedStart(handed: readonly WaitingMessage[], wanted: readonly WaitingMessage[]): number {
   let count = 0;
-  while (count < handed.length && handed[count].id === wanted[count]?.id && handed[count].text === wanted[count].text) {
-    count++;
-  }
+  while (count < handed.length && sameMessage(handed[count], wanted[count])) count++;
   return count;
 }
 

@@ -6,6 +6,11 @@ import { Composer } from "./Composer";
 import { current } from "./current";
 import { DEFAULT_EFFORT, effortLevels, type EffortChoice } from "./effort";
 import type { GitStatus } from "./feature";
+import { DropOverlay } from "./DropOverlay";
+import { createDrop } from "./fileDrop";
+import { createTray } from "./attachmentTray";
+import { quotedPath } from "./attachments";
+import { AttachmentViewer } from "./AttachmentViewer";
 import { currentProject } from "./folderState";
 import { shortPath } from "./folders";
 import { sessionTitle, timeAgo, type SessionSummary } from "./history";
@@ -56,12 +61,53 @@ export function ProjectHome(props: { path: string }) {
     return `${sessionsText} · last change ${when === "Just now" ? "just now" : when}`;
   };
 
-  const start = () => {
+  const sessionId = crypto.randomUUID();
+  const place = { cwd: props.path, project: props.path };
+  const [sending, setSending] = createSignal(false);
+  let input: HTMLTextAreaElement | undefined;
+  const tray = createTray({
+    sessionId,
+    place: () => place,
+    onFolder(path) {
+      setPrompt((text) => (text && !/\s$/.test(text) ? `${text} ${quotedPath(path)}` : text + quotedPath(path)));
+      input?.focus();
+    },
+  });
+  onCleanup(tray.discard);
+  const attachFiles = async () => {
+    const picked = await executeCommand<string[] | null>("session.chooseFiles", { defaultPath: props.path });
+    if (picked) tray.addPaths(picked);
+    input?.focus();
+  };
+  const checkFolders = (paths: string[]) => executeCommand<boolean[]>("session.foldersExist", { paths });
+  let page!: HTMLDivElement;
+  const dropping = createDrop({
+    folderTarget: () => undefined,
+    takesFolder: () => false,
+    onFolder: () => {},
+    fileTarget: () => page,
+    takesFiles: () => true,
+    onFiles(paths) {
+      tray.addPaths(paths);
+      input?.focus();
+    },
+    areFolders: checkFolders,
+  });
+
+  const start = async () => {
+    if (sending()) return;
+    if (tray.items().length) {
+      setSending(true);
+      if (!(await tray.settle().finally(() => setSending(false)))) return;
+    }
     const text = prompt().trim();
-    if (!text) return;
+    const attachments = tray.release();
+    if (!text && !attachments.length) return;
     currentProject.set(props.path);
     current.startNew({
+      id: sessionId,
       prompt: text,
+      attachments,
       mode: mode() === "default" ? undefined : mode(),
       model: model() ?? undefined,
       effort: effort() === DEFAULT_EFFORT ? undefined : effort(),
@@ -69,129 +115,137 @@ export function ProjectHome(props: { path: string }) {
   };
 
   return (
-    <div class="project-home">
-      <div class="home-column">
-        <header class="home-head">
-          <span class="home-tile" data-tone={projectTone(key)} aria-hidden="true">
-            {projectInitials(name)}
-          </span>
-          <div class="home-title">
-            <h1>{name}</h1>
-            <p data-tip-cut data-tip={props.path}>
-              {home.state === "ready" ? shortPath(props.path, home() ?? "") : props.path} · {summary()}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="home-action"
-            onClick={() => void executeCommand("session.revealFolder", { path: props.path })}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3A1 1 0 0 0 2 4.5z" />
-            </svg>
-            Show in Explorer
-          </button>
-          <button
-            type="button"
-            class="home-action"
-            onClick={() => void executeCommand("project.showRunning", { path: props.path })}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />
-            </svg>
-            Running now
-          </button>
-          <Show when={git()}>
+    <div class="home-frame" ref={page}>
+      <div class="project-home">
+        <div class="home-column">
+          <header class="home-head">
+            <span class="home-tile" data-tone={projectTone(key)} aria-hidden="true">
+              {projectInitials(name)}
+            </span>
+            <div class="home-title">
+              <h1>{name}</h1>
+              <p data-tip-cut data-tip={props.path}>
+                {home.state === "ready" ? shortPath(props.path, home() ?? "") : props.path} · {summary()}
+              </p>
+            </div>
             <button
               type="button"
               class="home-action"
-              onClick={() => void executeCommand("project.showWorktrees", { path: props.path })}
+              onClick={() => void executeCommand("session.revealFolder", { path: props.path })}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="4.5" cy="3.5" r="1.6" />
-                <circle cx="4.5" cy="12.5" r="1.6" />
-                <circle cx="11.5" cy="4.5" r="1.6" />
-                <path d="M4.5 5.1v5.8M11.5 6.1c0 3.4-7 2.4-7 4.8" />
+                <path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3A1 1 0 0 0 2 4.5z" />
               </svg>
-              Worktrees
+              Show in Explorer
             </button>
-          </Show>
-        </header>
-
-        <div class="home-chips" aria-live="polite">
-          <Show
-            when={git.state === "ready"}
-            fallback={<span class="home-chip muted">{git.error ? "Couldn't read git" : "Reading git…"}</span>}
-          >
-            <Show when={git()} fallback={<span class="home-chip muted">Not a git repository</span>}>
-              {(status) => (
-                <>
-                  <span class="home-chip mono" data-tip="Branch">
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M5 3v7M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM11 6v1a3 3 0 0 1-3 3H5" />
-                    </svg>
-                    {branchLabel(status())}
-                  </span>
-                  <span class="home-chip" classList={{ dirty: status().changes > 0 }}>
-                    {changesLabel(status())}
-                  </span>
-                </>
-              )}
+            <button
+              type="button"
+              class="home-action"
+              onClick={() => void executeCommand("project.showRunning", { path: props.path })}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />
+              </svg>
+              Running now
+            </button>
+            <Show when={git()}>
+              <button
+                type="button"
+                class="home-action"
+                onClick={() => void executeCommand("project.showWorktrees", { path: props.path })}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="4.5" cy="3.5" r="1.6" />
+                  <circle cx="4.5" cy="12.5" r="1.6" />
+                  <circle cx="11.5" cy="4.5" r="1.6" />
+                  <path d="M4.5 5.1v5.8M11.5 6.1c0 3.4-7 2.4-7 4.8" />
+                </svg>
+                Worktrees
+              </button>
             </Show>
-          </Show>
-        </div>
+          </header>
 
-        <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
-        <Composer
-          value={prompt()}
-          busy={false}
-          stopping={false}
-          held={Boolean(plan.blocking())}
-          placeholder={`What should Claude work on in ${name}?`}
-          onInput={setPrompt}
-          onSend={start}
-          onStop={() => {}}
-          lead={<PermissionMenu mode={mode()} onMode={setMode} />}
-          tools={
-            <div class="composer-tools">
-              <SessionOptions
-                models={models()}
-                model={model() ?? "default"}
-                effort={effort()}
-                levels={models().length ? levels() : []}
-                onModel={setModel}
-                onEffort={setEffort}
-              />
-            </div>
-          }
-        />
-
-        <section class="home-recent" aria-labelledby="home-recent-title">
-          <h2 id="home-recent-title">Recent sessions</h2>
-          <Show when={mine().length} fallback={<p class="home-empty">No sessions in this project yet.</p>}>
-            <ul>
-              <For each={mine().slice(0, RECENT)}>
-                {(session) => (
-                  <li>
-                    <button type="button" onClick={() => current.open(session.id)}>
-                      <span
-                        class="home-glyph"
-                        classList={{ failed: session.outcome === "failed" }}
-                        aria-hidden="true"
-                      />
-                      <span class="home-recent-title">{sessionTitle(session)}</span>
-                      <Show when={session.outcome === "failed"}>
-                        <span class="home-failed">Failed</span>
-                      </Show>
-                      <span class="home-recent-when">{timeAgo(session.updatedAt, now())}</span>
-                    </button>
-                  </li>
+          <div class="home-chips" aria-live="polite">
+            <Show
+              when={git.state === "ready"}
+              fallback={<span class="home-chip muted">{git.error ? "Couldn't read git" : "Reading git…"}</span>}
+            >
+              <Show when={git()} fallback={<span class="home-chip muted">Not a git repository</span>}>
+                {(status) => (
+                  <>
+                    <span class="home-chip mono" data-tip="Branch">
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5 3v7M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM11 6v1a3 3 0 0 1-3 3H5" />
+                      </svg>
+                      {branchLabel(status())}
+                    </span>
+                    <span class="home-chip" classList={{ dirty: status().changes > 0 }}>
+                      {changesLabel(status())}
+                    </span>
+                  </>
                 )}
-              </For>
-            </ul>
-          </Show>
-        </section>
+              </Show>
+            </Show>
+          </div>
+
+          <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
+          <Composer
+            value={prompt()}
+            tray={tray}
+            sending={sending()}
+            onAttach={() => void attachFiles()}
+            textareaRef={(el) => (input = el)}
+            busy={false}
+            stopping={false}
+            held={Boolean(plan.blocking())}
+            placeholder={`What should Claude work on in ${name}?`}
+            onInput={setPrompt}
+            onSend={() => void start()}
+            onStop={() => {}}
+            lead={<PermissionMenu mode={mode()} onMode={setMode} />}
+            tools={
+              <div class="composer-tools">
+                <SessionOptions
+                  models={models()}
+                  model={model() ?? "default"}
+                  effort={effort()}
+                  levels={models().length ? levels() : []}
+                  onModel={setModel}
+                  onEffort={setEffort}
+                />
+              </div>
+            }
+          />
+
+          <section class="home-recent" aria-labelledby="home-recent-title">
+            <h2 id="home-recent-title">Recent sessions</h2>
+            <Show when={mine().length} fallback={<p class="home-empty">No sessions in this project yet.</p>}>
+              <ul>
+                <For each={mine().slice(0, RECENT)}>
+                  {(session) => (
+                    <li>
+                      <button type="button" onClick={() => current.open(session.id)}>
+                        <span
+                          class="home-glyph"
+                          classList={{ failed: session.outcome === "failed" }}
+                          aria-hidden="true"
+                        />
+                        <span class="home-recent-title">{sessionTitle(session)}</span>
+                        <Show when={session.outcome === "failed"}>
+                          <span class="home-failed">Failed</span>
+                        </Show>
+                        <span class="home-recent-when">{timeAgo(session.updatedAt, now())}</span>
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+          </section>
+        </div>
       </div>
+      <DropOverlay dragged={dropping()} />
+      <AttachmentViewer />
     </div>
   );
 }
