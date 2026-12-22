@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { askConfirm } from "../../ui/confirm";
 import { Segmented } from "../../ui/Segmented";
-import { BoltIcon } from "./icons";
+import { BoltIcon, CheckIcon } from "./icons";
 import { Switch } from "../../ui/SettingRow";
 import { Strip } from "../../ui/Strip";
 import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
@@ -10,6 +10,8 @@ import { hiddenBy, nameProblem, newName, readValue, type Skill } from "./skills"
 import { skillStore as store } from "./skillStore";
 import { TrialPanel } from "./TrialPanel";
 import { trialStore } from "./trialStore";
+
+const filesText = (count: number) => (count === 1 ? "1 new file" : `${count} new files`);
 
 export function SkillEditor(props: { skill: Skill }) {
   let nameField: HTMLInputElement | undefined;
@@ -99,6 +101,40 @@ export function SkillEditor(props: { skill: Skill }) {
         <div class="config-main">
           <div class="config-strips">
             <EditingStrips editing={editing} />
+            <Show when={store.fresh()?.path === path() && store.fresh()}>
+              {(added) => (
+                <Strip
+                  icon={<CheckIcon />}
+                  title={
+                    added().everywhere ? `${title()} is ready to use` : `${filesText(added().files)} in the project`
+                  }
+                  body={
+                    added().everywhere
+                      ? "Claude can open it in new sessions."
+                      : "Claude can open it in new sessions. Others get it once you commit."
+                  }
+                  onDismiss={store.clearFresh}
+                >
+                  <button
+                    type="button"
+                    class="strip-button quiet"
+                    onClick={() => void editing.attempt(() => store.remove(props.skill))}
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    class="strip-button"
+                    onClick={() => {
+                      store.clearFresh();
+                      setTrying(true);
+                    }}
+                  >
+                    Try it
+                  </button>
+                </Strip>
+              )}
+            </Show>
             <Show when={hiddenBy(props.skill, store.listed())}>
               <Strip title="Yours is used here" body="The project's has the same name.">
                 <button

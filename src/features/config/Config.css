@@ -830,3 +830,257 @@
 .config-trial .permission-link {
   white-space: nowrap;
 }
+
+.config-add {
+  outline: none;
+}
+
+.config-add.looking {
+  width: min(760px, 100%);
+}
+
+.config-add .config-dialog {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.config-add h2,
+.config-add .confirm-foot {
+  flex: none;
+}
+
+.config-add-about {
+  padding: 0 !important;
+}
+
+.config-add-about > span {
+  display: block;
+}
+
+.config-worth,
+.config-found {
+  display: grid;
+}
+
+.config-worth {
+  padding: 11px 6px 6px;
+  border-radius: 11px;
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  font-size: 12.5px;
+}
+
+.config-worth b {
+  padding: 0 8px 5px;
+  font-weight: 600;
+}
+
+.config-worth button,
+.config-found button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.config-worth button > span:first-child,
+.config-found b {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.config-worth button > span + span,
+.config-found span {
+  flex: none;
+  max-width: 45%;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.config-found {
+  max-height: 360px;
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+
+.config-found button {
+  min-height: 36px;
+  font-size: 12.5px;
+}
+
+.config-found b {
+  font-weight: 500;
+}
+
+.config-worth button:hover,
+.config-found button:hover,
+.config-inside-files button:hover {
+  background: var(--hover);
+}
+
+.config-worth button:focus-visible,
+.config-found button:focus-visible,
+.config-inside-files button:focus-visible,
+.config-inside-text ol:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-inside {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.config-inside-files {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.config-inside-files h3 {
+  margin: 0;
+  padding: 6px 8px 3px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.config-inside-files button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.config-inside-files button[aria-current] {
+  background: var(--sel);
+}
+
+.config-inside-files svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--text-2);
+}
+
+.config-inside-files button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-inside-text {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.config-inside-text ol {
+  position: relative;
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  border-radius: 10px;
+  outline: none;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--line);
+  counter-reset: line;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  list-style: none;
+}
+
+.config-inside-text li {
+  padding: 0 12px 0 46px;
+  counter-increment: line;
+  overflow-wrap: anywhere;
+  text-indent: -34px;
+  white-space: pre-wrap;
+}
+
+.config-inside-text li::before {
+  content: counter(line);
+  display: inline-block;
+  width: 24px;
+  margin-right: 10px;
+  color: var(--text-2);
+  text-align: right;
+  text-indent: 0;
+}
+
+.config-inside-text li.marked {
+  background: var(--accent-tint);
+}
+
+.config-fact {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.config-pick .config-hint {
+  display: block;
+  margin-top: 1px;
+  font-weight: 400;
+}
+
+.config-tick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.config-tick input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.config-add .strip {
+  margin-bottom: 0;
+}
+
+.config-add-problem {
+  padding: 12px 20px 0;
+}
+
+.config-add-problem .strip p,
+.config-add .config-note {
+  padding: 0;
+}
+
+.config-busy {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}

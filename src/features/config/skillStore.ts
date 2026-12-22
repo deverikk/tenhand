@@ -40,12 +40,25 @@ export const skillStore = createRoot(() => {
     await refresh();
   };
 
+  const [fresh, setFresh] = createSignal<{ path: string; files: number; everywhere: boolean } | null>(null);
+
   return {
+    /** The skill that was just added from a link, until you go on. */
+    fresh,
+    clearFresh: () => setFresh(null),
+    async added(path: string, files: number, everywhere: boolean) {
+      await refresh();
+      setSelected(path);
+      setFresh({ path, files, everywhere });
+    },
     listed,
     groups,
     current,
     loaded: () => onDisk() !== null,
-    select: setSelected,
+    select(path: string) {
+      if (path !== fresh()?.path) setFresh(null);
+      setSelected(path);
+    },
     error,
     refresh,
     setListing,

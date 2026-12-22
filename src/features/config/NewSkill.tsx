@@ -1,7 +1,8 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { currentProject, projectFor } from "../session";
+import { PlacePick } from "./PlacePick";
 import { readValue, setValue, slug } from "./skills";
 import { draftSkill, skillStore as store } from "./skillStore";
 
@@ -15,12 +16,6 @@ export function NewSkill(props: { onClose(): void }) {
   const [everywhere, setEverywhere] = createSignal(!folder);
   const [drafting, setDrafting] = createSignal(false);
   const [error, setError] = createSignal("");
-  const places = folder
-    ? [
-        { name: projectFor(folder).name, everywhere: false },
-        { name: "Every project", everywhere: true },
-      ]
-    : [];
 
   onMount(() => need.focus());
   onCleanup(() => (closed = true));
@@ -86,25 +81,8 @@ export function NewSkill(props: { onClose(): void }) {
                 onInput={(e) => setText(e.currentTarget.value)}
               />
             </label>
-            <Show when={places.length}>
-              <div class="config-field" role="radiogroup" aria-label="For">
-                <span class="config-label">For</span>
-                <div class="config-pair close">
-                  <For each={places}>
-                    {(place) => (
-                      <label class="config-pick">
-                        <input
-                          type="radio"
-                          name="new-skill-place"
-                          checked={everywhere() === place.everywhere}
-                          onChange={() => setEverywhere(place.everywhere)}
-                        />
-                        {place.name}
-                      </label>
-                    )}
-                  </For>
-                </div>
-              </div>
+            <Show when={folder}>
+              <PlacePick project={projectFor(folder).name} everywhere={everywhere()} onChange={setEverywhere} />
             </Show>
           </div>
           <Show when={error()}>

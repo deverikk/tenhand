@@ -45,6 +45,7 @@ mod session_pulls;
 mod sessions;
 mod setup;
 mod sidecar;
+mod skill_import;
 mod skills;
 mod stoppable;
 mod taskbar;
@@ -66,6 +67,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(artifacts::SCHEME, artifacts::protocol)
+        .manage(skill_import::Import::default())
         .manage(sidecar::Sidecar::default())
         .manage(tray::Tray::default())
         .manage(closing::Closing::default())
@@ -216,6 +218,10 @@ pub fn run() {
             skills::save_skill,
             skills::set_skill_listing,
             skills::draft_skill,
+            skill_import::find_skills,
+            skill_import::look_inside,
+            skill_import::add_looked_at,
+            skill_import::drop_looked_at,
             trials::start_trial,
             trials::stop_trial,
             trials::close_trial,
