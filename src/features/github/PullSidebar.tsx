@@ -6,7 +6,23 @@ import { FailedIcon, IssueIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, Ref
 import { pullStore } from "./pullStore";
 import { issueStore } from "./issueStore";
 import { IssueList } from "./IssueList";
-import { badgeOf, explain, FILTERS, footerText, groupPulls, statusLine, type Pull } from "./pulls";
+import { EndLine } from "./EndLine";
+import { keepPlace } from "./keepPlace";
+import { endOfList, endOfMerged } from "./paging";
+import {
+  badgeOf,
+  explain,
+  FILTERS,
+  footerText,
+  groupPulls,
+  mergedLoaded,
+  moreMergedThisWeek,
+  openLoaded,
+  statusLine,
+  updatedAgo,
+  type GroupId,
+  type Pull,
+} from "./pulls";
 import "./PullSidebar.css";
 
 const openAccount = () => void executeCommand("settings.open", { section: "account" });
@@ -85,9 +101,79 @@ export function PullSidebar() {
     const list = store.list();
     return list ? groupPulls(list, store.filter(), store.query(), now()) : [];
   });
+  const filtered = () => store.filter() !== "all" || store.query().trim() !== "";
+  const also = createMemo(() => {
+    const loaded = new Set(store.list()?.pulls.map((pull) => pull.number));
+    return store.search.found()?.rows.filter((pull) => !loaded.has(pull.number)) ?? [];
+  });
+  const byNumber = createMemo(
+    () => new Map([...(store.list()?.pulls ?? []), ...also()].map((pull) => [pull.number, pull])),
+  );
+  const end = createMemo(() => {
+    const list = store.list();
+    if (!list) return null;
+    return endOfList(
+      {
+        what: "open pull requests",
+        loaded: openLoaded(list),
+        total: list.openPulls,
+        next: list.nextOpen,
+        filtered: filtered(),
+        more: store.moreOpen,
+        search: store.search,
+      },
+      now(),
+    );
+  });
+  const endOfMergedWeek = createMemo(() => {
+    const list = store.list();
+    if (!list || store.filter() === "review" || !moreMergedThisWeek(list, now())) return null;
+    return endOfMerged(mergedLoaded(list), store.moreMerged, now());
+  });
+  const [pane, setPane] = createSignal<HTMLElement>();
+  keepPlace({ list: pane, rows: store.list, added: store.added, query: store.query });
+
+  // Rows are kept by number, so a refresh updates them in place and never takes the focus away.
+  function Row(row: { number: number }) {
+    const pull = createMemo<Pull>((before) => byNumber().get(row.number) ?? before!);
+    return (
+      <button
+        type="button"
+        class="pr-row"
+        aria-current={store.selected() === row.number ? "true" : undefined}
+        onClick={() => store.select(row.number)}
+      >
+        <StateIcon pull={pull()} />
+        <span class="pr-title">{pull().title}</span>
+        <span class="pr-badge">
+          <Badge pull={pull()} />
+        </span>
+        <span class="pr-meta">
+          <span class="pr-mono">#{row.number}</span>
+          <span class="pr-dot" />
+          <span>{statusLine(pull(), store.list()?.viewer ?? "", now())}</span>
+        </span>
+      </button>
+    );
+  }
+
+  function GroupRows(of: { id: GroupId }) {
+    const group = () => groups().find((group) => group.id === of.id);
+    return (
+      <>
+        <Show when={group()}>
+          <div class="pr-group">
+            {group()?.title}
+            <span>{group()?.pulls.length}</span>
+          </div>
+        </Show>
+        <For each={group()?.pulls.map((pull) => pull.number)}>{(number) => <Row number={number} />}</For>
+      </>
+    );
+  }
+
   const error = () => store.error();
   const issues = () => issueStore.view() === "issues";
-  const openPulls = () => store.list()?.pulls.filter((pull) => !pull.merged).length;
   const footer = () =>
     issues()
       ? footerText(issueStore.checkedAt(), issueStore.loading(), issueStore.error()?.kind === "offline", now(), null)
@@ -140,7 +226,7 @@ export function PullSidebar() {
             <button type="button" role="tab" aria-selected={!issues()} onClick={() => issueStore.setView("pulls")}>
               <PullIcon />
               Pull requests
-              <span class="pr-views-count">{openPulls()}</span>
+              <span class="pr-views-count">{store.list()?.openPulls}</span>
             </button>
             <button type="button" role="tab" aria-selected={issues()} onClick={() => issueStore.setView("issues")}>
               <IssueIcon />
@@ -149,7 +235,7 @@ export function PullSidebar() {
             </button>
           </div>
           <Show when={issues()}>
-            <IssueList />
+            <IssueList now={now()} />
           </Show>
           <Show when={!issues()}>
             <label class="pr-filter">
@@ -160,6 +246,9 @@ export function PullSidebar() {
                 aria-label="Filter pull requests"
                 value={store.query()}
                 onInput={(e) => store.setQuery(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && filtered() && end()?.action) void store.search.run();
+                }}
               />
             </label>
             <div class="pr-chips" role="radiogroup" aria-label="Which pull requests">
@@ -176,43 +265,33 @@ export function PullSidebar() {
                 )}
               </For>
             </div>
-            <div class="pr-list">
-              <For
-                each={groups()}
-                fallback={
-                  <p class="pr-none">{store.query().trim() ? "No pull requests match." : "Nothing here right now."}</p>
-                }
-              >
-                {(group) => (
-                  <>
-                    <div class="pr-group">
-                      {group.title}
-                      <span>{group.pulls.length}</span>
-                    </div>
-                    <For each={group.pulls}>
-                      {(pull) => (
-                        <button
-                          type="button"
-                          class="pr-row"
-                          aria-current={store.selected() === pull.number ? "true" : undefined}
-                          onClick={() => store.select(pull.number)}
-                        >
-                          <StateIcon pull={pull} />
-                          <span class="pr-title">{pull.title}</span>
-                          <span class="pr-badge">
-                            <Badge pull={pull} />
-                          </span>
-                          <span class="pr-meta">
-                            <span class="pr-mono">#{pull.number}</span>
-                            <span class="pr-dot" />
-                            <span>{statusLine(pull, store.list()!.viewer, now())}</span>
-                          </span>
-                        </button>
-                      )}
-                    </For>
-                  </>
+            <div class="pr-list" ref={setPane}>
+              <Show when={!groups().length && !also().length}>
+                <p class="pr-none">{store.query().trim() ? "No pull requests match." : "Nothing here right now."}</p>
+              </Show>
+              <GroupRows id="needs" />
+              <GroupRows id="waiting" />
+              <Show when={also().length}>
+                <div class="pr-group">
+                  Also on GitHub
+                  <span>{also().length}</span>
+                </div>
+              </Show>
+              <For each={also().map((pull) => pull.number)}>{(number) => <Row number={number} />}</For>
+              <Show when={end()}>
+                {(end) => (
+                  <EndLine
+                    end={end()}
+                    onScroll={!filtered()}
+                    onMore={() => (filtered() ? store.search.run() : store.moreOpen.run())}
+                    note={filtered() ? undefined : updatedAgo(store.checkedAt() ?? now(), now())}
+                  />
                 )}
-              </For>
+              </Show>
+              <GroupRows id="merged" />
+              <Show when={endOfMergedWeek()}>
+                {(end) => <EndLine end={end()} onScroll={!filtered()} onMore={store.moreMerged.run} />}
+              </Show>
             </div>
           </Show>
         </Match>

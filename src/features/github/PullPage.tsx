@@ -33,7 +33,7 @@ export function PullPage() {
   /** The worktree whose merge is open in the conflict editor. */
   const [editing, setEditing] = createSignal<string | null>(null);
   const [focusFile, setFocusFile] = createSignal<string | null>(null);
-  const listed = () => pullStore.list()?.pulls.find((other) => other.number === pullStore.selected());
+  const listed = pullStore.selectedPull;
   const [detail, { refetch }] = createResource(
     () => {
       const repo = pullStore.repo();

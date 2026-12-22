@@ -117,6 +117,52 @@
   gap: 2px;
   min-height: 0;
   overflow-y: auto;
+  /* keepPlace does this, also at the very top, where the browser doesn't. */
+  overflow-anchor: none;
+}
+
+.pr-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.pr-end-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pr-end.failed .pr-end-text {
+  color: var(--text);
+}
+
+.pr-end .pr-button {
+  padding: 0 7px;
+}
+
+.pr-end svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.pr-end-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 1.5px;
+  background: var(--bad);
+  rotate: 45deg;
 }
 
 .pr-group {

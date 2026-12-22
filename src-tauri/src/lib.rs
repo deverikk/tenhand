@@ -16,6 +16,7 @@ mod github_auth;
 mod github_checks;
 mod github_issues;
 mod github_merge;
+mod github_pages;
 mod github_pull_detail;
 mod github_pulls;
 mod github_threads;
@@ -71,6 +72,8 @@ pub fn run() {
             github_auth::github_device_cancel,
             github_auth::github_sign_out,
             github_pulls::github_pull_requests,
+            github_pulls::github_more_pulls,
+            github_pulls::github_search_pulls,
             github_pulls::github_pulls_changed,
             github_pull_detail::github_pull_detail,
             github_pull_detail::github_file_versions,
@@ -88,6 +91,8 @@ pub fn run() {
             github_threads::github_resolve_thread,
             github_threads::github_submit_review,
             github_issues::github_issues,
+            github_issues::github_more_issues,
+            github_issues::github_search_issues,
             github_issues::github_issue,
             github_issues::github_comment_on_issue,
             github_issues::github_set_issue_state,

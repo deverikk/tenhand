@@ -29,6 +29,8 @@ describe("issues", () => {
   it("filters by title, number and who it's assigned to", () => {
     const list: IssueList = {
       viewer: "deverikk",
+      total: 2,
+      next: null,
       issues: [issue(), issue({ number: 42, title: "Palette can't find old sessions", assignees: ["deverikk"] })],
     };
     expect(filterIssues(list, "open", "palette").map((found) => found.number)).toEqual([42]);
