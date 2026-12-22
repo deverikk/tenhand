@@ -35,6 +35,10 @@
   color: var(--danger);
 }
 
+.banner:not(.error) .banner-icon {
+  color: var(--text-2);
+}
+
 .banner-icon svg,
 .banner-close svg {
   width: 16px;

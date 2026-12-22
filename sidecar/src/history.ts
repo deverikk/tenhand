@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { getSessionMessages, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { withAttachments } from "./attachments.ts";
 import { transcriptPath } from "./inspect.ts";
+import { asTyped } from "./prompts.ts";
 import type { HistoryMessage } from "./protocol.ts";
 
 interface Entry {
@@ -24,11 +25,18 @@ interface Entry {
  * compaction, so what came earlier is read from the transcript.
  */
 export async function sessionHistory(sessionId: string, cwd: string): Promise<HistoryMessage[]> {
-  return (await conversationOf(sessionId, cwd)).map(withAttachments);
+  return (await conversationOf(sessionId, cwd)).map((message) => withAttachments(asTyped(message)));
+}
+
+async function savedMessages(sessionId: string, cwd: string): Promise<SessionMessage[]> {
+  const messages = await getSessionMessages(sessionId, { dir: cwd, includeSystemMessages: true });
+  if (messages.length) return messages;
+  // A project that was renamed or moved keeps its transcripts under another folder.
+  return getSessionMessages(sessionId, { includeSystemMessages: true });
 }
 
 async function conversationOf(sessionId: string, cwd: string): Promise<HistoryMessage[]> {
-  const messages = await getSessionMessages(sessionId, { dir: cwd, includeSystemMessages: true });
+  const messages = await savedMessages(sessionId, cwd);
   const conversation = messages.filter((message) => message.type !== "system");
   const compacted = conversation.length < messages.length;
   if (!compacted && !mayHoldMidTurn(conversation)) return conversation;
@@ -78,10 +86,10 @@ export function withEarlier(sessionId: string, messages: SessionMessage[], entri
   if (!first) return null;
 
   const chain = new Set<unknown>();
-  let at = byId.get(byId.get(first.uuid)!.logicalParentUuid);
+  let at = beforeBoundary(byId.get(first.uuid)!, byId, entries);
   while (at && !chain.has(at.uuid)) {
     chain.add(at.uuid);
-    at = byId.get(at.parentUuid ?? at.logicalParentUuid);
+    at = isBoundary(at) ? beforeBoundary(at, byId, entries) : byId.get(at.parentUuid ?? at.logicalParentUuid);
   }
 
   // Tool calls made in parallel branch off the chain, so their results are found by their parent.
@@ -109,6 +117,15 @@ export function withEarlier(sessionId: string, messages: SessionMessage[], entri
     return boundary ? [boundary] : [];
   });
   return [...earlier, ...rest];
+}
+
+/** A boundary can name an entry that was never saved; the conversation then ends at the last message before it. */
+function beforeBoundary(boundary: Entry, byId: Map<unknown, Entry>, entries: Entry[]): Entry | undefined {
+  const named = byId.get(boundary.logicalParentUuid);
+  if (named) return named;
+  return entries
+    .slice(0, entries.indexOf(boundary))
+    .findLast(({ type, isSidechain }) => !isSidechain && (type === "user" || type === "assistant"));
 }
 
 const isToolResult = ({ type, message }: Entry) =>

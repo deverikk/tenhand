@@ -292,6 +292,8 @@ export function turnsFromHistory(
       continue;
     }
     if (prompt !== null) turns.push(newTurn(prompt, attachmentsOf(entry)));
+    // A reply is worth showing even when what it answers was left out.
+    if (!turns.length && entry.type === "assistant") turns.push(newTurn(""));
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;

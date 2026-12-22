@@ -211,10 +211,10 @@ export function createRuns() {
       });
     },
     stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
-    restore(id: string, turns: Turn[]) {
+    restore(id: string, turns: Turn[], hasHistory: boolean) {
       change(id, (run) => {
         run.turns = turns;
-        run.hasHistory = turns.length > 0;
+        run.hasHistory = hasHistory;
       });
     },
     truncate(id: string, keep: number) {

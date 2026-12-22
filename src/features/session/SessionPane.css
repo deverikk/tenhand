@@ -34,7 +34,12 @@
 
 .session.empty .scroller {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+}
+
+.session.empty .scroller > .column {
+  flex: none;
+  margin-top: auto;
 }
 
 .column {
