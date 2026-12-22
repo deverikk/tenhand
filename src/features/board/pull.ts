@@ -15,12 +15,33 @@ export interface OpenedPull {
   url: string;
 }
 
-/** The card whose pull request is being opened; the dialog shows while it's set. */
-export const [openingPull, setOpeningPull] = createSignal<Card | null>(null);
+/** Work on a branch that can become a pull request: a task's, or any session's. */
+export interface PullRequest {
+  path: string;
+  base: string;
+  branch: string | null;
+  title: string;
+  titleFrom: string;
+  /** What was asked for, which Claude drafts the description from. */
+  task: string;
+  issue: number | null;
+  onOpened(repo: string, number: number): Promise<void>;
+}
+
+export const [openingPull, setOpeningPull] = createSignal<PullRequest | null>(null);
 
 export const canOpenPull = (card: Card) => !!card.worktree && card.pullNumber === null;
 
-export const baseOf = (card: Card) => card.base ?? "main";
+export const fromCard = (card: Card, onOpened: PullRequest["onOpened"]): PullRequest => ({
+  path: card.worktree ?? "",
+  base: card.base ?? "main",
+  branch: card.branch,
+  title: card.title,
+  titleFrom: "From the card",
+  task: card.prompt,
+  issue: card.issueNumber,
+  onOpened,
+});
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -32,7 +53,7 @@ export function pushHint(plan: PullPlan): string {
 }
 
 /** The draft comes back as a sidecar event, matched to this request by its id. */
-export function draftPullDescription(card: Card, repo: string | null, title: string): Promise<string> {
+export function draftPullDescription(work: PullRequest, repo: string | null, title: string): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -46,11 +67,11 @@ export function draftPullDescription(card: Card, repo: string | null, title: str
       }
     });
     invoke("draft_pull_description", {
-      path: card.worktree,
-      base: baseOf(card),
+      path: work.path,
+      base: work.base,
       repo,
       title,
-      task: card.prompt,
+      task: work.task,
       requestId,
     }).catch((error) => {
       sub.dispose();

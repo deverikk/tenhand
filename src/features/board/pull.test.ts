@@ -3,7 +3,7 @@ import type { Card } from "./cards";
 
 vi.mock("../../core", () => ({ events: { on: vi.fn() } }));
 
-const { baseOf, canOpenPull, pushHint } = await import("./pull");
+const { canOpenPull, fromCard, pushHint } = await import("./pull");
 
 const card = (fields: Partial<Card>) => ({ worktree: "C:/wt", pullNumber: null, base: "main", ...fields }) as Card;
 
@@ -12,8 +12,8 @@ describe("opening a pull request from a card", () => {
     expect(canOpenPull(card({}))).toBe(true);
     expect(canOpenPull(card({ worktree: null }))).toBe(false);
     expect(canOpenPull(card({ pullNumber: 118 }))).toBe(false);
-    expect(baseOf(card({ base: null }))).toBe("main");
-    expect(baseOf(card({ base: "develop" }))).toBe("develop");
+    expect(fromCard(card({ base: null }), async () => {}).base).toBe("main");
+    expect(fromCard(card({ base: "develop" }), async () => {}).base).toBe("develop");
   });
 
   it("says what pushing will do and what stays out", () => {

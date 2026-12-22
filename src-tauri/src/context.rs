@@ -1,5 +1,10 @@
 //! What fills each session's context window, as last read, and the connectors turned off in it.
 
+use std::{
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,6 +40,39 @@ pub fn session_context(
 ) -> Result<Context, String> {
     saved(&database.lock(), &session_id)
         .map_err(|error| format!("Couldn't load what fills this session: {error}"))
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct InstructionFacts {
+    modified: Option<u64>,
+    /// How many notes Claude keeps next to its index of them.
+    notes: usize,
+}
+
+#[tauri::command(async)]
+pub fn instruction_facts(paths: Vec<PathBuf>) -> Vec<InstructionFacts> {
+    paths.iter().map(|path| facts_of(path)).collect()
+}
+
+fn facts_of(path: &Path) -> InstructionFacts {
+    let modified = std::fs::metadata(path)
+        .and_then(|file| file.modified())
+        .ok();
+    let is_note = |other: &Path| {
+        other.extension().is_some_and(|kind| kind == "md") && other.file_name() != path.file_name()
+    };
+    InstructionFacts {
+        modified: modified
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+            .map(|at| at.as_millis() as u64),
+        notes: path
+            .parent()
+            .filter(|_| path.file_name().is_some_and(|name| name == "MEMORY.md"))
+            .and_then(|folder| std::fs::read_dir(folder).ok())
+            .map_or(0, |files| {
+                files.flatten().filter(|file| is_note(&file.path())).count()
+            }),
+    }
 }
 
 /// The answer comes back as a session.context event.
@@ -173,6 +211,23 @@ mod tests {
         )
         .unwrap();
         connection
+    }
+
+    #[test]
+    fn counts_the_notes_next_to_their_index() {
+        let folder = std::env::temp_dir().join(format!("tenhand-notes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["MEMORY.md", "one.md", "two.md", "other.txt"] {
+            std::fs::write(folder.join(name), "x").unwrap();
+        }
+        let index = facts_of(&folder.join("MEMORY.md"));
+        let note = facts_of(&folder.join("one.md"));
+        let missing = facts_of(&folder.join("gone.md"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(index.notes, 2);
+        assert!(index.modified.is_some());
+        assert_eq!(note.notes, 0);
+        assert_eq!(missing.modified, None);
     }
 
     #[test]

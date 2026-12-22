@@ -16,7 +16,8 @@ import {
   type SessionPhase,
 } from "../session";
 import { retryStart, startCard } from "./startCard";
-import { canOpenPull, setOpeningPull } from "./pull";
+import { canOpenPull } from "./pull";
+import { openPullFor } from "./PullDialog";
 import { PullChip } from "./PullChip";
 import { board, type Card } from "./cards";
 import {
@@ -162,7 +163,7 @@ export function BoardPage() {
           {
             label: "Open pull request",
             icon: <PullIcon />,
-            run: () => setOpeningPull(open.card),
+            run: () => openPullFor(open.card),
           },
         ]
       : []),

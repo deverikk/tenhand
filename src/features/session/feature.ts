@@ -50,6 +50,7 @@ import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
 import { rememberSettings, rememberStart, resumeAfterLimits } from "./resume";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
+import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
 import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
 
@@ -823,6 +824,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
     ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
+    ctx.registerPane({ id: "details", title: "Details", icon: DetailsIcon, component: DetailsPane, place: "right" });
     ctx.registerPane({ id: "output", title: "Output", icon: TerminalIcon, component: OutputPane, place: "right" });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {

@@ -1,15 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createRoot, on } from "solid-js";
 import { activePage, executeCommand, toDisposable, type Feature } from "../../core";
-import { projectFor, sessionCost, sessionIds, sessionPhaseOf } from "../session";
+import { projectFor, sessionCost, sessionIds, sessionPhaseOf, sessionPulls } from "../session";
 import { board, type Card } from "./cards";
 import { createAutoStart, type ReadyCard } from "./autoStart";
 import { savedChecks, type GateResult } from "./checks";
 import { fixWithAgent, gate as checking, runGate } from "./gate";
 import { checksFailed, couldntStart, planReady, readyForReview, setupFailed, startedByItself } from "./notices";
 import { approvePlan } from "./plan";
-import { canOpenPull, setOpeningPull } from "./pull";
-import { PullOverlay } from "./PullDialog";
+import { canOpenPull, setOpeningPull, type PullRequest } from "./pull";
+import { openPullFor, PullOverlay } from "./PullDialog";
 import { setStartingIssue, type IssueToStart } from "./issue";
 import { IssueOverlay } from "./IssueDialog";
 import type { Notice } from "../notifications/notice";
@@ -20,6 +20,11 @@ import { CardBar, CardList } from "./CardView";
 import { PlanPane } from "./PlanPane";
 import { openCard } from "./openCard";
 import { BoardIcon, PlanIcon } from "./icons";
+
+type SessionPull = Pick<PullRequest, "path" | "base" | "branch" | "title" | "task"> & {
+  sessionId: string;
+  folder: string;
+};
 
 export const boardFeature: Feature = {
   id: "board",
@@ -188,7 +193,25 @@ export const boardFeature: Feature = {
       },
       run: () => {
         const card = board.opened();
-        if (card && canOpenPull(card)) setOpeningPull(card);
+        if (card && canOpenPull(card)) openPullFor(card);
+      },
+    });
+    ctx.registerCommand({
+      id: "board.openSessionPull",
+      title: "Open a pull request for a session",
+      category: "Board",
+      run: async (work: SessionPull) => {
+        const { sessionId, folder } = work;
+        const card = await board.cardForSession(sessionId).catch(() => null);
+        setOpeningPull({
+          ...work,
+          titleFrom: "From the session",
+          issue: card?.issueNumber ?? null,
+          async onOpened(repo, number) {
+            if (card && card.pullNumber === null) await board.savePull(card.id, repo, number);
+            await sessionPulls.link(folder, { sessionId, repo, number }, "opened");
+          },
+        });
       },
     });
     ctx.registerOverlay({ id: "board.pull", component: PullOverlay });

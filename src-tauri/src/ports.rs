@@ -91,6 +91,12 @@ fn pick(taken: impl Fn(u16) -> bool, free: impl Fn(u16) -> bool) -> Option<Alloc
     None
 }
 
+/// Whether something answers there, such as a dev server.
+#[tauri::command(async)]
+pub fn port_in_use(port: u16) -> bool {
+    !is_free(port)
+}
+
 fn is_free(port: u16) -> bool {
     let answers =
         |addr: SocketAddr| TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok();

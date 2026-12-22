@@ -1,6 +1,6 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { commands, events, executeCommand, type Command } from "../../core";
+import { commands, events, executeCommand, workspace, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { Banner, type Notice } from "./Banner";
 import { Composer, type SendWhen } from "./Composer";
@@ -35,6 +35,8 @@ import type {
 import { ContextMeter, type ContextView } from "./ContextMeter";
 import { modelNote, NEARLY_FULL, connectorName, shortenedIn, tokensText, toolNames } from "./context";
 import { createSessionContext } from "./sessionContext";
+import { detailsSource, type DetailsSource } from "./detailsSource";
+import { DetailsCard, DetailsIcon } from "./SessionDetails";
 import { DropOverlay } from "./DropOverlay";
 import { createDrop } from "./fileDrop";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -234,6 +236,35 @@ function SessionPane(props: {
     window: () => windowOf(model() ?? "default"),
     outdated: () => !!opened()?.imported,
   });
+  const details: DetailsSource = {
+    sessionId,
+    title: () => titleOf(turns()[0]) || "New session",
+    turns,
+    running,
+    worktree: () => worktree(),
+    worktreeGone: () => opened()?.worktreeGone ?? false,
+    folder: () => folder(),
+    cwd: () => sessionPath(),
+    context,
+    onError: (message) => sessionFailed(message),
+    onContinue: (from) => current.continueIn({ ...from, project: folder() }),
+  };
+  onCleanup(detailsSource.show(details));
+  const [detailsOpen, setDetailsOpen] = createSignal(false);
+  let detailsButton: HTMLButtonElement | undefined;
+  let detailsFrom: HTMLElement | null = null;
+  const inSession = () => saved || turns().length > 0;
+  const toggleDetails = () => {
+    if (workspace.isOpen("details")) return workspace.close("details");
+    if (detailsOpen()) return closeDetails(true);
+    detailsFrom = document.activeElement as HTMLElement | null;
+    setDetailsOpen(true);
+  };
+  const closeDetails = (refocus: boolean) => {
+    setDetailsOpen(false);
+    if (refocus) (detailsFrom?.isConnected && detailsFrom !== document.body ? detailsFrom : detailsButton)?.focus();
+  };
+
   const [contextView, setContextView] = createSignal<ContextView | null>(null);
   const [turnedOff, setTurnedOff] = createSignal<{ name: string; tokens: number } | null>(null);
   const shortened = () => shortenedIn(turns());
@@ -881,6 +912,17 @@ function SessionPane(props: {
       run: () => void setContextView("card"),
     },
     {
+      id: "session.current.details",
+      title: "Session details",
+      description: "What changed, what came out of it and where it works",
+      category: "Session",
+      keybinding: "Ctrl+I",
+      palette: true,
+      icon: DetailsIcon,
+      enabled: inSession,
+      run: toggleDetails,
+    },
+    {
       id: "session.current.checkpoints",
       title: "Show checkpoints",
       category: "Session",
@@ -908,17 +950,31 @@ function SessionPane(props: {
         classList={{ empty: !turns().length && !loading(), "first-launch": firstLaunch() }}
         ref={pane}
       >
+        <Show when={detailsOpen()}>
+          <DetailsCard source={details} onClose={closeDetails} />
+        </Show>
         <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
-          <Show when={worktree()}>
-            {(place) => (
-              <SessionHeader
-                sessionId={sessionId}
-                fallbackTitle={titleOf(turns()[0]) || "New session"}
-                worktree={place()}
-                onError={sessionFailed}
-                onContinue={(from) => current.continueIn({ ...from, project: folder() })}
-              />
-            )}
+          <Show when={inSession() || worktree()}>
+            <SessionHeader
+              sessionId={sessionId}
+              fallbackTitle={details.title()}
+              worktree={worktree()}
+              onError={sessionFailed}
+              onContinue={details.onContinue}
+            >
+              <button
+                type="button"
+                class="header-button"
+                ref={detailsButton}
+                data-details-trigger
+                aria-label="Session details"
+                aria-expanded={detailsOpen() || workspace.isOpen("details")}
+                data-tip="Session details (Ctrl+I)"
+                onClick={toggleDetails}
+              >
+                <DetailsIcon />
+              </button>
+            </SessionHeader>
           </Show>
           <div class="column">
             <Show when={run()?.setup}>

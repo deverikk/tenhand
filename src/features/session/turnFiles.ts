@@ -23,7 +23,7 @@ export interface EditPatch {
   created: boolean;
 }
 
-const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
+export const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
 const SHOWN = 5;
 const SHOWN_WITH_MORE = 4;
 const GROUP_PAST = 12;

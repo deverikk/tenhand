@@ -202,6 +202,8 @@ pub fn run() {
             session_pulls::link_session_pull,
             session_pulls::refresh_session_pulls,
             context::session_context,
+            context::instruction_facts,
+            ports::port_in_use,
             context::read_context,
             context::turn_connector,
             sidecar::list_models,
