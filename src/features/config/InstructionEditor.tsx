@@ -1,21 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { askConfirm } from "../../ui/confirm";
 import { Strip } from "../../ui/Strip";
-import { openInEditor } from "../editor";
-import { Markdown, SessionMenu, type MenuAction } from "../session";
+import { Markdown } from "../session";
 import { tokensText } from "../session/context";
-import { DiffView } from "../session/DiffView";
-import { textDiff } from "../session/fileDiff";
 import { baseName } from "../session/paths";
-import { drafts } from "./drafts";
-import { FileIcon, MoreIcon } from "./icons";
+import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
+import { FileIcon } from "./icons";
 import {
   bodyOf,
   countTokens,
   instructionName,
-  sizeChange,
   swapImport,
   whoReads,
   withoutImports,
@@ -27,31 +22,16 @@ import { instructionStore as store } from "./instructionStore";
 const CHECK_DELAY_MS = 250;
 
 export function InstructionEditor(props: { file: InstructionFile }) {
-  let more!: HTMLButtonElement;
   const path = createMemo(() => props.file.path);
-  const draft = () => drafts.get(path());
-  const text = () => draft()?.text ?? props.file.text;
   const onDisk = () => (store.exists(path()) ? props.file.text : null);
   const name = () => instructionName(props.file, store.files(), store.lookFrom());
   const notes = () => (props.file.kind === "memory" ? store.files().filter(({ kind }) => kind === "note") : []);
-  const changedElsewhere = () => !!draft() && onDisk() !== null && draft()!.before !== onDisk();
-
-  const [saving, setSaving] = createSignal(false);
-  const [saved, setSaved] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [comparing, setComparing] = createSignal(false);
-  const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
+  const editing = createEditing({ path, onDisk, save: store.save });
+  const { text, write } = editing;
   const [imports, setImports] = createSignal<CheckedImport[]>([]);
   const missing = () => imports().filter(({ length }) => length === null);
 
-  createEffect(
-    on(path, () => {
-      setSaved(false);
-      setError(null);
-      setComparing(false);
-      setImports([]);
-    }),
-  );
+  createEffect(on(path, () => setImports([])));
 
   createEffect(() => {
     const [from, written] = [path(), text()];
@@ -67,35 +47,6 @@ export function InstructionEditor(props: { file: InstructionFile }) {
     });
   });
 
-  const write = (next: string) => {
-    setSaved(false);
-    drafts.write(path(), next, onDisk());
-  };
-  const attempt = async (work: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await work();
-      return true;
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-      return false;
-    }
-  };
-  const canSave = () => !!draft() && !saving() && !changedElsewhere();
-  const save = async () => {
-    if (!canSave()) return;
-    const at = path();
-    setSaving(true);
-    const worked = await attempt(() => store.save(at));
-    setSaving(false);
-    if (worked && at === path()) setSaved(!draft());
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key.toLowerCase() !== "s" || !e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    void save();
-  };
-
   const remove = async () => {
     const at = path();
     const sure = await askConfirm({
@@ -104,26 +55,11 @@ export function InstructionEditor(props: { file: InstructionFile }) {
       action: "Remove",
       danger: true,
     });
-    if (sure) await attempt(() => store.remove(at));
-  };
-  const openFile = async () => {
-    const problem = await openInEditor({ path: path() });
-    if (problem) throw new Error(`${problem.title}. ${problem.body}`);
-  };
-  const actions = (): MenuAction[] => [
-    { label: "Open the file", run: () => void attempt(openFile) },
-    { label: "Show in File Explorer", run: () => void attempt(() => revealItemInDir(path())) },
-    { label: "Remove…", danger: true, run: () => void remove() },
-  ];
-
-  const footText = () => {
-    if (saved()) return "Saved. New sessions get this text.";
-    const now = countTokens(text());
-    return `${tokensText(now)} tokens${draft() ? sizeChange(now, countTokens(draft()!.before ?? ""), tokensText) : ""}`;
+    if (sure) await editing.attempt(() => store.remove(at));
   };
 
   return (
-    <section class="config-detail" aria-label={name()} onKeyDown={onKeyDown}>
+    <section class="config-detail" aria-label={name()} onKeyDown={editing.onKeyDown}>
       <header>
         <span class="config-title">
           <b>{name()}</b>
@@ -132,60 +68,12 @@ export function InstructionEditor(props: { file: InstructionFile }) {
           </span>
         </span>
         <Show when={onDisk() !== null}>
-          <button
-            type="button"
-            class="config-icon-button"
-            aria-label="More"
-            aria-haspopup="menu"
-            ref={more}
-            onClick={() => {
-              const box = more.getBoundingClientRect();
-              setMenuAt(menuAt() ? null : { x: box.left, y: box.bottom + 4 });
-            }}
-          >
-            <MoreIcon />
-          </button>
-        </Show>
-        <Show when={menuAt()}>
-          {(at) => (
-            <SessionMenu
-              label={name()}
-              at={at()}
-              trigger={more}
-              actions={actions()}
-              onClose={(refocus) => {
-                setMenuAt(null);
-                if (refocus) more.focus();
-              }}
-            />
-          )}
+          <MoreMenu label={name()} actions={fileActions(editing, () => void remove())} />
         </Show>
       </header>
 
       <div class="config-strips">
-        <Show when={error()}>
-          {(message) => <Strip failed title="That didn't work" body={message()} onDismiss={() => setError(null)} />}
-        </Show>
-        <Show when={changedElsewhere()}>
-          <Strip
-            icon={<span class="config-needs" />}
-            title="This file changed while you were writing"
-            body="Your text is kept. Choose which one to go on with."
-          >
-            <button type="button" class="strip-button quiet" onClick={() => setComparing(!comparing())}>
-              {comparing() ? "Hide" : "Compare"}
-            </button>
-            <button type="button" class="strip-button quiet" onClick={() => drafts.drop(path())}>
-              Take theirs
-            </button>
-            <button type="button" class="strip-button" onClick={() => drafts.rebase(path(), props.file.text)}>
-              Keep mine
-            </button>
-          </Strip>
-          <Show when={comparing()}>
-            <DiffView diff={textDiff(props.file.text, text())} />
-          </Show>
-        </Show>
+        <EditingStrips editing={editing} />
         <For each={missing()}>
           {(gone) => (
             <Strip
@@ -251,17 +139,7 @@ export function InstructionEditor(props: { file: InstructionFile }) {
         </div>
       </div>
 
-      <footer class="config-foot">
-        <span role="status">{footText()}</span>
-        <Show when={draft()}>
-          <button type="button" class="strip-button quiet" onClick={() => drafts.drop(path())}>
-            {onDisk() === null ? "Throw away draft" : "Undo changes"}
-          </button>
-        </Show>
-        <button type="button" class="strip-button primary" disabled={!canSave()} onClick={() => void save()}>
-          Save <kbd>Ctrl S</kbd>
-        </button>
-      </footer>
+      <EditingFoot editing={editing} />
     </section>
   );
 }

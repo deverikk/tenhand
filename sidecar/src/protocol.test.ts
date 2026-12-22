@@ -218,6 +218,12 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ ...draft, recent: [1] })), /recent/);
   });
 
+  it("parses a skill draft request", () => {
+    const draft = { type: "skill.draft", requestId: "r1", cwd: "C:\\a", need: "Release notes" };
+    assert.deepEqual(parseCommand(JSON.stringify(draft)), draft);
+    assert.throws(() => parseCommand(JSON.stringify({ ...draft, need: "" })), /need/);
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);

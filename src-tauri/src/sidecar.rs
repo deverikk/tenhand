@@ -29,7 +29,7 @@ use crate::{
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 16;
+const PROTOCOL_VERSION: u64 = 17;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -118,6 +118,12 @@ pub enum Command {
         cwd: String,
         diff: String,
         recent: Vec<String>,
+    },
+    #[serde(rename = "skill.draft", rename_all = "camelCase")]
+    SkillDraft {
+        request_id: String,
+        cwd: String,
+        need: String,
     },
     #[serde(rename = "pull.draft", rename_all = "camelCase")]
     PullDraft {

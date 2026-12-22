@@ -45,6 +45,7 @@ mod session_pulls;
 mod sessions;
 mod setup;
 mod sidecar;
+mod skills;
 mod stoppable;
 mod taskbar;
 mod terminal;
@@ -210,6 +211,10 @@ pub fn run() {
             instructions::check_imports,
             config_files::save_config_file,
             config_files::recycle_config,
+            skills::list_skills,
+            skills::save_skill,
+            skills::set_skill_listing,
+            skills::draft_skill,
             ports::port_in_use,
             context::read_context,
             context::turn_connector,

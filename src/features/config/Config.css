@@ -475,3 +475,260 @@
   font: inherit;
   opacity: 0.65;
 }
+
+.config-item.unused b {
+  color: var(--text-2);
+}
+
+.config-body.as-text {
+  display: grid;
+}
+
+.config-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.config-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.config-pair.close {
+  gap: 8px;
+}
+
+@container (max-width: 480px) {
+  .config-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.config-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.config-label {
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.config-hint {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.config-hint.bad {
+  color: var(--danger);
+}
+
+.config-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  outline: none;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.config-input.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.config-input.small {
+  width: 150px;
+  height: 26px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.config-input.area {
+  height: auto;
+  min-height: 48px;
+  padding: 7px 11px;
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+
+.config-input::placeholder {
+  color: var(--text-2);
+}
+
+.config-input:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-form .menu-trigger {
+  justify-content: space-between;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.config-text.grow {
+  min-height: 140px;
+  field-sizing: content;
+}
+
+.config-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 21px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--surface-sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.config-tool:has(button) {
+  padding-right: 3px;
+}
+
+.config-tool button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.config-tool button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.config-tool svg {
+  width: 11px;
+  height: 11px;
+}
+
+.config-files {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.config-files a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  outline: none;
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.config-files a:hover {
+  background: var(--hover);
+}
+
+.config-files a:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-files a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-files svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--text-2);
+}
+
+.config-dialog {
+  display: grid;
+  gap: 12px;
+  padding: 14px 20px 0;
+}
+
+.config-dialog-error {
+  color: var(--danger) !important;
+  overflow-wrap: anywhere;
+}
+
+.confirm-foot button:disabled {
+  opacity: 0.45;
+}
+
+.config-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.config-pick:has(:checked) {
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+.config-pick:has(:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-pick input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  outline: none;
+  appearance: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-2, var(--text-2));
+}
+
+.config-pick input:checked {
+  box-shadow: inset 0 0 0 4.5px var(--primary);
+}

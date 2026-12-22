@@ -43,6 +43,10 @@ export const MoreIcon = () => (
   </svg>
 );
 
-export const PenIcon = () => <Icon path="M3 13l.6-2.6 7.2-7.2 2 2-7.2 7.2z" />;
-
 export const CrossIcon = () => <Icon path="M4.5 4.5l7 7m0-7l-7 7" />;
+
+export const BoltIcon = () => <Icon path="M9 2L3.5 9H8l-1 5 5.5-7H8z" />;
+
+export const PromptIcon = () => <Icon path="M3 4.5L6 8l-3 3.5M8 12h5" />;
+
+export const BoxIcon = () => <Icon path="M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5L8 8l5.5-3M8 8v6" />;

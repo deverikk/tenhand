@@ -1,6 +1,6 @@
-import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { events, executeCommand } from "../../core";
+import { executeCommand } from "../../core";
 import { InstructionEditor } from "./InstructionEditor";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu } from "../../ui/SelectMenu";
@@ -12,6 +12,7 @@ import { BookIcon, FileIcon, FolderIcon, KeyIcon, LinkIcon, PlusIcon } from "./i
 import { drafts } from "./drafts";
 import { everySession, newPlaces, type InstructionFile } from "./instructions";
 import { instructionStore as store } from "./instructionStore";
+import { keepFresh, moveInList } from "./pageHelpers";
 import "./Config.css";
 
 const iconOf = (file: InstructionFile) => {
@@ -21,21 +22,6 @@ const iconOf = (file: InstructionFile) => {
   if (file.kind === "memory") return BookIcon;
   return FileIcon;
 };
-
-/** Reads the files again when the page opens, when a session ends and when the window comes back. */
-export function keepFresh(refresh: () => Promise<void>) {
-  onMount(() => {
-    const again = () => void refresh();
-    const ended = events.on("sidecar.event", ({ payload }) => {
-      if (payload.type === "session.ended") again();
-    });
-    addEventListener("focus", again);
-    onCleanup(() => {
-      ended.dispose();
-      removeEventListener("focus", again);
-    });
-  });
-}
 
 function LookFrom() {
   const root = currentProject.folder;
@@ -140,23 +126,12 @@ function AddInstructions() {
 }
 
 export function InstructionsPage() {
-  createEffect(on(store.lookFrom, () => void store.refresh()));
+  createEffect(on(store.lookFrom, () => void store.refresh(), { defer: true }));
   keepFresh(store.refresh);
-  let list!: HTMLDivElement;
-
-  const move = (e: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    const rows = [...list.querySelectorAll<HTMLElement>(".config-item")];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    if (at < 0) return;
-    e.preventDefault();
-    rows[(at + step + rows.length) % rows.length]?.focus();
-  };
 
   return (
     <div class="config-page">
-      <section class="config-list" aria-label="Instruction files" ref={list} onKeyDown={move}>
+      <section class="config-list" aria-label="Instruction files" onKeyDown={moveInList}>
         <div class="config-list-head">
           <h2>Instructions</h2>
           <AddInstructions />

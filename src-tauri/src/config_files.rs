@@ -71,11 +71,16 @@ pub fn save(path: &Path, text: &str, before: Option<&str>) -> Result<Saved, Stri
 }
 
 /// Through the checkout's own list, so no shared file changes.
-fn leave_out_of_git(path: &Path) -> Result<(), String> {
+pub fn leave_out_of_git(path: &Path) -> Result<(), String> {
     let Some(folder) = path.parent() else {
         return Ok(());
     };
     let name = path.display().to_string();
+    let line = match path.file_name() {
+        Some(file) if file == PRIVATE_NOTES => PRIVATE_NOTES.to_owned(),
+        Some(file) => format!("**/.claude/{}", file.to_string_lossy()),
+        None => return Ok(()),
+    };
     let output = worktree::git_output(folder, &["check-ignore", "-q", "--", &name])?;
     // 0 means ignored already, and anything but 1 that this isn't a repository.
     if output.status.code() != Some(1) {
@@ -91,7 +96,7 @@ fn leave_out_of_git(path: &Path) -> Result<(), String> {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(PRIVATE_NOTES);
+    text.push_str(&line);
     text.push('\n');
     fs::write(&list, text).map_err(failed)
 }

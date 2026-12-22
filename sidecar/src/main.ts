@@ -22,6 +22,7 @@ import { listModels } from "./models.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import { Run } from "./run.ts";
+import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
 import { transcriptText } from "./transcript.ts";
@@ -260,6 +261,13 @@ function handle(command: Command) {
       return void draftCommitMessage(command.cwd, command.diff, command.recent).then(
         (message) => emit("commit.drafted", { requestId, message }),
         (error: unknown) => emit("commit.drafted", { requestId, error: errorMessage(error) }),
+      );
+    }
+    case "skill.draft": {
+      const { requestId, cwd, need } = command;
+      return void draftSkill(cwd, need).then(
+        (text) => emit("skill.drafted", { requestId, text }),
+        (error: unknown) => emit("skill.drafted", { requestId, error: errorMessage(error) }),
       );
     }
     case "pull.draft": {
