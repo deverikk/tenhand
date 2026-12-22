@@ -54,7 +54,7 @@ pub fn take(app: &AppHandle, session_id: &str, cwd: &str, prompt: &str) {
         None => Ok(()),
     });
     if let Err(error) = taken {
-        eprintln!("checkpoint for {session_id} skipped: {error}");
+        log_error!("[checkpoints] skipped one for {session_id}: {error}");
     }
 }
 

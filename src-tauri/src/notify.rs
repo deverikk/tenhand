@@ -123,14 +123,14 @@ pub fn show_window(app: &AppHandle) {
 pub fn open_session(app: &AppHandle, session_id: &str) {
     show_window(app);
     if let Err(error) = app.emit(OPEN_CHANNEL, session_id) {
-        eprintln!("[notify] could not open session {session_id}: {error}");
+        log_error!("[notify] could not open session {session_id}: {error}");
     }
 }
 
 fn open_target(app: &AppHandle, target: &str) {
     show_window(app);
     if let Err(error) = app.emit(TARGET_CHANNEL, target) {
-        eprintln!("[notify] could not open {target}: {error}");
+        log_error!("[notify] could not open {target}: {error}");
     }
 }
 
@@ -154,7 +154,7 @@ fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action
         reason: None,
     });
     if let Err(error) = sent {
-        eprintln!("[notify] could not answer {request_id}: {error}");
+        log_error!("[notify] could not answer {request_id}: {error}");
         open_session(app, session_id);
     }
 }
@@ -191,7 +191,7 @@ fn show(app: &AppHandle, text: ToastText) -> Result<(), String> {
 #[cfg(windows)]
 fn remove(app: &AppHandle, request_id: &str) {
     if let Err(error) = toast::remove(&app_id(app), request_id) {
-        eprintln!("[notify] could not take down the toast for {request_id}: {error}");
+        log_error!("[notify] could not take down the toast for {request_id}: {error}");
     }
 }
 
