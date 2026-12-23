@@ -6,6 +6,7 @@ import { Switch } from "../../ui/SettingRow";
 import { Strip } from "../../ui/Strip";
 import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
 import { SkillForm } from "./SkillForm";
+import { createSource, SourcePanel, UpdateStrip } from "./SkillSource";
 import { hiddenBy, nameProblem, newName, readValue, type Skill } from "./skills";
 import { skillStore as store } from "./skillStore";
 import { TrialPanel } from "./TrialPanel";
@@ -42,6 +43,7 @@ export function SkillEditor(props: { skill: Skill }) {
       { defer: true },
     ),
   );
+  const source = createSource(() => props.skill);
   const typedName = () => (props.skill.command ? null : readValue(editing.text(), "name")) || props.skill.name;
   const stopTrying = () => {
     if (trialStore.trial()?.path === path()) trialStore.close();
@@ -135,6 +137,7 @@ export function SkillEditor(props: { skill: Skill }) {
                 </Strip>
               )}
             </Show>
+            <UpdateStrip source={source} name={props.skill.name} />
             <Show when={hiddenBy(props.skill, store.listed())}>
               <Strip title="Yours is used here" body="The project's has the same name.">
                 <button
@@ -175,6 +178,7 @@ export function SkillEditor(props: { skill: Skill }) {
                 problem={problem()}
                 nameField={(input) => (nameField = input)}
               />
+              <SourcePanel source={source} editing={editing} />
             </Show>
           </div>
           <Show

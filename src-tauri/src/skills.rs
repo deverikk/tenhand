@@ -12,8 +12,10 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::{
     config_files::{Saved, leave_out_of_git, read_text, save},
+    db::Database,
     instructions::config_folder,
     sidecar::{Command, Sidecar},
+    skill_sources,
 };
 
 const SKILL_FILE: &str = "SKILL.md";
@@ -274,9 +276,32 @@ pub struct SavedSkill {
     path: PathBuf,
 }
 
-/// A skill answers to the name of its folder, so a new name moves the folder.
 #[tauri::command(async)]
 pub fn save_skill(
+    path: PathBuf,
+    text: String,
+    before: Option<String>,
+    name: Option<String>,
+    database: State<'_, Database>,
+) -> Result<SavedSkill, String> {
+    let is_new = before.is_none();
+    let saved = write_text(path.clone(), text, before, name)?;
+    if let (Some(from), Some(to)) = (path.parent(), saved.path.parent()) {
+        let db = database.lock();
+        let kept = match () {
+            () if is_new => skill_sources::forget(&db, to),
+            () if from != to => skill_sources::moved(&db, from, to),
+            () => Ok(()),
+        };
+        if let Err(error) = kept {
+            log_error!("[skills] could not keep where a skill came from: {error}");
+        }
+    }
+    Ok(saved)
+}
+
+/// A skill answers to the name of its folder, so a new name moves the folder.
+fn write_text(
     path: PathBuf,
     text: String,
     before: Option<String>,
@@ -544,7 +569,7 @@ mod tests {
         write(&root.join("notes/template.md"), "x");
         write(&root.join("taken/SKILL.md"), "other");
         let rename = |name: &str| {
-            save_skill(
+            write_text(
                 path.clone(),
                 "new".into(),
                 Some("old".into()),
@@ -570,7 +595,7 @@ mod tests {
         let root = scratch("new");
         write(&root.join("notes/SKILL.md"), "old");
         let add = |folder: &str, name: &str| {
-            save_skill(
+            write_text(
                 root.join(folder).join(SKILL_FILE),
                 "new".into(),
                 None,

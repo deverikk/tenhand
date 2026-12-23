@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { currentProject, projectFor } from "../session";
+import { trapFocus } from "./dialog";
 import { PlacePick } from "./PlacePick";
 import { readValue, setValue, slug } from "./skills";
 import { draftSkill, skillStore as store } from "./skillStore";
@@ -48,19 +49,10 @@ export function NewSkill(props: { onClose(): void }) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === "Enter" && e.ctrlKey) {
+    if (e.key === "Enter" && e.ctrlKey) {
       e.preventDefault();
       void draftIt();
-    } else if (e.key === "Tab") {
-      const stops = [...dialog.querySelectorAll<HTMLElement>("textarea, input:checked, button:not(:disabled)")];
-      const index = stops.indexOf(document.activeElement as HTMLElement);
-      e.preventDefault();
-      stops[(index + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
-    }
+    } else trapFocus(e, dialog, close);
   };
 
   return (
