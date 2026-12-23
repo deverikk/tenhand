@@ -43,6 +43,7 @@ const PATTERNS: { says: string; test: RegExp }[] = [
 ];
 
 const RUNS_ON_OPENING = /(?:^|\s)!`[^`]+`|^\s*```!/;
+const SETS_ITSELF_UP = /(?:^|\/)SKILL\.md$|^(?:commands|agents)\/.*\.md$/i;
 const isMarkdown = (name: string) => /\.md$/i.test(name);
 
 /** Places worth reading before adding a skill. It can miss things, so it never says one is safe. */
@@ -57,9 +58,21 @@ export function findings(files: LookedAt[]): Finding[] {
       if (RUNS_ON_OPENING.test(line)) say("Runs a command as soon as it's opened");
       if (line.includes("<!--")) say("Has a note that's hidden when it's shown as a page");
     });
-    if (name === "SKILL.md") found.push(...settingsFindings(name, text));
+    if (SETS_ITSELF_UP.test(name)) found.push(...settingsFindings(name, text));
   }
   return found;
+}
+
+/** The same thing said about the same file is one place to read. */
+export function byFile(found: Finding[]): (Finding & { more: number })[] {
+  const places = new Map<string, Finding & { more: number }>();
+  for (const one of found) {
+    const key = `${one.file}\n${one.says}`;
+    const known = places.get(key);
+    if (known) known.more++;
+    else places.set(key, { ...one, more: 0 });
+  }
+  return [...places.values()];
 }
 
 function settingsFindings(file: string, text: string): Finding[] {

@@ -840,6 +840,7 @@
 }
 
 .config-add .config-dialog {
+  grid-auto-rows: max-content;
   min-height: 0;
   overflow-y: auto;
 }
@@ -1737,4 +1738,113 @@
   flex: none;
   width: 13px;
   height: 13px;
+}
+
+.config-plugins li {
+  min-height: 56px;
+  gap: 12px;
+}
+
+.config-plugins li b,
+.config-sources b {
+  font-weight: 500;
+}
+
+.config-plugins li.off b,
+.config-plugins li.off .project-tile {
+  opacity: 0.6;
+}
+
+.config-plugins .project-tile {
+  width: 32px;
+  height: 32px;
+}
+
+.config-rule-text .config-plugin-about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.config-plugin-parts {
+  flex: none;
+}
+
+.config-more {
+  margin: 6px 14px 10px;
+}
+
+.config-parts,
+.config-sources {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.config-choices {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  padding: 12px 20px 0;
+}
+
+.config-parts {
+  max-height: 190px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+  overflow-y: auto;
+}
+
+.config-parts:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-parts li,
+.config-sources li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.config-parts li {
+  min-height: 30px;
+}
+
+.config-parts li > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.config-parts .config-whose {
+  background: var(--surface);
+}
+
+.config-sources li {
+  min-height: 48px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.config-source-add {
+  display: flex;
+  gap: 8px;
+}
+
+.config-source-add .config-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@container (max-width: 480px) {
+  .config-plugin-parts {
+    display: none;
+  }
 }

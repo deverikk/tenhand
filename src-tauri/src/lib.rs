@@ -41,6 +41,7 @@ mod notifications;
 mod notify;
 mod permissions;
 mod pictures;
+mod plugins;
 mod ports;
 mod preview;
 mod projects;
@@ -246,6 +247,9 @@ pub fn run() {
             hooks::set_hooks_off,
             config_watch::watch_config,
             config_watch::unwatch_config,
+            plugins::list_plugins,
+            plugins::look_in_plugin,
+            plugins::change_plugins,
             permissions::list_permissions,
             permissions::change_permissions,
             skill_import::find_skills,

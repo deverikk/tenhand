@@ -4,7 +4,7 @@ import { isPaused, runs } from "./runs";
 export { sessionFeature } from "./feature";
 export { answerSetup, stopSetup } from "./prepareWorktree";
 export { currentProject } from "./folderState";
-export { projectFor } from "./projects";
+export { projectFor, projectTone } from "./projects";
 export { ProjectTile } from "./ProjectSwitcher";
 export { SessionMenu, type MenuAction } from "./SessionMenu";
 export type { StartInWorktree } from "./startInWorktree";

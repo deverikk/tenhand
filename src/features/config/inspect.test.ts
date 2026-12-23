@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { factLines, findings, scriptFacts, type LookedAt } from "./inspect";
+import { byFile, factLines, findings, scriptFacts, type LookedAt } from "./inspect";
 
 const file = (text: string, name = "run.sh"): LookedAt => ({ name, size: text.length, runs: true, text });
 const says = (text: string, name?: string) => findings([file(text, name)]).map((found) => found.says);
+
+describe("byFile", () => {
+  it("puts the same thing in one file together", () => {
+    const places = byFile([
+      { file: "a", line: 1, says: "x" },
+      { file: "a", line: 5, says: "x" },
+      { file: "a", line: 6, says: "y" },
+      { file: "b", line: 1, says: "x" },
+    ]);
+    expect(places.map(({ file, line, says, more }) => [file, line, says, more])).toEqual([
+      ["a", 1, "x", 1],
+      ["a", 6, "y", 0],
+      ["b", 1, "x", 0],
+    ]);
+  });
+});
 
 describe("findings", () => {
   it("points out a download that is run", () => {

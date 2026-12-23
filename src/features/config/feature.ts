@@ -2,7 +2,7 @@ import { activePage, type Feature } from "../../core";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
+import { BoltIcon, BookIcon, BoxIcon, ConfigIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -82,6 +82,15 @@ export const configFeature: Feature = {
       palette: true,
       icon: ShieldIcon,
       run: open("permissions"),
+    });
+    ctx.registerCommand({
+      id: "config.plugins",
+      title: "Show plugins",
+      description: "Bundles of skills, subagents, hooks and connectors",
+      category: "Agent config",
+      palette: true,
+      icon: BoxIcon,
+      run: open("plugins"),
     });
     ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({

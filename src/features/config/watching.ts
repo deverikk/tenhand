@@ -8,6 +8,7 @@ import { hookStore } from "./hookStore";
 import { instructionStore } from "./instructionStore";
 import { setNow, setWatching } from "./news";
 import { permissionStore } from "./permissionStore";
+import { pluginStore } from "./pluginStore";
 import { skillStore } from "./skillStore";
 
 export type Change = "text" | "state" | "setup";
@@ -16,7 +17,7 @@ const connectors = { refresh: connectorStore.changedOnDisk };
 const READERS: Record<Change, { refresh(): Promise<void> }[]> = {
   text: [instructionStore],
   state: [connectors, permissionStore],
-  setup: [instructionStore, skillStore, agentStore, hookStore, connectors, permissionStore],
+  setup: [instructionStore, skillStore, agentStore, hookStore, connectors, permissionStore, pluginStore],
 };
 
 /** Runs one round at a time, and one more for what came in meanwhile. */

@@ -7,8 +7,8 @@ import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { currentProject, projectFor } from "../session";
 import { trapFocus } from "./dialog";
-import { FileIcon, PromptIcon } from "./icons";
-import { canRunText, factLines, findings, scriptFacts, type LookedAt } from "./inspect";
+import { Inside } from "./Inside";
+import { canRunText, findings, type LookedAt } from "./inspect";
 import { change } from "./news";
 import { PlacePick } from "./PlacePick";
 import { nameProblem, readValue, slug } from "./skills";
@@ -151,7 +151,6 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
   };
   const worth = createMemo(() => findings(look()?.files ?? []));
   const running = () => look()?.files.filter(({ runs }) => runs) ?? [];
-  const reading = () => look()?.files.filter(({ runs }) => !runs) ?? [];
   const mustLook = () => running().length > 0 || worth().length > 0;
   const has = (skill: string, yours: boolean) =>
     store.listed().some((one) => one.name === skill && !one.command && one.origin === (yours ? "yours" : "project"));
@@ -173,27 +172,6 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
     else setFound(null);
     queueMicrotask(() => (field ?? dialog).focus());
   };
-
-  const Files = (list: { title: string; files: LookedAt[] }) => (
-    <Show when={list.files.length}>
-      <h3>
-        {list.title} · {list.files.length}
-      </h3>
-      <For each={list.files}>
-        {(file) => (
-          <button
-            type="button"
-            aria-current={shown() === file.name ? "true" : undefined}
-            data-tip={file.name}
-            onClick={() => setShown(file.name)}
-          >
-            {file.runs ? <PromptIcon /> : <FileIcon />}
-            <span>{file.name}</span>
-          </button>
-        )}
-      </For>
-    </Show>
-  );
 
   return (
     <Portal>
@@ -223,35 +201,7 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
                         </Show>
                       </span>
                     </p>
-                    <Show when={worth().length}>
-                      <div class="config-worth" role="group" aria-label="Read first">
-                        <b>
-                          {worth().length === 1 ? "Read this place first" : `Read these ${worth().length} places first`}
-                        </b>
-                        <For each={worth()}>
-                          {(place) => (
-                            <button type="button" onClick={() => setShown(place.file)}>
-                              <span>{place.says}</span>
-                              <span>
-                                {place.file}, line {place.line}
-                              </span>
-                            </button>
-                          )}
-                        </For>
-                      </div>
-                    </Show>
-                    <div class="config-inside">
-                      <div class="config-inside-files">
-                        <Files title="Can run" files={running()} />
-                        <Files title="Text and other files" files={reading()} />
-                      </div>
-                      <ShownFile
-                        file={inside.files.find((file) => file.name === shown())}
-                        marked={worth()
-                          .filter((place) => place.file === shown())
-                          .map((place) => place.line)}
-                      />
-                    </div>
+                    <Inside files={inside.files} worth={worth()} shown={shown()} onShow={setShown} />
                     <Show when={inside.skipped.length}>
                       <p class="config-note">
                         Left out, because {inside.skipped.length === 1 ? "it points" : "they point"} somewhere else:{" "}
@@ -387,43 +337,5 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
         </div>
       </div>
     </Portal>
-  );
-}
-
-function ShownFile(props: { file?: LookedAt; marked: number[] }) {
-  let code: HTMLOListElement | undefined;
-  const facts = createMemo(() => (props.file?.runs && props.file.text !== null ? scriptFacts(props.file.text) : null));
-  const marked = createMemo(() => new Set([...props.marked, ...(facts()?.lines ?? [])]));
-  const reveal = () =>
-    queueMicrotask(() => {
-      const line = code?.querySelector<HTMLElement>(".marked");
-      if (code) code.scrollTop = line ? line.offsetTop - code.clientHeight / 3 : 0;
-    });
-
-  return (
-    <div class="config-inside-text">
-      <Show when={props.file} keyed>
-        {(file) => (
-          <Show
-            when={file.text !== null}
-            fallback={<p class="config-note">This file isn't text, so it can't be shown.</p>}
-          >
-            <ol
-              tabIndex={0}
-              aria-label={file.name}
-              ref={(list) => {
-                code = list;
-                reveal();
-              }}
-            >
-              <For each={file.text!.replace(/\n$/, "").split("\n")}>
-                {(line, at) => <li classList={{ marked: marked().has(at() + 1) }}>{line || " "}</li>}
-              </For>
-            </ol>
-          </Show>
-        )}
-      </Show>
-      <For each={facts() ? factLines(facts()!) : []}>{(fact) => <span class="config-fact">{fact}</span>}</For>
-    </div>
   );
 }
