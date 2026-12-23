@@ -18,7 +18,8 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::{
-    github_api::limited, github_auth, instructions::config_folder, skill_files, skills::check_name,
+    db::Database, github_api::limited, github_auth, instructions::config_folder, skill_files,
+    skill_sources, skills::check_name,
 };
 
 pub const SKILL_FILE: &str = "SKILL.md";
@@ -79,6 +80,8 @@ pub enum Place {
     GitHub {
         owner: String,
         repo: String,
+        /// What the link follows, which `commit` was the newest of.
+        branch: String,
         commit: String,
         path: String,
     },
@@ -90,6 +93,32 @@ pub enum Place {
         file: PathBuf,
         path: String,
     },
+}
+
+impl Place {
+    pub fn version(&self) -> Option<String> {
+        match self {
+            Place::GitHub { commit, .. } => Some(commit.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn url(&self) -> Option<String> {
+        match self {
+            Place::GitHub {
+                owner,
+                repo,
+                commit,
+                path,
+                ..
+            } => Some(format!(
+                "https://github.com/{owner}/{repo}/tree/{commit}/{}",
+                encode(path)
+            )),
+            Place::File { url } => Some(url.clone()),
+            Place::Disk { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -130,6 +159,8 @@ pub struct Look {
 
 struct Waiting {
     id: u64,
+    place: Place,
+    source: String,
     files: Vec<(String, Vec<u8>)>,
 }
 
@@ -422,7 +453,7 @@ fn find_in(
     rest: &[String],
 ) -> Result<Found, ImportError> {
     let full = format!("{owner}/{repo}");
-    let (commit, path) = locate(rest, |branch| fetcher.commit(&full, branch))?;
+    let (branch, commit, path) = locate(rest, |branch| fetcher.commit(&full, branch))?;
     let folder = match path.rsplit('/').next() {
         Some(file) if file == SKILL_FILE => parent(&path).to_owned(),
         Some(file) if file.to_lowercase().ends_with(".md") => return Err(ImportError::NoSkill),
@@ -453,6 +484,7 @@ fn find_in(
             place: Place::GitHub {
                 owner: owner.clone(),
                 repo: repo.clone(),
+                branch: branch.clone(),
                 commit: commit.clone(),
                 path,
             },
@@ -511,13 +543,14 @@ fn file_name(file: &Path) -> String {
 fn locate(
     rest: &[String],
     commit: impl Fn(&str) -> Result<String, ImportError>,
-) -> Result<(String, String), ImportError> {
+) -> Result<(String, String, String), ImportError> {
     if rest.is_empty() {
-        return Ok((commit("HEAD")?, String::new()));
+        return Ok(("HEAD".into(), commit("HEAD")?, String::new()));
     }
     for parts in 1..=rest.len().min(MAX_BRANCH_PARTS) {
-        match commit(&rest[..parts].join("/")) {
-            Ok(sha) => return Ok((sha, rest[parts..].join("/"))),
+        let branch = rest[..parts].join("/");
+        match commit(&branch) {
+            Ok(sha) => return Ok((branch, sha, rest[parts..].join("/"))),
             Err(ImportError::Nothing) => {}
             Err(error) => return Err(error),
         }
@@ -525,23 +558,34 @@ fn locate(
     Err(ImportError::Nothing)
 }
 
-#[tauri::command(async)]
-pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, ImportError> {
-    static NEXT: AtomicUsize = AtomicUsize::new(1);
-    let (name, source, version, files, skipped) = match &place {
+/// A skill as it was fetched, in memory only.
+pub struct Fresh {
+    pub name: String,
+    pub source: String,
+    pub files: Vec<Fetched>,
+    skipped: Vec<String>,
+}
+
+pub fn fetch(place: &Place) -> Result<Fresh, ImportError> {
+    let fresh = match place {
         Place::File { url } => {
             let text = Fetcher::new().get(url, MAX_FILE_BYTES)?;
             if String::from_utf8(text.clone()).map_or(true, |text| looks_like_a_page(&text)) {
                 return Err(ImportError::NoSkill);
             }
-            let files = vec![(SKILL_FILE.to_owned(), text, false)];
-            (name_from_url(url), host_of(url), None, files, Vec::new())
+            Fresh {
+                name: name_from_url(url),
+                source: host_of(url),
+                files: vec![(SKILL_FILE.to_owned(), text, false)],
+                skipped: Vec::new(),
+            }
         }
         Place::GitHub {
             owner,
             repo,
             commit,
             path,
+            ..
         } => {
             let fetcher = Fetcher::for_github();
             let full = format!("{owner}/{repo}");
@@ -549,10 +593,12 @@ pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, Impo
             let (special, wanted): (Vec<_>, Vec<_>) =
                 entries.into_iter().partition(|entry| entry.special);
             check_size(&wanted, cut)?;
-            let files = fetch_all(&fetcher, &format!("{full}/{commit}"), path, &wanted)?;
-            let skipped = special.into_iter().map(|entry| entry.path).collect();
-            let name = name_in(path, repo);
-            (name, full, Some(commit.clone()), files, skipped)
+            Fresh {
+                name: name_in(path, repo),
+                files: fetch_all(&fetcher, &format!("{full}/{commit}"), path, &wanted)?,
+                source: full,
+                skipped: special.into_iter().map(|entry| entry.path).collect(),
+            }
         }
         Place::Disk { file, path } => {
             let entries = skill_files::list(file)?.into_iter();
@@ -560,46 +606,78 @@ pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, Impo
                 .filter(|entry| is_under(&entry.path, path))
                 .partition(|entry| entry.special);
             check_size(&wanted, false)?;
-            let files = skill_files::read(file, path, &wanted)?;
-            let skipped = special.into_iter().map(|entry| entry.path).collect();
-            let name = name_in(path, &skill_files::name_of(file));
-            (name, file_name(file), None, files, skipped)
+            Fresh {
+                name: name_in(path, &skill_files::name_of(file)),
+                source: file_name(file),
+                files: skill_files::read(file, path, &wanted)?,
+                skipped: special.into_iter().map(|entry| entry.path).collect(),
+            }
         }
     };
-    if !files.iter().any(|(name, ..)| name == SKILL_FILE) {
+    if !fresh.files.iter().any(|(name, ..)| name == SKILL_FILE) {
         return Err(ImportError::NoSkill);
     }
-    let shown = files
-        .iter()
-        .map(|(name, bytes, executable)| {
-            let text = String::from_utf8(bytes.clone())
-                .ok()
-                .filter(|text| !text.contains('\0'));
-            let script = text.as_ref().is_some_and(|text| text.starts_with("#!"));
-            LookedAt {
-                name: name.clone(),
-                size: bytes.len() as u64,
-                runs: script || can_run(name, *executable),
-                text: text.map(|text| text.replace("\r\n", "\n")),
-            }
-        })
-        .collect();
+    Ok(fresh)
+}
+
+/// The same place as it is now.
+pub fn newest(place: &Place) -> Result<Place, ImportError> {
+    let mut now = place.clone();
+    if let Place::GitHub {
+        owner,
+        repo,
+        branch,
+        commit,
+        ..
+    } = &mut now
+    {
+        *commit = Fetcher::for_github().commit(&format!("{owner}/{repo}"), branch)?;
+    }
+    Ok(now)
+}
+
+pub fn text_of(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    (!text.contains('\0')).then(|| text.replace("\r\n", "\n"))
+}
+
+pub fn runs((name, bytes, executable): &Fetched) -> bool {
+    bytes.starts_with(b"#!") || can_run(name, *executable)
+}
+
+#[tauri::command(async)]
+pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, ImportError> {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    let fresh = fetch(&place)?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed) as u64;
+    let look = Look {
+        id,
+        name: fresh.name,
+        source: fresh.source.clone(),
+        version: place.version(),
+        files: fresh
+            .files
+            .iter()
+            .map(|file| LookedAt {
+                name: file.0.clone(),
+                size: file.1.len() as u64,
+                runs: runs(file),
+                text: text_of(&file.1),
+            })
+            .collect(),
+        skipped: fresh.skipped,
+    };
     *import.0.lock().unwrap() = Some(Waiting {
         id,
-        files: files
+        place,
+        source: fresh.source,
+        files: fresh
+            .files
             .into_iter()
             .map(|(name, bytes, _)| (name, bytes))
             .collect(),
     });
-    Ok(Look {
-        id,
-        name,
-        source,
-        version,
-        files: shown,
-        skipped,
-    })
+    Ok(look)
 }
 
 pub fn looks_like_a_page(text: &str) -> bool {
@@ -705,6 +783,7 @@ pub fn add_looked_at(
     folder: Option<PathBuf>,
     app: AppHandle,
     import: State<'_, Import>,
+    database: State<'_, Database>,
 ) -> Result<PathBuf, String> {
     let place = match folder {
         Some(folder) => folder.join(".claude"),
@@ -716,6 +795,12 @@ pub fn add_looked_at(
         .filter(|waiting| waiting.id == id)
         .ok_or("Look inside it again first.")?;
     let path = write_skill(&place.join("skills"), &name, &looked.files)?;
+    let added = skill_sources::Source::new(&looked.place, &looked.source, &looked.files);
+    if let Some(folder) = path.parent()
+        && let Err(error) = skill_sources::remember(&database.lock(), folder, &added)
+    {
+        log_error!("[skills] could not keep where {name} came from: {error}");
+    }
     *waiting = None;
     Ok(path)
 }
@@ -814,7 +899,7 @@ mod tests {
         let rest = ["feat", "pdf", "skills"].map(str::to_owned);
         assert_eq!(
             locate(&rest, commit).unwrap(),
-            ("abc".into(), "skills".into())
+            ("feat/pdf".into(), "abc".into(), "skills".into())
         );
         assert_eq!(locate(&rest[..1], commit), Err(ImportError::Nothing));
         let offline = |_: &str| Err(ImportError::Offline);

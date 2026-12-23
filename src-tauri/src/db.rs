@@ -260,6 +260,16 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number)
     ) STRICT, WITHOUT ROWID;
 ",
+    "
+    CREATE TABLE skill_sources (
+        folder TEXT PRIMARY KEY COLLATE NOCASE,
+        place TEXT NOT NULL,
+        source TEXT NOT NULL,
+        files TEXT NOT NULL,
+        added_at INTEGER NOT NULL,
+        skipped TEXT
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";

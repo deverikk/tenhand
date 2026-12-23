@@ -6,6 +6,7 @@ import "../../ui/Confirm.css";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { currentProject, projectFor } from "../session";
+import { trapFocus } from "./dialog";
 import { FileIcon, PromptIcon } from "./icons";
 import { canRunText, factLines, findings, scriptFacts, type LookedAt } from "./inspect";
 import { PlacePick } from "./PlacePick";
@@ -172,23 +173,6 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
     queueMicrotask(() => (field ?? dialog).focus());
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === "Tab") {
-      const stops = [
-        ...dialog.querySelectorAll<HTMLElement>(
-          "input[type=text], input[type=checkbox], input:checked, [tabindex='0'], button:not(:disabled)",
-        ),
-      ];
-      const index = stops.indexOf(document.activeElement as HTMLElement);
-      e.preventDefault();
-      stops[(index + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
-    }
-  };
-
   const Files = (list: { title: string; files: LookedAt[] }) => (
     <Show when={list.files.length}>
       <h3>
@@ -212,7 +196,7 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm config-add"
