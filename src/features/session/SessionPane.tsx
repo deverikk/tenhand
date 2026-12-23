@@ -65,6 +65,7 @@ import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { rememberStart, resumeSession } from "./resume";
 import { queues } from "./messageQueue";
+import { ProgressLine } from "./ProgressLine";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { WaitStrips } from "./WaitStrips";
@@ -1216,6 +1217,7 @@ function SessionPane(props: {
               )}
             </Show>
             <Show when={!readOnly() && !opened()?.worktreeGone}>
+              <ProgressLine turns={turns()} asking={permissions().length > 0} onLeave={() => input?.focus()} />
               <QueueList
                 sessionId={sessionId}
                 running={running()}

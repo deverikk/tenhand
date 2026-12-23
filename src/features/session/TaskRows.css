@@ -1,0 +1,94 @@
+.task-rows {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0;
+  padding: 6px 12px 9px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.task-row,
+.task-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 24px;
+}
+
+.task-row[data-status="done"],
+.task-row[data-status="dropped"] {
+  color: var(--text-2);
+}
+
+.task-row[data-status="doing"] {
+  font-weight: 500;
+}
+
+.task-row[data-status="dropped"] .task-text {
+  text-decoration: line-through;
+}
+
+.task-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.task-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.task-icon.done {
+  stroke: var(--added);
+}
+
+.task-waiting {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.task-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-note {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.task-more {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.task-more:hover {
+  color: var(--text);
+}

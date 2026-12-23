@@ -14,6 +14,8 @@ import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
 import { ASK_USER } from "./questions";
 import type { Attachment } from "./protocol";
+import { finishedLists, isTaskTool, type Task } from "./taskList";
+import { TasksDone } from "./TasksDone";
 import { touchedPaths } from "./touched";
 import { ToolCard, type ToolCall } from "./ToolCard";
 import { cardLabel, opensItself } from "./toolFacts";
@@ -28,7 +30,7 @@ const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
 
 const showsProgress = (turn: Turn) => {
-  const last = turn.items.at(-1);
+  const last = turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)).at(-1);
   return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
 };
 
@@ -45,6 +47,7 @@ interface TurnViewProps {
   onEnlarge(pictureId: string): void;
   onAnswerNow?(tool: ToolCall): void;
   planNumber(id: string): number;
+  tasksDone?: Task[];
   wait: Wait | null;
   withoutFiles?: boolean;
 }
@@ -98,6 +101,7 @@ function TurnView(props: TurnViewProps) {
               );
             }
             if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={files()} />;
+            if (item.kind === "tool" && isTaskTool(item.name)) return null;
             if (item.kind === "tool" && item.name === ASK_USER) {
               return (
                 <QuestionCard
@@ -136,6 +140,13 @@ function TurnView(props: TurnViewProps) {
         <Show when={streaming()}>
           {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
           <Markdown text={streaming()} repo={props.repo} chips={false} />
+        </Show>
+        <Show when={props.tasksDone}>
+          {(tasks) => {
+            const id = () => `${props.turn.id}/tasks`;
+            const open = () => props.expanded.get(id()) ?? false;
+            return <TasksDone tasks={tasks()} open={open()} onToggle={() => props.onToggle(id(), !open())} />;
+          }}
         </Show>
         <Show when={!props.withoutFiles}>
           <FilesCard turn={props.turn} cwd={props.cwd} />
@@ -182,6 +193,8 @@ export function MessageList(props: MessageListProps) {
   const [enlarged, setEnlarged] = createSignal<string | null>(null);
 
   const [repo] = createResource(() => props.cwd || false, githubRepo);
+
+  const finished = createMemo(() => finishedLists(props.turns));
 
   const virtualizer = createVirtualizer({
     get count() {
@@ -239,6 +252,7 @@ export function MessageList(props: MessageListProps) {
                       onEnlarge={setEnlarged}
                       wait={props.wait ?? null}
                       withoutFiles={props.withoutFiles}
+                      tasksDone={finished().get(turn.id)}
                       planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                       onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                     />
