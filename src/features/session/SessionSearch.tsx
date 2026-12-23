@@ -57,11 +57,13 @@ export function SearchResults(props: { query: string; now: number }) {
                       when={hasMatch(hit.snippet)}
                       fallback={
                         <span class="session-meta">
+                          {hit.archived && "Archived · "}
                           {sessionPlace(hit)} · {timeAgo(hit.updatedAt, props.now)}
                         </span>
                       }
                     >
                       <span class="session-snippet">
+                        {hit.archived && "Archived · "}
                         <Marks text={hit.snippet} />
                       </span>
                     </Show>

@@ -1,0 +1,8 @@
+.quiet-strip {
+  flex: none;
+  margin: 0 6px 6px;
+}
+
+.quiet-strip .strip {
+  margin: 0;
+}

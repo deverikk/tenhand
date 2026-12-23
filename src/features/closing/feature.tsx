@@ -4,7 +4,14 @@ import { createSignal, Show } from "solid-js";
 import { executeCommand, toDisposable, type Feature } from "../../core";
 import { AWAKE_KEYWORDS } from "../awake";
 import { checkingCards } from "../board";
-import { sessionIds, sessionPhaseOf, sessionPlace, sessionTitle, type SessionSummary } from "../session";
+import {
+  ARCHIVE_KEYWORDS,
+  sessionIds,
+  sessionPhaseOf,
+  sessionPlace,
+  sessionTitle,
+  type SessionSummary,
+} from "../session";
 import { SlidersIcon } from "../../ui/commandIcons";
 import { closingStep, isWorking, trayToast, type ClosingFrom, type OnClose, type WorkingItem } from "./closing";
 import { ClosingDialog } from "./ClosingDialog";
@@ -93,6 +100,7 @@ export const closingFeature: Feature = {
         "agents",
         "background",
         ...AWAKE_KEYWORDS,
+        ...ARCHIVE_KEYWORDS,
         ...EDITOR_KEYWORDS,
       ],
       component: GeneralSection,

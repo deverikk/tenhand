@@ -100,7 +100,9 @@ function PaletteDialog() {
   let input: HTMLInputElement | undefined;
 
   executeCommand<SessionSummary[]>("session.list")
-    .then((list) => setSessions([...list].sort((a, b) => b.updatedAt - a.updatedAt)))
+    .then((list) =>
+      setSessions(list.filter((session) => !session.archivedAt).sort((a, b) => b.updatedAt - a.updatedAt)),
+    )
     .catch((error) => console.error("[palette] could not list sessions", error));
 
   const close = (refocus = true) => {

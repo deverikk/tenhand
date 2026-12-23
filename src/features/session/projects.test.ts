@@ -22,6 +22,8 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   outcome: null,
   pinned: false,
   unread: false,
+  archivedAt: null,
+  pickedUpAt: null,
   updatedAt,
 });
 

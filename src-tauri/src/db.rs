@@ -285,6 +285,10 @@ const MIGRATIONS: &[&str] = &[
 ",
     "ALTER TABLE sessions ADD COLUMN cut_off TEXT CHECK (cut_off IN ('helper', 'crash', 'quit'));",
     "ALTER TABLE sessions ADD COLUMN unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1));",
+    "
+    ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
+    ALTER TABLE sessions ADD COLUMN picked_up_at INTEGER;
+",
 ];
 
 const BACKUPS: &str = "backups";

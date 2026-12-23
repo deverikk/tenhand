@@ -4,6 +4,7 @@ import { StopIcon } from "../../ui/commandIcons";
 import { Strip } from "../../ui/Strip";
 import { createTicking } from "../../ui/ticking";
 import { limitName, resetText } from "../usage";
+import { ArchivedStrip } from "./ArchivedStrip";
 import { duration, otherModel, type Failure, type UsageWait } from "./waits";
 
 function LimitStrip(props: { wait: UsageWait; otherModel: string | null; onSwitch(): void; onStop(): void }) {
@@ -59,39 +60,42 @@ export function WaitStrips(props: {
     </button>
   );
   return (
-    <Switch>
-      <Match when={props.limit}>
-        {(wait) => (
-          <LimitStrip
-            wait={wait()}
-            otherModel={other(wait().limit)}
-            onSwitch={() => props.onSwitch(otherModel(wait().limit)!)}
-            onStop={props.onStopWaiting}
-          />
-        )}
-      </Match>
-      <Match when={props.failure}>
-        {(failure) => (
-          <Strip
-            failed={failure().cutOff !== "quit"}
-            icon={<StopIcon />}
-            title={failure().title}
-            body={failure().body}
-            below={
-              failure().tooLong && (
-                <>
-                  <button type="button" class="strip-button primary" onClick={() => props.onNewSession()}>
-                    Continue in a new session
-                  </button>
-                  {retry(false)}
-                </>
-              )
-            }
-          >
-            <Show when={!failure().tooLong}>{retry(true)}</Show>
-          </Strip>
-        )}
-      </Match>
-    </Switch>
+    <>
+      <ArchivedStrip />
+      <Switch>
+        <Match when={props.limit}>
+          {(wait) => (
+            <LimitStrip
+              wait={wait()}
+              otherModel={other(wait().limit)}
+              onSwitch={() => props.onSwitch(otherModel(wait().limit)!)}
+              onStop={props.onStopWaiting}
+            />
+          )}
+        </Match>
+        <Match when={props.failure}>
+          {(failure) => (
+            <Strip
+              failed={failure().cutOff !== "quit"}
+              icon={<StopIcon />}
+              title={failure().title}
+              body={failure().body}
+              below={
+                failure().tooLong && (
+                  <>
+                    <button type="button" class="strip-button primary" onClick={() => props.onNewSession()}>
+                      Continue in a new session
+                    </button>
+                    {retry(false)}
+                  </>
+                )
+              }
+            >
+              <Show when={!failure().tooLong}>{retry(true)}</Show>
+            </Strip>
+          )}
+        </Match>
+      </Switch>
+    </>
   );
 }

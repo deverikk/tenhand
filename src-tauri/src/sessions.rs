@@ -20,8 +20,8 @@ pub enum Setting {
 }
 
 // Every prompt starts a run, resumed ones included: it brings the settings up to date, clears
-// the last outcome, and makes an imported session one of Tenhand's own. The folder stays as
-// first saved. The permission mode isn't kept: a resumed session should start in the default
+// the last outcome, brings an archived session back, and makes an imported one Tenhand's own. The
+// folder stays as first saved. The permission mode isn't kept: a resumed session should start in the default
 // mode rather than quietly come back in auto.
 pub fn started(
     connection: &Connection,
@@ -32,8 +32,8 @@ pub fn started(
     now: i64,
 ) -> rusqlite::Result<()> {
     connection.execute(
-        "INSERT INTO sessions (id, title, folder, model, effort, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+        "INSERT INTO sessions (id, title, folder, model, effort, created_at, updated_at, picked_up_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6)
          ON CONFLICT (id) DO UPDATE SET
              title = coalesce(sessions.title, excluded.title),
              model = excluded.model,
@@ -41,6 +41,8 @@ pub fn started(
              outcome = NULL,
              cut_off = NULL,
              imported = 0,
+             archived_at = NULL,
+             picked_up_at = excluded.picked_up_at,
              updated_at = excluded.updated_at",
         params![
             id,
@@ -127,6 +129,9 @@ pub struct Summary {
     pub outcome: Option<String>,
     pub pinned: bool,
     pub unread: bool,
+    pub archived_at: Option<i64>,
+    /// When it was last given a prompt or brought back from the archive.
+    pub picked_up_at: Option<i64>,
     pub updated_at: i64,
 }
 
@@ -139,7 +144,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
             "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
-                    updated_at
+                    archived_at, picked_up_at, updated_at
              FROM sessions
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
@@ -155,7 +160,9 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 outcome: row.get(6)?,
                 pinned: row.get(7)?,
                 unread: row.get(8)?,
-                updated_at: row.get(9)?,
+                archived_at: row.get(9)?,
+                picked_up_at: row.get(10)?,
+                updated_at: row.get(11)?,
             })
         })?
         .collect()
@@ -846,6 +853,8 @@ mod tests {
                     outcome: Some("failed".into()),
                     pinned: false,
                     unread: false,
+                    archived_at: None,
+                    picked_up_at: Some(100),
                     updated_at: 300,
                 },
                 Summary {
@@ -858,6 +867,8 @@ mod tests {
                     outcome: None,
                     pinned: false,
                     unread: false,
+                    archived_at: None,
+                    picked_up_at: Some(250),
                     updated_at: 250,
                 },
                 Summary {
@@ -870,6 +881,8 @@ mod tests {
                     outcome: None,
                     pinned: false,
                     unread: false,
+                    archived_at: None,
+                    picked_up_at: Some(200),
                     updated_at: 200,
                 },
             ]

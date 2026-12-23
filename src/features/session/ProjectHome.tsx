@@ -51,7 +51,7 @@ export function ProjectHome(props: { path: string }) {
 
   const mine = () =>
     (sessions.latest ?? [])
-      .filter((session) => projectKey(session.folder) === key)
+      .filter((session) => projectKey(session.folder) === key && !session.archivedAt)
       .sort((a, b) => b.updatedAt - a.updatedAt);
   const summary = () => {
     const count = mine().length;

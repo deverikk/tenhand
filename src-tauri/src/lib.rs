@@ -3,6 +3,7 @@
 mod logging;
 
 mod agents;
+mod archive;
 mod artifacts;
 mod attachments;
 mod awake;
@@ -211,6 +212,9 @@ pub fn run() {
             sessions::list_sessions,
             sessions::take_crashed_sessions,
             sessions::mark_session_unread,
+            archive::archivable_sessions,
+            archive::archive_sessions,
+            archive::unarchive_sessions,
             search::search_sessions,
             mentions::mention_files,
             mentions::session_excerpt,

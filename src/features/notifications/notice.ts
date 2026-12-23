@@ -17,6 +17,8 @@ export interface Notice {
   body: string;
   urgent: boolean;
   silent?: boolean;
+  /** Only a line in the inbox, without a toast. */
+  inboxOnly?: boolean;
   open: NoticeCommand;
   actions: NoticeAction[];
 }

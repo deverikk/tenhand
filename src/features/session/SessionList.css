@@ -172,6 +172,102 @@
   font-size: var(--text-xs);
 }
 
+.session-archived-on {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.session-to-archive svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 -0.5px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.session-archive-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px;
+}
+
+.session-archive-head b {
+  font-weight: 600;
+}
+
+.session-back {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+}
+
+.session-back:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.session-back svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.session-undo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.session-undo span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-undo button {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.session-undo button:hover {
+  background: var(--hover);
+}
+
+.session-back:focus-visible,
+.session-undo button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
 .session-list-note {
   margin: 0;
   padding: 0 10px;
