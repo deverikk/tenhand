@@ -139,17 +139,48 @@
   pointer-events: none;
 }
 
-.composer textarea {
-  field-sizing: content;
-  min-height: 1.5em;
-  max-height: 40vh;
+.composer-text {
+  position: relative;
+  display: grid;
+}
+
+.composer textarea,
+.composer-behind {
   padding: 0 var(--space-3);
-  border: 0;
-  background: none;
-  color: inherit;
   font: inherit;
   font-size: 0.9375rem;
   line-height: 1.5;
+}
+
+.composer-behind {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+.composer-behind mark {
+  border-radius: 4px;
+  background: var(--sel);
+  box-shadow: 0 0 0 2px var(--sel);
+  color: transparent;
+}
+
+.composer-ghost {
+  color: var(--text-2);
+}
+
+.composer textarea {
+  field-sizing: content;
+  min-height: 1.5em;
+  position: relative;
+  max-height: 40vh;
+  border: 0;
+  background: none;
+  color: inherit;
   resize: none;
 }
 

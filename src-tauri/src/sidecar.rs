@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 20;
+const PROTOCOL_VERSION: u64 = 21;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -127,6 +127,8 @@ pub enum Command {
     SessionsIndex { sessions: Vec<IndexTarget> },
     #[serde(rename = "models.list")]
     ModelsList,
+    #[serde(rename = "commands.list")]
+    CommandsList { cwd: String },
     #[serde(rename = "plan.usage")]
     PlanUsage,
     #[serde(rename = "commit.draft", rename_all = "camelCase")]
@@ -990,6 +992,11 @@ pub fn list_models(sidecar: State<'_, Sidecar>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn list_commands(cwd: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
+    sidecar.send(&Command::CommandsList { cwd })
+}
+
+#[tauri::command(async)]
 pub fn read_plan_usage(sidecar: State<'_, Sidecar>) -> Result<(), String> {
     sidecar.send(&Command::PlanUsage)
 }
@@ -1187,6 +1194,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&Command::ModelsList).unwrap(),
             json!({ "type": "models.list" })
+        );
+        assert_eq!(
+            serde_json::to_value(&Command::CommandsList { cwd: "C:/x".into() }).unwrap(),
+            json!({ "type": "commands.list", "cwd": "C:/x" })
         );
         assert_eq!(
             serde_json::to_value(&Command::PlanUsage).unwrap(),

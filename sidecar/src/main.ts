@@ -16,6 +16,7 @@ import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./pre
 import { baseOptions } from "./claude.ts";
 import { readContext, readIdleContext, withoutConnectors } from "./context.ts";
 import { answerConnectors } from "./connectors.ts";
+import { listCommands } from "./commands.ts";
 import { draftCommitMessage } from "./commit.ts";
 import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
@@ -261,6 +262,13 @@ function handle(command: Command) {
           emit("models.listed", { models: await complete });
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "commands.list": {
+      const { cwd } = command;
+      return void listCommands(cwd).then(
+        (commands) => emit("commands.listed", { cwd, commands }),
+        (error: unknown) => emit("commands.listed", { cwd, error: errorMessage(error) }),
+      );
     }
     case "plan.usage": {
       const live = [...sessions.values()].find((session) => session.query)?.query;

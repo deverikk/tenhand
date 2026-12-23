@@ -1,0 +1,159 @@
+.composer-menu {
+  container: composer-menu / inline-size;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  width: 100%;
+  max-width: 560px;
+  padding: 5px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--pop);
+  transform-origin: bottom left;
+  animation: pop-in var(--dur-base) var(--ease-out);
+}
+
+.composer-menu.below {
+  top: calc(100% + 6px);
+  bottom: auto;
+  transform-origin: top left;
+}
+
+.composer-menu-list {
+  max-height: min(284px, var(--room, 284px));
+  overflow-y: auto;
+}
+
+.composer-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.composer-menu-row[aria-selected="true"] {
+  background: var(--sel);
+}
+
+.composer-menu-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-menu.mono .composer-menu-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.composer-menu-hint {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.composer-menu-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-menu-tag {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.composer-menu-waiting {
+  display: grid;
+  gap: 14px;
+  padding: 10px 9px;
+}
+
+.composer-menu-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 9px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.composer-menu-note button {
+  margin-left: auto;
+}
+
+.composer-menu-about {
+  display: none;
+  margin: 4px 0 0;
+  padding: 6px 9px 3px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+@container composer-menu (max-width: 420px) {
+  .composer-menu.mono .composer-menu-detail,
+  .composer-menu-hint {
+    visibility: hidden;
+  }
+
+  .composer-menu-name {
+    max-width: 80%;
+  }
+
+  .composer-menu-about {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.composer-menu-keys {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 4px 9px 0;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.composer-menu-keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.composer-menu-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font: 500 11px var(--font-sans);
+}
+
+@container composer-menu (max-width: 420px) {
+  .composer-menu-keys {
+    display: none;
+  }
+}

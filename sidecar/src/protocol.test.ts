@@ -173,6 +173,7 @@ describe("parseCommand", () => {
     const switchModel = { type: "session.setModel", sessionId: "s1", model: "claude-opus-4-8" };
     assert.deepEqual(parseCommand(JSON.stringify(switchModel)), switchModel);
     assert.deepEqual(parseCommand('{"type":"models.list"}'), { type: "models.list" });
+    assert.throws(() => parseCommand('{"type":"commands.list"}'), /cwd/);
   });
 
   it("accepts a request for the plan's usage", () => {

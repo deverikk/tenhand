@@ -11,6 +11,11 @@
   transform-origin: bottom right;
 }
 
+.session-menu.add-menu {
+  width: 248px;
+  transform-origin: bottom left;
+}
+
 .session-menu.wide {
   width: max-content;
   min-width: 232px;

@@ -191,6 +191,7 @@ export function ProjectHome(props: { path: string }) {
           <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
           <Composer
             value={prompt()}
+            folder={props.path}
             tray={tray}
             sending={sending()}
             onAttach={() => void attachFiles()}

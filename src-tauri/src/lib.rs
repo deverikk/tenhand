@@ -269,6 +269,7 @@ pub fn run() {
             context::read_context,
             context::turn_connector,
             sidecar::list_models,
+            sidecar::list_commands,
             sidecar::read_plan_usage,
             sidecar::respond_permission,
             sidecar::respond_preview,

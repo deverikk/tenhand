@@ -20,3 +20,5 @@ export const ProjectIcon = icon("M2.5 3.5h4.5v4.5H2.5zM9 3.5h4.5v4.5H9zM2.5 10h4
 export const SwitchIcon = icon("M3 5.5h9.5L10 3M13 10.5H3.5L6 13");
 export const AllowIcon = icon("M3.5 8.5l3 3 6-7");
 export const DenyIcon = icon("M4.5 4.5l7 7M11.5 4.5l-7 7");
+export const FileIcon = icon("M4 2.5h5l3 3v8H4zM9 2.5v3h3");
+export const SlashIcon = icon("M10 3 6 13");
