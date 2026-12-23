@@ -79,3 +79,48 @@
 .message .meta.error {
   color: var(--danger);
 }
+
+.looked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.looked-line {
+  display: flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 2px 10px 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.looked-line:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.looked-line svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.looked-line[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}

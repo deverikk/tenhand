@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 import { SentAttachments } from "./AttachmentTiles";
 import type { FileContext } from "./fileChips";
 import { hydrateChips, promptHtml } from "./linkChips";
+import { lookingLabel, lookingRuns } from "./looking";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
@@ -41,6 +42,8 @@ export function UserMessage(props: { text: string; attachments?: Attachment[]; r
   );
 }
 
+const idOf = (item: TurnItem) => ("id" in item ? item.id : undefined);
+
 export interface TurnItemsProps {
   items: TurnItem[];
   files: FileContext;
@@ -60,61 +63,93 @@ export interface TurnItemsProps {
 export function TurnItems(props: TurnItemsProps) {
   const groups = createMemo(() => startedTogether(props.items));
   const grouped = createMemo(() => new Set([...groups().values()].flatMap((tools) => tools.map(({ id }) => id))));
+  const runs = createMemo(() => lookingRuns(props.items));
+  const folded = createMemo(() => new Set([...runs().values()].flat().map(idOf)));
+
+  const step = (item: TurnItem) => {
+    if (item.kind === "compacted") return <CompactedLine made={item} />;
+    if (item.kind === "prompt") {
+      return (
+        <div class="mid-turn">
+          <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} />
+          <span class="meta">Read while Claude worked</span>
+        </div>
+      );
+    }
+    if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={props.files} />;
+    if (item.kind === "tool" && isTaskTool(item.name)) return null;
+    if (item.kind === "tool" && item.name === ASK_USER) {
+      return (
+        <QuestionCard
+          tool={item}
+          isOpen={(id) => props.expanded.get(id) ?? false}
+          onToggle={props.onToggle}
+          onAnswerNow={props.onAnswerNow}
+        />
+      );
+    }
+    if (isSubagent(item)) {
+      return (
+        <Show when={grouped().has(item.id)} fallback={<SubagentCard tool={item} around={props} />}>
+          <Show when={groups().get(item.id)}>{(tools) => <SubagentGroup tools={tools()} around={props} />}</Show>
+        </Show>
+      );
+    }
+    // Thinking stays open while it streams unless the reader closes it.
+    const open = () =>
+      props.expanded.get(item.id) ??
+      (item.kind === "thinking" ? item.live : item.name !== PLAN_TOOL && opensItself(item));
+    const toggle = () => props.onToggle(item.id, !open());
+    if (item.kind === "tool" && item.name === PLAN_TOOL) {
+      return <PlanCard tool={item} number={props.planNumber?.(item.id) ?? 1} open={open()} onToggle={toggle} />;
+    }
+    return item.kind === "tool" ? (
+      <ToolCard
+        tool={item}
+        files={props.files}
+        open={open()}
+        onToggle={toggle}
+        view={{
+          is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
+          set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
+        }}
+        onEnlarge={props.onEnlarge}
+      />
+    ) : (
+      <Thinking block={item} open={open()} onToggle={toggle} />
+    );
+  };
+
   return (
     <For each={props.items}>
-      {(item) => {
-        if (item.kind === "compacted") return <CompactedLine made={item} />;
-        if (item.kind === "prompt") {
-          return (
-            <div class="mid-turn">
-              <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} />
-              <span class="meta">Read while Claude worked</span>
-            </div>
-          );
-        }
-        if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={props.files} />;
-        if (item.kind === "tool" && isTaskTool(item.name)) return null;
-        if (item.kind === "tool" && item.name === ASK_USER) {
-          return (
-            <QuestionCard
-              tool={item}
-              isOpen={(id) => props.expanded.get(id) ?? false}
-              onToggle={props.onToggle}
-              onAnswerNow={props.onAnswerNow}
-            />
-          );
-        }
-        if (isSubagent(item)) {
-          return (
-            <Show when={grouped().has(item.id)} fallback={<SubagentCard tool={item} around={props} />}>
-              <Show when={groups().get(item.id)}>{(tools) => <SubagentGroup tools={tools()} around={props} />}</Show>
-            </Show>
-          );
-        }
-        // Thinking stays open while it streams unless the reader closes it.
-        const open = () =>
-          props.expanded.get(item.id) ??
-          (item.kind === "thinking" ? item.live : item.name !== PLAN_TOOL && opensItself(item));
-        const toggle = () => props.onToggle(item.id, !open());
-        if (item.kind === "tool" && item.name === PLAN_TOOL) {
-          return <PlanCard tool={item} number={props.planNumber?.(item.id) ?? 1} open={open()} onToggle={toggle} />;
-        }
-        return item.kind === "tool" ? (
-          <ToolCard
-            tool={item}
-            files={props.files}
-            open={open()}
-            onToggle={toggle}
-            view={{
-              is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
-              set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
+      {(item) => (
+        <Show when={idOf(item) && folded().has(idOf(item))} fallback={step(item)}>
+          <Show when={runs().get(idOf(item)!)}>
+            {(run) => {
+              const id = `${idOf(item)}/steps`;
+              const open = () => props.expanded.get(id) ?? run().some((one) => props.expanded.get(idOf(one)!));
+              return (
+                <div class="looked">
+                  <button
+                    type="button"
+                    class="looked-line"
+                    aria-expanded={open()}
+                    onClick={() => props.onToggle(id, !open())}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M6 4l4 4-4 4" />
+                    </svg>
+                    {lookingLabel(run())}
+                  </button>
+                  <Show when={open()}>
+                    <For each={run()}>{step}</For>
+                  </Show>
+                </div>
+              );
             }}
-            onEnlarge={props.onEnlarge}
-          />
-        ) : (
-          <Thinking block={item} open={open()} onToggle={toggle} />
-        );
-      }}
+          </Show>
+        </Show>
+      )}
     </For>
   );
 }
