@@ -34,3 +34,42 @@
 .output-found.current {
   background: var(--accent-line);
 }
+
+.output-pane .file-note {
+  margin: 0;
+}
+
+.output-pane .file-body {
+  position: relative;
+}
+
+.output-unseen {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  width: fit-content;
+  height: 28px;
+  margin: 0 auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.output-unseen:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--pop),
+    inset 0 0 0 1.5px var(--focus);
+}
+
+.output-pane .cm-line {
+  padding-left: 12px;
+}

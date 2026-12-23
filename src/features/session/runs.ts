@@ -1,11 +1,12 @@
 import { createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
+import { applyToTasks, endTasks, type BackgroundTask } from "./backgroundTasks";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
 import { finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
-import { applyToTurns, endSubagents, subagentsIn } from "./subagents";
+import { applyToTurns, commandOf, endSubagents, subagentsIn } from "./subagents";
 import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
 import {
   cutOffFailure,
@@ -21,6 +22,7 @@ import {
 export interface SessionRun {
   turns: Turn[];
   hasHistory: boolean;
+  tasks: BackgroundTask[];
   folder: string | null;
   workingIn: string;
   mode: PermissionMode | null;
@@ -47,6 +49,7 @@ export interface SessionRun {
 const emptyRun = (): SessionRun => ({
   turns: [],
   hasHistory: false,
+  tasks: [],
   folder: null,
   workingIn: "",
   mode: null,
@@ -115,6 +118,7 @@ export function createRuns() {
     run.answering = false;
     run.replied = false;
     endSubagents(run.turns, status);
+    endTasks(run.tasks);
     const last = run.turns.at(-1);
     if (!last) return;
     finishTurn(last, status, detail);
@@ -143,6 +147,8 @@ export function createRuns() {
         return change(command.sessionId, (run) => {
           const tool = subagentsIn(run.turns).find(({ agent }) => agent?.taskId === command.taskId);
           if (tool?.agent) tool.agent.stopping = false;
+          const task = run.tasks.find(({ id }) => id === command.taskId);
+          if (task) task.stopping = undefined;
           run.notice = failure(`Couldn't stop it: ${message}`);
         });
       }
@@ -159,6 +165,7 @@ export function createRuns() {
         if ("parent_tool_use_id" in message && message.parent_tool_use_id) {
           return applyToTurns(run.turns, message, run.workingIn);
         }
+        if (message.type === "system") run.tasks = applyToTasks(run.tasks, message, (id) => commandOf(run.turns, id));
         if (message.type === "result") run.replied = true;
         else if (message.type === "assistant" || message.type === "stream_event") run.replied = false;
         follow(run, message);
@@ -202,6 +209,7 @@ export function createRuns() {
       change(sessionId, (run) => {
         if (reason === "failed" && run.hitLimit && run.refused && run.refused.until > Date.now()) {
           endSubagents(run.turns, "failed");
+          endTasks(run.tasks);
           run.wait = { ...run.refused };
           run.failure = null;
           run.stopping = false;
@@ -272,10 +280,18 @@ export function createRuns() {
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
     setStopping: (id: string, stopping: boolean, note?: string) =>
       change(id, (run) => Object.assign(run, { stopping, stopNote: note })),
-    stopSubagent: (id: string, taskId: string) =>
+    stopTask: (id: string, taskId: string) =>
       change(id, (run) => {
         const tool = subagentsIn(run.turns).find(({ agent }) => agent?.taskId === taskId);
         if (tool?.agent) tool.agent.stopping = true;
+        const task = run.tasks.find((found) => found.id === taskId);
+        if (task) task.stopping = Date.now();
+      }),
+    /** Its output was read, or it was taken off the list. */
+    putAwayTask: (id: string, taskId: string) =>
+      change(id, (run) => {
+        const task = run.tasks.find((found) => found.id === taskId);
+        if (task && task.status !== "running") task.away = true;
       }),
     setAnswering: (id: string, answering: boolean) => change(id, (run) => (run.answering = answering)),
     forget(id: string) {

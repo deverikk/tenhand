@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 22;
+const PROTOCOL_VERSION: u64 = 23;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -100,6 +100,14 @@ pub enum Command {
     SessionStop { session_id: String },
     #[serde(rename = "session.stopTask", rename_all = "camelCase")]
     SessionStopTask { session_id: String, task_id: String },
+    #[serde(rename = "task.output", rename_all = "camelCase")]
+    TaskOutput {
+        session_id: String,
+        task_id: String,
+        most: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        known: Option<u64>,
+    },
     #[serde(rename = "session.queue", rename_all = "camelCase")]
     SessionQueue {
         session_id: String,
@@ -717,6 +725,22 @@ pub fn stop_task(
 }
 
 #[tauri::command(async)]
+pub fn read_task_output(
+    session_id: String,
+    task_id: String,
+    most: u32,
+    known: Option<u64>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::TaskOutput {
+        session_id,
+        task_id,
+        most,
+        known,
+    })
+}
+
+#[tauri::command(async)]
 pub fn set_model(
     session_id: String,
     model: String,
@@ -1243,6 +1267,17 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&stop_task).unwrap(),
             json!({ "type": "session.stopTask", "sessionId": "s1", "taskId": "a1" })
+        );
+
+        let output = Command::TaskOutput {
+            session_id: "s1".into(),
+            task_id: "b1".into(),
+            most: 4096,
+            known: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&output).unwrap(),
+            json!({ "type": "task.output", "sessionId": "s1", "taskId": "b1", "most": 4096 })
         );
 
         let stop = Command::SessionStop {

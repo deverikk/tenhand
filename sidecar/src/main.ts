@@ -29,6 +29,7 @@ import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
+import { TaskOutputs } from "./taskOutput.ts";
 import { transcriptText } from "./transcript.ts";
 import {
   parseCommand,
@@ -47,6 +48,8 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+
+const taskOutputs = new TaskOutputs();
 
 const STOPPED = "The session stopped before the user answered.";
 
@@ -157,6 +160,7 @@ async function runSession(command: StartCommand) {
     session.query = query({ prompt: session.run.inbox, options });
     const live = session.query;
     const ending = await session.run.follow(live, (message) => {
+      taskOutputs.note(message);
       emit("session.message", { sessionId, message });
       if (message.type !== "result") return;
       session.run.hold(readContext(live).then((reading) => emit("session.context", { sessionId, reading })));
@@ -206,6 +210,13 @@ function handle(command: Command) {
       return void session?.query
         ?.stopTask(command.taskId)
         .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "task.output": {
+      const { sessionId, taskId, most, known } = command;
+      return void taskOutputs.read(taskId, most, known).then(
+        (output) => output && emit("task.output", { sessionId, taskId, most, output }),
+        (error) => emit("error", { message: errorMessage(error), command }),
+      );
     }
     case "session.queue":
       return sessions.get(command.sessionId)?.run.queue(command.messages);

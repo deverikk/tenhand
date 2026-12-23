@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -55,6 +55,15 @@ export type Command =
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.stopTask"; sessionId: string; taskId: string }
+  | {
+      type: "task.output";
+      sessionId: string;
+      taskId: string;
+      /** How many bytes to read from its end. */
+      most: number;
+      /** The size at the last reading; nothing is answered while it is the same. */
+      known?: number;
+    }
   | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
   | { type: "session.history"; sessionId: string; cwd: string }
   | { type: "session.rename"; sessionId: string; title: string }
@@ -169,6 +178,14 @@ export type HistoryMessage = SessionMessage & {
   at?: number;
 };
 
+export interface TaskOutput {
+  text: string;
+  /** Of all its output, in bytes. */
+  size: number;
+  /** Earlier output was left out. */
+  cut: boolean;
+}
+
 /** A subagent's own transcript, in a session that is opened again. */
 export interface SavedSubagent {
   taskId: string;
@@ -282,6 +299,7 @@ export interface EventPayloads {
   "session.history": { sessionId: string; messages: HistoryMessage[]; subagents: SavedSubagent[] };
   "session.context": { sessionId: string; reading: ContextReading };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
+  "task.output": { sessionId: string; taskId: string; most: number; output: TaskOutput };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
@@ -325,6 +343,11 @@ export function parseCommand(line: string): Command {
     case "session.stopTask":
       requireString(command, "sessionId");
       requireString(command, "taskId");
+      return command;
+    case "task.output":
+      requireString(command, "sessionId");
+      requireString(command, "taskId");
+      if (!Number.isInteger(command.most) || command.most < 1) throw new Error("most must be a whole number above 0");
       return command;
     case "session.queue":
       requireString(command, "sessionId");

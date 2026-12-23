@@ -1,6 +1,7 @@
 import { createMemo, Show, type JSX } from "solid-js";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
+import { listedTasks } from "./backgroundTasks";
 import { runs } from "./runs";
 import { requestsOf } from "./SubagentCard";
 import { requestOf, subagentCount, subagentsIn, workingIn } from "./subagents";
@@ -17,12 +18,15 @@ const show = (tool: ToolCall) =>
 export function SubagentsLeft(props: { sessionId: string; fallback: JSX.Element }) {
   const turns = () => runs.get(props.sessionId)?.turns ?? [];
   const working = createMemo(() => workingIn(turns()));
+  /** The line above the message box already says so. */
+  const onlyCommands = () =>
+    listedTasks(runs.get(props.sessionId)?.tasks ?? []).some(({ status }) => status === "running");
   const finished = () => subagentsIn(turns().slice(-1)).filter(({ agent }) => agent?.background).length;
   return (
     <Show
       when={working()[0]}
       fallback={
-        <Show when={finished()} fallback={props.fallback}>
+        <Show when={finished()} fallback={onlyCommands() ? null : props.fallback}>
           <p class="subagent-still" role="status">
             {subagentCount(finished())} finished
           </p>
