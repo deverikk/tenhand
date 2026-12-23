@@ -79,6 +79,7 @@ import type {
   Attachment,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
+import { touchedPaths } from "./touched";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { Strip } from "../../ui/Strip";
@@ -1252,6 +1253,8 @@ function SessionPane(props: {
               <Composer
                 value={draft()}
                 folder={sessionPath() || folder() || home()}
+                session={sessionId}
+                touched={() => touchedPaths(turns(), sessionPath()).reverse()}
                 own={{ context: () => setContextView("card"), clear: () => current.startNew() }}
                 tray={tray}
                 sending={sending()}
