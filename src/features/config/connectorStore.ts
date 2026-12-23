@@ -13,6 +13,7 @@ import {
   type FoundConnector,
   type Rule,
 } from "./connectors";
+import { sameData } from "./pageHelpers";
 
 function askClaude(folder: string, ask: ConnectorAsk): Promise<ConnectorState[]> {
   const requestId = crypto.randomUUID();
@@ -42,7 +43,7 @@ export interface Saving {
 }
 
 export const connectorStore = createRoot(() => {
-  const [onDisk, setOnDisk] = createSignal<FoundConnector[] | null>(null);
+  const [onDisk, setOnDisk] = createSignal<FoundConnector[] | null>(null, sameData);
   const [rules, setRules] = createSignal<Record<string, Rule>>({});
   const [states, setStates] = createSignal<ConnectorState[] | null>(null);
   const [looking, setLooking] = createSignal<string[]>([]);
@@ -121,6 +122,16 @@ export const connectorStore = createRoot(() => {
   };
   const test = (name: string) => about(name, { kind: "read", only: name, others: others(name) });
 
+  /** Reads the files again, and starts those that weren't there before to see if they work. */
+  const changedOnDisk = async () => {
+    const [asked, before] = [folder(), onDisk()];
+    await refresh();
+    if (asked !== folder() || !before || !states()) return;
+    const known = new Set([...before.map(({ name }) => name), ...states()!.map(({ name }) => name), ...looking()]);
+    const added = (onDisk() ?? []).filter(({ name, waiting }) => !waiting && !known.has(name));
+    await Promise.allSettled([...new Set(added.map(({ name }) => name))].map(test));
+  };
+
   const allow = async (names: string[]) => {
     await invoke("use_connectors", { folder: folder(), names });
     await refresh();
@@ -158,6 +169,7 @@ export const connectorStore = createRoot(() => {
     taken: (scope: ConnectorScope) => (onDisk() ?? []).flatMap((one) => (one.scope === scope ? [one.name] : [])),
     select: setSelected,
     refresh,
+    changedOnDisk,
     start: () => (states() ? Promise.resolve() : readAll()),
     readAll,
     test,

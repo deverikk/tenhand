@@ -6,14 +6,17 @@ import { drafts } from "./drafts";
 import { hookGroups, hookKey, hookPlaces, isHookKey, newHookKey, readEntry, startHook, textOf } from "./hooks";
 import type { FoundHook, Hook, HookStart } from "./hooks";
 import { instructionStore } from "./instructionStore";
+import { change, createNews } from "./news";
+import { sameData } from "./pageHelpers";
 
 export const hookStore = createRoot(() => {
-  const [onDisk, setOnDisk] = createSignal<Hook[] | null>(null);
+  const [onDisk, setOnDisk] = createSignal<Hook[] | null>(null, sameData);
   const [allOff, setAllOff] = createSignal(false);
   const [broken, setBroken] = createSignal<{ file: string; line: number }[]>([]);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const folder = currentProject.folder;
+  const news = createNews();
   const places = () => hookPlaces(instructionStore.home(), folder(), projectFor(folder()).name);
 
   const refresh = async () => {
@@ -26,6 +29,10 @@ export const hookStore = createRoot(() => {
       if (asked !== folder()) return;
       const seen = new Set<string>();
       const hooks = found.hooks.map((hook) => ({ ...hook, key: hookKey(hook.entry) }));
+      news.see(
+        asked,
+        hooks.map(({ key }) => [key, ""]),
+      );
       setOnDisk(hooks.filter(({ key }) => !seen.has(key) && seen.add(key)));
       setAllOff(found.off);
       setBroken(found.broken);
@@ -47,8 +54,8 @@ export const hookStore = createRoot(() => {
   const listed = createMemo(() => [...begun(), ...(onDisk() ?? [])]);
   const groups = createMemo(() => hookGroups(listed()));
   const current = createMemo(() => listed().find(({ key }) => key === selected()) ?? groups()[0]?.hooks[0] ?? null);
-  const change = async (before: Hook["entry"] | null, after: Hook["entry"] | null) => {
-    await invoke("save_hook", { folder: folder() || null, before, after });
+  const swap = async (before: Hook["entry"] | null, after: Hook["entry"] | null) => {
+    await change("save_hook", { folder: folder() || null, before, after });
   };
 
   return {
@@ -58,7 +65,11 @@ export const hookStore = createRoot(() => {
     places,
     allOff,
     broken,
-    select: setSelected,
+    select(key: string) {
+      news.looked(current()?.key);
+      setSelected(key);
+    },
+    note: (key: string) => news.note(key, current()?.key === key),
     error,
     refresh,
     exists,
@@ -72,18 +83,18 @@ export const hookStore = createRoot(() => {
       const after = draft && readEntry(draft.text);
       if (!after) return;
       const before = listed().find((hook) => hook.key === key);
-      await change(exists(key) && before ? before.entry : null, after);
+      await swap(exists(key) && before ? before.entry : null, after);
       drafts.drop(key);
       if (current()?.key === key || selected() === key) setSelected(hookKey(after));
       await refresh();
     },
     async remove(hook: Hook) {
-      await change(hook.entry, null);
+      await swap(hook.entry, null);
       drafts.drop(hook.key);
       await refresh();
     },
     async setAllOff(off: boolean) {
-      await invoke("set_hooks_off", { folder: folder() || null, off });
+      await change("set_hooks_off", { folder: folder() || null, off });
       await refresh();
     },
   };

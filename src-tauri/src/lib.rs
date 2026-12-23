@@ -12,6 +12,7 @@ mod closing;
 mod comments;
 mod commit;
 mod config_files;
+mod config_watch;
 mod connector_login;
 mod connectors;
 mod context;
@@ -86,6 +87,7 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(stoppable::Commands::default())
         .manage(connector_login::Logins::default())
+        .manage(config_watch::Watching::default())
         .manage(github_auth::DeviceFlow::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
@@ -242,6 +244,8 @@ pub fn run() {
             hooks::list_hooks,
             hooks::save_hook,
             hooks::set_hooks_off,
+            config_watch::watch_config,
+            config_watch::unwatch_config,
             permissions::list_permissions,
             permissions::change_permissions,
             skill_import::find_skills,

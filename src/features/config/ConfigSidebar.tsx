@@ -5,8 +5,9 @@ import { agentStore } from "./agentStore";
 import { configView, type ConfigView } from "./configView";
 import { connectorStore } from "./connectorStore";
 import { hookStore } from "./hookStore";
-import { BoltIcon, BookIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
+import { BoltIcon, BookIcon, CheckIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
 import { instructionStore } from "./instructionStore";
+import { watching } from "./news";
 import { permissionStore } from "./permissionStore";
 import { skillStore } from "./skillStore";
 import "./Config.css";
@@ -59,6 +60,12 @@ export function ConfigSidebar() {
           </button>
         )}
       </For>
+      <Show when={watching()}>
+        <p class="config-watching">
+          <CheckIcon />
+          Up to date with the files on disk
+        </p>
+      </Show>
     </nav>
   );
 }

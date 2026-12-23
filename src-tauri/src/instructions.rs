@@ -14,7 +14,7 @@ use crate::{config_files::read_text, worktree};
 /// Claude Code follows files that pull in others only this far.
 const MAX_IMPORT_DEPTH: usize = 4;
 const MAX_WALK_DEPTH: usize = 4;
-const SKIPPED_FOLDERS: [&str; 5] = ["node_modules", "target", "dist", "build", "vendor"];
+pub const SKIPPED_FOLDERS: [&str; 5] = ["node_modules", "target", "dist", "build", "vendor"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

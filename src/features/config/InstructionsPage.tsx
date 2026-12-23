@@ -160,7 +160,9 @@ export function InstructionsPage() {
                     <Dynamic component={iconOf(row.file)} />
                     <span class="config-item-text">
                       <b>{row.name}</b>
-                      <span>{drafts.get(row.file.path) ? "Draft, not saved" : row.about}</span>
+                      <span>
+                        {drafts.get(row.file.path) ? "Draft, not saved" : (store.note(row.file.path) ?? row.about)}
+                      </span>
                     </span>
                     <Show
                       when={drafts.get(row.file.path)}
