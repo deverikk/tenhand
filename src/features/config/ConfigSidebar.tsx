@@ -5,10 +5,11 @@ import { agentStore } from "./agentStore";
 import { configView, type ConfigView } from "./configView";
 import { connectorStore } from "./connectorStore";
 import { hookStore } from "./hookStore";
-import { BoltIcon, BookIcon, CheckIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
+import { BoltIcon, BookIcon, BoxIcon, CheckIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
 import { instructionStore } from "./instructionStore";
 import { watching } from "./news";
 import { permissionStore } from "./permissionStore";
+import { pluginStore } from "./pluginStore";
 import { skillStore } from "./skillStore";
 import "./Config.css";
 
@@ -32,6 +33,7 @@ export function ConfigSidebar() {
       needsYou: connectorStore.needsYou,
     },
     { view: "permissions", label: "Permissions", icon: ShieldIcon, count: () => permissionStore.rules().length },
+    { view: "plugins", label: "Plugins", icon: BoxIcon, count: () => pluginStore.installed().length },
   ];
 
   return (

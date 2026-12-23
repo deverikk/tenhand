@@ -10,6 +10,7 @@ import { FolderIcon } from "./icons";
 import { HooksPage } from "./HooksPage";
 import { InstructionsPage } from "./InstructionsPage";
 import { PermissionsPage } from "./PermissionsPage";
+import { PluginsPage } from "./PluginsPage";
 import { SkillsPage } from "./SkillsPage";
 import { watchFiles } from "./watching";
 import "../session/DropOverlay.css";
@@ -21,6 +22,7 @@ const PAGES: Record<ConfigView, Component> = {
   hooks: HooksPage,
   connectors: ConnectorsPage,
   permissions: PermissionsPage,
+  plugins: PluginsPage,
 };
 
 export function ConfigPage() {

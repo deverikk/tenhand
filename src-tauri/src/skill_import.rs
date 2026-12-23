@@ -239,7 +239,7 @@ fn decode(part: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn encode(path: &str) -> String {
+pub fn encode(path: &str) -> String {
     path.bytes()
         .map(|b| match b {
             b'/' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -249,7 +249,7 @@ fn encode(path: &str) -> String {
         .collect()
 }
 
-struct Fetcher {
+pub struct Fetcher {
     agent: ureq::Agent,
     token: Option<String>,
 }
@@ -268,7 +268,7 @@ impl Fetcher {
     }
 
     /// Public repositories need no sign-in, and with one the private ones open too.
-    fn for_github() -> Self {
+    pub fn for_github() -> Self {
         Self {
             token: github_auth::token().map(|(token, _)| token),
             ..Self::new()
@@ -324,12 +324,12 @@ impl Fetcher {
         Ok(bytes)
     }
 
-    fn api(&self, path: &str) -> Result<Value, ImportError> {
+    pub fn api(&self, path: &str) -> Result<Value, ImportError> {
         let bytes = self.get(&format!("https://api.github.com/{path}"), MAX_BYTES)?;
         serde_json::from_slice(&bytes).map_err(|_| failed("GitHub's answer made no sense."))
     }
 
-    fn commit(&self, repo: &str, branch: &str) -> Result<String, ImportError> {
+    pub fn commit(&self, repo: &str, branch: &str) -> Result<String, ImportError> {
         let found = self.api(&format!("repos/{repo}/commits/{}", encode(branch)))?;
         let sha = found["sha"].as_str().ok_or(ImportError::Nothing)?;
         Ok(sha.to_owned())
@@ -410,7 +410,7 @@ fn skill_folders(files: &[Entry], folder: &str) -> Vec<String> {
     kept
 }
 
-fn can_run(name: &str, executable: bool) -> bool {
+pub fn can_run(name: &str, executable: bool) -> bool {
     let kind = name.rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
     executable || kind.is_some_and(|kind| RUNS.contains(&kind.as_str()))
 }
@@ -715,7 +715,7 @@ fn check_size(files: &[Entry], cut: bool) -> Result<(), ImportError> {
 }
 
 /// Stays inside the folder it's written to, whatever the name says.
-fn is_safe(path: &str) -> bool {
+pub fn is_safe(path: &str) -> bool {
     const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "com", "lpt"];
     path.split('/').all(|part| {
         let stem = part.split('.').next().unwrap_or(part).to_lowercase();
@@ -737,7 +737,7 @@ fn is_safe(path: &str) -> bool {
 /// The name inside the skill, what it holds and whether it's marked as a program.
 pub type Fetched = (String, Vec<u8>, bool);
 
-fn fetch_all(
+pub fn fetch_all(
     fetcher: &Fetcher,
     at: &str,
     folder: &str,

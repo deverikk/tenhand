@@ -28,6 +28,7 @@ tauri-plugin-single-instance = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.11"
 notify = "9.0.1"
+sha1 = "0.11.0"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
