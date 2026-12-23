@@ -110,14 +110,15 @@ export function whoStarts(text: string, listing = "on"): Starter {
   return readValue(text, "user-invocable") === "false" ? "claude" : "both";
 }
 
+/** For numbers and true, which would be text to Claude Code in quotes. */
+export function setPlain(text: string, key: string, value: string | null): string {
+  const cleared = setValue(text, key, null);
+  return value === null ? cleared : setValue(cleared, key, "x").replace(`${key}: x`, () => `${key}: ${value}`);
+}
+
 export function setWhoStarts(text: string, who: Starter): string {
-  // Written by hand, as "true" in quotes would be text to Claude Code.
-  const flag = (from: string, key: string, value: string | null) => {
-    const cleared = setValue(from, key, null);
-    return value === null ? cleared : setValue(cleared, key, "x").replace(`${key}: x`, `${key}: ${value}`);
-  };
-  const next = flag(text, "disable-model-invocation", who === "you" ? "true" : null);
-  return flag(next, "user-invocable", who === "claude" ? "false" : null);
+  const next = setPlain(text, "disable-model-invocation", who === "you" ? "true" : null);
+  return setPlain(next, "user-invocable", who === "claude" ? "false" : null);
 }
 
 export const typedAs = ({ name, plugin }: Pick<Skill, "name" | "plugin">) =>

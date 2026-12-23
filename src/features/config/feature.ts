@@ -2,7 +2,7 @@ import { activePage, type Feature } from "../../core";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, ConfigIcon } from "./icons";
+import { BoltIcon, BookIcon, ConfigIcon, PersonIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -46,6 +46,15 @@ export const configFeature: Feature = {
       palette: true,
       icon: BoltIcon,
       run: open("skills"),
+    });
+    ctx.registerCommand({
+      id: "config.agents",
+      title: "Show subagents",
+      description: "Helpers Claude hands work to",
+      category: "Agent config",
+      palette: true,
+      icon: PersonIcon,
+      run: open("agents"),
     });
     ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({

@@ -269,8 +269,8 @@ function handle(command: Command) {
       );
     }
     case "skill.draft": {
-      const { requestId, cwd, need } = command;
-      return void draftSkill(cwd, need).then(
+      const { requestId, cwd, kind, need } = command;
+      return void draftSkill(cwd, kind, need).then(
         (text) => emit("skill.drafted", { requestId, text }),
         (error: unknown) => emit("skill.drafted", { requestId, error: errorMessage(error) }),
       );

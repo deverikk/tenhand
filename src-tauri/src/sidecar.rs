@@ -30,7 +30,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 18;
+const PROTOCOL_VERSION: u64 = 19;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -133,6 +133,8 @@ pub enum Command {
     SkillDraft {
         request_id: String,
         cwd: String,
+        /// A skill or an agent.
+        kind: String,
         need: String,
     },
     #[serde(rename = "pull.draft", rename_all = "camelCase")]

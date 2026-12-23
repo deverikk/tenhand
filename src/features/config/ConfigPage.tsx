@@ -1,12 +1,20 @@
-import { onCleanup, Show } from "solid-js";
+import { onCleanup, Show, type Component } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { createDrop } from "../session/fileDrop";
+import { AgentsPage } from "./AgentsPage";
 import { adding } from "./adding";
-import { configView } from "./configView";
+import { configView, type ConfigView } from "./configView";
 import { FolderIcon } from "./icons";
 import { InstructionsPage } from "./InstructionsPage";
 import { SkillsPage } from "./SkillsPage";
 import "../session/DropOverlay.css";
+
+const PAGES: Record<ConfigView, Component> = {
+  instructions: InstructionsPage,
+  skills: SkillsPage,
+  agents: AgentsPage,
+};
 
 export function ConfigPage() {
   let page!: HTMLDivElement;
@@ -30,9 +38,7 @@ export function ConfigPage() {
 
   return (
     <div class="config-root" ref={page}>
-      <Show when={configView.get() === "skills"} fallback={<InstructionsPage />}>
-        <SkillsPage />
-      </Show>
+      <Dynamic component={PAGES[configView.get()]} />
       <Show when={dropping()}>
         <div class="file-drop config-drop" aria-live="polite">
           <FolderIcon />

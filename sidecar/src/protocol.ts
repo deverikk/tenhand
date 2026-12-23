@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -62,7 +62,7 @@ export type Command =
   | { type: "models.list" }
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
-  | { type: "skill.draft"; requestId: string; cwd: string; need: string }
+  | { type: "skill.draft"; requestId: string; cwd: string; kind: "skill" | "agent"; need: string }
   | {
       type: "pull.draft";
       requestId: string;
@@ -313,6 +313,7 @@ export function parseCommand(line: string): Command {
       return command;
     case "skill.draft":
       for (const field of ["requestId", "cwd", "need"] as const) requireString(command, field);
+      if (command.kind !== "skill" && command.kind !== "agent") throw new Error("kind must be skill or agent");
       return command;
     case "pull.draft":
       for (const field of ["requestId", "cwd", "title", "diff"] as const) requireString(command, field);

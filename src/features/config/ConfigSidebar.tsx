@@ -1,8 +1,9 @@
 import { For, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { currentProject, projectFor, ProjectTile } from "../session";
+import { agentStore } from "./agentStore";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon } from "./icons";
+import { BoltIcon, BookIcon, PersonIcon } from "./icons";
 import { instructionStore } from "./instructionStore";
 import { skillStore } from "./skillStore";
 import "./Config.css";
@@ -17,6 +18,7 @@ export function ConfigSidebar() {
       count: () => instructionStore.groups().reduce((sum, { rows }) => sum + rows.length, 0),
     },
     { view: "skills", label: "Skills", icon: BoltIcon, count: () => skillStore.listed().length },
+    { view: "agents", label: "Subagents", icon: PersonIcon, count: () => agentStore.listed().length },
   ];
 
   return (

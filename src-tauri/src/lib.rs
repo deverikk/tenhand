@@ -2,10 +2,12 @@
 #[macro_use]
 mod logging;
 
+mod agents;
 mod artifacts;
 mod attachments;
 mod cards;
 mod checkpoints;
+mod claude_settings;
 mod closing;
 mod comments;
 mod commit;
@@ -221,6 +223,8 @@ pub fn run() {
             skills::save_skill,
             skills::set_skill_listing,
             skills::draft_skill,
+            agents::list_agents,
+            agents::set_agent_off,
             skill_import::find_skills,
             skill_import::find_dropped,
             skill_import::look_inside,

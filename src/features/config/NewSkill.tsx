@@ -5,7 +5,7 @@ import { currentProject, projectFor } from "../session";
 import { trapFocus } from "./dialog";
 import { PlacePick } from "./PlacePick";
 import { readValue, setValue, slug } from "./skills";
-import { draftSkill, skillStore as store } from "./skillStore";
+import { draftFile, skillStore as store } from "./skillStore";
 
 export function NewSkill(props: { onClose(): void }) {
   let dialog!: HTMLDivElement;
@@ -38,7 +38,7 @@ export function NewSkill(props: { onClose(): void }) {
     setDrafting(true);
     setError("");
     try {
-      const drafted = await draftSkill(folder, about);
+      const drafted = await draftFile("skill", folder, about);
       if (closed) return;
       store.begin(drafted, slug(readValue(drafted, "name") ?? "") || "new-skill", everywhere());
       close();
