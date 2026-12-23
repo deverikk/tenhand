@@ -7,6 +7,7 @@ import { AgentForm } from "./AgentForm";
 import { agentNameProblem, beatenBy, ruleName, type Agent } from "./agents";
 import { agentStore as store } from "./agentStore";
 import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
+import { JustAdded } from "./JustAdded";
 import { readValue } from "./skills";
 
 export function AgentEditor(props: { agent: Agent }) {
@@ -69,6 +70,11 @@ export function AgentEditor(props: { agent: Agent }) {
       </header>
       <div class="config-strips">
         <EditingStrips editing={editing} />
+        <JustAdded
+          key={path()}
+          name={props.agent.name}
+          undo={() => void editing.attempt(() => store.remove(props.agent))}
+        />
         <Show when={beatenBy(props.agent, store.listed())}>
           {(other) => <Strip title="Another with this name is used here" body={other().path} />}
         </Show>

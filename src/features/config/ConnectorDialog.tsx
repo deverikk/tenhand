@@ -16,6 +16,7 @@ import {
   type Config,
   type ConnectorScope,
   type FoundConnector,
+  type Pasted,
   type Value,
 } from "./connectors";
 import { connectorStore as store } from "./connectorStore";
@@ -24,6 +25,8 @@ import { CrossIcon, EyeIcon, KeyIcon } from "./icons";
 
 export function ConnectorDialog(props: {
   change?: FoundConnector;
+  /** What the fields begin with, when it was found somewhere. */
+  start?: Pasted;
   attempt(work: () => Promise<unknown>): Promise<void>;
   onClose(): void;
 }) {
@@ -33,14 +36,15 @@ export function ConnectorDialog(props: {
   let closed = false;
   const returnTo = document.activeElement as HTMLElement | null;
   const before = props.change;
+  const from = before ?? props.start;
   const project = projectFor(currentProject.folder()).name;
-  const [text, setText] = createSignal(before ? mainLine(before.config) : "");
-  const [typedName, setTypedName] = createSignal(before?.name ?? null);
+  const [text, setText] = createSignal(from ? mainLine(from.config) : "");
+  const [typedName, setTypedName] = createSignal(from?.name ?? null);
   const [scope, setScope] = createSignal<ConnectorScope>(before?.scope ?? "user");
-  const [values, setValues] = createSignal<Value[]>(before ? valuesOf(before.config) : []);
+  const [values, setValues] = createSignal<Value[]>(from ? valuesOf(from.config) : []);
   const [seen, setSeen] = createSignal<number[]>([]);
   /** Everything that came along, of which the first field only shows the address or command. */
-  const [whole, setWhole] = createSignal<Config>(before?.config ?? {});
+  const [whole, setWhole] = createSignal<Config>(from?.config ?? {});
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal("");
 

@@ -53,6 +53,18 @@ pub fn list(file: &Path) -> Result<Vec<Entry>, ImportError> {
             special: false,
         }]);
     }
+    if is_kind(file, "json") {
+        return Ok(vec![Entry {
+            path: file
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            size,
+            executable: false,
+            special: false,
+        }]);
+    }
     Err(ImportError::BadFile)
 }
 

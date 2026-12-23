@@ -3,13 +3,14 @@ import { Switch as Toggle } from "../../ui/SettingRow";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { currentProject, projectFor } from "../session";
+import { adding } from "./adding";
 import { ConfigList, type ListRow } from "./ConfigList";
 import { drafts } from "./drafts";
 import { openFile } from "./Editing";
 import { HookEditor } from "./HookEditor";
 import { forText, HOOK_STARTS, hookName, placeLabel, type Hook } from "./hooks";
 import { hookStore as store } from "./hookStore";
-import { HookIcon } from "./icons";
+import { HookIcon, LinkIcon } from "./icons";
 import { keepFresh } from "./pageHelpers";
 import "./Config.css";
 
@@ -47,6 +48,11 @@ export function HooksPage() {
             run: () => store.begin(start),
           })),
           { label: "Empty", icon: <HookIcon />, run: () => store.begin() },
+          {
+            label: "From a link or file…",
+            icon: <LinkIcon />,
+            run: () => adding.set({ kind: "link", want: "hook" }),
+          },
         ]}
         groups={store.groups().map(({ event, title, hooks }) => ({ title, tip: event, rows: hooks.map(rowOf) }))}
         current={store.current()?.key}

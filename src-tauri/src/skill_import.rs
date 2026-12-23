@@ -1,4 +1,4 @@
-//! Skills from a link or a file. What's read waits in memory, so nothing is written until it's added.
+//! Skills and the other parts of a setup from a link or a file. What's read waits in memory, so nothing is written until it's added.
 
 use std::{
     collections::HashSet,
@@ -18,8 +18,13 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::{
-    db::Database, github_api::limited, github_auth, instructions::config_folder, skill_files,
-    skill_sources, skills::check_name,
+    db::Database,
+    github_api::limited,
+    github_auth,
+    import_kinds::{Kind, is_setup, others, setups, text_kind},
+    instructions::config_folder,
+    skill_files, skill_sources,
+    skills::check_name,
 };
 
 pub const SKILL_FILE: &str = "SKILL.md";
@@ -27,6 +32,8 @@ const MAX_FILES: usize = 300;
 pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const FETCHERS: usize = 8;
+const MAX_SETUPS: usize = 8;
+const MAX_SETUP_BYTES: u64 = 1024 * 1024;
 /// A branch name can have slashes, which a link doesn't tell apart from folders.
 const MAX_BRANCH_PARTS: usize = 5;
 const RUNS: [&str; 34] = [
@@ -40,7 +47,7 @@ const RUNS: [&str; 34] = [
 pub enum ImportError {
     /// The text isn't a link this can follow.
     BadLink,
-    /// Not a folder, a .zip or a .md file.
+    /// Not a folder, a .zip, a .md or a .json file.
     BadFile,
     Nothing,
     NoSkill,
@@ -72,7 +79,7 @@ enum Link {
     },
 }
 
-/// Where one skill is.
+/// Where one skill is, or the file of a subagent or a command.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Place {
@@ -122,17 +129,20 @@ impl Place {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
-pub struct FoundSkill {
+pub struct FoundItem {
+    kind: Kind,
     name: String,
-    place: Place,
-    /// Whether any of its files can run.
+    /// Missing for a hook or a connector, which `setup` has all of.
+    place: Option<Place>,
+    setup: Option<Value>,
+    /// Whether any of it can run.
     runs: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Found {
     source: String,
-    skills: Vec<FoundSkill>,
+    items: Vec<FoundItem>,
     /// False when the link had none and these are from a folder above it.
     inside: bool,
 }
@@ -217,9 +227,15 @@ fn parse(link: &str) -> Option<Link> {
             };
             named(&rest, from)
         }
-        _ if host.contains('.') && bare.to_lowercase().ends_with(".md") => Some(Link::File {
-            url: format!("https://{bare}"),
-        }),
+        _ if host.contains('.')
+            && [".md", ".json"]
+                .iter()
+                .any(|kind| bare.to_lowercase().ends_with(kind)) =>
+        {
+            Some(Link::File {
+                url: format!("https://{bare}"),
+            })
+        }
         _ => None,
     }
 }
@@ -415,20 +431,75 @@ pub fn can_run(name: &str, executable: bool) -> bool {
     executable || kind.is_some_and(|kind| RUNS.contains(&kind.as_str()))
 }
 
+/// `want` is what a text goes by when nothing else tells.
 #[tauri::command(async)]
-pub fn find_skills(link: String) -> Result<Found, ImportError> {
+pub fn find_in_link(link: String, want: Kind) -> Result<Found, ImportError> {
     match parse(&link).ok_or(ImportError::BadLink)? {
-        Link::File { url } => Ok(Found {
-            source: host_of(&url),
-            skills: vec![FoundSkill {
-                name: name_from_url(&url),
-                place: Place::File { url },
-                runs: false,
-            }],
-            inside: true,
-        }),
-        Link::GitHub { owner, repo, rest } => find_in(&Fetcher::for_github(), owner, repo, &rest),
+        Link::File { url } => {
+            let items = if is_json(&url) {
+                from_setup(&Fetcher::new().get(&url, MAX_FILE_BYTES)?)
+            } else {
+                vec![FoundItem {
+                    name: name_from_url(&url),
+                    kind: single_kind(&url, want),
+                    place: Some(Place::File { url: url.clone() }),
+                    setup: None,
+                    runs: false,
+                }]
+            };
+            found(host_of(&url), items, true)
+        }
+        Link::GitHub { owner, repo, rest } => {
+            find_in(&Fetcher::for_github(), owner, repo, &rest, want)
+        }
     }
+}
+
+fn found(source: String, items: Vec<FoundItem>, inside: bool) -> Result<Found, ImportError> {
+    if items.is_empty() {
+        return Err(ImportError::NoSkill);
+    }
+    Ok(Found {
+        source,
+        items,
+        inside,
+    })
+}
+
+fn is_json(path: &str) -> bool {
+    path.to_lowercase().ends_with(".json")
+}
+
+/// What a text that was pointed at itself is.
+fn single_kind(path: &str, want: Kind) -> Kind {
+    let is_skill = path
+        .rsplit('/')
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case(SKILL_FILE));
+    match (is_skill, text_kind(path), want) {
+        (true, ..) => Kind::Skill,
+        (_, Some(kind), _) => kind,
+        (_, None, Kind::Agent | Kind::Command) => want,
+        _ => Kind::Skill,
+    }
+}
+
+fn from_setup(text: &[u8]) -> Vec<FoundItem> {
+    let item = |setup: crate::import_kinds::Setup| FoundItem {
+        kind: setup.kind,
+        name: setup.name,
+        place: None,
+        setup: Some(setup.value),
+        runs: setup.runs,
+    };
+    setups(text).into_iter().map(item).collect()
+}
+
+/// Subagents and commands go by their file, whatever folders they are in.
+fn text_name(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.len().saturating_sub(".md".len());
+    name.get(..stem).unwrap_or(name).to_owned()
 }
 
 fn host_of(url: &str) -> String {
@@ -451,12 +522,43 @@ fn find_in(
     owner: String,
     repo: String,
     rest: &[String],
+    want: Kind,
 ) -> Result<Found, ImportError> {
     let full = format!("{owner}/{repo}");
     let (branch, commit, path) = locate(rest, |branch| fetcher.commit(&full, branch))?;
+    let place = |path: String| Place::GitHub {
+        owner: owner.clone(),
+        repo: repo.clone(),
+        branch: branch.clone(),
+        commit: commit.clone(),
+        path,
+    };
+    let raw = |path: &str| {
+        let at = format!(
+            "https://raw.githubusercontent.com/{full}/{commit}/{}",
+            encode(path)
+        );
+        fetcher.get(&at, MAX_FILE_BYTES)
+    };
+    if is_json(&path) {
+        return found(full.clone(), from_setup(&raw(&path)?), true);
+    }
     let folder = match path.rsplit('/').next() {
         Some(file) if file == SKILL_FILE => parent(&path).to_owned(),
-        Some(file) if file.to_lowercase().ends_with(".md") => return Err(ImportError::NoSkill),
+        Some(file) if file.to_lowercase().ends_with(".md") => {
+            let kind = single_kind(&path, want);
+            if kind == Kind::Skill {
+                return Err(ImportError::NoSkill);
+            }
+            let item = FoundItem {
+                kind,
+                name: text_name(&path),
+                place: Some(place(path)),
+                setup: None,
+                runs: false,
+            };
+            return found(full, vec![item], true);
+        }
         _ => path,
     };
     let (mut files, mut cut) = fetcher.tree(&full, &commit, "")?;
@@ -464,37 +566,62 @@ fn find_in(
         (files, cut) = fetcher.tree(&full, &commit, &folder)?;
     }
     let mut from = folder.as_str();
-    let mut found = skill_folders(&files, from);
-    while found.is_empty() && !from.is_empty() {
+    let mut items = items_in(&files, from, &repo, &place, &raw)?;
+    while items.is_empty() && !from.is_empty() {
         from = parent(from);
-        found = skill_folders(&files, from);
+        items = items_in(&files, from, &repo, &place, &raw)?;
     }
-    if found.is_empty() {
-        return Err(if cut {
-            failed("That repository is too large to search. Link to the skill's own folder.")
-        } else {
-            ImportError::NoSkill
-        });
+    if items.is_empty() && cut {
+        return Err(failed(
+            "That repository is too large to search. Link to the folder inside it.",
+        ));
     }
-    let skills = found
-        .into_iter()
-        .map(|path| FoundSkill {
-            name: name_in(&path, &repo),
-            runs: any_runs(&files, &path),
-            place: Place::GitHub {
-                owner: owner.clone(),
-                repo: repo.clone(),
-                branch: branch.clone(),
-                commit: commit.clone(),
-                path,
-            },
+    found(full.clone(), items, from == folder)
+}
+
+fn items_in(
+    files: &[Entry],
+    folder: &str,
+    top: &str,
+    place: &dyn Fn(String) -> Place,
+    read: &dyn Fn(&str) -> Result<Vec<u8>, ImportError>,
+) -> Result<Vec<FoundItem>, ImportError> {
+    let skills = skill_folders(files, folder);
+    let mut items: Vec<FoundItem> = skills
+        .iter()
+        .map(|path| FoundItem {
+            kind: Kind::Skill,
+            name: name_in(path, top),
+            runs: any_runs(files, path),
+            place: Some(place(path.clone())),
+            setup: None,
         })
         .collect();
-    Ok(Found {
-        source: full,
-        inside: from == folder,
-        skills,
-    })
+    // One above `folder` can be a skill too, and then all of this is a part of it.
+    let every = skill_folders(files, "");
+    let mut read_setups = 0;
+    for file in others(files, &every).filter(|file| is_under(&file.path, folder)) {
+        if is_setup(&file.path) {
+            read_setups += 1;
+            if read_setups > MAX_SETUPS || file.size > MAX_SETUP_BYTES {
+                continue;
+            }
+            for item in from_setup(&read(&file.path)?) {
+                if !items.contains(&item) {
+                    items.push(item);
+                }
+            }
+        } else if let Some(kind) = text_kind(&file.path) {
+            items.push(FoundItem {
+                kind,
+                name: text_name(&file.path),
+                place: Some(place(file.path.clone())),
+                setup: None,
+                runs: false,
+            });
+        }
+    }
+    Ok(items)
 }
 
 /// The top has no name of its own, so it goes by what holds it.
@@ -510,28 +637,39 @@ fn any_runs(files: &[Entry], folder: &str) -> bool {
 }
 
 #[tauri::command(async)]
-pub fn find_dropped(file: PathBuf) -> Result<Found, ImportError> {
+pub fn find_dropped(file: PathBuf, want: Kind) -> Result<Found, ImportError> {
     let files = skill_files::list(&file)?;
-    let top = skill_files::name_of(&file);
-    let skills: Vec<_> = skill_folders(&files, "")
-        .into_iter()
-        .map(|path| FoundSkill {
-            name: name_in(&path, &top),
-            runs: any_runs(&files, &path),
-            place: Place::Disk {
-                file: file.clone(),
-                path,
-            },
-        })
-        .collect();
-    if skills.is_empty() {
-        return Err(ImportError::NoSkill);
+    let source = file_name(&file);
+    let place = |path: String| Place::Disk {
+        file: file.clone(),
+        path,
+    };
+    let read = |path: &str| {
+        let entry = files.iter().find(|entry| entry.path == path);
+        let entry = entry.ok_or(ImportError::Nothing)?.clone();
+        let mut read = skill_files::read(&file, "", &[entry])?;
+        Ok(read.pop().ok_or(ImportError::Nothing)?.1)
+    };
+    if file.is_file() && is_json(&source) {
+        return found(source.clone(), from_setup(&read(&source)?), true);
     }
-    Ok(Found {
-        source: file_name(&file),
-        skills,
-        inside: true,
-    })
+    if file.is_file() && source.to_lowercase().ends_with(".md") {
+        let path = file.to_string_lossy().replace('\\', "/");
+        let kind = single_kind(&path, want);
+        let item = FoundItem {
+            kind,
+            name: match kind {
+                Kind::Skill => skill_files::name_of(&file),
+                _ => text_name(&path),
+            },
+            place: Some(place(String::new())),
+            setup: None,
+            runs: false,
+        };
+        return found(source, vec![item], true);
+    }
+    let items = items_in(&files, "", &skill_files::name_of(&file), &place, &read)?;
+    found(source.clone(), items, true)
 }
 
 fn file_name(file: &Path) -> String {
@@ -645,8 +783,83 @@ pub fn runs((name, bytes, executable): &Fetched) -> bool {
     bytes.starts_with(b"#!") || can_run(name, *executable)
 }
 
+/// The one file of a subagent or a command, named by the folder it belongs in.
+fn look_at_text(place: &Place, kind: Kind) -> Result<Look, ImportError> {
+    let (path, source, bytes) = match place {
+        Place::File { url } => (
+            url.clone(),
+            host_of(url),
+            Fetcher::new().get(url, MAX_FILE_BYTES)?,
+        ),
+        Place::GitHub {
+            owner,
+            repo,
+            commit,
+            path,
+            ..
+        } => {
+            let full = format!("{owner}/{repo}");
+            let url = format!(
+                "https://raw.githubusercontent.com/{full}/{commit}/{}",
+                encode(path)
+            );
+            let bytes = Fetcher::for_github().get(&url, MAX_FILE_BYTES)?;
+            (path.clone(), full, bytes)
+        }
+        Place::Disk { file, path } => {
+            let entries = skill_files::list(file)?;
+            let entry = entries
+                .into_iter()
+                .find(|entry| path.is_empty() || entry.path == *path);
+            let entry = entry
+                .filter(|entry| !entry.special)
+                .ok_or(ImportError::Nothing)?;
+            let mut read = skill_files::read(file, "", &[entry])?;
+            let bytes = read.pop().ok_or(ImportError::Nothing)?.1;
+            let path = match path.as_str() {
+                "" => file.to_string_lossy().replace('\\', "/"),
+                _ => path.clone(),
+            };
+            (path, file_name(file), bytes)
+        }
+    };
+    let text = text_of(&bytes)
+        .filter(|text| !looks_like_a_page(text))
+        .ok_or(ImportError::NoSkill)?;
+    let name = text_name(&path);
+    let file = match kind {
+        Kind::Command => format!("commands/{name}.md"),
+        _ => format!("agents/{name}.md"),
+    };
+    if !is_safe(&file) {
+        return Err(failed(format!(
+            "It has a file name Windows can't use: {file}"
+        )));
+    }
+    Ok(Look {
+        id: 0,
+        name,
+        source,
+        version: place.version(),
+        files: vec![LookedAt {
+            name: file,
+            size: bytes.len() as u64,
+            runs: false,
+            text: Some(text),
+        }],
+        skipped: Vec::new(),
+    })
+}
+
 #[tauri::command(async)]
-pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, ImportError> {
+pub fn look_inside(
+    place: Place,
+    kind: Kind,
+    import: State<'_, Import>,
+) -> Result<Look, ImportError> {
+    if kind != Kind::Skill {
+        return look_at_text(&place, kind);
+    }
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     let fresh = fetch(&place)?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed) as u64;
@@ -995,11 +1208,14 @@ mod tests {
     #[test]
     #[ignore = "asks GitHub"]
     fn fetches_a_real_skill() {
-        let found = find_skills("github.com/anthropics/skills/tree/main/skills/pdf".into());
+        let found = find_in_link(
+            "github.com/anthropics/skills/tree/main/skills/pdf".into(),
+            Kind::Skill,
+        );
         let found = found.unwrap();
-        assert!(found.inside && found.skills.len() == 1 && found.skills[0].runs);
+        assert!(found.inside && found.items.len() == 1 && found.items[0].runs);
         let fetcher = Fetcher::new();
-        let Place::GitHub { commit, path, .. } = &found.skills[0].place else {
+        let Place::GitHub { commit, path, .. } = found.items[0].place.as_ref().unwrap() else {
             panic!()
         };
         let (files, _) = fetcher.tree("anthropics/skills", commit, path).unwrap();
@@ -1008,12 +1224,83 @@ mod tests {
         assert_eq!(fetched.len(), files.len());
         assert!(fetched.iter().any(|(name, ..)| name == SKILL_FILE));
 
-        let above = find_skills("github.com/anthropics/skills/tree/main/skills/nope".into());
+        let above = find_in_link(
+            "github.com/anthropics/skills/tree/main/skills/nope".into(),
+            Kind::Skill,
+        );
         let above = above.unwrap();
-        assert!(!above.inside && above.skills.len() > 1);
+        assert!(!above.inside && above.items.len() > 1);
         assert_eq!(
-            find_skills("github.com/anthropics/no-such-repo-here".into()),
+            find_in_link(
+                "github.com/anthropics/no-such-repo-here".into(),
+                Kind::Skill
+            ),
             Err(ImportError::Nothing)
         );
+    }
+
+    #[test]
+    #[ignore = "asks GitHub"]
+    fn finds_the_other_kinds_in_a_real_repository() {
+        let at = |path: &str, want| {
+            let link = format!("github.com/anthropics/claude-plugins-official/{path}");
+            find_in_link(link, want).unwrap()
+        };
+        let kinds = |found: &Found| found.items.iter().map(|one| one.kind).collect::<Vec<_>>();
+        let review = at("tree/main/plugins/pr-review-toolkit", Kind::Skill);
+        assert!(kinds(&review).contains(&Kind::Agent) && kinds(&review).contains(&Kind::Command));
+        let agent = review
+            .items
+            .iter()
+            .find(|one| one.kind == Kind::Agent)
+            .unwrap();
+        let look = look_at_text(agent.place.as_ref().unwrap(), Kind::Agent).unwrap();
+        assert!(look.files[0].text.as_ref().unwrap().starts_with("---"));
+        let hooks = at("tree/main/plugins/security-guidance", Kind::Skill);
+        assert!(kinds(&hooks).contains(&Kind::Hook));
+        let github = at("blob/main/external_plugins/github/.mcp.json", Kind::Skill);
+        assert_eq!(kinds(&github), [Kind::Connector]);
+    }
+
+    #[test]
+    fn finds_each_kind_in_a_folder() {
+        let root = std::env::temp_dir().join(format!("tenhand-kinds-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (path, text) in [
+            ("kit/skills/pdf/SKILL.md", "x"),
+            ("kit/skills/pdf/agents/inner.md", "x"),
+            ("kit/agents/reviewer.md", "---\nname: reviewer\n---\n"),
+            ("kit/commands/git/commit.md", "Commit it"),
+            (
+                "kit/.mcp.json",
+                r#"{"mcpServers":{"db":{"command":"npx"}}}"#,
+            ),
+            ("loose.md", "Text"),
+        ] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let found = find_dropped(root.join("kit"), Kind::Skill).unwrap();
+        let mut said: Vec<_> = found.items.iter().map(|one| one.name.as_str()).collect();
+        said.sort_unstable();
+        assert_eq!(said, ["commit", "db", "pdf", "reviewer"]);
+        let commit = found
+            .items
+            .iter()
+            .find(|one| one.kind == Kind::Command)
+            .unwrap();
+        let look = look_at_text(commit.place.as_ref().unwrap(), Kind::Command).unwrap();
+        assert_eq!(look.files[0].name, "commands/commit.md");
+
+        let one = |name: &str, want| find_dropped(root.join(name), want).unwrap().items.remove(0);
+        assert_eq!(one("loose.md", Kind::Skill).kind, Kind::Skill);
+        let agent = one("loose.md", Kind::Agent);
+        assert_eq!((agent.kind, agent.name.as_str()), (Kind::Agent, "loose"));
+        let look = look_at_text(agent.place.as_ref().unwrap(), Kind::Agent).unwrap();
+        assert_eq!(look.files[0].name, "agents/loose.md");
+        assert_eq!(one("kit/agents/reviewer.md", Kind::Skill).kind, Kind::Agent);
+        assert_eq!(one("kit/.mcp.json", Kind::Skill).kind, Kind::Connector);
+        fs::remove_dir_all(&root).unwrap();
     }
 }

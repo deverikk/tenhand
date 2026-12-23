@@ -1,6 +1,7 @@
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { Strip } from "../../ui/Strip";
 import { Switch as Toggle } from "../../ui/SettingRow";
+import { adding } from "./adding";
 import {
   aboutAgent,
   AGENT_STARTS,
@@ -15,7 +16,7 @@ import { AgentEditor } from "./AgentEditor";
 import { agentStore as store } from "./agentStore";
 import { ConfigList, type ListRow } from "./ConfigList";
 import { drafts } from "./drafts";
-import { BoltIcon, PersonIcon } from "./icons";
+import { BoltIcon, LinkIcon, PersonIcon } from "./icons";
 import { NewAgent } from "./NewAgent";
 import { keepFresh } from "./pageHelpers";
 import "./Config.css";
@@ -56,6 +57,11 @@ export function AgentsPage() {
             icon: <PersonIcon />,
             run: () => setStarting(start),
           })),
+          {
+            label: "From a link or file…",
+            icon: <LinkIcon />,
+            run: () => adding.set({ kind: "link", want: "agent" }),
+          },
         ]}
         groups={[
           ...store.groups().map(({ title, agents }) => ({ title, rows: agents.map(rowOf) })),

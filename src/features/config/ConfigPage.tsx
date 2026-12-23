@@ -3,6 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { createDrop } from "../session/fileDrop";
 import { AgentsPage } from "./AgentsPage";
+import { AddFromLink } from "./AddFromLink";
 import { adding } from "./adding";
 import { configView, type ConfigView } from "./configView";
 import { ConnectorsPage } from "./ConnectorsPage";
@@ -36,11 +37,14 @@ export function ConfigPage() {
     fileTarget: () => page,
     takesFiles: () => true,
     onFiles(dropped) {
-      configView.set("skills");
-      adding.set({ kind: "link", dropped });
+      adding.set({ kind: "link", want: configView.get() === "agents" ? "agent" : "skill", dropped });
     },
     areFolders: (paths) => executeCommand<boolean[]>("session.foldersExist", { paths }),
   });
+  const link = () => {
+    const now = adding.get();
+    return now?.kind === "link" ? now : undefined;
+  };
   const names = () => {
     const now = dropping();
     return now?.kind === "files" ? now.paths.map((path) => path.split(/[\\/]/).pop()).join(", ") : "";
@@ -49,6 +53,9 @@ export function ConfigPage() {
   return (
     <div class="config-root" ref={page}>
       <Dynamic component={PAGES[configView.get()]} />
+      <Show when={link()}>
+        {(open) => <AddFromLink want={open().want} dropped={open().dropped} onClose={adding.close} />}
+      </Show>
       <Show when={dropping()}>
         <div class="file-drop config-drop" aria-live="polite">
           <FolderIcon />

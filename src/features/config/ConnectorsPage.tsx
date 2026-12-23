@@ -3,12 +3,13 @@ import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { currentProject, projectFor } from "../session";
 import { tokensText } from "../session/context";
+import { adding } from "./adding";
 import { ConfigList, type ListRow } from "./ConfigList";
 import { ConnectorDetail } from "./ConnectorDetail";
 import { ConnectorDialog } from "./ConnectorDialog";
 import { aboutConnector, isAddress, mainLine, type Connector } from "./connectors";
 import { connectorStore as store } from "./connectorStore";
-import { PlugIcon } from "./icons";
+import { LinkIcon, PlugIcon } from "./icons";
 import { keepFresh } from "./pageHelpers";
 import "./Config.css";
 
@@ -73,6 +74,10 @@ export function ConnectorsPage() {
   keepFresh(store.refresh);
   onMount(() => void store.start());
   const [failed, setFailed] = createSignal("");
+  const found = () => {
+    const now = adding.get();
+    return now?.kind === "connector" ? now.pasted : undefined;
+  };
   const [dialog, setDialog] = createSignal<{ change?: Connector } | null>(null);
   const attempt = async (work: () => Promise<unknown>) => {
     setFailed("");
@@ -108,7 +113,14 @@ export function ConnectorsPage() {
       <ConfigList
         title="Connectors"
         add="Add a connector"
-        onAdd={() => setDialog({})}
+        actions={[
+          { label: "New connector…", icon: <PlugIcon />, run: () => setDialog({}) },
+          {
+            label: "From a link or file…",
+            icon: <LinkIcon />,
+            run: () => adding.set({ kind: "link", want: "connector" }),
+          },
+        ]}
         groups={store.groups().map(({ title, connectors }) => ({ title, rows: connectors.map(rowOf) }))}
         current={store.current()?.name}
         onSelect={store.select}
@@ -162,6 +174,9 @@ export function ConnectorsPage() {
           </Match>
         </Switch>
       </div>
+      <Show when={found()}>
+        {(pasted) => <ConnectorDialog start={pasted()} attempt={attempt} onClose={adding.close} />}
+      </Show>
       <Show when={dialog()}>
         {(open) => (
           <ConnectorDialog
