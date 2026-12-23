@@ -9,7 +9,7 @@ use tauri::{
 };
 
 use crate::{
-    closing,
+    awake, closing,
     db::Database,
     notify, sessions,
     taskbar::{self, BRASS},
@@ -163,6 +163,9 @@ pub fn observe(app: &AppHandle, kind: &str, payload: &Value) {
     let ids: Vec<String> = {
         let mut activity = tray.activity.lock().unwrap();
         let changed = activity.apply(kind, payload);
+        if changed {
+            awake::set_working(app, !activity.running.is_empty());
+        }
         let renamed = kind == "sessions.changed" && !activity.is_idle();
         if !changed && !renamed {
             return;

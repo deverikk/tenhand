@@ -5,6 +5,7 @@ mod logging;
 mod agents;
 mod artifacts;
 mod attachments;
+mod awake;
 mod cards;
 mod checkpoints;
 mod claude_settings;
@@ -85,6 +86,7 @@ pub fn run() {
         .manage(skill_sources::Updates::default())
         .manage(sidecar::Sidecar::default())
         .manage(tray::Tray::default())
+        .manage(awake::Awake::default())
         .manage(closing::Closing::default())
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
@@ -144,6 +146,7 @@ pub fn run() {
             merge_editor::abort_merge,
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
+            awake::set_keep_awake,
             closing::closing_received,
             closing::keep_in_tray,
             closing::show_window,
@@ -337,6 +340,7 @@ pub fn run() {
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
+            awake::watch_battery(app.handle());
             // Runs still open from a previous launch ended when Tenhand was killed.
             sidecar::interrupt_runs(app.handle(), "failed");
             attachments::sweep(app.handle());
@@ -349,6 +353,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 sidecar::kill(app);
+                awake::set_working(app, false);
                 terminal::kill_all(app);
                 stoppable::stop_all(app);
                 logging::flush();

@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { parseAwake } from "./awake";
+
+describe("parseAwake", () => {
+  it("keeps the PC awake on mains power only, unless told otherwise", () => {
+    expect(parseAwake(null)).toEqual({ enabled: true, onBattery: false });
+  });
+
+  it("keeps stored choices", () => {
+    expect(parseAwake('{"enabled":false,"onBattery":true}')).toEqual({ enabled: false, onBattery: true });
+  });
+
+  it("replaces damaged values with the defaults", () => {
+    expect(parseAwake("{broken")).toEqual({ enabled: true, onBattery: false });
+    expect(parseAwake('{"enabled":"no","onBattery":1}')).toEqual({ enabled: true, onBattery: false });
+    expect(parseAwake("null")).toEqual({ enabled: true, onBattery: false });
+  });
+});
