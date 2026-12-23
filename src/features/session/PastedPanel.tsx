@@ -13,7 +13,7 @@ export function PastedPanel(props: { tray: Tray; id: string; onInsert(text: stri
     <Show when={current()}>
       <section
         class="pasted-panel"
-        aria-label="Pasted text"
+        aria-label={current()!.name}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
           e.preventDefault();
@@ -22,7 +22,7 @@ export function PastedPanel(props: { tray: Tray; id: string; onInsert(text: stri
         }}
       >
         <div class="pasted-head">
-          <b>Pasted text</b>
+          <b>{current()!.name}</b>
           <button
             type="button"
             class="queue-button quiet"
@@ -36,7 +36,7 @@ export function PastedPanel(props: { tray: Tray; id: string; onInsert(text: stri
         </div>
         <Show when={text() !== undefined}>
           <textarea
-            aria-label="Pasted text"
+            aria-label={current()!.name}
             spellcheck={false}
             ref={(el) => queueMicrotask(() => (el.focus(), el.setSelectionRange(0, 0), (el.scrollTop = 0)))}
             value={text()}

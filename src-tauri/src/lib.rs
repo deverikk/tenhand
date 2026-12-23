@@ -36,6 +36,7 @@ mod hook_test;
 mod hooks;
 mod import_kinds;
 mod instructions;
+mod mentions;
 mod merge;
 mod merge_editor;
 mod notifications;
@@ -198,6 +199,8 @@ pub fn run() {
             review::file_versions,
             sessions::list_sessions,
             search::search_sessions,
+            mentions::mention_files,
+            mentions::session_excerpt,
             sidecar::start_session,
             sidecar::save_worktree_session,
             sidecar::open_session,

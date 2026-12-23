@@ -157,3 +157,57 @@
     display: none;
   }
 }
+
+.composer-menu mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.composer-menu-detail mark {
+  color: var(--text);
+}
+
+.composer-menu .gh-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.composer-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 5px 3px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.composer-menu-head button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.composer-menu-head button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.composer-menu-head svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

@@ -153,6 +153,17 @@ export function createTray(options: {
     return items().at(-1)!.id;
   };
 
+  /** Text the app looks up itself, such as a pull request the message mentions. */
+  const addNote = (name: string, read: () => Promise<string>) => {
+    if (items().some((item) => item.name === name && item.kind === "text")) return;
+    start(name, "text", async (id) => {
+      const text = await read();
+      change(id, { text });
+      await storeText(id, text);
+      change(id, { state: "ready", note: undefined });
+    });
+  };
+
   const remove = (id: string) => {
     const item = get(id);
     if (!item) return;
@@ -171,6 +182,7 @@ export function createTray(options: {
     spoken,
     addPaths,
     addText,
+    addNote,
     remove,
     ready,
     addPicture: (name: string, content: Blob) =>
