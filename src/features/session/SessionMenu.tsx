@@ -41,9 +41,10 @@ export function SessionMenu(props: {
   const onLeave = () => props.onClose(false);
 
   onMount(() => {
-    const box = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(EDGE, Math.min(props.at.x, innerWidth - box.width - EDGE))}px`;
-    menu.style.top = `${Math.max(EDGE, Math.min(props.at.y, innerHeight - box.height - EDGE))}px`;
+    // Not the bounding box, which is smaller while the menu opens.
+    const { offsetWidth: width, offsetHeight: height } = menu;
+    menu.style.left = `${Math.max(EDGE, Math.min(props.at.x, innerWidth - width - EDGE))}px`;
+    menu.style.top = `${Math.max(EDGE, Math.min(props.at.y, innerHeight - height - EDGE))}px`;
     addEventListener("pointerdown", onOutside, true);
     addEventListener("scroll", onOutside, true);
     addEventListener("blur", onLeave);

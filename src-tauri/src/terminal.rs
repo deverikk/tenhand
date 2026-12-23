@@ -3,12 +3,14 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use portable_pty::{ChildKiller, MasterPty, PtySize, native_pty_system};
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-use crate::shells;
+use crate::connectors::project_of;
+use crate::run_commands::{self, Line};
+use crate::{setup, shells};
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -26,6 +28,16 @@ pub struct SpawnTerminal {
     port: Option<u16>,
     cols: u16,
     rows: u16,
+    /// Instead of a shell to type in.
+    run: Option<Run>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Run {
+    Command(Line),
+    /// The project's setup script.
+    Setup,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -103,6 +115,38 @@ impl Utf8Stream {
     }
 }
 
+fn run_command(
+    app: &AppHandle,
+    request: &SpawnTerminal,
+    run: &Run,
+) -> Result<CommandBuilder, String> {
+    let worktree = request.cwd.as_deref().map(Path::new);
+    let worktree = worktree.ok_or("This session has no folder.")?;
+    let folder = match run {
+        Run::Command(line) => run_commands::inside(worktree, &line.folder)?,
+        Run::Setup => worktree.to_owned(),
+    };
+    if !folder.is_dir() {
+        return Err(format!("The folder {} isn't there.", folder.display()));
+    }
+    Ok(match run {
+        Run::Command(line) => {
+            let line = run_commands::line_to_run(app, worktree, line)?;
+            shells::one_line(
+                &run_commands::with_port(&line.command, request.port),
+                &folder,
+            )
+        }
+        Run::Setup => {
+            let project = project_of(worktree);
+            let mut command = shells::script(&setup::script_path(&project), &folder);
+            command.env("TENHAND_PROJECT", project);
+            command.env("TENHAND_WORKTREE", worktree);
+            command
+        }
+    })
+}
+
 #[tauri::command(async)]
 pub fn spawn_terminal(
     app: AppHandle,
@@ -110,9 +154,13 @@ pub fn spawn_terminal(
     request: SpawnTerminal,
     on_event: Channel<TerminalEvent>,
 ) -> Result<(), SpawnError> {
-    let folder = start_folder(request.cwd.as_deref());
-    let mut command = shells::command(&request.shell, &folder)
-        .map_err(|program| SpawnError::Missing { program })?;
+    let mut command = match &request.run {
+        Some(run) => {
+            run_command(&app, &request, run).map_err(|message| SpawnError::Failed { message })?
+        }
+        None => shells::command(&request.shell, &start_folder(request.cwd.as_deref()))
+            .map_err(|program| SpawnError::Missing { program })?,
+    };
     command.env("COLORTERM", "truecolor");
     command.env("TERM_PROGRAM", "Tenhand");
     if let Some(port) = request.port {
@@ -370,5 +418,45 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         assert_eq!(mine.len(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn stopping_a_command_ends_what_it_started() {
+        use std::net::TcpStream;
+        use std::time::{Duration, Instant};
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|free| free.local_addr())
+            .unwrap()
+            .port();
+        let serve = format!(
+            "powershell -NoProfile -Command '$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, {port}); $l.Start(); Start-Sleep 60'"
+        );
+        let pair = native_pty_system().openpty(size(80, 24)).unwrap();
+        let child = pair
+            .slave
+            .spawn_command(shells::one_line(&serve, &std::env::temp_dir()))
+            .unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        std::thread::spawn(move || std::io::copy(&mut reader, &mut std::io::sink()));
+        // The pseudo console asks where the cursor is and waits for the answer.
+        let mut writer = pair.master.take_writer().unwrap();
+        writer.write_all(b"\x1b[1;1R").unwrap();
+
+        let answers = |wanted: bool| {
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(20) {
+                if TcpStream::connect(("127.0.0.1", port)).is_ok() == wanted {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            false
+        };
+        assert!(answers(true), "the command never answered");
+        let _ = child.clone_killer().kill();
+        drop((writer, pair.master));
+        assert!(answers(false), "its child still answers");
     }
 }

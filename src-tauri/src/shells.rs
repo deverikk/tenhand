@@ -82,6 +82,31 @@ pub fn command(id: &str, folder: &Path) -> Result<CommandBuilder, String> {
     Ok(command)
 }
 
+/// Runs one line instead of taking what you type, and ends with its exit code.
+pub fn one_line(line: &str, folder: &Path) -> CommandBuilder {
+    let mut command = unattended(folder);
+    command.arg("-Command");
+    command.arg(format!(
+        "{line}\n$ok = $?\nif (-not $ok) {{ if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; exit 1 }}\nexit 0"
+    ));
+    command
+}
+
+pub fn script(file: &Path, folder: &Path) -> CommandBuilder {
+    let mut command = unattended(folder);
+    command.arg("-File");
+    command.arg(file);
+    command
+}
+
+/// The PowerShell every Windows has, so a project's commands mean the same on each computer.
+fn unattended(folder: &Path) -> CommandBuilder {
+    let mut command = CommandBuilder::new("powershell.exe");
+    command.args(["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass"]);
+    command.cwd(folder);
+    command
+}
+
 /// WSL passes on only the variables this list names.
 fn shared_with_wsl(current: Option<&str>) -> String {
     let ours = "PORT:COLORTERM:TERM_PROGRAM";
@@ -231,6 +256,27 @@ mod tests {
         let command = command("fish", &env::temp_dir()).unwrap();
         let program = command.get_argv()[0].to_string_lossy().into_owned();
         assert!(program == "pwsh.exe" || program == "powershell.exe");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_line_ends_with_its_own_exit_code() {
+        let folder = env::temp_dir();
+        let code = |line: &str| {
+            let command = one_line(line, &folder);
+            let argv = command.get_argv();
+            std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(&folder)
+                .output()
+                .unwrap()
+                .status
+                .code()
+        };
+        assert_eq!(code("cmd /c exit 3 # why"), Some(3));
+        assert_eq!(code(r#"cmd /c "exit 4""#), Some(4));
+        assert_eq!(code("no-such-program"), Some(1));
+        assert_eq!(code("Write-Output 'a \"b\"'"), Some(0));
     }
 
     #[test]

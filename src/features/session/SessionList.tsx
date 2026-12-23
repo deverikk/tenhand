@@ -4,6 +4,8 @@ import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../..
 import { createEntrances } from "../../ui/motion";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
+import { commandRuns } from "../runCommands";
+import { TerminalIcon } from "../terminal/icons";
 import { AddPull } from "./AddPull";
 import { PullMark } from "./PullMark";
 import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
@@ -697,6 +699,11 @@ export function SessionList() {
               </span>
               <Show when={pulls().length}>
                 <span class="visually-hidden">, {spokenMark(pulls())}</span>
+              </Show>
+              <Show when={commandRuns.live().some((run) => run.sessionId === session().id)}>
+                <span class="session-runs" role="img" aria-label="A command runs" data-tip="A saved command runs">
+                  <TerminalIcon />
+                </span>
               </Show>
               <Show when={drafts.get(session().id) && session().id !== current.id() && !needsYou(session())}>
                 <span class="session-draft">Draft</span>

@@ -92,6 +92,15 @@ fn pick(taken: impl Fn(u16) -> bool, free: impl Fn(u16) -> bool) -> Option<Alloc
 }
 
 /// Whether something answers there, such as a dev server.
+/// A port nobody uses now, for one run of a command. It isn't kept for anyone.
+#[tauri::command(async)]
+pub fn free_port(database: State<'_, Database>) -> Result<u16, String> {
+    let assigned = assigned(&database)?;
+    pick(|port| assigned.contains(&port), is_free)
+        .map(|allocated| allocated.port)
+        .ok_or_else(|| "No free port is left.".into())
+}
+
 #[tauri::command(async)]
 pub fn port_in_use(port: u16) -> bool {
     !is_free(port)

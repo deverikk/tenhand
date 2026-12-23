@@ -81,6 +81,7 @@ declare module "../../core/events" {
     // The session on screen; null while a project's home is shown instead.
     "session.viewed": { sessionId: string | null };
     "session.deleted": { sessionId: string };
+    "session.archived": { sessionIds: string[] };
     "review.commentsChanged": { sessionId: string };
   }
 }
@@ -300,7 +301,11 @@ export const sessionFeature: Feature = {
         !!drafts.get(id) ||
         queues.messages(id).length > 0,
       archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
-      archive: (sessionIds) => invoke<string[]>("archive_sessions", { sessionIds, byItself: true }),
+      archive: async (sessionIds) => {
+        const archived = await invoke<string[]>("archive_sessions", { sessionIds, byItself: true });
+        ctx.events.emit("session.archived", { sessionIds: archived });
+        return archived;
+      },
       tell(archived, why) {
         if (!archiveSettings.value().tell) return;
         const [folder, ...others] = new Set(archived.map((session) => projectFolder(session.folder)));
@@ -983,11 +988,14 @@ export const sessionFeature: Feature = {
       id: "session.archive",
       title: "Archive sessions",
       category: "Session",
-      run: ({ sessionIds }: SomeSessions) =>
-        invoke<string[]>("archive_sessions", {
+      async run({ sessionIds }: SomeSessions) {
+        const archived = await invoke<string[]>("archive_sessions", {
           sessionIds: sessionIds.filter((id) => !runs.running(id)),
           byItself: false,
-        }),
+        });
+        ctx.events.emit("session.archived", { sessionIds: archived });
+        return archived;
+      },
     });
     ctx.registerCommand({
       id: "session.unarchive",

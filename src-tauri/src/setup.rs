@@ -10,7 +10,7 @@ use crate::stoppable::{Commands, End};
 
 const SCRIPT: &str = ".tenhand/setup.ps1";
 
-fn script_path(repo: &Path) -> PathBuf {
+pub(crate) fn script_path(repo: &Path) -> PathBuf {
     repo.join(SCRIPT)
 }
 

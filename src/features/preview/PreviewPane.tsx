@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { activePage, events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
+import { RunRow } from "../runCommands";
 import type { SessionPlace } from "../session/feature";
 import { DEVICES, frame, isLocal, resolveAddress } from "./address";
 import {
@@ -392,9 +393,14 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                     : "Nothing answered at this address. Check it, then try again."
                 }
                 action={
-                  <button type="button" class="empty-state-button" onClick={() => act("reload")}>
-                    Try again
-                  </button>
+                  <>
+                    <Show when={isLocal(url())}>
+                      <RunRow place={props.place} />
+                    </Show>
+                    <button type="button" class="empty-state-button" onClick={() => act("reload")}>
+                      Try again
+                    </button>
+                  </>
                 }
               />
             )}
@@ -405,6 +411,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
               icon={<PreviewIcon />}
               title="No dev server yet"
               body="Start the dev server in the terminal, then choose Open preview next to its address."
+              action={<RunRow place={props.place} />}
             />
           </Match>
         </Switch>

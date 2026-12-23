@@ -58,6 +58,7 @@ mod pull_open;
 mod queue;
 mod readiness;
 mod review;
+mod run_commands;
 mod search;
 mod session_pulls;
 mod sessions;
@@ -293,6 +294,13 @@ pub fn run() {
             hook_test::test_hook,
             hooks::list_hooks,
             project_hooks::project_hooks,
+            run_commands::run_commands,
+            run_commands::allow_run_commands,
+            run_commands::save_run_command,
+            run_commands::remove_run_command,
+            run_commands::move_run_command,
+            run_commands::suggest_run_commands,
+            run_commands::run_packages,
             project_hooks::answer_project_hooks,
             project_hooks::ask_project_hooks_again,
             hooks::save_hook,
@@ -317,6 +325,7 @@ pub fn run() {
             trials::stop_trial,
             trials::close_trial,
             ports::port_in_use,
+            ports::free_port,
             context::read_context,
             context::turn_connector,
             sidecar::list_models,

@@ -310,6 +310,16 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE cards ADD COLUMN notes TEXT;
 ",
+    "
+    CREATE TABLE allowed_commands (
+        project TEXT NOT NULL,
+        name TEXT NOT NULL,
+        command TEXT NOT NULL,
+        folder TEXT NOT NULL,
+        allowed_at INTEGER NOT NULL,
+        PRIMARY KEY (project, command, folder)
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";
