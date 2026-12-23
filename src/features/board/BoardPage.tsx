@@ -1,4 +1,4 @@
-import { createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
@@ -9,10 +9,13 @@ import {
   ProjectTile,
   SessionMenu,
   formatCost,
+  loadSavedModels,
   sessionLimit,
+  sessionModel,
   sessionPhaseOf,
   sessionSubagents,
   timeAgo,
+  unusualModel,
   type MenuAction,
   type SessionPhase,
 } from "../session";
@@ -727,6 +730,9 @@ function BoardCard(props: {
   const waitsBecause = () => waitText(place(), queue.holdOn(props.card), queue.settings.value().starting, queue.now());
   const atLimit = () => !!props.card.sessionId && !!sessionLimit(props.card.sessionId);
   const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
+  const model = createMemo(() =>
+    unusualModel(loadSavedModels(), props.card.model, props.card.sessionId && sessionModel(props.card.sessionId)),
+  );
   let more!: HTMLButtonElement;
 
   return (
@@ -848,6 +854,7 @@ function BoardCard(props: {
       <div class="board-card-meta">
         <ProjectTile project={project()} />
         <span>{project().name}</span>
+        <Show when={model()}>{(name) => <span class="board-card-model">{name()}</span>}</Show>
         <PullChip card={props.card} />
         <Show when={waiting()}>
           <span class="board-gap" />

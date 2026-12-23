@@ -1,8 +1,17 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
-import { SelectMenu } from "../../ui/SelectMenu";
+import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
+import {
+  createModelList,
+  DEFAULT_EFFORT,
+  effortLevel,
+  effortLevels,
+  MODE_OPTIONS,
+  SessionOptions,
+  type SessionMode,
+} from "../session";
 import { board, type Card } from "./cards";
 import { canWaitFor, columnTitle } from "./columns";
 import "./TaskDialog.css";
@@ -16,6 +25,26 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
   const [planFirst, setPlanFirst] = createSignal(props.card?.planFirst ?? false);
   const [waitsFor, setWaitsFor] = createSignal(props.card?.waitsFor ?? null);
   const [autoStart, setAutoStart] = createSignal(props.card?.autoStart ?? false);
+  const models = createModelList();
+  const [model, setModel] = createSignal(props.card?.model ?? null);
+  const [effort, setEffort] = createSignal(props.card?.effort ?? null);
+  const [permissionMode, setPermissionMode] = createSignal(props.card?.permissionMode ?? null);
+  const [more, setMore] = createSignal(!props.card?.sessionId && permissionMode() !== null);
+  const levels = () => effortLevels(models(), model() ?? "default");
+  const pickModel = (value: string | null) => {
+    setModel(value);
+    const level = effort();
+    if (level && !levels().includes(level)) setEffort(null);
+  };
+  // Planning has its own switch.
+  const permissions = (): SelectOption<SessionMode | "">[] => [
+    { value: "", label: "Same as the project" },
+    ...MODE_OPTIONS.filter((option) => option.mode !== "plan").map((option) => ({
+      value: option.mode,
+      label: option.label,
+      detail: option.detail,
+    })),
+  ];
   const candidates = () => board.cards().filter((other) => canWaitFor(props.card?.id, other, board.cards()));
   const waitedFor = () => board.cards().find((other) => other.id === waitsFor());
   const [saving, setSaving] = createSignal(false);
@@ -40,6 +69,9 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
         planFirst: planFirst(),
         waitsFor: waitsFor(),
         autoStart: autoStart(),
+        model: model(),
+        effort: effort(),
+        permissionMode: permissionMode(),
       };
       if (props.card) await board.update(props.card.id, draft);
       else await board.create(draft);
@@ -98,18 +130,22 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
                 onInput={(e) => setPrompt(e.currentTarget.value)}
               />
             </label>
-            <div class="task-options">
-              <Switch label="Plan first" checked={planFirst()} onChange={setPlanFirst} />
-              <span>Plan first</span>
-              <span class="muted">The agent writes a plan for you to approve before it changes anything.</span>
-            </div>
-            <Show when={!props.card?.sessionId}>
-              <div class="task-wait">
-                <span class="task-label">Waits for</span>
+            <div class="task-row">
+              <Show when={!props.card?.sessionId}>
+                <SessionOptions
+                  models={models()}
+                  model={model() ?? "default"}
+                  effort={effort() ?? DEFAULT_EFFORT}
+                  levels={models().length ? levels() : []}
+                  follow={{ on: model() === null, onPick: () => pickModel(null) }}
+                  onModel={pickModel}
+                  onEffort={(choice) => setEffort(effortLevel(choice))}
+                />
                 <SelectMenu
                   label="Waits for"
                   value={String(waitsFor() ?? "")}
-                  text={waitedFor()?.title ?? "Nothing"}
+                  text={`Waits for: ${waitedFor()?.title ?? "nothing"}`}
+                  changed={waitsFor() !== null}
                   options={[
                     { value: "", label: "Nothing" },
                     ...candidates().map((other) => ({
@@ -120,14 +156,36 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
                   ]}
                   onSelect={(value) => setWaitsFor(value ? Number(value) : null)}
                 />
-              </div>
-              <Show when={waitsFor() !== null}>
-                <div class="task-options">
-                  <Switch label="Start on its own" checked={autoStart()} onChange={setAutoStart} />
-                  <span>Start on its own</span>
-                  <span class="muted">Starts the moment the task it waits for is done; off, it just tells you.</span>
-                </div>
               </Show>
+              <span class="task-plan" data-tip="The agent writes a plan for you to approve before it changes anything.">
+                <Switch label="Plan first" checked={planFirst()} onChange={setPlanFirst} />
+                Plan first
+              </span>
+            </div>
+            <Show when={!props.card?.sessionId && waitsFor() !== null}>
+              <div class="task-options">
+                <Switch label="Start on its own" checked={autoStart()} onChange={setAutoStart} />
+                <span>Start on its own</span>
+                <span class="muted">Starts the moment the task it waits for is done; off, it just tells you.</span>
+              </div>
+            </Show>
+            <Show when={more()}>
+              <div class="task-more" id="task-more">
+                <span class="task-more-text">
+                  <span>Permissions</span>
+                  <Show when={planFirst()}>
+                    <small>Once you approve the plan</small>
+                  </Show>
+                </span>
+                <SelectMenu
+                  label="Permissions"
+                  value={permissionMode() ?? ""}
+                  text={permissions().find((option) => option.value === (permissionMode() ?? ""))?.label ?? ""}
+                  changed={permissionMode() !== null}
+                  options={permissions()}
+                  onSelect={(value) => setPermissionMode(value || null)}
+                />
+              </div>
             </Show>
           </div>
           <Show when={error()}>
@@ -136,6 +194,17 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
             </p>
           </Show>
           <div class="confirm-foot">
+            <Show when={!props.card?.sessionId}>
+              <button
+                type="button"
+                class="task-more-toggle"
+                aria-expanded={more()}
+                aria-controls="task-more"
+                onClick={() => setMore(!more())}
+              >
+                {more() ? "Fewer options" : "More options"}
+              </button>
+            </Show>
             <button type="button" class="confirm-cancel" onClick={close}>
               Cancel
             </button>

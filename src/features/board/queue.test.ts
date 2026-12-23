@@ -27,7 +27,7 @@ vi.mock("../session", () => ({
   sessionIds: () => Object.keys(sessions()),
   sessionPhaseOf: (id: string) => sessions()[id].phase,
   sessionLimit: (id: string) => sessions()[id].limit ?? null,
-  defaultModel: () => "claude-opus-4-8",
+  modelId: (chosen: string | null) => chosen ?? "claude-opus-4-8",
 }));
 vi.mock("../usage", () => ({ plan: { usage, now: time } }));
 vi.mock("./clock", () => ({ now: () => 0 }));
@@ -99,6 +99,12 @@ describe("queue", () => {
     expect(next()).toBe(1);
     setSessions({ a: waiting(LATER, true) });
     expect(next()).toBe(1);
+  });
+
+  it("holds a card by the model it runs on", () => {
+    setUsage(limitAt("seven_day_opus"));
+    expect(queue.holdOn({ id: 1, model: null } as Card)).not.toBeNull();
+    expect(queue.holdOn({ id: 1, model: "claude-haiku-5-5" } as Card)).toBeNull();
   });
 
   it("isn't held by a limit for another model, or one you pay to go past", () => {

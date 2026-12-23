@@ -34,7 +34,9 @@ async function start(card: Card, repo: string, chosen: StartChoice | undefined, 
       startFrom: choice.startFrom,
       prompt: card.prompt || card.title,
       runSetupScript: choice.runSetupScript,
-      permissionMode: card.planFirst ? "plan" : undefined,
+      model: card.model ?? undefined,
+      effort: card.effort ?? undefined,
+      permissionMode: card.planFirst ? "plan" : (card.permissionMode ?? undefined),
       onWorktree: async (made) => {
         const place = { sessionId, branch: made.branch, path: made.path, base: choice.startFrom };
         await board.started(card, { ...place, byItself: !!on.byItself });

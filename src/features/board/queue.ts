@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { storedSettings } from "../../core";
-import { defaultModel, sessionIds, sessionLimit, sessionPhaseOf } from "../session";
+import { modelId, sessionIds, sessionLimit, sessionPhaseOf } from "../session";
 import { plan } from "../usage";
 import { board, type Card } from "./cards";
 import { now as clock } from "./clock";
@@ -30,7 +30,7 @@ export const queue = createRoot(() => {
     return new Set([...working, ...checking, ...launching().values()]).size;
   });
   const room = () => hasRoom(running(), settings.value().atOnce);
-  const holdOn = (_card: Card) => holds().find((hold) => covers(hold, defaultModel())) ?? null;
+  const holdOn = (card: Card) => holds().find((hold) => covers(hold, modelId(card.model))) ?? null;
 
   // Cards that were working when the limit was reached go before the line.
   const resuming = () => waits().some((wait) => wait.ended && !wait.held && wait.until <= now());

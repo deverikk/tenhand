@@ -79,3 +79,10 @@ export function matchModel(models: ModelOption[], current: string | null, report
     reported
   );
 }
+
+/** What to call a model that isn't the default one; null when it is, or while it isn't known. */
+export function unusualModel(models: ModelOption[], chosen: string | null, reported: string | null): string | null {
+  const resolved = (value: string) => models.find((model) => model.value === value)?.resolvedModel ?? value;
+  const model = reported ? matchModel(models, chosen, reported) : (chosen ?? DEFAULT);
+  return resolved(model) === resolved(DEFAULT) ? null : modelLabel(models, model);
+}

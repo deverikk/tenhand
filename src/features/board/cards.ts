@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createResource, createRoot, createSignal, on } from "solid-js";
-import { currentProject, projectFor } from "../session";
+import { currentProject, projectFor, type EffortLevel, type SessionMode } from "../session";
 import { inColumn, inLine, positionAt, type ColumnId } from "./columns";
 import type { QueuedStart } from "./line";
 
@@ -34,6 +34,10 @@ export interface Card {
   selfStartedAt: number | null;
   queuePosition: number | null;
   startChoice: string | null;
+  /** How its agent runs; null follows the project. */
+  model: string | null;
+  effort: EffortLevel | null;
+  permissionMode: SessionMode | null;
 }
 
 export interface CardWorktree {
@@ -50,6 +54,9 @@ export interface Draft {
   planFirst: boolean;
   waitsFor: number | null;
   autoStart: boolean;
+  model?: string | null;
+  effort?: EffortLevel | null;
+  permissionMode?: SessionMode | null;
   issue?: number;
 }
 
