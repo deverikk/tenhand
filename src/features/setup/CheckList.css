@@ -1,0 +1,110 @@
+.ready-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ready-list li {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ready-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+}
+
+.ready-mark.ok {
+  background: var(--added);
+  color: var(--surface);
+}
+
+.ready-mark.missing {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: var(--danger);
+}
+
+.ready-mark svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ready-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ready-text b,
+.ready-text > span {
+  display: block;
+}
+
+.ready-text b {
+  font-weight: 500;
+}
+
+.ready-text > span {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.ready-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+
+.ready-command code {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ready-command .strip-button {
+  background: var(--surface);
+}
+
+.ready-fixes {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ready-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+.ready-checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+}

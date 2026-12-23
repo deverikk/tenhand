@@ -10,6 +10,7 @@ import { closingFeature } from "./closing";
 import { configFeature } from "./config";
 import { githubFeature } from "./github";
 import { previewFeature } from "./preview";
+import { setupFeature } from "./setup";
 import { terminalFeature } from "./terminal";
 import { usageFeature } from "./usage";
 
@@ -25,6 +26,7 @@ export const builtinFeatures: Feature[] = [
   notificationsFeature,
   usageFeature,
   closingFeature,
+  setupFeature,
   awakeFeature,
   paletteFeature,
 ];

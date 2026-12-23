@@ -52,6 +52,7 @@ mod projects;
 mod pull_conflicts;
 mod pull_open;
 mod queue;
+mod readiness;
 mod review;
 mod search;
 mod session_pulls;
@@ -76,6 +77,7 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    readiness::extend_path();
     tauri::Builder::default()
         // First, so a second copy ends before it touches the database.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -315,6 +317,7 @@ pub fn run() {
             pull_open::pull_plan,
             pull_open::draft_pull_description,
             pull_open::open_pull_request,
+            readiness::check_readiness,
             ports::allocate_port,
             ports::port_range,
             artifacts::list_artifacts,
