@@ -53,6 +53,9 @@ interface TurnViewProps {
   withoutFiles?: boolean;
   sessionId?: string;
   replied: boolean;
+  tools?: JSX.Element;
+  editor?: JSX.Element;
+  ending?: JSX.Element;
 }
 
 function TurnView(props: TurnViewProps) {
@@ -62,10 +65,23 @@ function TurnView(props: TurnViewProps) {
     const { cwd, project, touched } = props;
     return { message: props.turn.id, cwd, project, touched };
   });
+  const editor = createMemo(() => props.editor);
+  const ending = createMemo(() => props.ending);
   return (
     <div class="turn" classList={{ enter: props.enter, first: props.first }}>
       <div class="user-message">
-        <UserMessage text={props.turn.prompt} attachments={props.turn.attachments} repo={props.repo} />
+        <Show
+          when={editor()}
+          fallback={
+            <>
+              <UserMessage text={props.turn.prompt} attachments={props.turn.attachments} repo={props.repo} />
+              {props.tools}
+            </>
+          }
+        >
+          <UserMessage text="" attachments={props.turn.attachments} repo={props.repo} />
+          {editor()}
+        </Show>
       </div>
       <div class="message assistant">
         <TurnItems
@@ -98,10 +114,17 @@ function TurnView(props: TurnViewProps) {
             {(id) => <SubagentsLeft sessionId={id()} fallback={<WaitLine wait={props.wait} />} />}
           </Show>
         </Show>
-        <Show when={props.turn.status !== "running" && props.turn.detail}>
-          <p class="meta" classList={{ error: props.turn.status === "failed" }}>
-            {props.turn.detail}
-          </p>
+        <Show
+          when={ending()}
+          fallback={
+            <Show when={props.turn.status !== "running" && props.turn.detail}>
+              <p class="meta" classList={{ error: props.turn.status === "failed" }}>
+                {props.turn.detail}
+              </p>
+            </Show>
+          }
+        >
+          {ending()}
         </Show>
       </div>
     </div>
@@ -116,6 +139,12 @@ interface MessageListProps {
   scroller(): HTMLElement | undefined;
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
+  /** Buttons under the user's message. */
+  tools?(turn: Turn): JSX.Element;
+  /** The turn whose message is being changed, and what stands in its place. Later turns fade. */
+  editing?: { turnId: string; editor(): JSX.Element } | null;
+  /** Takes the place of the line that says how the last turn ended. */
+  ending?(turn: Turn): JSX.Element;
   onAnswerNow?(tool: ToolCall): void;
   /** Left out where subagents can only be watched in their card. */
   sessionId?: string;
@@ -141,6 +170,11 @@ export function MessageList(props: MessageListProps) {
   const [enlarged, setEnlarged] = createSignal<string | null>(null);
 
   const [repo] = createResource(() => props.cwd || false, githubRepo);
+
+  const editedIndex = createMemo(() => {
+    const id = props.editing?.turnId;
+    return id ? props.turns.findIndex((turn) => turn.id === id) : -1;
+  });
 
   const finished = createMemo(() => finishedLists(props.turns));
 
@@ -181,6 +215,7 @@ export function MessageList(props: MessageListProps) {
                 return (
                   <li
                     data-index={row.index}
+                    classList={{ replaced: editedIndex() >= 0 && row.index > editedIndex() }}
                     aria-posinset={row.index + 1}
                     aria-setsize={props.turns.length}
                     ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
@@ -202,6 +237,9 @@ export function MessageList(props: MessageListProps) {
                       withoutFiles={props.withoutFiles}
                       sessionId={props.sessionId}
                       replied={!!props.replied}
+                      tools={props.tools?.(turn)}
+                      editor={row.index === editedIndex() ? props.editing!.editor() : undefined}
+                      ending={row.index === props.turns.length - 1 ? props.ending?.(turn) : undefined}
                       tasksDone={finished().get(turn.id)}
                       planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                       onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
