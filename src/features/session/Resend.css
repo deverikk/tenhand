@@ -11,8 +11,15 @@
 }
 
 .user-message:hover .message-tools,
-.message-tools:focus-within {
+.message-tools:focus-within,
+.message.assistant:hover > .reply-tools,
+.reply-tools.shown {
   opacity: 1;
+}
+
+.reply-tools {
+  justify-self: start;
+  margin: -6px 0 -12px -6px;
 }
 
 .message-tools > span {

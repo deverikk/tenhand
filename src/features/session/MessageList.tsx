@@ -10,6 +10,8 @@ import { picturesIn } from "./pictures";
 import { plansIn } from "./plan";
 import { SubagentsLeft } from "./SubagentsLeft";
 import { isSubagent, statusOf, withSubagents } from "./subagents";
+import { CopyReply } from "./CopyReply";
+import { replyOf } from "./replyCopy";
 import { finishedLists, isTaskTool, type Task } from "./taskList";
 import { TasksDone } from "./TasksDone";
 import { touchedPaths } from "./touched";
@@ -125,6 +127,9 @@ function TurnView(props: TurnViewProps) {
           }
         >
           {ending()}
+        </Show>
+        <Show when={props.turn.status !== "running" && replyOf(props.turn)}>
+          {(reply) => <CopyReply reply={reply()} prompt={props.turn.prompt} />}
         </Show>
       </div>
     </div>

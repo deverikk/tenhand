@@ -6,7 +6,7 @@ import { replaceNote, type GoOn, type Replace } from "./replace";
 import "../../ui/Strip.css";
 import "./Resend.css";
 
-const CopyIcon = () => (
+export const CopyIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M6 6h7v7H6zM3 10V3h7" />
   </svg>
