@@ -67,6 +67,7 @@ mod taskbar;
 mod terminal;
 mod tray;
 mod trials;
+mod window_place;
 mod worktree;
 
 use tauri::Manager;
@@ -88,6 +89,7 @@ pub fn run() {
         .manage(tray::Tray::default())
         .manage(awake::Awake::default())
         .manage(closing::Closing::default())
+        .manage(window_place::Remembered::default())
         .manage(notify::Asking::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
@@ -330,7 +332,9 @@ pub fn run() {
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) => sidecar::import_sessions(window.app_handle()),
+            tauri::WindowEvent::Focused(false) => window_place::remember(window),
             tauri::WindowEvent::CloseRequested { api, .. } => {
+                window_place::remember(window);
                 api.prevent_close();
                 closing::request(window.app_handle(), "window");
             }
@@ -338,6 +342,7 @@ pub fn run() {
         })
         .setup(|app| {
             logging::init(app.handle());
+            window_place::restore(app.handle());
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
