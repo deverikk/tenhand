@@ -54,7 +54,7 @@ import { keepDraft } from "./drafts";
 import { createRecall, sentMessages } from "./recall";
 import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
 import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
-import { turnsFromHistory, type Turn } from "./messages";
+import type { Turn } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
 import { isSessionMode, MODE_OPTIONS, modeLabel } from "./modes";
 import { fadeOutCopy, slideFrom } from "./motion";
@@ -68,6 +68,8 @@ import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { rememberStart, resumeSession } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
+import { SubagentsChip } from "./SubagentsLeft";
+import { askedBy, savedTurns, type SavedHistory } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { WaitStrips } from "./WaitStrips";
@@ -76,7 +78,6 @@ import type {
   PermissionMode,
   PermissionReply,
   PermissionRequest,
-  SessionMessage,
   SessionMode,
   Attachment,
 } from "./protocol";
@@ -368,8 +369,9 @@ function SessionPane(props: {
     }
   }
 
-  function showHistory(history: SessionMessage[]) {
-    const restored = turnsFromHistory(history, workingIn(), opened()?.outcome ?? null, opened()?.resumeAt);
+  function showHistory(saved: SavedHistory) {
+    const history = saved.messages;
+    const restored = savedTurns(saved, workingIn(), opened()?.outcome ?? null, opened()?.resumeAt);
     runs.restore(sessionId, restored, history.length > 0);
     setLoading(false);
     scroll.jumpToEnd();
@@ -441,7 +443,7 @@ function SessionPane(props: {
         return sessionFailed(`Couldn't load this session's messages: ${message}`);
       }
     } else if (event.type === "session.history" && event.payload.sessionId === sessionId) {
-      showHistory(event.payload.messages);
+      showHistory(event.payload);
     }
   });
   onCleanup(() => sub.dispose());
@@ -974,6 +976,7 @@ function SessionPane(props: {
               onError={sessionFailed}
               onContinue={details.onContinue}
             >
+              <SubagentsChip sessionId={sessionId} />
               <button
                 type="button"
                 class="header-button"
@@ -1079,6 +1082,8 @@ function SessionPane(props: {
                 project={folder() ?? ""}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
+                sessionId={sessionId}
+                replied={run()?.replied}
                 wait={run()?.wait}
                 onReveal={(reveal) => (revealTurn = reveal)}
                 onAnswerNow={
@@ -1204,6 +1209,7 @@ function SessionPane(props: {
                 >
                   <PermissionPrompt
                     request={request}
+                    from={askedBy(turns(), request)}
                     cwd={sessionPath()}
                     queued={permissions().length}
                     answering={answering()}

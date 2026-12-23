@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 21;
+const PROTOCOL_VERSION: u64 = 22;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -98,6 +98,8 @@ pub enum Command {
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
+    #[serde(rename = "session.stopTask", rename_all = "camelCase")]
+    SessionStopTask { session_id: String, task_id: String },
     #[serde(rename = "session.queue", rename_all = "camelCase")]
     SessionQueue {
         session_id: String,
@@ -701,6 +703,18 @@ pub fn set_permission_mode(
 }
 
 #[tauri::command(async)]
+pub fn stop_task(
+    session_id: String,
+    task_id: String,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionStopTask {
+        session_id,
+        task_id,
+    })
+}
+
+#[tauri::command(async)]
 pub fn set_model(
     session_id: String,
     model: String,
@@ -1211,6 +1225,15 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&switch).unwrap(),
             json!({ "type": "session.setMode", "sessionId": "s1", "mode": "auto" })
+        );
+
+        let stop_task = Command::SessionStopTask {
+            session_id: "s1".into(),
+            task_id: "a1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&stop_task).unwrap(),
+            json!({ "type": "session.stopTask", "sessionId": "s1", "taskId": "a1" })
         );
 
         let stop = Command::SessionStop {

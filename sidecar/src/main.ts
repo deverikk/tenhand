@@ -28,6 +28,7 @@ import { Run } from "./run.ts";
 import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
+import { savedSubagents } from "./subagents.ts";
 import { transcriptText } from "./transcript.ts";
 import {
   parseCommand,
@@ -84,6 +85,7 @@ function askPermission(sessionId: string, permissions: Session["permissions"]): 
       emit("permission.requested", {
         sessionId,
         requestId,
+        ...(options.agentID && { taskId: options.agentID }),
         toolName,
         input,
         title: options.title,
@@ -136,6 +138,7 @@ async function runSession(command: StartCommand) {
       ...baseOptions(command.cwd),
       abortController,
       includePartialMessages: true,
+      forwardSubagentText: true,
       canUseTool: askPermission(sessionId, session.permissions),
       ...(command.trial ? trialOptions(command.trial) : keptOptions(command)),
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
@@ -198,6 +201,12 @@ function handle(command: Command) {
       if (!session) return emit("error", { message: `no such session: ${command.sessionId}`, command });
       return session.run.stop(() => denyAll(session));
     }
+    case "session.stopTask": {
+      const session = sessions.get(command.sessionId);
+      return void session?.query
+        ?.stopTask(command.taskId)
+        .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
     case "session.queue":
       return sessions.get(command.sessionId)?.run.queue(command.messages);
     case "session.setMode": {
@@ -220,10 +229,12 @@ function handle(command: Command) {
     }
     case "session.history": {
       const { sessionId, cwd } = command;
-      return void sessionHistory(sessionId, cwd).then(
-        (messages) => emit("session.history", { sessionId, messages }),
-        (error) => emit("error", { message: errorMessage(error), command }),
-      );
+      return void sessionHistory(sessionId, cwd)
+        .then(async (messages) => {
+          const subagents = await savedSubagents(sessionId, messages).catch(() => []);
+          emit("session.history", { sessionId, messages, subagents });
+        })
+        .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.rename":
       return void changeTranscript(command, () => renameSession(command.sessionId, command.title));

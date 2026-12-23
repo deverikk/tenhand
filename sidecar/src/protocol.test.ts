@@ -55,6 +55,12 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand('{"type":"session.queue","sessionId":"s1"}'), /messages must be a list/);
   });
 
+  it("accepts stopping one task of a session", () => {
+    const line = '{"type":"session.stopTask","sessionId":"s1","taskId":"a1"}';
+    assert.deepEqual(parseCommand(line), { type: "session.stopTask", sessionId: "s1", taskId: "a1" });
+    assert.throws(() => parseCommand('{"type":"session.stopTask","sessionId":"s1"}'), /taskId/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

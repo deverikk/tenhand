@@ -2,9 +2,10 @@ import { createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
-import { applyMessage, finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
+import { finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
 import type { WorktreeSetup } from "./setup";
+import { applyToTurns, endSubagents, subagentsIn } from "./subagents";
 import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
 import { failureOf, isApiError, refusedBy, retryWait, type Failure, type UsageWait, type Wait } from "./waits";
 
@@ -16,6 +17,8 @@ export interface SessionRun {
   mode: PermissionMode | null;
   model: string | null;
   stopping: boolean;
+  /** Claude has answered; only what it left in the background goes on. */
+  replied: boolean;
   /** Why it is being stopped, when it wasn't the Stop button. */
   stopNote?: string;
   permissions: PermissionRequest[];
@@ -40,6 +43,7 @@ const emptyRun = (): SessionRun => ({
   mode: null,
   model: null,
   stopping: false,
+  replied: false,
   permissions: [],
   answering: false,
   usage: null,
@@ -100,6 +104,8 @@ export function createRuns() {
     run.stopping = false;
     run.permissions = [];
     run.answering = false;
+    run.replied = false;
+    endSubagents(run.turns, status);
     const last = run.turns.at(-1);
     if (!last) return;
     finishTurn(last, status, detail);
@@ -122,6 +128,13 @@ export function createRuns() {
       );
     } else if (event.type === "error") {
       const { command, message } = event.payload;
+      if (typeof command === "object" && command.type === "session.stopTask") {
+        return change(command.sessionId, (run) => {
+          const tool = subagentsIn(run.turns).find(({ agent }) => agent?.taskId === command.taskId);
+          if (tool?.agent) tool.agent.stopping = false;
+          run.notice = failure(`Couldn't stop it: ${message}`);
+        });
+      }
       if (typeof command !== "object" || command.type !== "session.start" || !("sessionId" in command)) return;
       const text = message || "Claude Code could not start this reply.";
       change(command.sessionId, (run) => {
@@ -132,7 +145,11 @@ export function createRuns() {
       const { sessionId, message } = event.payload;
       change(sessionId, (run) => {
         run.hasHistory = true;
-        if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
+        if ("parent_tool_use_id" in message && message.parent_tool_use_id) {
+          return applyToTurns(run.turns, message, run.workingIn);
+        }
+        if (message.type === "result") run.replied = true;
+        else if (message.type === "assistant" || message.type === "stream_event") run.replied = false;
         follow(run, message);
         if (message.type === "assistant" && isApiError(message)) return;
         if (message.type === "assistant") run.filled = tokensAfter(message) ?? run.filled;
@@ -144,8 +161,7 @@ export function createRuns() {
           if (message.permissionMode) run.mode = message.permissionMode;
         } else {
           if (message.type === "result") run.usage = nextUsage(run.usage, message);
-          const last = run.turns.at(-1);
-          if (last) applyMessage(last, message, run.workingIn);
+          applyToTurns(run.turns, message, run.workingIn);
         }
       });
     } else if (event.type === "session.context") {
@@ -174,6 +190,7 @@ export function createRuns() {
       const { sessionId, reason, error } = event.payload;
       change(sessionId, (run) => {
         if (reason === "failed" && run.hitLimit && run.refused && run.refused.until > Date.now()) {
+          endSubagents(run.turns, "failed");
           run.wait = { ...run.refused };
           run.failure = null;
           run.stopping = false;
@@ -239,6 +256,11 @@ export function createRuns() {
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
     setStopping: (id: string, stopping: boolean, note?: string) =>
       change(id, (run) => Object.assign(run, { stopping, stopNote: note })),
+    stopSubagent: (id: string, taskId: string) =>
+      change(id, (run) => {
+        const tool = subagentsIn(run.turns).find(({ agent }) => agent?.taskId === taskId);
+        if (tool?.agent) tool.agent.stopping = true;
+      }),
     setAnswering: (id: string, answering: boolean) => change(id, (run) => (run.answering = answering)),
     forget(id: string) {
       if (isRunning(id)) return;

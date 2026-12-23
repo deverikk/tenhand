@@ -10,6 +10,7 @@ import { canShow, type Picture } from "./pictures";
 import { Footer, ToolBody, type BodyProps, type CardView } from "./ToolBodies";
 import { cardLabel, cardSummary, clockOf, commandRun, kindOf, readPlace, toolFact, type Fact } from "./toolFacts";
 import { PictureActions, ToolPictures } from "./ToolPictures";
+import type { Subagent } from "./subagents";
 import { SHOW_ARTIFACT, shownArtifact } from "./tools";
 import type { EditPatch } from "./turnFiles";
 import "./DiffView.css";
@@ -34,6 +35,7 @@ export interface ToolCall {
   /** Known only for a step that ran while the app was open. */
   startedAt?: number;
   ms?: number;
+  agent?: Subagent;
 }
 
 const STATUS_LABEL: Record<ToolStatus, string> = {

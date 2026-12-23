@@ -1,0 +1,248 @@
+.subagent {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.subagent + .subagent {
+  margin-top: calc(var(--space-2) - var(--space-3));
+}
+
+.subagent.asks {
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--surface);
+  border-color: var(--accent-line);
+}
+
+.subagent.shown {
+  border-color: var(--text);
+}
+
+.subagent-head {
+  display: flex;
+  min-width: 0;
+}
+
+.subagent-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.subagent-title:hover,
+.subagent-fold:hover {
+  background: var(--hover);
+}
+
+.subagent-title:focus-visible,
+.subagent-more:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.subagent-names {
+  flex: 1;
+  min-width: 0;
+}
+
+.subagent-names > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subagent-names b {
+  font-weight: 500;
+}
+
+.subagent-names span {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.subagent-asks {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--focus);
+}
+
+.subagent-done {
+  color: var(--added);
+}
+
+.subagent-fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.subagent-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-fold) var(--ease-out);
+}
+
+.subagent.open > .subagent-head .subagent-chevron,
+.subagent-more[aria-expanded="true"] .subagent-chevron {
+  transform: rotate(90deg);
+}
+
+:root[data-motion="reduce"] .subagent-chevron {
+  transition: none;
+}
+
+.subagent-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 11px var(--space-3);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.subagent-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.subagent-steps > .subagent {
+  position: relative;
+  margin-left: 15px;
+  overflow: visible;
+}
+
+.subagent-steps > .subagent::before {
+  content: "";
+  position: absolute;
+  inset: -1px auto -1px -16px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.subagent-steps > .subagent + .subagent::before {
+  top: -9px;
+}
+
+.subagent-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.subagent-text {
+  max-height: calc(var(--lines) * 1.6em);
+  overflow: hidden;
+  line-height: 1.6;
+}
+
+.subagent-text.cut {
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.subagent-text.all {
+  max-height: none;
+}
+
+.subagent-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: -9px;
+}
+
+.subagent-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.subagent-group .subagent + .subagent {
+  margin-top: 0;
+}
+
+.subagent-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.subagent-group-head b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.subagent-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: 26px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.subagent-more:hover {
+  background: var(--hover);
+}
+
+.subagent-still {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.header-chip.subagents-chip b {
+  font-family: inherit;
+}
+
+@container chat (max-width: 480px) {
+  .header-chip.subagents-chip {
+    display: inline-flex;
+  }
+
+  .subagents-word {
+    display: none;
+  }
+}

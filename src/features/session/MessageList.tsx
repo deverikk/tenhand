@@ -1,26 +1,23 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createEffect, createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
-import { SentAttachments } from "./AttachmentTiles";
+import { createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
-import { githubRepo, hydrateChips, promptHtml } from "./linkChips";
-import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
+import { githubRepo } from "./linkChips";
+import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
 import { perFrame } from "./perFrame";
-import { Thinking } from "./Thinking";
 import { picturesIn } from "./pictures";
-import { PLAN_TOOL, plansIn } from "./plan";
-import { PlanCard } from "./PlanCard";
-import { QuestionCard } from "./QuestionCard";
-import { ASK_USER } from "./questions";
-import type { Attachment } from "./protocol";
+import { plansIn } from "./plan";
+import { SubagentsLeft } from "./SubagentsLeft";
+import { isSubagent, statusOf, withSubagents } from "./subagents";
 import { finishedLists, isTaskTool, type Task } from "./taskList";
 import { TasksDone } from "./TasksDone";
 import { touchedPaths } from "./touched";
-import { ToolCard, type ToolCall } from "./ToolCard";
-import { cardLabel, opensItself } from "./toolFacts";
+import type { ToolCall } from "./ToolCard";
+import { cardLabel } from "./toolFacts";
 import { PictureViewer } from "./ToolPictures";
-import { CompactedLine, WaitLine } from "./WaitLine";
+import { TurnItems, UserMessage } from "./TurnItems";
+import { WaitLine } from "./WaitLine";
 import type { Wait } from "./waits";
 import "./MessageList.css";
 
@@ -29,7 +26,11 @@ const LIST_PADDING_START = 32;
 const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
 
+const waitsForSubagent = (turn: Turn) =>
+  turn.items.some((item) => isSubagent(item) && statusOf(item) === "running" && !item.agent?.background);
+
 const showsProgress = (turn: Turn) => {
+  if (waitsForSubagent(turn)) return true;
   const last = turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)).at(-1);
   return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
 };
@@ -50,30 +51,8 @@ interface TurnViewProps {
   tasksDone?: Task[];
   wait: Wait | null;
   withoutFiles?: boolean;
-}
-
-function Prompt(props: { text: string; repo: string | null }) {
-  let root!: HTMLParagraphElement;
-  createEffect(() => {
-    root.innerHTML = promptHtml(props.text, props.repo);
-    hydrateChips(root);
-  });
-  return <p ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
-}
-
-function UserMessage(props: { text: string; attachments?: Attachment[]; repo: string | null }) {
-  return (
-    <>
-      <Show when={props.attachments?.length}>
-        <SentAttachments attachments={props.attachments!} />
-      </Show>
-      <Show when={props.text}>
-        <div class="message user">
-          <Prompt text={props.text} repo={props.repo} />
-        </div>
-      </Show>
-    </>
-  );
+  sessionId?: string;
+  replied: boolean;
 }
 
 function TurnView(props: TurnViewProps) {
@@ -89,54 +68,17 @@ function TurnView(props: TurnViewProps) {
         <UserMessage text={props.turn.prompt} attachments={props.turn.attachments} repo={props.repo} />
       </div>
       <div class="message assistant">
-        <For each={props.turn.items}>
-          {(item) => {
-            if (item.kind === "compacted") return <CompactedLine made={item} />;
-            if (item.kind === "prompt") {
-              return (
-                <div class="mid-turn">
-                  <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} />
-                  <span class="meta">Read while Claude worked</span>
-                </div>
-              );
-            }
-            if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={files()} />;
-            if (item.kind === "tool" && isTaskTool(item.name)) return null;
-            if (item.kind === "tool" && item.name === ASK_USER) {
-              return (
-                <QuestionCard
-                  tool={item}
-                  isOpen={(id) => props.expanded.get(id) ?? false}
-                  onToggle={props.onToggle}
-                  onAnswerNow={props.onAnswerNow}
-                />
-              );
-            }
-            // Thinking stays open while it streams unless the reader closes it.
-            const open = () =>
-              props.expanded.get(item.id) ??
-              (item.kind === "thinking" ? item.live : item.name !== PLAN_TOOL && opensItself(item));
-            const toggle = () => props.onToggle(item.id, !open());
-            if (item.kind === "tool" && item.name === PLAN_TOOL) {
-              return <PlanCard tool={item} number={props.planNumber(item.id)} open={open()} onToggle={toggle} />;
-            }
-            return item.kind === "tool" ? (
-              <ToolCard
-                tool={item}
-                files={files()}
-                open={open()}
-                onToggle={toggle}
-                view={{
-                  is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
-                  set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
-                }}
-                onEnlarge={props.onEnlarge}
-              />
-            ) : (
-              <Thinking block={item} open={open()} onToggle={toggle} />
-            );
-          }}
-        </For>
+        <TurnItems
+          items={props.turn.items}
+          files={files()}
+          repo={props.repo}
+          expanded={props.expanded}
+          onToggle={props.onToggle}
+          onEnlarge={props.onEnlarge}
+          onAnswerNow={props.onAnswerNow}
+          planNumber={props.planNumber}
+          sessionId={props.sessionId}
+        />
         <Show when={streaming()}>
           {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
           <Markdown text={streaming()} repo={props.repo} chips={false} />
@@ -152,7 +94,9 @@ function TurnView(props: TurnViewProps) {
           <FilesCard turn={props.turn} cwd={props.cwd} />
         </Show>
         <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
-          <WaitLine wait={props.wait} />
+          <Show when={props.replied && props.sessionId} fallback={<WaitLine wait={props.wait} />}>
+            {(id) => <SubagentsLeft sessionId={id()} fallback={<WaitLine wait={props.wait} />} />}
+          </Show>
         </Show>
         <Show when={props.turn.status !== "running" && props.turn.detail}>
           <p class="meta" classList={{ error: props.turn.status === "failed" }}>
@@ -173,6 +117,10 @@ interface MessageListProps {
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
   onAnswerNow?(tool: ToolCall): void;
+  /** Left out where subagents can only be watched in their card. */
+  sessionId?: string;
+  /** Claude has answered, though something it started may still be running. */
+  replied?: boolean;
   wait?: Wait | null;
   /** Leaves out the changed files, whose diff only opens for the session on screen. */
   withoutFiles?: boolean;
@@ -252,6 +200,8 @@ export function MessageList(props: MessageListProps) {
                       onEnlarge={setEnlarged}
                       wait={props.wait ?? null}
                       withoutFiles={props.withoutFiles}
+                      sessionId={props.sessionId}
+                      replied={!!props.replied}
                       tasksDone={finished().get(turn.id)}
                       planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                       onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
@@ -266,7 +216,7 @@ export function MessageList(props: MessageListProps) {
       <Show when={enlarged()}>
         {(id) => (
           <PictureViewer
-            pictures={picturesIn(props.turns, (tool) => cardLabel(tool.name))}
+            pictures={picturesIn(withSubagents(props.turns), (tool) => cardLabel(tool.name))}
             shown={id()}
             onShow={setEnlarged}
             onClose={() => setEnlarged(null)}

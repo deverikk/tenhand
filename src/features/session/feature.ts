@@ -24,6 +24,9 @@ import { shownFiles, type ShownFile } from "./shownFile";
 import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { runs } from "./runs";
 import { drafts, loadDrafts } from "./drafts";
+import { shownSubagents } from "./shownSubagent";
+import { SubagentIcon } from "./SubagentCard";
+import { SubagentPane } from "./SubagentPane";
 import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
@@ -253,6 +256,15 @@ export const sessionFeature: Feature = {
       title: "Stop the running reply",
       category: "Session",
       run: (args: StopSession) => invoke("stop_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.stopTask",
+      title: "Stop a subagent",
+      category: "Session",
+      run: (args: { sessionId: string; taskId: string }) => {
+        runs.stopSubagent(args.sessionId, args.taskId);
+        return invoke("stop_task", { ...args });
+      },
     });
     ctx.registerCommand({
       id: "session.setMode",
@@ -648,6 +660,17 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "session.showSubagent",
+      title: "Follow a subagent beside the chat",
+      category: "Session",
+      run: ({ toolId }: { toolId: string }) => {
+        shownSubagents.show(current.id(), toolId);
+        showPane();
+        const beside = ["output", "diff", "file"].find((pane) => workspace.isOpen(pane));
+        workspace.open("subagent", beside ? { tabWith: beside } : undefined);
+      },
+    });
+    ctx.registerCommand({
       id: "session.showOutput",
       title: "Show a step's output beside the chat",
       category: "Session",
@@ -834,6 +857,13 @@ export const sessionFeature: Feature = {
     ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
     ctx.registerPane({ id: "details", title: "Details", icon: DetailsIcon, component: DetailsPane, place: "right" });
     ctx.registerPane({ id: "output", title: "Output", icon: TerminalIcon, component: OutputPane, place: "right" });
+    ctx.registerPane({
+      id: "subagent",
+      title: "Subagent",
+      icon: SubagentIcon,
+      component: SubagentPane,
+      place: "right",
+    });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {
       if (activePage.get() === null) return sidebarShown.toggle();

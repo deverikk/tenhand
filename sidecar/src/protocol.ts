@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -54,6 +54,7 @@ export type Command =
       keys?: Record<string, string>;
     }
   | { type: "session.stop"; sessionId: string }
+  | { type: "session.stopTask"; sessionId: string; taskId: string }
   | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
   | { type: "session.history"; sessionId: string; cwd: string }
   | { type: "session.rename"; sessionId: string; title: string }
@@ -168,6 +169,16 @@ export type HistoryMessage = SessionMessage & {
   at?: number;
 };
 
+/** A subagent's own transcript, in a session that is opened again. */
+export interface SavedSubagent {
+  taskId: string;
+  /** The step that started it. */
+  toolId: string;
+  messages: SessionMessage[];
+  finished: boolean;
+  ms?: number;
+}
+
 /** A message the user sent while Claude works, waiting to be read. */
 export interface WaitingMessage {
   id: string;
@@ -204,6 +215,8 @@ export type PreviewReply = Omit<Extract<Command, { type: "preview.respond" }>, "
 export interface PermissionRequest {
   sessionId: string;
   requestId: string;
+  /** The subagent that asks, when it isn't Claude itself. */
+  taskId?: string;
   toolName: string;
   input: Record<string, unknown>;
   title?: string;
@@ -266,7 +279,7 @@ export interface EventPayloads {
   "session.started": { sessionId: string };
   "session.messagesRead": MessagesRead;
   "session.message": { sessionId: string; message: SDKMessage };
-  "session.history": { sessionId: string; messages: HistoryMessage[] };
+  "session.history": { sessionId: string; messages: HistoryMessage[]; subagents: SavedSubagent[] };
   "session.context": { sessionId: string; reading: ContextReading };
   "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
   "permission.requested": PermissionRequest;
@@ -308,6 +321,10 @@ export function parseCommand(line: string): Command {
   switch (command.type) {
     case "session.stop":
       requireString(command, "sessionId");
+      return command;
+    case "session.stopTask":
+      requireString(command, "sessionId");
+      requireString(command, "taskId");
       return command;
     case "session.queue":
       requireString(command, "sessionId");

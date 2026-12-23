@@ -15,8 +15,7 @@ import { events, executeCommand, storedSettings } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import type { LoadHistory, OpenedSession, StartSession, StopSession } from "./feature";
-import { turnsFromHistory } from "./messages";
-import type { SessionMessage } from "./protocol";
+import { savedTurns, type SavedHistory } from "./subagents";
 import { isSessionMode } from "./modes";
 import { runs } from "./runs";
 import { diffFocus, matchFocus } from "./diffFocus";
@@ -170,11 +169,11 @@ const sendLabel = (count: number) => `Send ${commentsText(count)}`;
 /** A transcript sent to from here must already hold the session's history, or the session view would show only this turn. */
 async function loadTranscript(sessionId: string, session: OpenedSession) {
   if (runs.get(sessionId)?.turns.length) return;
-  const history = await new Promise<SessionMessage[]>((resolve, reject) => {
+  const history = await new Promise<SavedHistory>((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
       if (event.type === "session.history" && event.payload.sessionId === sessionId) {
         sub.dispose();
-        resolve(event.payload.messages);
+        resolve(event.payload);
       } else if (
         event.type === "error" &&
         typeof event.payload.command === "object" &&
@@ -192,7 +191,7 @@ async function loadTranscript(sessionId: string, session: OpenedSession) {
     });
   });
   if (!runs.get(sessionId)?.turns.length)
-    runs.restore(sessionId, turnsFromHistory(history, session.cwd, session.outcome), history.length > 0);
+    runs.restore(sessionId, savedTurns(history, session.cwd, session.outcome), history.messages.length > 0);
 }
 
 export function ReviewPage(props: { sessionId: string; onFileCount?: (count: number | null) => void }) {

@@ -22,6 +22,10 @@ export const toolLabel = (name: string) => {
   return name.startsWith("mcp__") ? name.split("__").slice(1).join(" ") : name;
 };
 
+const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
+
+export const isSubagentTool = (name: string) => SUBAGENT_TOOLS.has(name);
+
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
 
 /** The file show_artifact put in .artifacts: the name its result reports, else the one it was asked for. */
