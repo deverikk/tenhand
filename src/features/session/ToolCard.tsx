@@ -182,6 +182,7 @@ export function ToolCard(props: ToolCardProps) {
   return (
     <div
       class="tool"
+      data-block={props.tool.id}
       classList={{ open: props.open && expands() }}
       data-status={denial() ? "denied" : props.tool.status}
     >

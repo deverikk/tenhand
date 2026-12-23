@@ -1,0 +1,112 @@
+::highlight(chat-find) {
+  background-color: var(--accent-line);
+}
+
+::highlight(chat-find-current) {
+  background-color: #e8b64c;
+  color: #1d1d1f;
+}
+
+.tool.find-here {
+  outline: 2px solid #e8b64c;
+}
+
+.find-bar {
+  position: absolute;
+  top: 60px;
+  right: 18px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  font-size: 12.5px;
+}
+
+.find-bar input {
+  flex: 1 1 120px;
+  width: 170px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+}
+
+.find-bar input:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.find-bar-count {
+  min-width: 62px;
+  padding: 0 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.find-bar button {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.find-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.find-bar button:not(:disabled):hover,
+.find-bar button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.find-bar .find-bar-steps,
+.find-bar-none button {
+  padding: 0 9px;
+  white-space: nowrap;
+}
+
+.find-bar svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.find-bar-none {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 2px 9px;
+  color: var(--text-2);
+}
+
+.find-bar-none button {
+  color: var(--text);
+}

@@ -61,12 +61,19 @@ export const onChipMenu = (e: MouseEvent) => {
  * `repo` is the session's GitHub repository, so links into it read as just #123.
  * `files` says where the text's file paths point; without it they stay as text.
  */
-export function Markdown(props: { text: string; repo?: string | null; chips?: boolean; files?: FileContext }) {
+export function Markdown(props: {
+  text: string;
+  repo?: string | null;
+  chips?: boolean;
+  files?: FileContext;
+  /** Names this part of the chat for finding in it. */
+  block?: string;
+}) {
   let root!: HTMLDivElement;
   createEffect(() => {
     root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips, files: !!props.files });
     hydrateChips(root);
     if (props.files) void hydrateFiles(root, props.text, props.files);
   });
-  return <div class="markdown" ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
+  return <div class="markdown" data-block={props.block} ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }

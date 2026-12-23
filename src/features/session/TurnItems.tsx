@@ -1,6 +1,7 @@
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { SentAttachments } from "./AttachmentTiles";
 import type { FileContext } from "./fileChips";
+import { blockOf } from "./findInChat";
 import { hydrateChips, promptHtml } from "./linkChips";
 import { lookingLabel, lookingRuns } from "./looking";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
@@ -27,14 +28,14 @@ function Prompt(props: { text: string; repo: string | null }) {
   return <p ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
 }
 
-export function UserMessage(props: { text: string; attachments?: Attachment[]; repo: string | null }) {
+export function UserMessage(props: { text: string; attachments?: Attachment[]; repo: string | null; block?: string }) {
   return (
     <>
       <Show when={props.attachments?.length}>
         <SentAttachments attachments={props.attachments!} />
       </Show>
       <Show when={props.text}>
-        <div class="message user">
+        <div class="message user" data-block={props.block}>
           <Prompt text={props.text} repo={props.repo} />
         </div>
       </Show>
@@ -67,16 +68,17 @@ export function TurnItems(props: TurnItemsProps) {
   const folded = createMemo(() => new Set([...runs().values()].flat().map(idOf)));
 
   const step = (item: TurnItem) => {
+    const block = props.depth ? undefined : untrack(() => blockOf(item, props.items.indexOf(item)));
     if (item.kind === "compacted") return <CompactedLine made={item} />;
     if (item.kind === "prompt") {
       return (
         <div class="mid-turn">
-          <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} />
+          <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} block={block} />
           <span class="meta">Read while Claude worked</span>
         </div>
       );
     }
-    if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={props.files} />;
+    if (item.kind === "text") return <Markdown text={item.text} repo={props.repo} files={props.files} block={block} />;
     if (item.kind === "tool" && isTaskTool(item.name)) return null;
     if (item.kind === "tool" && item.name === ASK_USER) {
       return (
