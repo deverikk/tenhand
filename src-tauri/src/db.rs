@@ -289,6 +289,15 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
     ALTER TABLE sessions ADD COLUMN picked_up_at INTEGER;
 ",
+    "
+    CREATE TABLE project_hooks (
+        project TEXT NOT NULL,
+        hook TEXT NOT NULL,
+        allowed INTEGER NOT NULL CHECK (allowed IN (0, 1)),
+        answered_at INTEGER NOT NULL,
+        PRIMARY KEY (project, hook)
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";

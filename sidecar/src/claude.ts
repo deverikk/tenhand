@@ -29,9 +29,20 @@ export function baseOptions(cwd: string): Options {
   };
 }
 
+const withoutHooks = (settings: Options["settings"]): Pick<Options, "settings" | "settingsDelivery"> => ({
+  settings: { ...(typeof settings === "object" && settings), disableAllHooks: true },
+  settingsDelivery: "argv",
+});
+
+/** For work the user doesn't see as a session, which hooks shouldn't hear about. */
+export const quietOptions = (cwd: string): Options => ({ ...baseOptions(cwd), ...withoutHooks(undefined) });
+
 // Answers questions (models, plan limits, how full a session is) without sending a message; close it when done.
 export function idleQuery(options: Options = {}): Query {
-  return query({ prompt: never(), options: { ...baseOptions(homedir()), ...options, persistSession: false } });
+  return query({
+    prompt: never(),
+    options: { ...baseOptions(homedir()), ...options, ...withoutHooks(options.settings), persistSession: false },
+  });
 }
 
 async function* never(): AsyncGenerator<never> {

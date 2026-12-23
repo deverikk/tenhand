@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -38,6 +38,8 @@ export type Command =
       withoutConnectors?: string[];
       /** What the project's connectors need, by the name their file has for it. */
       keys?: Record<string, string>;
+      /** Every hook, as Claude Code can't leave out only the project's. */
+      withoutHooks?: boolean;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }

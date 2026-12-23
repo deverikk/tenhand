@@ -1527,6 +1527,32 @@
   gap: 6px;
 }
 
+.hook-asked {
+  display: grid;
+  gap: 4px;
+}
+
+.hook-asked pre {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  font: 12px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hook-asked .hook-was {
+  background: var(--diff-removed-bg, var(--surface-sunk));
+  text-decoration: line-through;
+}
+
+.hook-asked .hook-now {
+  background: var(--diff-added-bg, var(--surface-sunk));
+}
+
 .config-asks button:disabled,
 .config-line button:disabled {
   opacity: 0.45;

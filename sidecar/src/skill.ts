@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { baseOptions } from "./claude.ts";
+import { quietOptions } from "./claude.ts";
 
 const DRAFT_TIMEOUT_MS = 120_000;
 
@@ -48,7 +48,7 @@ export async function draftSkill(cwd: string, kind: "skill" | "agent", need: str
     const draft = query({
       prompt: kind === "agent" ? agentPrompt(need) : skillPrompt(need),
       options: {
-        ...baseOptions(cwd),
+        ...quietOptions(cwd),
         abortController,
         model: "sonnet",
         tools: [],

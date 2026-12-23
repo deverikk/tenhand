@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { baseOptions } from "./claude.ts";
+import { quietOptions } from "./claude.ts";
 
 const DRAFT_TIMEOUT_MS = 90_000;
 
@@ -37,7 +37,7 @@ export async function draftCommitMessage(cwd: string, diff: string, recent: stri
     const draft = query({
       prompt: draftPrompt(diff, recent),
       options: {
-        ...baseOptions(cwd),
+        ...quietOptions(cwd),
         abortController,
         model: "haiku",
         tools: [],

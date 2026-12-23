@@ -1256,6 +1256,12 @@ fn run(commands: &Commands, folder: &Path, args: &[String]) -> Result<Done, Stri
         .arg("--json")
         .current_dir(folder);
     command.env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     let said = Mutex::new((String::new(), String::new()));
     let id = format!("plugin-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let end = commands.run_with(&id, command, Some(LIMIT), None, |pipe, line| {

@@ -18,9 +18,9 @@ const DISABLED: &str = "disableAllHooks";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     file: PathBuf,
-    event: String,
-    matcher: Option<String>,
-    hook: Value,
+    pub event: String,
+    pub matcher: Option<String>,
+    pub hook: Value,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -89,7 +89,7 @@ fn all_off(files: &[PathBuf]) -> bool {
     said.unwrap_or(false)
 }
 
-fn entries(file: &Path) -> Vec<Entry> {
+pub fn entries(file: &Path) -> Vec<Entry> {
     let settings = settings::read(file).unwrap_or_default();
     let Some(Value::Object(events)) = settings.get("hooks") else {
         return Vec::new();
@@ -124,7 +124,11 @@ pub fn save_hook(
     if !before.iter().chain(&after).all(known) {
         return Err("Hooks can only be kept in Claude Code's own settings files.".into());
     }
-    write(before.as_ref(), after.as_ref())
+    write(before.as_ref(), after.as_ref())?;
+    match (folder, after) {
+        (Some(folder), Some(after)) => crate::project_hooks::wrote(&app, &folder, &after.hook),
+        _ => Ok(()),
+    }
 }
 
 fn write(before: Option<&Entry>, after: Option<&Entry>) -> Result<(), String> {

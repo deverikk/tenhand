@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { baseOptions } from "./claude.ts";
+import { quietOptions } from "./claude.ts";
 
 const DRAFT_TIMEOUT_MS = 120_000;
 
@@ -47,7 +47,7 @@ export async function draftPullDescription(cwd: string, input: PullDraftInput): 
     const draft = query({
       prompt: pullPrompt(input),
       options: {
-        ...baseOptions(cwd),
+        ...quietOptions(cwd),
         abortController,
         model: "sonnet",
         tools: [],

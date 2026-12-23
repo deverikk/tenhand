@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { contextReading, withoutConnectors } from "./context.ts";
+import { contextReading, leftOut } from "./context.ts";
 
 type Usage = Parameters<typeof contextReading>[0];
 
@@ -81,10 +81,11 @@ describe("contextReading", () => {
   });
 });
 
-describe("withoutConnectors", () => {
+describe("leftOut", () => {
   it("changes nothing until one is turned off", () => {
-    assert.deepEqual(withoutConnectors(undefined), {});
-    assert.deepEqual(withoutConnectors([]), {});
-    assert.deepEqual(withoutConnectors(["Linear"]).settings, { deniedMcpServers: [{ serverName: "Linear" }] });
+    assert.deepEqual(leftOut(undefined), {});
+    assert.deepEqual(leftOut([]), {});
+    assert.deepEqual(leftOut(["Linear"]).settings, { deniedMcpServers: [{ serverName: "Linear" }] });
+    assert.deepEqual(leftOut([], true).settings, { disableAllHooks: true });
   });
 });

@@ -109,8 +109,14 @@ export async function readIdleContext(cwd: string, options: Options): Promise<Co
   }
 }
 
-/** Keeps connectors out of one session, whatever file they are set up in. */
-export const withoutConnectors = (names: string[] | undefined): Pick<Options, "settings" | "settingsDelivery"> =>
-  names?.length
-    ? { settings: { deniedMcpServers: names.map((serverName) => ({ serverName })) }, settingsDelivery: "argv" }
+/** Keeps connectors or hooks out of one session, whatever file they are set up in. */
+export const leftOut = (connectors: string[] = [], hooks = false): Pick<Options, "settings" | "settingsDelivery"> =>
+  connectors.length || hooks
+    ? {
+        settings: {
+          ...(connectors.length && { deniedMcpServers: connectors.map((serverName) => ({ serverName })) }),
+          ...(hooks && { disableAllHooks: true }),
+        },
+        settingsDelivery: "argv",
+      }
     : {};

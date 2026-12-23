@@ -8,11 +8,54 @@ import { ConfigList, type ListRow } from "./ConfigList";
 import { drafts } from "./drafts";
 import { openFile } from "./Editing";
 import { HookEditor } from "./HookEditor";
-import { forText, HOOK_STARTS, hookName, placeLabel, type Hook } from "./hooks";
+import { askedWhen, forText, HOOK_STARTS, hookName, placeLabel, type Hook } from "./hooks";
 import { hookStore as store } from "./hookStore";
 import { HookIcon, LinkIcon } from "./icons";
 import { keepFresh } from "./pageHelpers";
 import "./Config.css";
+
+function Asking(props: { attempt(work: () => Promise<unknown>): Promise<void> }) {
+  const asked = () => store.held().asked;
+  const count = () => (asked().length === 1 ? "a hook" : `${asked().length} hooks`);
+  return (
+    <section class="config-asks" aria-label="Hooks from the project">
+      <div>
+        <b>
+          {projectFor(currentProject.folder()).name} wants to run {count()} on your computer
+        </b>
+        <span class="config-hint">
+          {" "}
+          {asked().length === 1 ? "It came" : "They came"} with the project. Until you decide, no hooks run in it, not
+          even yours.
+        </span>
+      </div>
+      <For each={asked()}>
+        {(hook) => (
+          <div class="hook-asked">
+            <div class="config-hint">
+              {askedWhen(hook)} · <span class="mono">{hook.place}</span>
+            </div>
+            <Show when={hook.was}>{(was) => <pre class="hook-was">{was()}</pre>}</Show>
+            <pre classList={{ "hook-now": !!hook.was }}>{hook.command}</pre>
+            <Show when={hook.changedScripts.length}>
+              <div class="config-hint">
+                Changed since you said yes: <span class="mono">{hook.changedScripts.join(", ")}</span>
+              </div>
+            </Show>
+          </div>
+        )}
+      </For>
+      <div>
+        <button type="button" class="strip-button primary" onClick={() => void props.attempt(() => store.answer(true))}>
+          {asked().length === 1 ? "Let it run" : "Let them run"}
+        </button>
+        <button type="button" class="strip-button" onClick={() => void props.attempt(() => store.answer(false))}>
+          {asked().length === 1 ? "Keep it off" : "Keep them off"}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 export function HooksPage() {
   keepFresh(store.refresh);
@@ -84,6 +127,20 @@ export function HooksPage() {
             </Strip>
           )}
         </For>
+        <Show when={store.held().asked.length}>
+          <Asking attempt={attempt} />
+        </Show>
+        <Show when={!store.held().asked.length && store.held().refused}>
+          <Strip
+            icon={<HookIcon />}
+            title="You kept this project's hooks off"
+            body="While they are, your own don't run in it either"
+          >
+            <button type="button" class="strip-button" onClick={() => void attempt(store.askAgain)}>
+              Look again
+            </button>
+          </Strip>
+        </Show>
         <Show when={failed()}>
           <Strip failed title="That didn't work" body={failed()} onDismiss={() => setFailed("")} />
         </Show>
