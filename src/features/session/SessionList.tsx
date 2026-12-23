@@ -19,6 +19,7 @@ import { currentProject } from "./folderState";
 import { keepUnchanged, sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
 import { isPaused, runs } from "./runs";
+import { stopSession } from "./stopSession";
 import {
   groupProjects,
   projectFor,
@@ -47,7 +48,6 @@ interface OpenMenu {
 
 const WAIT = "Wait for the reply to finish";
 const UNDO_FOR = 10_000;
-const STOP_WITHIN = 15_000;
 const PIN = "M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5";
 const SPEECH = "M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z";
 const BIN = "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9";
@@ -337,13 +337,8 @@ export function SessionList() {
   };
 
   const stopped = async (session: SessionSummary) => {
-    if (isPaused(runs.get(session.id))) runs.stopWaiting(session.id);
-    else if (running(session)) await executeCommand("session.stop", { sessionId: session.id });
-    const until = Date.now() + STOP_WITHIN;
-    while (running(session)) {
-      if (Date.now() > until) throw new Error(`Couldn't stop “${sessionTitle(session)}”, so it stays in the list.`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    if (!(await stopSession(session.id)))
+      throw new Error(`Couldn't stop “${sessionTitle(session)}”, so it stays in the list.`);
   };
 
   const archivePicked = () => {

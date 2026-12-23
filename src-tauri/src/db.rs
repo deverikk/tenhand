@@ -307,6 +307,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN effort TEXT;
     ALTER TABLE cards ADD COLUMN permission_mode TEXT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN notes TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

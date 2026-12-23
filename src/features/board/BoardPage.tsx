@@ -13,6 +13,7 @@ import {
   sessionLimit,
   sessionModel,
   sessionPhaseOf,
+  sessionReading,
   sessionSubagents,
   timeAgo,
   unusualModel,
@@ -36,6 +37,7 @@ import {
   columnTitle,
   waitingOn,
   phaseLine,
+  sendsBackOnDrop,
   startsOnDrop,
   type Column,
   type ColumnId,
@@ -58,6 +60,8 @@ import {
   PlanIcon,
   PlayIcon,
   PlusIcon,
+  SendBackIcon,
+  StartOverIcon,
   StoppedIcon,
 } from "./icons";
 import { now } from "./clock";
@@ -69,6 +73,10 @@ import { openCard } from "./openCard";
 import { planSteps } from "../session/plan";
 import { approvePlan, editPlan, sendBackPlan } from "./plan";
 import { SendBackPopover } from "./SendBackPopover";
+import { SendBackCard } from "./SendBackCard";
+import { canSendBack } from "./sendBack";
+import { canStartOver, setStartingOver, startOverBlocked } from "./startOver";
+import { noteBeingRead, roundOf } from "./notes";
 import {
   checkTime,
   failedChecks,
@@ -99,6 +107,7 @@ export function BoardPage() {
   const [menu, setMenu] = createSignal<MenuAt>(null);
   const [error, setError] = createSignal("");
   const [starting, setStarting] = createSignal<{ card: Card; now: boolean } | null>(null);
+  const [sendingBack, setSendingBack] = createSignal<Card | null>(null);
   const clock = window.setInterval(() => {
     for (const card of board.cards()) if (card.status === "running") void board.refreshFiles(card.id).catch(() => {});
   }, REFRESH_EVERY);
@@ -167,12 +176,17 @@ export function BoardPage() {
 
   const cardDrag = createCardDrag((drag) => {
     if (drag.over && startsOnDrop(drag.card.status, drag.over)) tryStart(drag.card);
+    else if (drag.over && sendsBackOnDrop(drag.card.status, drag.over)) setSendingBack(drag.card);
     else if (drag.over === "backlog") dropInBacklog(drag.card, drag.index);
     else if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
   });
 
   const moveMenu = (card: Card) =>
-    moveActions(card.status, (to) => (startsOnDrop(card.status, to) ? tryStart(card) : move(card, to)));
+    moveActions(card.status, (to) => {
+      if (startsOnDrop(card.status, to)) tryStart(card);
+      else if (sendsBackOnDrop(card.status, to)) setSendingBack(card);
+      else move(card, to);
+    });
 
   const openMove = (card: Card, at: { x: number; y: number }, trigger?: HTMLElement) =>
     setMenu({ card, at, trigger, moving: true });
@@ -200,6 +214,19 @@ export function BoardPage() {
           ...(open.card.queuePosition !== null
             ? [{ label: "Take out of line", icon: <LineIcon />, run: () => report(board.unqueue(open.card)) }]
             : []),
+        ]
+      : []),
+    ...(canSendBack(open.card)
+      ? [{ label: "Send back…", icon: <SendBackIcon />, shortcut: "B", run: () => setSendingBack(open.card) }]
+      : []),
+    ...(canStartOver(open.card)
+      ? [
+          {
+            label: "Start over…",
+            icon: <StartOverIcon />,
+            disabledReason: startOverBlocked(open.card) ?? undefined,
+            run: () => setStartingOver(open.card),
+          },
         ]
       : []),
     ...(open.card.sessionId
@@ -234,7 +261,7 @@ export function BoardPage() {
   ];
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (editing() || menu() || starting() || cardDrag.drag() || e.ctrlKey || e.metaKey) return;
+    if (editing() || menu() || starting() || sendingBack() || cardDrag.drag() || e.ctrlKey || e.metaKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
     const focused = card && board.cards().find((c) => c.id === Number(card.dataset.card));
@@ -246,6 +273,7 @@ export function BoardPage() {
     else if (focused && e.key.toLowerCase() === "e") setEditing({ card: focused });
     else if (focused && e.key.toLowerCase() === "s" && focused.status === "backlog" && !focused.sessionId)
       tryStart(focused, e.shiftKey);
+    else if (focused && e.key.toLowerCase() === "b" && canSendBack(focused)) setSendingBack(focused);
     else if (focused && e.key === "Enter" && focused.sessionId) openSession(focused);
     else if (focused && e.key.toLowerCase() === "m") {
       const box = card.getBoundingClientRect();
@@ -359,6 +387,15 @@ export function BoardPage() {
               );
             }}
           </Show>
+        )}
+      </Show>
+      <Show when={sendingBack()} keyed>
+        {(card) => (
+          <SendBackCard
+            card={card}
+            anchor={root.querySelector<HTMLElement>(`[data-card="${card.id}"]`) ?? root}
+            onClose={() => setSendingBack(null)}
+          />
         )}
       </Show>
       <Show when={editing()}>{(shown) => <TaskDialog card={shown().card} onClose={() => setEditing(null)} />}</Show>
@@ -683,6 +720,7 @@ function PlanSteps(props: { card: Card; asking: PlanPhase }) {
         <Show when={sendingBack()}>
           <SendBackPopover
             anchor={sendBack}
+            label="What should change in the plan?"
             onSend={(text) => sendBackPlan(props.card, props.asking, text)}
             onClose={() => setSendingBack(false)}
           />
@@ -722,8 +760,15 @@ function BoardCard(props: {
       return "board-card-failed";
     return now && "board-card-dot";
   };
-  const statusLine = (now: SessionPhase) =>
-    checking() ? "Checking before review" : problemLine(problem() ?? []) || phaseLine(now);
+  const reading = () =>
+    props.card.status === "running" && props.card.sessionId
+      ? noteBeingRead(props.card, sessionReading(props.card.sessionId))
+      : null;
+  const statusLine = (now: SessionPhase) => {
+    if (checking()) return "Checking before review";
+    if (reading()) return "Reading your note";
+    return problemLine(problem() ?? []) || phaseLine(now);
+  };
   const reviewing = () => props.card.status === "review" || props.card.status === "done";
   const waiting = () => (props.card.sessionId ? null : waitingOn(props.card, board.cards()));
   const place = () => (props.card.queuePosition === null ? -1 : queue.place(props.card));
@@ -818,6 +863,7 @@ function BoardCard(props: {
             <span class="board-card-status" classList={{ wrap: !!problem() || now().kind === "setup-failed" }}>
               {statusLine(now())}
             </span>
+            <Show when={reading()}>{(note) => <p class="board-card-note">{note()}</p>}</Show>
             <Show when={checking()}>
               {(runs) => <CheckRows runs={runs()} onStop={() => void stopChecks(props.card.id)} />}
             </Show>
@@ -866,6 +912,9 @@ function BoardCard(props: {
         </Show>
         <Show when={props.card.sessionId}>
           <span class="board-gap" />
+          <Show when={props.card.status !== "done" && roundOf(props.card) > 1}>
+            <span class="board-card-place">Round {roundOf(props.card)}</span>
+          </Show>
           <Show
             when={!reviewing()}
             fallback={

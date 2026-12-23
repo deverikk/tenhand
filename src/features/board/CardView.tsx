@@ -4,12 +4,14 @@ import { Spinner } from "../../ui/Spinner";
 import { currentProject, formatCost, projectFor, SessionMenu, sessionPhaseOf } from "../session";
 import { board, type Card } from "./cards";
 import { now } from "./clock";
-import { columnFor, formatRunTime, inColumn, moveActions, runTime, type ColumnId } from "./columns";
+import { columnFor, formatRunTime, inColumn, moveActions, runTime, sendsBackOnDrop, type ColumnId } from "./columns";
 import { BranchIcon, ChevronDownIcon, ChevronLeftIcon } from "./icons";
 import { gate } from "./gate";
 import { openCard } from "./openCard";
 import { canOpenPull } from "./pull";
 import { openPullFor } from "./PullDialog";
+import { SendBackCard } from "./SendBackCard";
+import { canSendBack } from "./sendBack";
 import { PullChip } from "./PullChip";
 import { stopCard } from "./startCard";
 import "./CardView.css";
@@ -31,6 +33,8 @@ const backToBoard = () => activePage.set("board");
 export function CardBar() {
   const [moving, setMoving] = createSignal<HTMLElement | null>(null);
   const [error, setError] = createSignal("");
+  const [sendingBack, setSendingBack] = createSignal<HTMLElement | null>(null);
+  let moveButton!: HTMLButtonElement;
   const phase = (card: Card) => (card.sessionId ? sessionPhaseOf(card.sessionId) : null);
   const working = (card: Card) => columnFor(phase(card)) === "running" || !!gate.get(card.id);
 
@@ -88,12 +92,31 @@ export function CardBar() {
                 Stop
               </button>
             </Show>
+            <Show when={canSendBack(card())}>
+              <button
+                type="button"
+                class="board-button"
+                aria-haspopup="dialog"
+                onClick={(e) => setSendingBack(e.currentTarget)}
+              >
+                Send back…
+              </button>
+            </Show>
+            <Show when={sendingBack()}>
+              {(anchor) => <SendBackCard card={card()} anchor={anchor()} onClose={() => setSendingBack(null)} />}
+            </Show>
             <Show when={card().status === "review" && canOpenPull(card())}>
               <button type="button" class="board-button primary" onClick={() => openPullFor(card())}>
                 Open pull request
               </button>
             </Show>
-            <button type="button" class="board-button" aria-haspopup="menu" onClick={(e) => setMoving(e.currentTarget)}>
+            <button
+              type="button"
+              class="board-button"
+              aria-haspopup="menu"
+              ref={moveButton}
+              onClick={() => setMoving(moveButton)}
+            >
               Move to
               <ChevronDownIcon />
             </button>
@@ -106,7 +129,9 @@ export function CardBar() {
                     at={{ x: box.left, y: box.bottom + 4 }}
                     trigger={trigger()}
                     actions={moveActions(card().status, (to) =>
-                      board.moveTo(card(), to).catch((reason) => setError(String(reason))),
+                      sendsBackOnDrop(card().status, to)
+                        ? setSendingBack(moveButton)
+                        : void board.moveTo(card(), to).catch((reason) => setError(String(reason))),
                     )}
                     onClose={(refocus) => {
                       setMoving(null);

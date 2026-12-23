@@ -28,6 +28,7 @@ import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
 import { PlanPane } from "./PlanPane";
 import { openCard } from "./openCard";
+import { StartOverOverlay } from "./StartOverDialog";
 import { BoardIcon, PlanIcon } from "./icons";
 
 type SessionPull = Pick<PullRequest, "path" | "base" | "branch" | "title" | "task"> & {
@@ -257,6 +258,7 @@ export const boardFeature: Feature = {
       run: (issue: IssueToStart) => setStartingIssue(issue),
     });
     ctx.registerOverlay({ id: "board.issue", component: IssueOverlay });
+    ctx.registerOverlay({ id: "board.startOver", component: StartOverOverlay });
     ctx.registerCommand({
       id: "board.editChecks",
       title: "Edit the quality checks",

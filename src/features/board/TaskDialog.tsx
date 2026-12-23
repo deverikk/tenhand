@@ -16,7 +16,7 @@ import { board, type Card } from "./cards";
 import { canWaitFor, columnTitle } from "./columns";
 import "./TaskDialog.css";
 
-export function TaskDialog(props: { card?: Card; onClose(): void }) {
+export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose(): void }) {
   let dialog!: HTMLDivElement;
   let titleInput!: HTMLInputElement;
   const returnTo = document.activeElement as HTMLElement | null;
@@ -29,7 +29,8 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
   const [model, setModel] = createSignal(props.card?.model ?? null);
   const [effort, setEffort] = createSignal(props.card?.effort ?? null);
   const [permissionMode, setPermissionMode] = createSignal(props.card?.permissionMode ?? null);
-  const [more, setMore] = createSignal(!props.card?.sessionId && permissionMode() !== null);
+  const canChoose = () => !props.card?.sessionId || !!props.startsOver;
+  const [more, setMore] = createSignal(canChoose() && permissionMode() !== null);
   const levels = () => effortLevels(models(), model() ?? "default");
   const pickModel = (value: string | null) => {
     setModel(value);
@@ -131,7 +132,7 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
               />
             </label>
             <div class="task-row">
-              <Show when={!props.card?.sessionId}>
+              <Show when={canChoose()}>
                 <SessionOptions
                   models={models()}
                   model={model() ?? "default"}
@@ -141,6 +142,8 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
                   onModel={pickModel}
                   onEffort={(choice) => setEffort(effortLevel(choice))}
                 />
+              </Show>
+              <Show when={!props.card?.sessionId}>
                 <SelectMenu
                   label="Waits for"
                   value={String(waitsFor() ?? "")}
@@ -194,7 +197,7 @@ export function TaskDialog(props: { card?: Card; onClose(): void }) {
             </p>
           </Show>
           <div class="confirm-foot">
-            <Show when={!props.card?.sessionId}>
+            <Show when={canChoose()}>
               <button
                 type="button"
                 class="task-more-toggle"

@@ -250,10 +250,26 @@
 
 .board-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   color: var(--text-2);
   font-size: 11px;
+}
+
+.board-card-note {
+  margin: 0;
+  padding: 8px 11px;
+  overflow: hidden;
+  border-radius: 12px;
+  corner-shape: var(--corner);
+  background: var(--surface-sunk);
+  display: -webkit-box;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
 }
 
 .board-card-model {

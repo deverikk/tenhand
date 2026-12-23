@@ -3,6 +3,7 @@ import { createEffect, createResource, createRoot, createSignal, on } from "soli
 import { currentProject, projectFor, type EffortLevel, type SessionMode } from "../session";
 import { inColumn, inLine, positionAt, type ColumnId } from "./columns";
 import type { QueuedStart } from "./line";
+import type { CardNote } from "./notes";
 
 export interface Card {
   id: number;
@@ -38,6 +39,7 @@ export interface Card {
   model: string | null;
   effort: EffortLevel | null;
   permissionMode: SessionMode | null;
+  notes: string | null;
 }
 
 export interface CardWorktree {
@@ -188,6 +190,15 @@ export const board = createRoot(() => {
     },
     async saveChecks(id: number, results: unknown[]) {
       replaceIfShown(await invoke<Card>("save_card_checks", { id, checks: JSON.stringify(results) }));
+    },
+    async saveNotes(id: number, notes: CardNote[]) {
+      replaceIfShown(await invoke<Card>("save_card_notes", { id, notes: JSON.stringify(notes) }));
+    },
+    /** Makes it a task that never ran; its worktree has to be gone. */
+    async reset(id: number, prompt: string) {
+      const card = await invoke<Card>("reset_card", { id, prompt });
+      replaceIfShown(card);
+      return card;
     },
     cardForSession: (sessionId: string) => invoke<Card | null>("card_for_session", { sessionId }),
     async keepPlan(sessionId: string, plan: string) {

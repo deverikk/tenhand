@@ -26,9 +26,14 @@ export function resumeSession(sessionId: string, changes: Partial<StartSession> 
 }
 
 /** Sends a message to a session that isn't running, with the settings it last ran with. */
-export function sendTurn(sessionId: string, prompt: string, attachments: Attachment[]) {
+export function sendTurn(
+  sessionId: string,
+  prompt: string,
+  attachments: Attachment[],
+  changes: Partial<StartSession> = {},
+) {
   runs.begin(sessionId, prompt, null, attachments);
-  return startAgain(sessionId, prompt, { attachments });
+  return startAgain(sessionId, prompt, { ...changes, attachments });
 }
 
 async function startAgain(sessionId: string, prompt: string, changes: Partial<StartSession> = {}) {
