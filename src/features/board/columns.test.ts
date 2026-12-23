@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "./cards";
-import { canWaitFor, inColumn, moveBlocked, positionAt, waitingOn } from "./columns";
+import { canWaitFor, inColumn, inLine, moveBlocked, positionAt, waitingOn } from "./columns";
 
 const card = (id: number, status: Card["status"], position: number): Card => ({
   id,
@@ -30,6 +30,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   issueNumber: null,
   startFailure: null,
   selfStartedAt: null,
+  queuePosition: null,
+  startChoice: null,
 });
 
 describe("inColumn", () => {
@@ -37,6 +39,13 @@ describe("inColumn", () => {
     const cards = [card(1, "backlog", 2), card(2, "done", 0), card(3, "backlog", 0), card(4, "backlog", 0)];
     expect(inColumn(cards, "backlog").map((c) => c.id)).toEqual([3, 4, 1]);
     expect(inColumn(cards, "review")).toEqual([]);
+  });
+
+  it("begins Backlog with the cards in line, in the order they start", () => {
+    const queued = (id: number, queuePosition: number) => ({ ...card(id, "backlog", id), queuePosition });
+    const cards = [card(1, "backlog", 0), queued(2, 5), queued(3, -1), card(4, "backlog", -2)];
+    expect(inColumn(cards, "backlog").map((c) => c.id)).toEqual([3, 2, 4, 1]);
+    expect(inLine(cards).map((c) => c.id)).toEqual([3, 2]);
   });
 });
 

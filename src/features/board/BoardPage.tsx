@@ -9,13 +9,14 @@ import {
   ProjectTile,
   SessionMenu,
   formatCost,
+  sessionLimit,
   sessionPhaseOf,
   sessionSubagents,
   timeAgo,
   type MenuAction,
   type SessionPhase,
 } from "../session";
-import { retryStart, startCard } from "./startCard";
+import { retryStart, startCard, startQueued } from "./startCard";
 import { canOpenPull } from "./pull";
 import { openPullFor } from "./PullDialog";
 import { PullChip } from "./PullChip";
@@ -24,6 +25,7 @@ import {
   columns,
   formatRunTime,
   inColumn,
+  inLine,
   moveActions,
   runTime,
   isFailure,
@@ -39,6 +41,8 @@ import { createCardDrag, type Drag } from "./drag";
 import {
   AgentsIcon,
   CheckIcon,
+  ChevronDownIcon,
+  LineIcon,
   LinkIcon,
   PullIcon,
   ClockIcon,
@@ -54,6 +58,10 @@ import {
   StoppedIcon,
 } from "./icons";
 import { now } from "./clock";
+import { ordinal, waitText } from "./line";
+import { queue } from "./queue";
+import { AtOncePopover } from "./AtOncePopover";
+import { QueueStrip } from "./QueueStrip";
 import { openCard } from "./openCard";
 import { planSteps } from "../session/plan";
 import { approvePlan, editPlan, sendBackPlan } from "./plan";
@@ -87,7 +95,7 @@ export function BoardPage() {
   const [editing, setEditing] = createSignal<Editing>(null);
   const [menu, setMenu] = createSignal<MenuAt>(null);
   const [error, setError] = createSignal("");
-  const [starting, setStarting] = createSignal<Card | null>(null);
+  const [starting, setStarting] = createSignal<{ card: Card; now: boolean } | null>(null);
   const clock = window.setInterval(() => {
     for (const card of board.cards()) if (card.status === "running") void board.refreshFiles(card.id).catch(() => {});
   }, REFRESH_EVERY);
@@ -120,22 +128,43 @@ export function BoardPage() {
   const move = (card: Card, to: ColumnId, index?: number) =>
     void board.moveTo(card, to, index).catch((reason) => setError(String(reason)));
 
-  const start = (card: Card, choice: StartChoice) =>
-    startCard(card, choice).catch((reason: Error) => setError(reason.message));
+  const start = (card: Card, choice: StartChoice, now: boolean) =>
+    startCard(card, choice, now).catch((reason: Error) => setError(reason.message));
 
   const waitReason = (card: Card) => {
     const other = waitingOn(card, board.cards());
     return other ? `Waiting for ${other.title} to be done` : undefined;
   };
-  const tryStart = (card: Card) => {
+  const report = (work: Promise<unknown>) => void work.catch((reason) => setError(String(reason)));
+  const tryStart = (card: Card, now = false) => {
     const reason = waitReason(card);
     if (reason) setError(reason);
-    else setStarting(card);
+    else if (card.queuePosition === null) setStarting({ card, now });
+    else if (now) report(startQueued({ card, project: board.project() ?? "" }));
+  };
+  const refocus = (card: Card) => root.querySelector<HTMLElement>(`[data-card="${card.id}"]`)?.focus();
+  const moveInLine = async (card: Card, by: number) => {
+    const line = inLine(board.cards());
+    const index = line.findIndex((other) => other.id === card.id) + by;
+    if (index < 0 || index >= line.length) return;
+    await queue.add(card, undefined, index);
+    refocus(card);
+  };
+  // Above the last card in line it joins or stays in the line; lower down it leaves it.
+  const dropInBacklog = (card: Card, index: number) => {
+    const line = inLine(board.cards()).filter((other) => other.id !== card.id);
+    const was = inLine(board.cards()).findIndex((other) => other.id === card.id);
+    const joins = was < 0 ? index < line.length : index <= line.length;
+    if (!joins || card.sessionId) return move(card, "backlog", Math.max(0, index - line.length));
+    const reason = waitReason(card);
+    if (reason) setError(reason);
+    else if (index !== was) report(queue.add(card, undefined, index));
   };
   const openSession = (card: Card) => void openCard(card);
 
   const cardDrag = createCardDrag((drag) => {
     if (drag.over && startsOnDrop(drag.card.status, drag.over)) tryStart(drag.card);
+    else if (drag.over === "backlog") dropInBacklog(drag.card, drag.index);
     else if (drag.over && !moveBlocked(drag.card.status, drag.over)) move(drag.card, drag.over, drag.index);
   });
 
@@ -152,9 +181,24 @@ export function BoardPage() {
           label: "Start",
           icon: <PlayIcon />,
           shortcut: "S",
-          disabledReason: open.card.status === "backlog" ? waitReason(open.card) : "Only Backlog tasks start",
-          run: () => setStarting(open.card),
+          disabledReason:
+            open.card.status !== "backlog"
+              ? "Only Backlog tasks start"
+              : open.card.queuePosition !== null
+                ? "It's in line"
+                : waitReason(open.card),
+          run: () => tryStart(open.card),
         },
+    ...(open.card.status === "backlog" && !open.card.sessionId && !waitReason(open.card)
+      ? [
+          ...(open.card.queuePosition !== null || queue.holdsBack(open.card)
+            ? [{ label: "Start now", icon: <PlayIcon />, shortcut: "Shift+S", run: () => tryStart(open.card, true) }]
+            : []),
+          ...(open.card.queuePosition !== null
+            ? [{ label: "Take out of line", icon: <LineIcon />, run: () => report(board.unqueue(open.card)) }]
+            : []),
+        ]
+      : []),
     ...(open.card.sessionId
       ? []
       : [{ label: "Waits for…", icon: <LinkIcon />, run: () => setEditing({ card: open.card }) }]),
@@ -187,14 +231,18 @@ export function BoardPage() {
   ];
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (editing() || menu() || starting() || cardDrag.drag() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (editing() || menu() || starting() || cardDrag.drag() || e.ctrlKey || e.metaKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
     const focused = card && board.cards().find((c) => c.id === Number(card.dataset.card));
-    if (e.key.toLowerCase() === "n" && board.project()) setEditing({});
+    if (e.altKey) {
+      const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+      if (!by || !focused || focused.queuePosition === null) return;
+      report(moveInLine(focused, by));
+    } else if (e.key.toLowerCase() === "n" && board.project()) setEditing({});
     else if (focused && e.key.toLowerCase() === "e") setEditing({ card: focused });
     else if (focused && e.key.toLowerCase() === "s" && focused.status === "backlog" && !focused.sessionId)
-      tryStart(focused);
+      tryStart(focused, e.shiftKey);
     else if (focused && e.key === "Enter" && focused.sessionId) openSession(focused);
     else if (focused && e.key.toLowerCase() === "m") {
       const box = card.getBoundingClientRect();
@@ -232,6 +280,7 @@ export function BoardPage() {
           </button>
         </Show>
       </header>
+      <QueueStrip />
       <Switch>
         <Match when={!project().path}>
           <EmptyState
@@ -291,16 +340,17 @@ export function BoardPage() {
         )}
       </Show>
       <Show when={starting()}>
-        {(card) => (
+        {(shown) => (
           <Show when={board.project()}>
             {(repo) => {
-              const chosen = card();
+              const { card: chosen, now } = shown();
               return (
                 <StartPopover
                   card={chosen}
                   project={repo()}
                   anchor={root.querySelector<HTMLElement>(`[data-card="${chosen.id}"]`) ?? root}
-                  onStart={(choice) => void start(chosen, choice)}
+                  inLine={!now && queue.holdsBack(chosen)}
+                  onStart={(choice) => void start(chosen, choice, now)}
                   onClose={() => setStarting(null)}
                 />
               );
@@ -340,6 +390,14 @@ function BoardColumn(props: {
   const blocked = () => (props.drag ? moveBlocked(props.drag.card.status, props.column.id) : null);
   const target = () => !!props.drag && props.drag.over === props.column.id && !blocked();
   const shown = () => props.cards.filter((card) => !target() || card.id !== props.drag?.card.id);
+  const queued = () => (props.column.id === "backlog" ? inLine(shown()).length : 0);
+  // At the end of the line, a card in it stays in it, and any other goes below.
+  const slotAbove = () => props.drag?.card.queuePosition !== null;
+  const isRunning = () => props.column.id === "running";
+  const atOnce = () => queue.settings.value().atOnce;
+  const working = () => isRunning() && props.cards.some((card) => !card.sessionId || !sessionLimit(card.sessionId));
+  const [choosing, setChoosing] = createSignal(false);
+  let count!: HTMLButtonElement;
   const slot = (index: number) => target() && props.drag?.index === index;
   const placeholder = () => (
     <div class="board-drop" style={{ height: `${props.drag?.height ?? 64}px` }}>
@@ -355,8 +413,30 @@ function BoardColumn(props: {
       aria-labelledby={headingId}
     >
       <header class="board-column-head">
+        <Show when={working()}>
+          <Spinner />
+        </Show>
         <h2 id={headingId}>{props.column.title}</h2>
-        <span class="board-column-count">{props.cards.length}</span>
+        <Show when={isRunning()} fallback={<span class="board-column-count">{props.cards.length}</span>}>
+          <span class="board-column-count">
+            {atOnce() === null ? queue.running() : `${queue.running()} of ${atOnce()}`}
+          </span>
+          <button
+            type="button"
+            class="board-icon-button"
+            aria-label="How many run at once"
+            aria-haspopup="dialog"
+            aria-expanded={choosing()}
+            data-tip="How many run at once"
+            ref={count}
+            onClick={() => setChoosing(!choosing())}
+          >
+            <ChevronDownIcon />
+          </button>
+          <Show when={choosing()}>
+            <AtOncePopover anchor={count} onClose={() => setChoosing(false)} />
+          </Show>
+        </Show>
         <Show when={props.onAdd}>
           {(add) => (
             <button
@@ -375,14 +455,28 @@ function BoardColumn(props: {
         <For
           each={shown()}
           fallback={
-            <Show when={target()} fallback={<p class="board-column-empty">{props.column.empty}</p>}>
+            <Show
+              when={target()}
+              fallback={
+                <p class="board-column-empty">
+                  {isRunning() && queue.line().length ? "Free for the next card" : props.column.empty}
+                </p>
+              }
+            >
               {placeholder()}
             </Show>
           }
         >
           {(card, index) => (
             <>
-              <Show when={slot(index())}>{placeholder()}</Show>
+              <Show when={slot(index()) && (index() !== queued() || slotAbove())}>{placeholder()}</Show>
+              <Show when={queued() > 0 && index() === 0}>
+                <h3 class="board-line-head">Next up</h3>
+              </Show>
+              <Show when={queued() > 0 && index() === queued()}>
+                <h3 class="board-line-head">Not started</h3>
+              </Show>
+              <Show when={slot(index()) && index() === queued() && !slotAbove()}>{placeholder()}</Show>
               <BoardCard
                 card={card}
                 onMenu={props.onMenu}
@@ -629,6 +723,9 @@ function BoardCard(props: {
     checking() ? "Checking before review" : problemLine(problem() ?? []) || phaseLine(now);
   const reviewing = () => props.card.status === "review" || props.card.status === "done";
   const waiting = () => (props.card.sessionId ? null : waitingOn(props.card, board.cards()));
+  const place = () => (props.card.queuePosition === null ? -1 : queue.place(props.card));
+  const waitsBecause = () => waitText(place(), queue.holdOn(props.card), queue.settings.value().starting, queue.now());
+  const atLimit = () => !!props.card.sessionId && !!sessionLimit(props.card.sessionId);
   const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
   let more!: HTMLButtonElement;
 
@@ -639,7 +736,11 @@ function BoardCard(props: {
       tabIndex={0}
       onPointerDown={(e) => props.onGrab?.(e, props.card)}
       data-card={props.card.id}
-      aria-label={props.card.title}
+      aria-label={
+        place() < 0
+          ? props.card.title
+          : `${props.card.title}, ${ordinal(place() + 1)} in line, ${waitsBecause().toLowerCase()}`
+      }
       onContextMenu={(e) => {
         e.preventDefault();
         props.onMenu({ card: props.card, at: { x: e.clientX, y: e.clientY } });
@@ -648,6 +749,9 @@ function BoardCard(props: {
       <div class="board-card-top">
         <Show when={mark()}>{(kind) => <span class={kind()} aria-hidden="true" />}</Show>
         <b class="board-card-title">{props.card.title}</b>
+        <Show when={place() >= 0}>
+          <span class="board-card-place">{ordinal(place() + 1)}</span>
+        </Show>
         <Show when={props.card.sessionId && reviewing()}>
           <span class="board-card-figures mono">{figures()}</span>
         </Show>
@@ -677,7 +781,13 @@ function BoardCard(props: {
                 </>
               )}
             </Show>
-            <Show when={!couldntStart() && props.card.prompt}>
+            <Show when={place() >= 0}>
+              <div class="board-card-wait">
+                <ClockIcon />
+                {waitsBecause()}
+              </div>
+            </Show>
+            <Show when={!couldntStart() && place() < 0 && props.card.prompt}>
               <p class="board-card-prompt">{props.card.prompt}</p>
             </Show>
             <Show when={waiting()}>
@@ -719,7 +829,7 @@ function BoardCard(props: {
             <Show when={now().kind === "plan" && now()}>
               {(asking) => <PlanSteps card={props.card} asking={asking() as PlanPhase} />}
             </Show>
-            <Show when={now().kind === "starting" || now().kind === "running"}>
+            <Show when={!atLimit() && (now().kind === "starting" || now().kind === "running")}>
               <span class="board-card-progress" aria-hidden="true">
                 <span />
               </span>

@@ -1,3 +1,4 @@
+import { loadSavedModels } from "./models";
 import { runningSubagents, sessionPhase } from "./phase";
 import { isPaused, runs } from "./runs";
 
@@ -24,6 +25,15 @@ export const sessionIds = () => runs.ids();
 export const sessionPhaseOf = (id: string) => sessionPhase(runs.get(id));
 export const settingUp = (id: string) => runs.get(id)?.setup?.status === "running";
 export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));
+export const sessionLimit = (id: string) => {
+  const wait = runs.get(id)?.wait;
+  return wait?.kind === "limit" ? wait : null;
+};
+export const defaultModel = () => {
+  const row = loadSavedModels().find((model) => model.value === "default");
+  return row?.resolvedModel ?? "";
+};
+export { holdResumes } from "./resume";
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;
 export const sessionCost = (id: string) => runs.get(id)?.usage?.costUSD ?? null;

@@ -7,7 +7,7 @@ import { RESUME_PROMPT } from "./waits";
 
 // A request sent right at the reset can still be turned down.
 const AFTER_RESET = 5_000;
-const CHECK_EVERY = 10_000;
+const CHECK_EVERY = 3_000;
 
 const starts = new Map<string, StartSession>();
 
@@ -50,15 +50,34 @@ async function startAgain(sessionId: string, prompt: string, changes: Partial<St
   }
 }
 
-/** Starts sessions again once the plan limit they wait for has reset. */
+let heldBack: (sessionId: string) => boolean | Promise<boolean> = () => false;
+
+/** Asked before a session goes on after a limit, so the board can keep its cards waiting. */
+export const holdResumes = (check: typeof heldBack) => void (heldBack = check);
+
+const limitIsOver = (id: string) => {
+  const run = runs.get(id);
+  return isPaused(run) && run?.wait?.kind === "limit" && run.wait.until + AFTER_RESET <= Date.now();
+};
+
+async function resumeNext() {
+  for (const id of runs.ids().filter(limitIsOver)) {
+    const held = await heldBack(id);
+    if (!limitIsOver(id)) continue;
+    if (!held) return void resumeSession(id);
+    runs.holdWait(id, true);
+  }
+}
+
+/** Starts sessions again once the plan limit they wait for has reset, one at a time. */
 export function resumeAfterLimits() {
+  let looking = false;
   const timer = setInterval(() => {
-    for (const id of runs.ids()) {
-      const run = runs.get(id);
-      if (isPaused(run) && run!.wait!.kind === "limit" && run!.wait!.until + AFTER_RESET <= Date.now()) {
-        void resumeSession(id);
-      }
-    }
+    if (looking) return;
+    looking = true;
+    resumeNext()
+      .catch((error: unknown) => console.error("[session] could not go on after a limit", error))
+      .finally(() => (looking = false));
   }, CHECK_EVERY);
   return () => clearInterval(timer);
 }

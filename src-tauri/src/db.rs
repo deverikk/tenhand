@@ -298,6 +298,10 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (project, hook)
     ) STRICT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN queue_position REAL;
+    ALTER TABLE cards ADD COLUMN start_choice TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

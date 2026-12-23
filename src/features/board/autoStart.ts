@@ -8,7 +8,7 @@ export interface ReadyCard {
 }
 
 /**
- * Starts the waiting cards that are ready each time it's called. A card gets one try per run
+ * Puts the waiting cards that are ready in line each time it's called. A card gets one try per run
  * of the app, so one that can't start doesn't loop.
  */
 export function createAutoStart(ready: () => Promise<ReadyCard[]>, start: (ready: ReadyCard) => Promise<void>) {

@@ -17,11 +17,25 @@ export const columns: readonly Column[] = [
   { id: "done", title: "Done", empty: "Accepted work ends up here" },
 ];
 
-export function inColumn<T extends { status: ColumnId; position: number; id: number }>(
-  cards: readonly T[],
-  column: ColumnId,
-) {
-  return cards.filter((card) => card.status === column).sort((a, b) => a.position - b.position || a.id - b.id);
+interface Placed {
+  id: number;
+  status: ColumnId;
+  position: number;
+  queuePosition: number | null;
+}
+
+/** The cards waiting to start, first to start first. */
+export const inLine = <T extends Placed>(cards: readonly T[]) =>
+  cards
+    .filter((card) => card.status === "backlog" && card.queuePosition !== null)
+    .sort((a, b) => a.queuePosition! - b.queuePosition! || a.id - b.id);
+
+/** A column's cards from top to bottom; Backlog begins with the ones in line. */
+export function inColumn<T extends Placed>(cards: readonly T[], column: ColumnId) {
+  const placed = cards
+    .filter((card) => card.status === column && (column !== "backlog" || card.queuePosition === null))
+    .sort((a, b) => a.position - b.position || a.id - b.id);
+  return column === "backlog" ? [...inLine(cards), ...placed] : placed;
 }
 
 export const columnTitle = (id: ColumnId) => columns.find((column) => column.id === id)?.title ?? id;

@@ -16,9 +16,11 @@ function LimitStrip(props: { wait: UsageWait; otherModel: string | null; onSwitc
       title={`${limitName(props.wait.limit)} reached`}
       body={
         <>
-          Goes on by itself at {resetText(props.wait.until, now())}
-          <Show when={left() > 0}>
-            <span aria-hidden="true">, in {duration(left())}</span>
+          <Show when={!props.wait.held} fallback="Paused with the board's waiting cards">
+            Goes on by itself at {resetText(props.wait.until, now())}
+            <Show when={left() > 0}>
+              <span aria-hidden="true">, in {duration(left())}</span>
+            </Show>
           </Show>
         </>
       }
