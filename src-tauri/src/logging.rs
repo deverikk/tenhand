@@ -33,7 +33,7 @@ const MAX_CHARS: usize = 2000;
 const MAX_FRAMES: usize = 30;
 const QUEUED: usize = 512;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
-const HIDDEN: &str = "[hidden]";
+pub const HIDDEN: &str = "[hidden]";
 
 enum Message {
     Entry(String),
@@ -105,6 +105,32 @@ pub fn flush() {
     if QUEUE.sender.try_send(Message::Flush(done)).is_ok() {
         let _ = finished.recv_timeout(FLUSH_TIMEOUT);
     }
+}
+
+/// The newest lines, also from the file before the current one when that is short.
+pub fn recent(app: &AppHandle, lines: usize) -> Result<String, String> {
+    flush();
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?
+        .join(FOLDER);
+    newest(&dir, lines).map_err(|error| error.to_string())
+}
+
+fn newest(dir: &Path, lines: usize) -> io::Result<String> {
+    let mut found: Vec<String> = Vec::new();
+    for index in 0..=1 {
+        let text = match fs::read(file(dir, index)) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        let missing = lines - found.len();
+        found.extend(text.lines().rev().take(missing).map(str::to_owned));
+    }
+    found.reverse();
+    Ok(found.join("\n"))
 }
 
 // Unlike eprintln!, does not panic when the console is gone.
@@ -315,7 +341,7 @@ fn shorten_urls(text: &str) -> String {
         .join(" ")
 }
 
-fn hide_secrets(text: &str) -> String {
+pub fn hide_secrets(text: &str) -> String {
     let is_part = |c: char| c.is_ascii_alphanumeric() || "_-".contains(c);
     let mut shown = String::new();
     let mut rest = text;
@@ -436,6 +462,17 @@ mod tests {
         }
         assert_eq!(dir.read(2), "entry 2\n");
         assert_eq!(dir.read(3), "entry 1\n");
+    }
+
+    #[test]
+    fn reads_the_newest_lines_across_two_files() {
+        let dir = TempDir::new("newest");
+        assert_eq!(newest(&dir.0, 5).unwrap(), "");
+        append(&dir.0, "one\ntwo\n", 10).unwrap();
+        append(&dir.0, "three\nfour\n", 10).unwrap();
+        assert_eq!(newest(&dir.0, 3).unwrap(), "two\nthree\nfour");
+        assert_eq!(newest(&dir.0, 1).unwrap(), "four");
+        assert_eq!(newest(&dir.0, 9).unwrap(), "one\ntwo\nthree\nfour");
     }
 
     #[test]

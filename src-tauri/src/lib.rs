@@ -18,6 +18,7 @@ mod connector_login;
 mod connectors;
 mod context;
 mod db;
+mod diagnostics;
 mod drafts;
 mod editors;
 mod file_links;
@@ -318,6 +319,7 @@ pub fn run() {
             pull_open::draft_pull_description,
             pull_open::open_pull_request,
             readiness::check_readiness,
+            diagnostics::read_diagnostics,
             ports::allocate_port,
             ports::port_range,
             artifacts::list_artifacts,
