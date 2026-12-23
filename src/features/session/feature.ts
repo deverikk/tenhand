@@ -37,6 +37,7 @@ import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type CommitOutcome, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
+import type { Discarded, Lines } from "./discard";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
 import { archivedText, reasonText } from "./archive";
@@ -702,6 +703,32 @@ export const sessionFeature: Feature = {
       title: "Undo the last commit and keep its changes",
       category: "Project",
       run: (args: { path: string; sha: string }) => invoke<void>("undo_commit", args),
+    });
+    ctx.registerCommand({
+      id: "project.discardFiles",
+      title: "Put files back as they are in the last commit",
+      category: "Project",
+      run: (args: { sessionId: string; path: string; files?: string[]; label: string }) =>
+        invoke<Discarded>("discard_files", args),
+    });
+    ctx.registerCommand({
+      id: "project.discardLines",
+      title: "Put one change back as it is in the last commit",
+      category: "Project",
+      run: (args: { sessionId: string; path: string; file: string; shown: string; lines: Lines; label: string }) =>
+        invoke<Discarded>("discard_lines", args),
+    });
+    ctx.registerCommand({
+      id: "project.undoDiscard",
+      title: "Bring back what was just discarded",
+      category: "Project",
+      run: (args: { path: string; discarded: Discarded }) => invoke<void>("undo_discard", args),
+    });
+    ctx.registerCommand({
+      id: "project.uncommittedLines",
+      title: "Find where a file differs from the last commit",
+      category: "Project",
+      run: (args: { path: string; file: string }) => invoke<Lines[]>("uncommitted_lines", args),
     });
     ctx.registerCommand({
       id: "review.sendComments",

@@ -496,6 +496,7 @@ function SessionPane(props: {
         .finally(() => setCheckedAt(Date.now())),
   );
   const [showCheckpoints, setShowCheckpoints] = createSignal(false);
+  createEffect(on(showCheckpoints, (open) => open && void refetchCheckpoints(), { defer: true }));
   const [rewinding, setRewinding] = createSignal<RewindTarget | null>(null);
   const canRewind = () => !running() && !loading() && !readOnly() && !!sessionPath();
 

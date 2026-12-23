@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::worktree::{git, git_output};
+use crate::commit::nul_separated;
+use crate::discard::remove;
+use crate::worktree::{git, git_fed, git_output};
 
 const IDENTITY: &[&str] = &[
     "-c",
@@ -136,7 +138,7 @@ fn key(path: &str) -> String {
     format!("{hash:016x}")
 }
 
-struct Shadow {
+pub(crate) struct Shadow {
     git_dir: PathBuf,
     work_tree: PathBuf,
 }
@@ -144,7 +146,7 @@ struct Shadow {
 impl Shadow {
     /// None when the folder isn't in a git project: without its ignore rules a snapshot could
     /// swallow a whole home folder.
-    fn open(store: &Path, folder: &Path) -> Result<Option<Shadow>, String> {
+    pub(crate) fn open(store: &Path, folder: &Path) -> Result<Option<Shadow>, String> {
         if !folder.is_dir() {
             return Ok(None);
         }
@@ -260,6 +262,61 @@ impl Shadow {
 }
 
 impl Shadow {
+    pub(crate) fn required(app: &AppHandle, path: &str) -> Result<Shadow, String> {
+        open_required(app, path)
+    }
+
+    /// Takes a checkpoint, and fails when it wouldn't have one of `paths` that is on disk now.
+    pub(crate) fn keep(
+        &self,
+        session_id: &str,
+        label: &str,
+        paths: &[String],
+    ) -> Result<String, String> {
+        let checkpoint = self.snapshot(session_id, label)?;
+        let kept = self.files_in(&checkpoint)?;
+        let on_disk = |path: &&String| self.work_tree.join(path).symlink_metadata().is_ok();
+        match paths.iter().filter(on_disk).find(|p| !kept.contains(*p)) {
+            Some(path) => Err(format!(
+                "Tenhand can't keep a copy of {path}, so it won't discard it."
+            )),
+            None => Ok(checkpoint),
+        }
+    }
+
+    /// Puts only `paths` back as they were at a checkpoint.
+    pub(crate) fn bring_back(&self, checkpoint: &str, paths: &[String]) -> Result<(), String> {
+        let kept = self.files_in(checkpoint)?;
+        let (old, new): (Vec<&String>, Vec<&String>) =
+            paths.iter().partition(|path| kept.contains(*path));
+        for path in new {
+            remove(&self.work_tree, path)?;
+        }
+        if old.is_empty() {
+            return Ok(());
+        }
+        let git_dir = self.git_dir.to_string_lossy();
+        let work_tree = self.work_tree.to_string_lossy();
+        let mut args = vec!["--literal-pathspecs"];
+        args.extend(self.args(&git_dir, &work_tree));
+        args.extend([
+            "checkout",
+            "-q",
+            checkpoint,
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ]);
+        let wanted = nul_separated(old.into_iter().map(String::as_str));
+        git_fed(&self.work_tree, None, &args, wanted)
+            .map(drop)
+            .map_err(|error| format!("Couldn't bring the files back: {error}"))
+    }
+
+    fn files_in(&self, checkpoint: &str) -> Result<HashSet<String>, String> {
+        let listed = self.run(&["ls-tree", "-r", "-z", "--name-only", checkpoint])?;
+        Ok(listed.split('\0').map(str::to_string).collect())
+    }
+
     fn going_back(&self, checkpoint: &str) -> Result<Vec<GoingBack>, String> {
         self.run(&["add", "-A", "--", "."])?;
         let status = self.run(&[
