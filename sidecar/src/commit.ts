@@ -41,6 +41,7 @@ export async function draftCommitMessage(cwd: string, diff: string, recent: stri
         abortController,
         model: "haiku",
         tools: [],
+        strictMcpConfig: true,
         maxTurns: 1,
         persistSession: false,
       },

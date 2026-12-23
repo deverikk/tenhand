@@ -52,6 +52,7 @@ export async function draftSkill(cwd: string, kind: "skill" | "agent", need: str
         abortController,
         model: "sonnet",
         tools: [],
+        strictMcpConfig: true,
         maxTurns: 1,
         persistSession: false,
       },

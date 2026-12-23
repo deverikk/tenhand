@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::{
         Mutex,
@@ -30,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 19;
+const PROTOCOL_VERSION: u64 = 20;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -74,6 +75,9 @@ pub enum Command {
         resume_at: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         without_connectors: Vec<String>,
+        /// What the project's connectors need, by the name their file has for it.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        keys: BTreeMap<String, String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
@@ -88,6 +92,9 @@ pub enum Command {
         model: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         without_connectors: Vec<String>,
+        /// What the project's connectors need, by the name their file has for it.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        keys: BTreeMap<String, String>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },
@@ -128,6 +135,16 @@ pub enum Command {
         cwd: String,
         diff: String,
         recent: Vec<String>,
+    },
+    #[serde(rename = "connectors", rename_all = "camelCase")]
+    Connectors {
+        request_id: String,
+        cwd: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        without_connectors: Vec<String>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        keys: BTreeMap<String, String>,
+        ask: crate::connectors::Ask,
     },
     #[serde(rename = "skill.draft", rename_all = "camelCase")]
     SkillDraft {
@@ -489,7 +506,9 @@ pub fn start_session(
         )
     });
     crate::checkpoints::take(&app, &session_id, &cwd, &label);
-    let without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
+    let mut without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
+    without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
+    let keys = crate::connectors::keys(Path::new(&cwd));
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
@@ -503,6 +522,7 @@ pub fn start_session(
         port,
         resume_at: resume_at.clone(),
         without_connectors,
+        keys,
         trial: None,
     });
     if sent.is_ok() && resume_at.is_some() {
@@ -1092,6 +1112,7 @@ mod tests {
             port: None,
             resume_at: None,
             without_connectors: Vec::new(),
+            keys: BTreeMap::new(),
             trial: None,
         };
         assert_eq!(
@@ -1130,6 +1151,7 @@ mod tests {
             port: Some(5174),
             resume_at: Some("u7".into()),
             without_connectors: vec!["Linear".into()],
+            keys: BTreeMap::new(),
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();

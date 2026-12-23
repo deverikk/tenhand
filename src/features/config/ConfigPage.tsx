@@ -5,6 +5,7 @@ import { createDrop } from "../session/fileDrop";
 import { AgentsPage } from "./AgentsPage";
 import { adding } from "./adding";
 import { configView, type ConfigView } from "./configView";
+import { ConnectorsPage } from "./ConnectorsPage";
 import { FolderIcon } from "./icons";
 import { HooksPage } from "./HooksPage";
 import { InstructionsPage } from "./InstructionsPage";
@@ -16,6 +17,7 @@ const PAGES: Record<ConfigView, Component> = {
   skills: SkillsPage,
   agents: AgentsPage,
   hooks: HooksPage,
+  connectors: ConnectorsPage,
 };
 
 export function ConfigPage() {

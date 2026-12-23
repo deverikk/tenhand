@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -36,6 +36,8 @@ export type Command =
       port?: number;
       resumeAt?: string;
       withoutConnectors?: string[];
+      /** What the project's connectors need, by the name their file has for it. */
+      keys?: Record<string, string>;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }
@@ -48,6 +50,8 @@ export type Command =
       resumeAt?: string;
       model?: string;
       withoutConnectors?: string[];
+      /** What the project's connectors need, by the name their file has for it. */
+      keys?: Record<string, string>;
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
@@ -62,6 +66,14 @@ export type Command =
   | { type: "models.list" }
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
+  | {
+      type: "connectors";
+      requestId: string;
+      cwd: string;
+      withoutConnectors?: string[];
+      keys?: Record<string, string>;
+      ask: ConnectorAsk;
+    }
   | { type: "skill.draft"; requestId: string; cwd: string; kind: "skill" | "agent"; need: string }
   | {
       type: "pull.draft";
@@ -83,6 +95,47 @@ export type Command =
       reason?: string;
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
+
+/** `user` is every project, `local` this one for only you, `project` everyone who has it. */
+export type ConnectorScope = "user" | "local" | "project";
+
+export interface KeptConnector {
+  name: string;
+  scope: ConnectorScope;
+  config: Record<string, unknown>;
+}
+
+/** `others` are left out, so only the one asked about starts. */
+export type ConnectorAsk =
+  | { kind: "read"; only?: string | null; others: string[] }
+  | { kind: "test"; name: string; config: Record<string, unknown> }
+  | { kind: "turn"; name: string; on: boolean; others: string[] }
+  | ({ kind: "save"; before?: Pick<KeptConnector, "name" | "scope"> | null } & KeptConnector)
+  | { kind: "remove"; name: string; scope: ConnectorScope };
+
+export interface ConnectorTool {
+  /** Its name in rules. */
+  id: string;
+  name: string;
+  description?: string;
+  readOnly?: boolean;
+  destructive?: boolean;
+}
+
+export interface ConnectorState {
+  name: string;
+  status: "connected" | "failed" | "needs-auth" | "pending" | "disabled";
+  error?: string;
+  /** A ConnectorScope, or where else it came from, such as `plugin` and `claudeai`. */
+  scope: string;
+  address?: string;
+  tookMs?: number;
+  /** What it adds to every message. */
+  tokens: number;
+  /** The same if all its tools were loaded. */
+  allTokens: number;
+  tools: ConnectorTool[];
+}
 
 /** `project` is a file Claude works on where it is; the others are the app's own copies. */
 export type AttachmentKind = "image" | "file" | "project" | "text";
@@ -213,6 +266,7 @@ export interface EventPayloads {
   "session.text": { sessionId: string; text: string };
   "commit.drafted": { requestId: string; message?: string; error?: string };
   "skill.drafted": { requestId: string; text?: string; error?: string };
+  "connectors.answered": { requestId: string; connectors?: ConnectorState[]; error?: string };
   "pull.drafted": { requestId: string; body?: string; error?: string };
   error: { message: string; command?: Command | string };
 }
@@ -310,6 +364,12 @@ export function parseCommand(line: string): Command {
       if (!Array.isArray(command.recent) || !command.recent.every((subject) => typeof subject === "string")) {
         throw new Error("recent must be a list of commit subjects");
       }
+      return command;
+    case "connectors":
+      requireString(command, "requestId");
+      requireString(command, "cwd");
+      requireNames(command, "withoutConnectors");
+      if (!isObject(command.ask) || !isText(command.ask.kind)) throw new Error("ask must be an object with a kind");
       return command;
     case "skill.draft":
       for (const field of ["requestId", "cwd", "need"] as const) requireString(command, field);

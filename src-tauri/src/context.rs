@@ -98,7 +98,10 @@ pub fn read_context(
             .display()
             .to_string(),
     };
-    let (without_connectors, resume_at) = {
+    let folder = Path::new(&cwd);
+    let held_back = crate::connectors::held_back(&app, folder);
+    let keys = crate::connectors::keys(folder);
+    let (mut without_connectors, resume_at) = {
         let connection = database.lock();
         let resume_at = sessions::saved(&connection, &session_id)
             .ok()
@@ -106,6 +109,7 @@ pub fn read_context(
             .and_then(|saved| saved.resume_at);
         (connectors_off(&connection, &session_id), resume_at)
     };
+    without_connectors.extend(held_back);
     sidecar.send(&Command::ContextRead {
         session_id,
         cwd,
@@ -113,6 +117,7 @@ pub fn read_context(
         resume_at,
         model,
         without_connectors,
+        keys,
     })
 }
 

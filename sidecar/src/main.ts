@@ -15,6 +15,7 @@ import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { readContext, readIdleContext, withoutConnectors } from "./context.ts";
+import { answerConnectors } from "./connectors.ts";
 import { draftCommitMessage } from "./commit.ts";
 import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
@@ -142,6 +143,7 @@ async function runSession(command: StartCommand) {
       env: {
         ...process.env,
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+        ...command.keys,
         ...(command.port && { PORT: String(command.port) }),
       },
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
@@ -173,17 +175,22 @@ function contextOf(command: Extract<Command, { type: "context.read" }>) {
     ...(command.resume && { resume: command.sessionId }),
     ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     ...withoutConnectors(command.withoutConnectors),
+    ...(command.keys && { env: { ...process.env, ...command.keys } }),
   });
 }
+
+const withoutKeys = <T extends Command>(command: T): T => ({ ...command, keys: undefined });
 
 function handle(command: Command) {
   switch (command.type) {
     case "session.start":
-      return void runSession(command).catch((error) => emit("error", { message: errorMessage(error), command }));
+      return void runSession(command).catch((error) =>
+        emit("error", { message: errorMessage(error), command: withoutKeys(command) }),
+      );
     case "context.read":
       return void contextOf(command).then(
         (reading) => emit("session.context", { sessionId: command.sessionId, reading }),
-        (error) => emit("error", { message: errorMessage(error), command }),
+        (error) => emit("error", { message: errorMessage(error), command: withoutKeys(command) }),
       );
     case "session.stop": {
       const session = sessions.get(command.sessionId);
@@ -266,6 +273,13 @@ function handle(command: Command) {
       return void draftCommitMessage(command.cwd, command.diff, command.recent).then(
         (message) => emit("commit.drafted", { requestId, message }),
         (error: unknown) => emit("commit.drafted", { requestId, error: errorMessage(error) }),
+      );
+    }
+    case "connectors": {
+      const { requestId } = command;
+      return void answerConnectors(command).then(
+        (connectors) => emit("connectors.answered", { requestId, connectors }),
+        (error: unknown) => emit("connectors.answered", { requestId, error: errorMessage(error) }),
       );
     }
     case "skill.draft": {

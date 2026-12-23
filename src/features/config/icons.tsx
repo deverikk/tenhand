@@ -55,4 +55,8 @@ export const PersonIcon = () => (
   <Icon path="M8 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 13.5c.4-2.4 2.3-3.7 5-3.7s4.6 1.3 5 3.7" />
 );
 
+export const EyeIcon = () => (
+  <Icon path="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
+);
+export const PlugIcon = () => <Icon path="M6 2.5V6M10 2.5V6M4 6h8v1.5a4 4 0 0 1-8 0zM8 11.5V14" />;
 export const HookIcon = () => <Icon path="M10.5 2.5v6.7a3.3 3.3 0 1 1-6.6 0V7.5l2 2M9 2.5h3" />;
