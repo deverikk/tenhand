@@ -35,6 +35,7 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   model: null,
   effort: null,
   permissionMode: null,
+  notes: null,
 });
 
 describe("inColumn", () => {
@@ -69,6 +70,7 @@ describe("moveBlocked", () => {
     expect(moveBlocked("done", "backlog")).toBeNull();
     expect(moveBlocked("review", "review")).toBeNull();
     expect(moveBlocked("backlog", "running")).toBeNull();
+    expect(moveBlocked("review", "running")).toBeNull();
     expect(moveBlocked("done", "running")).toBe("Start the task to run it");
     expect(moveBlocked("done", "review")).not.toBeNull();
   });

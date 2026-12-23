@@ -53,7 +53,8 @@ describe("moveActions", () => {
     const menu = moveActions("review", (to) => moved.push(to));
     expect(menu.map((item) => item.label)).toEqual(["Backlog", "Running", "Needs you", "Review", "Done"]);
     expect(menu[3].disabledReason).toBe("It's here now");
-    expect(menu[1].disabledReason).toBe("Start the task to run it");
+    expect(menu[1].disabledReason).toBeUndefined();
+    expect(moveActions("done", () => {})[1].disabledReason).toBe("Start the task to run it");
     expect(menu[4].disabledReason).toBeUndefined();
     menu[4].run();
     expect(moved).toEqual(["done"]);

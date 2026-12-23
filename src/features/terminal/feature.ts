@@ -84,6 +84,13 @@ export const terminalFeature: Feature = {
       },
     });
 
+    ctx.registerCommand({
+      id: "terminal.closeSession",
+      title: "Close a session's terminals",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => closeSession(sessionId),
+    });
+
     ctx.track(
       fixedShortcuts.register({
         id: "terminal.send",

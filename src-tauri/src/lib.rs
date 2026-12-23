@@ -68,6 +68,7 @@ mod skill_files;
 mod skill_import;
 mod skill_sources;
 mod skills;
+mod start_over;
 mod stoppable;
 mod sync;
 mod taskbar;
@@ -197,6 +198,10 @@ pub fn run() {
             cards::card_cost,
             cards::refresh_card_files,
             cards::keep_card_plan,
+            cards::save_card_notes,
+            cards::reset_card,
+            start_over::branch_copy_name,
+            start_over::throw_away_worktree,
             cards::delete_card,
             cards::restore_card,
             comments::list_review_comments,

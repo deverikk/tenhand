@@ -40,6 +40,14 @@ export { MODE_OPTIONS } from "./modes";
 export type { EffortLevel, SessionMode } from "./protocol";
 export { SessionOptions } from "./SessionOptions";
 export { holdResumes } from "./resume";
+/** The message a session works on, until it does something with it. */
+export const sessionReading = (id: string) => {
+  const last = runs.get(id)?.turns.at(-1);
+  return last?.status === "running" && !last.items.length && !last.streaming ? last.prompt : null;
+};
+export { stopSession } from "./stopSession";
+export { tellSession } from "./tellSession";
+export { commentsMessage, type ReviewComment } from "./comments";
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;
 export const sessionCost = (id: string) => runs.get(id)?.usage?.costUSD ?? null;

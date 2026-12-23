@@ -203,3 +203,19 @@ export function MoreIcon() {
     </svg>
   );
 }
+
+export function SendBackIcon() {
+  return (
+    <Icon>
+      <path d="M5 3.5 2.5 6 5 8.5M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
+    </Icon>
+  );
+}
+
+export function StartOverIcon() {
+  return (
+    <Icon>
+      <path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2M3.5 2.8v2.7h2.7" />
+    </Icon>
+  );
+}

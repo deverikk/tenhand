@@ -281,7 +281,7 @@ fn size_of(path: &Path) -> u64 {
         .sum()
 }
 
-fn remove(repo: &Path, path: &str, force: bool) -> Result<(), String> {
+pub(crate) fn remove(repo: &Path, path: &str, force: bool) -> Result<(), String> {
     let top = git(repo, &["rev-parse", "--show-toplevel"])?.replace('/', "\\");
     if top.eq_ignore_ascii_case(path.trim_end_matches('\\')) {
         return Err("Your main checkout can't be removed.".into());
@@ -484,7 +484,7 @@ fn folder_name(branch: &str) -> String {
         .collect()
 }
 
-fn free_name(branch: &str, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn free_name(branch: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(branch) {
         return branch.to_string();
     }

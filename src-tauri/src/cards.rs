@@ -76,6 +76,9 @@ pub struct Card {
     effort: Option<String>,
     #[serde(default)]
     permission_mode: Option<String>,
+    /// What you said each time you sent it back, as the board recorded it.
+    #[serde(default)]
+    notes: Option<String>,
 }
 
 /// A waiting card that can start by itself now, with what it needs from its own project.
@@ -98,7 +101,7 @@ const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
     waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at,
-    queue_position, start_choice, model, effort, permission_mode";
+    queue_position, start_choice, model, effort, permission_mode, notes";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -142,6 +145,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         model: row.get(29)?,
         effort: row.get(30)?,
         permission_mode: row.get(31)?,
+        notes: row.get(32)?,
     })
 }
 
@@ -290,7 +294,12 @@ pub fn refresh_card_files(id: i64, database: State<'_, Database>) -> Result<Card
         .iter()
         .filter_map(|file| file.removed)
         .sum::<u32>();
-    record_files(&database.lock(), id, changes.files.len(), added, removed)
+    let connection = database.lock();
+    let now = get(&connection, id).map_err(|error| error.to_string())?;
+    if now.worktree != card.worktree {
+        return Ok(now);
+    }
+    record_files(&connection, id, changes.files.len(), added, removed)
         .map_err(|error| error.to_string())
 }
 
@@ -341,6 +350,22 @@ pub fn save_card_checks(
     database: State<'_, Database>,
 ) -> Result<Card, String> {
     record_checks(&database.lock(), id, &checks).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn save_card_notes(
+    id: i64,
+    notes: String,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    record_notes(&database.lock(), id, &notes).map_err(|error| error.to_string())
+}
+
+/// Puts a card back in Backlog as if it never ran, once its worktree is gone.
+#[tauri::command(async)]
+pub fn reset_card(id: i64, prompt: String, database: State<'_, Database>) -> Result<Card, String> {
+    reset(&database.lock(), id, prompt.trim(), db::now())
+        .map_err(|error| format!("Couldn't start the task over: {error}"))
 }
 
 #[tauri::command(async)]
@@ -805,6 +830,32 @@ pub fn record_checks(connection: &Connection, id: i64, checks: &str) -> rusqlite
     )
 }
 
+fn record_notes(connection: &Connection, id: i64, notes: &str) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!("UPDATE cards SET notes = ?2 WHERE id = ?1 RETURNING {COLUMNS}"),
+        params![id, notes],
+        from_row,
+    )
+}
+
+/// What it waited for no longer holds it back, or it would start by itself a second time.
+fn reset(connection: &Connection, id: i64, prompt: &str, now: i64) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET status = ?2, prompt = ?3, updated_at = ?4, position = {BOTTOM_OF_TARGET},
+                 session_id = NULL, branch = NULL, worktree = NULL, base = NULL,
+                 cost_usd = 0, run_ms = 0, running_since = NULL,
+                 files_changed = NULL, lines_added = NULL, lines_removed = NULL,
+                 plan = NULL, checks = NULL, pull_repo = NULL, pull_number = NULL, notes = NULL,
+                 waits_for = NULL, auto_start = 0, start_failure = NULL, self_started_at = NULL,
+                 queue_position = NULL, start_choice = NULL
+             WHERE id = ?1 RETURNING {COLUMNS}"
+        ),
+        params![id, "backlog", prompt, now],
+        from_row,
+    )
+}
+
 pub fn delete(connection: &Connection, id: i64) -> rusqlite::Result<()> {
     connection
         .execute("DELETE FROM cards WHERE id = ?1", [id])
@@ -819,10 +870,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
               plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number,
-              start_failure, self_started_at, queue_position, start_choice, model, effort, permission_mode)
+              start_failure, self_started_at, queue_position, start_choice, model, effort, permission_mode, notes)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
               ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28,
-              ?29, ?30, ?31, ?32, ?33)",
+              ?29, ?30, ?31, ?32, ?33, ?34)",
             params![
                 card.id,
                 project,
@@ -856,7 +907,8 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.start_choice,
                 card.model,
                 card.effort,
-                card.permission_mode
+                card.permission_mode,
+                card.notes
             ],
         )
         .map(drop)
@@ -988,6 +1040,42 @@ mod tests {
             (card.model, card.effort, card.permission_mode),
             (None, None, None)
         );
+    }
+
+    #[test]
+    fn starting_over_leaves_only_the_task() {
+        let connection = db::in_memory();
+        let blocker = create(&connection, "C:/app", draft("Auth", ""), 1).unwrap();
+        let task = Draft {
+            waits_for: Some(blocker.id),
+            auto_start: true,
+            model: Some("haiku".into()),
+            ..draft("Invoice PDF", "Export it")
+        };
+        let card = create(&connection, "C:/app", task, 1).unwrap();
+        move_to(&connection, blocker.id, "done", 0.0, 2).unwrap();
+        start(&connection, card.id, &place("s1", "feat/pdf"), 2).unwrap();
+        record_cost(&connection, "s1", 1.5, 3).unwrap();
+        record_pull(&connection, card.id, "a/b", 12).unwrap();
+        let sent_back = record_notes(&connection, card.id, "[]").unwrap();
+        assert_eq!(sent_back.notes.as_deref(), Some("[]"));
+
+        let again = reset(&connection, card.id, "Export it all", 9).unwrap();
+        let fresh = create(&connection, "C:/app", draft("Other", ""), 1).unwrap();
+        assert_eq!(
+            again,
+            Card {
+                id: card.id,
+                title: "Invoice PDF".into(),
+                prompt: "Export it all".into(),
+                position: again.position,
+                updated_at: 9,
+                model: Some("haiku".into()),
+                ..fresh
+            }
+        );
+        assert!(ready(&connection, None).unwrap().is_empty());
+        assert!(for_session(&connection, "s1").unwrap().is_none());
     }
 
     #[test]
