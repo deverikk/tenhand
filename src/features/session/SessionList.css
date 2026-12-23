@@ -172,6 +172,128 @@
   font-size: var(--text-xs);
 }
 
+.session-row.picked {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.session-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin: 0 -1px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.session-row.picked .session-check {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.session-check svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.session-row.picked .session-check svg {
+  stroke: var(--on-primary);
+}
+
+.session-working {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.session-start-select {
+  height: 26px;
+  margin-left: auto;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.session-start-select:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.session-picked {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 5px 5px 13px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  font-size: 12.5px;
+}
+
+.session-picked b {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.session-picked button {
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  font: inherit;
+}
+
+.session-picked-main {
+  padding: 0 10px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.session-picked-main[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.session-picked-main:not([aria-disabled="true"]):hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.session-picked-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  padding: 0;
+  background: none;
+  color: var(--text-2);
+}
+
+.session-picked-icon:hover,
+.session-picked-icon[aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.session-picked-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
 .session-archived-on {
   flex: none;
   color: var(--text-2);
@@ -263,6 +385,8 @@
 }
 
 .session-back:focus-visible,
+.session-start-select:focus-visible,
+.session-picked button:focus-visible,
 .session-undo button:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus);
@@ -464,6 +588,7 @@
 
 .session-problem {
   display: flex;
+  white-space: pre-line;
   align-items: baseline;
   gap: var(--space-2);
   color: var(--danger);
