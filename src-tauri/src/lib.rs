@@ -61,6 +61,7 @@ mod search;
 mod session_pulls;
 mod sessions;
 mod setup;
+mod shells;
 mod sidecar;
 mod skill_files;
 mod skill_import;
@@ -346,7 +347,9 @@ pub fn run() {
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
-            terminal::kill_terminal
+            terminal::kill_terminal,
+            terminal::busy_terminals,
+            shells::list_shells
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) => sidecar::import_sessions(window.app_handle()),

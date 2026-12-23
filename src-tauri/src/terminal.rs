@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{ChildKiller, MasterPty, PtySize, native_pty_system};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
+
+use crate::shells;
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -19,14 +21,34 @@ pub enum TerminalEvent {
 #[serde(rename_all = "camelCase")]
 pub struct SpawnTerminal {
     id: String,
+    shell: String,
     cwd: Option<String>,
     port: Option<u16>,
     cols: u16,
     rows: u16,
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SpawnError {
+    /// The shell isn't on this computer anymore.
+    Missing {
+        program: String,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+fn failed(what: &str) -> impl Fn(String) -> SpawnError {
+    move |error| SpawnError::Failed {
+        message: format!("{what}: {error}"),
+    }
+}
+
 struct Terminal {
     token: Arc<()>,
+    process: Option<u32>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
@@ -50,20 +72,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
-fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
-}
-
-fn default_shell() -> &'static str {
-    if on_path("pwsh.exe") {
-        "pwsh.exe"
-    } else {
-        "powershell.exe"
-    }
-}
-
-fn start_folder(cwd: Option<&str>) -> std::path::PathBuf {
+fn start_folder(cwd: Option<&str>) -> PathBuf {
     cwd.map(Path::new)
         .filter(|path| path.is_dir())
         .map(Path::to_path_buf)
@@ -100,35 +109,36 @@ pub fn spawn_terminal(
     terminals: State<'_, Terminals>,
     request: SpawnTerminal,
     on_event: Channel<TerminalEvent>,
-) -> Result<(), String> {
-    let pair = native_pty_system()
-        .openpty(size(request.cols, request.rows))
-        .map_err(|error| format!("Couldn't open a terminal: {error}"))?;
-
-    let mut command = CommandBuilder::new(default_shell());
-    command.arg("-NoLogo");
-    command.cwd(start_folder(request.cwd.as_deref()));
+) -> Result<(), SpawnError> {
+    let folder = start_folder(request.cwd.as_deref());
+    let mut command = shells::command(&request.shell, &folder)
+        .map_err(|program| SpawnError::Missing { program })?;
     command.env("COLORTERM", "truecolor");
     command.env("TERM_PROGRAM", "Tenhand");
     if let Some(port) = request.port {
         command.env("PORT", port.to_string());
     }
 
+    let not_opened = failed("Couldn't open a terminal");
+    let pair = native_pty_system()
+        .openpty(size(request.cols, request.rows))
+        .map_err(|error| not_opened(error.to_string()))?;
     let mut child = pair
         .slave
         .spawn_command(command)
-        .map_err(|error| format!("Couldn't start the shell: {error}"))?;
+        .map_err(|error| failed("Couldn't start the shell")(error.to_string()))?;
     drop(pair.slave);
 
     let mut reader = pair
         .master
         .try_clone_reader()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| not_opened(error.to_string()))?;
     let writer = pair
         .master
         .take_writer()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| not_opened(error.to_string()))?;
     let killer = child.clone_killer();
+    let process = child.process_id();
 
     let id = request.id.clone();
     let token = Arc::new(());
@@ -136,6 +146,7 @@ pub fn spawn_terminal(
         id.clone(),
         Terminal {
             token: token.clone(),
+            process,
             master: pair.master,
             writer,
             killer,
@@ -217,6 +228,84 @@ pub fn kill_terminal(terminals: State<'_, Terminals>, id: String) {
     }
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Busy {
+    id: String,
+    /// The file name of what runs, such as `node.exe`.
+    program: String,
+}
+
+/// The terminals whose shell has a process of its own now. A WSL shell always has one.
+#[tauri::command(async)]
+pub fn busy_terminals(terminals: State<'_, Terminals>) -> Vec<Busy> {
+    let shells: Vec<(String, u32)> = terminals
+        .lock()
+        .iter()
+        .filter_map(|(id, terminal)| Some((id.clone(), terminal.process?)))
+        .collect();
+    if shells.is_empty() {
+        return Vec::new();
+    }
+    busy(shells, &processes())
+}
+
+struct Process {
+    parent: u32,
+    program: String,
+}
+
+fn busy(shells: Vec<(String, u32)>, processes: &[Process]) -> Vec<Busy> {
+    shells
+        .into_iter()
+        .filter_map(|(id, shell)| {
+            let command = processes.iter().find(|process| {
+                process.parent == shell && !process.program.eq_ignore_ascii_case("conhost.exe")
+            })?;
+            Some(Busy {
+                id,
+                program: command.program.clone(),
+            })
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn processes() -> Vec<Process> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut found = Vec::new();
+    // SAFETY: the snapshot handle is owned until the end, and the entry has the size it says.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return found;
+        };
+        let _closes = OwnedHandle::from_raw_handle(snapshot.0);
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut next = Process32FirstW(snapshot, &mut entry);
+        while next.is_ok() {
+            let name = &entry.szExeFile;
+            let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+            found.push(Process {
+                parent: entry.th32ParentProcessID,
+                program: String::from_utf16_lossy(&name[..end]),
+            });
+            next = Process32NextW(snapshot, &mut entry);
+        }
+    }
+    found
+}
+
+#[cfg(not(windows))]
+fn processes() -> Vec<Process> {
+    Vec::new()
+}
+
 pub fn kill_all(app: &AppHandle) {
     if let Some(terminals) = app.try_state::<Terminals>() {
         for (_, mut terminal) in terminals.lock().drain() {
@@ -247,5 +336,39 @@ mod tests {
     fn falls_back_to_the_home_folder_when_the_folder_is_gone() {
         let folder = start_folder(Some("Z:/definitely/not/here"));
         assert_ne!(folder, Path::new("Z:/definitely/not/here"));
+    }
+    #[test]
+    fn a_shell_is_busy_while_it_has_a_child_of_its_own() {
+        let process = |parent, program: &str| Process {
+            parent,
+            program: program.into(),
+        };
+        let running = [
+            process(1, "conhost.exe"),
+            process(2, "conhost.exe"),
+            process(2, "node.exe"),
+            process(9, "cargo.exe"),
+        ];
+        assert_eq!(
+            busy(vec![("idle".into(), 1), ("dev".into(), 2)], &running),
+            [Busy {
+                id: "dev".into(),
+                program: "node.exe".into()
+            }]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sees_the_processes_this_one_started() {
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mine = busy(vec![("a".into(), std::process::id())], &processes());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(mine.len(), 1);
     }
 }

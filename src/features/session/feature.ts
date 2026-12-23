@@ -79,6 +79,7 @@ declare module "../../core/events" {
     "sidecar.event": ChannelEvent;
     // The session on screen; null while a project's home is shown instead.
     "session.viewed": { sessionId: string | null };
+    "session.deleted": { sessionId: string };
     "review.commentsChanged": { sessionId: string };
   }
 }
@@ -973,6 +974,7 @@ export const sessionFeature: Feature = {
       runs.forget(session.id);
       queues.forget(session.id);
       forgetClosed(session.id);
+      ctx.events.emit("session.deleted", { sessionId: session.id });
     };
     ctx.registerCommand({
       id: "session.deleteConfirmed",

@@ -19,3 +19,6 @@ export function terminalKey(e: KeyLike, hasSelection: boolean): TerminalKey {
 }
 
 export const lineCount = (text: string) => text.replace(/\r?\n$/, "").split(/\r?\n/).length;
+
+/** What xterm answers or reports to a program by itself, such as the cursor's place or a change of focus. */
+export const isReply = (data: string) => /^\x1b(\[[?>]?[\d;]*[cRn]|\[[IO]$|[\]P])/.test(data);

@@ -1,7 +1,12 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { activePage, commands, executeCommand, toDisposable, workspace, type Feature } from "../../core";
-import { retheme } from "./terminals";
-import { shownTerminal, TerminalIcon, TerminalPane } from "./TerminalPane";
+import type { SessionSummary } from "../session";
+import type { SessionPlace } from "../session/feature";
+import { PlusIcon, ShellIcon, TerminalIcon } from "./icons";
+import { terminalTabs } from "./tabStore";
+import { closeSession, openTab, retheme } from "./terminals";
+import { shownTerminal, TerminalPane } from "./TerminalPane";
+import { TerminalSection } from "./TerminalSection";
 
 declare module "../../core" {
   interface EventMap {
@@ -41,6 +46,25 @@ export const terminalFeature: Feature = {
     });
 
     ctx.registerCommand({
+      id: "terminal.new",
+      title: "New terminal",
+      description: "Opens another shell in the session's folder",
+      category: "Session",
+      // What Shift makes of the key beside the 1.
+      keybinding: "Ctrl+Shift+~",
+      palette: true,
+      icon: PlusIcon,
+      async run() {
+        const place = await executeCommand<SessionPlace | null>("session.place");
+        if (!place) return;
+        openTab(place);
+        activePage.showWorkspace();
+        workspace.open("terminal");
+        requestAnimationFrame(() => shownTerminal()?.focus());
+      },
+    });
+
+    ctx.registerCommand({
       id: "terminal.openPreview",
       title: "Open preview",
       description: "Shows a local address from the terminal",
@@ -51,6 +75,25 @@ export const terminalFeature: Feature = {
         else await openUrl(url);
       },
     });
+
+    ctx.registerSettingsSection({
+      id: "terminal",
+      title: "Terminal",
+      description: "Claude's own commands don't change with this.",
+      icon: ShellIcon,
+      order: 25,
+      keywords: ["shell", "powershell", "git bash", "cmd", "command prompt", "wsl", "linux", "text size", "font size"],
+      component: TerminalSection,
+    });
+
+    ctx.track(ctx.events.on("session.deleted", ({ payload: { sessionId } }) => closeSession(sessionId)));
+    ctx.track(
+      ctx.events.on("app.ready", () => {
+        executeCommand<SessionSummary[]>("session.list")
+          .then((sessions) => terminalTabs.prune(sessions.map(({ id }) => id)))
+          .catch((error) => console.error("[terminal] could not tidy the saved tabs", error));
+      }),
+    );
 
     const themes = new MutationObserver(retheme);
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
