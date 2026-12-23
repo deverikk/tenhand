@@ -15,6 +15,16 @@ export interface Committed {
   count: number;
   left: number;
   path: string;
+  /** The commit this one replaced. */
+  before?: string;
+}
+
+export interface LastCommit {
+  sha: string;
+  message: string;
+  at: number;
+  /** Why nothing can be added to it. */
+  closed: string | null;
 }
 
 export function splitMessage(message: string): { subject: string; details: string } {
@@ -29,7 +39,10 @@ const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 
 export const commitTitle = (count: number) => (count ? `Commit ${files(count)}` : "Commit changes");
 
-export const committedText = (count: number) => `Committed ${files(count)}`;
+export const committedText = (done: Pick<Committed, "count" | "before">) => {
+  if (!done.before) return `Committed ${files(done.count)}`;
+  return done.count ? `Added ${files(done.count)} to the last commit` : "Changed the last commit's message";
+};
 
 export const commitRestText = (left: number) => (left === 1 ? "Commit the other one…" : `Commit the other ${left}…`);
 

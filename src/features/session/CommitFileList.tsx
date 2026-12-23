@@ -4,7 +4,7 @@ import { listGroups, placeText, tagFor, tickState, type Choice, type PendingFile
 import { MergeDiff } from "./MergeDiff";
 import { fileName, type FileVersions } from "./review";
 
-function Box(props: { state: TickState }) {
+export function Box(props: { state: TickState }) {
   return (
     <span class="commit-box" classList={{ on: props.state !== "false" }}>
       <Show when={props.state !== "false"}>

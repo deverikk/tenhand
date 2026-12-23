@@ -92,18 +92,80 @@ pub fn draft_commit_message(
     })
 }
 
+/// `amend` is the last commit, when the files are added to that one instead.
 #[tauri::command(async)]
 pub fn commit_changes(
     path: String,
     files: Vec<String>,
     message: String,
+    amend: Option<String>,
 ) -> Result<CommitOutcome, String> {
-    commit(&root_of(Path::new(&path))?, &files, &message, &[])
+    commit(
+        &root_of(Path::new(&path))?,
+        &files,
+        &message,
+        amend.as_deref(),
+        &[],
+    )
 }
 
+/// `before` is the commit that `sha` replaced, if it did.
 #[tauri::command(async)]
-pub fn undo_commit(path: String, sha: String) -> Result<(), String> {
-    undo(&root_of(Path::new(&path))?, &sha)
+pub fn undo_commit(path: String, sha: String, before: Option<String>) -> Result<(), String> {
+    let root = root_of(Path::new(&path))?;
+    match before {
+        Some(before) => undo_amend(&root, &sha, &before),
+        None => undo(&root, &sha),
+    }
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastCommit {
+    sha: String,
+    message: String,
+    /// Milliseconds since 1970.
+    at: u64,
+    /// Why nothing can be added to it.
+    closed: Option<String>,
+}
+
+/// None before the first commit.
+#[tauri::command(async)]
+pub fn last_commit(path: String) -> Result<Option<LastCommit>, String> {
+    last(&root_of(Path::new(&path))?)
+}
+
+fn last(root: &Path) -> Result<Option<LastCommit>, String> {
+    if !has_commits(root) {
+        return Ok(None);
+    }
+    let shown = git(
+        root,
+        &["log", "-1", "--format=%H%x1f%ct%x1f%P%x1f%B", "HEAD"],
+    )?;
+    let mut parts = shown.splitn(4, '\x1f');
+    let mut next = || parts.next().unwrap_or_default().trim().to_string();
+    let (sha, at, parents, message) = (next(), next(), next(), next());
+    let closed = if finishing_a_merge(root)? {
+        Some("A merge is being finished here")
+    } else if parents.split_whitespace().count() > 1 {
+        Some("It's a merge commit")
+    } else if is_pushed(root, &sha)? {
+        Some("Already pushed. Make a new commit instead")
+    } else {
+        None
+    };
+    Ok(Some(LastCommit {
+        at: at.parse::<u64>().unwrap_or(0) * 1000,
+        closed: closed.map(str::to_string),
+        sha,
+        message,
+    }))
+}
+
+fn is_pushed(root: &Path, sha: &str) -> Result<bool, String> {
+    Ok(!git(root, &["branch", "-r", "--contains", sha])?.is_empty())
 }
 
 /// An index file of our own beside git's, so what someone staged by hand is never touched.
@@ -383,17 +445,30 @@ fn commit(
     root: &Path,
     files: &[String],
     message: &str,
+    amend: Option<&str>,
     config: &[&str],
 ) -> Result<CommitOutcome, String> {
     let paragraphs = paragraphs(message);
     if paragraphs.is_empty() {
         return Err("Write a commit message first.".into());
     }
-    if files.is_empty() {
+    if let Some(amend) = amend {
+        match last(root)? {
+            Some(last) if last.sha != amend => {
+                return Err("There's a newer commit now. Look at it before adding to it.".into());
+            }
+            Some(LastCommit {
+                closed: Some(reason),
+                ..
+            }) => return Err(format!("Can't add to the last commit. {reason}.")),
+            _ => {}
+        }
+    }
+    if files.is_empty() && amend.is_none() {
         return Err("Tick at least one file.".into());
     }
     let pending_files = pending(root)?;
-    if pending_files.is_empty() {
+    if pending_files.is_empty() && amend.is_none() {
         return Err("There's nothing to commit.".into());
     }
     let chosen: HashSet<&str> = files.iter().map(String::as_str).collect();
@@ -409,6 +484,9 @@ fn commit(
     let scratch = ScratchIndex::with_only(root, &chosen, &gone(&pending_files))?;
     let mut args: Vec<&str> = config.to_vec();
     args.extend(["commit", "-q"]);
+    if amend.is_some() {
+        args.push("--amend");
+    }
     for paragraph in &paragraphs {
         args.extend(["-m", paragraph.as_str()]);
     }
@@ -517,11 +595,36 @@ fn undo(root: &Path, sha: &str) -> Result<(), String> {
         2 => {}
         _ => return Err("This commit finished a merge, so it can't be undone here.".into()),
     }
-    if !git(root, &["branch", "-r", "--contains", &head])?.is_empty() {
+    if is_pushed(root, &head)? {
         return Err("This commit is already pushed, so it can't be undone here.".into());
     }
     let paths = last_commit_paths(root)?;
     git(root, &["reset", "-q", "--soft", "HEAD~1"])?;
+    match_index_to_head(root, &paths)
+}
+
+/// Puts the commit from before back, and leaves what was added to it uncommitted.
+fn undo_amend(root: &Path, sha: &str, before: &str) -> Result<(), String> {
+    let head = git(root, &["rev-parse", "HEAD"])?;
+    if git(root, &["rev-parse", "--verify", "--quiet", sha]).ok() != Some(head.clone()) {
+        return Err("There are newer commits, so this can't be undone here.".into());
+    }
+    if is_pushed(root, &head)? {
+        return Err("This commit is already pushed, so it can't be undone here.".into());
+    }
+    let changed = git_bytes(
+        root,
+        &["diff", "--name-only", "--no-renames", "-z", before, &head],
+    )?;
+    git(root, &["reset", "-q", "--soft", before])?;
+    let paths: Vec<String> = String::from_utf8_lossy(&changed)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect();
+    if paths.is_empty() {
+        return Ok(());
+    }
     match_index_to_head(root, &paths)
 }
 
@@ -580,7 +683,7 @@ mod tests {
 
         fn commit(&self, files: &[&str]) -> Result<CommitOutcome, String> {
             let files: Vec<String> = files.iter().map(|file| file.to_string()).collect();
-            commit(&self.0, &files, "feat: chosen", AUTHOR)
+            commit(&self.0, &files, "feat: chosen", None, AUTHOR)
         }
 
         fn committed(&self) -> Vec<String> {
@@ -871,7 +974,7 @@ mod tests {
         repo.write("a.ts", "2\n");
         assert_eq!(repo.commit(&[]).unwrap_err(), "Tick at least one file.");
         assert_eq!(
-            commit(&repo.0, &["a.ts".into()], "  ", AUTHOR).unwrap_err(),
+            commit(&repo.0, &["a.ts".into()], "  ", None, AUTHOR).unwrap_err(),
             "Write a commit message first."
         );
     }
@@ -932,6 +1035,58 @@ mod tests {
         let parents = repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]);
         assert_eq!(parents.split_whitespace().count(), 3);
         assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn adds_to_the_last_commit_and_takes_it_back() {
+        let repo = Repo::with("amend", &[("a.ts", "1\n"), ("b.ts", "1\n")]);
+        repo.write("a.ts", "2\n");
+        repo.commit(&["a.ts"]).unwrap();
+        let first = last(&repo.0).unwrap().unwrap();
+        assert_eq!(
+            (first.message.as_str(), &first.closed),
+            ("feat: chosen", &None)
+        );
+
+        repo.write("b.ts", "2\n");
+        repo.write("later.ts", "later\n");
+        let amend = |files: &[&str], message: &str, sha: &str| {
+            let files: Vec<String> = files.iter().map(|file| file.to_string()).collect();
+            commit(&repo.0, &files, message, Some(sha), AUTHOR)
+        };
+        let done = amend(&["b.ts"], "feat: both\n\nWith a body", &first.sha).unwrap();
+        let CommitOutcome::Done { sha, left } = done else {
+            panic!("the commit was stopped");
+        };
+        assert_eq!(
+            (left, repo.git(&["rev-list", "--count", "HEAD"])),
+            (1, "2".into())
+        );
+        assert_eq!(
+            repo.git(&["show", "--format=", "--name-only", "HEAD"]),
+            "a.ts\nb.ts"
+        );
+        assert_eq!(
+            last(&repo.0).unwrap().unwrap().message,
+            "feat: both\n\nWith a body"
+        );
+        assert!(amend(&["later.ts"], "feat: x", &first.sha).is_err());
+
+        undo_amend(&repo.0, &sha, &first.sha).unwrap();
+        assert_eq!(last(&repo.0).unwrap().unwrap().sha, first.sha);
+        assert_eq!(repo.git(&["diff", "--name-only"]), "b.ts");
+        assert_eq!(repo.staged(), "");
+
+        amend(&[], "feat: reworded", &first.sha).unwrap();
+        let reworded = last(&repo.0).unwrap().unwrap();
+        assert_eq!(reworded.message, "feat: reworded");
+        repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        assert!(last(&repo.0).unwrap().unwrap().closed.is_some());
+        assert!(
+            amend(&["b.ts"], "feat: x", &reworded.sha)
+                .unwrap_err()
+                .contains("pushed")
+        );
     }
 
     #[test]

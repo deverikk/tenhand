@@ -432,7 +432,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     if (!done || undoingCommit()) return;
     setUndoingCommit(true);
     try {
-      await executeCommand("project.undoCommit", { path: done.path, sha: done.sha });
+      await executeCommand("project.undoCommit", { path: done.path, sha: done.sha, before: done.before });
       setCommitted(null);
       refresh();
     } catch (error) {
@@ -675,8 +675,10 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
             <div class="review-banner" role="status">
               <span class="review-added">✓</span>
               <span>
-                {committedText(done().count)} as <code class="review-mono">{done().sha}</code>
-                {changes.latest?.branch ? ` to ${changes.latest.branch}` : ""}. Nothing was pushed.
+                {committedText(done())}
+                {done().before ? ", now" : " as"} <code class="review-mono">{done().sha}</code>
+                {changes.latest?.branch ? ` ${done().before ? "on" : "to"} ${changes.latest.branch}` : ""}. Nothing was
+                pushed.
               </span>
               <span class="review-gap" />
               <button

@@ -258,7 +258,9 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
 
   const undoCommit = async (done: Committed) => {
     setCommitted(null);
-    await executeCommand("project.undoCommit", { path: done.path, sha: done.sha }).catch(fail("undo the commit"));
+    await executeCommand("project.undoCommit", { path: done.path, sha: done.sha, before: done.before }).catch(
+      fail("undo the commit"),
+    );
     refresh();
   };
   const viewed = () => {
@@ -412,7 +414,7 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
             {(done) => (
               <div class="details-line">
                 <span class="details-row plain muted" role="status">
-                  {committedText(done().count)}
+                  {committedText(done())}
                 </span>
                 <button type="button" class="details-button quiet" onClick={() => void undoCommit(done())}>
                   Undo
