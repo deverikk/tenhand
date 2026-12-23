@@ -1,0 +1,52 @@
+/* Starts under the title bar, so the window can still be moved and closed. */
+.first-run {
+  position: fixed;
+  inset: 40px 0 0;
+  z-index: 800;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--chrome);
+}
+
+.first-run .confirm {
+  width: min(460px, 100%);
+  max-height: calc(100vh - 80px);
+}
+
+.first-run-scroll {
+  min-height: 0;
+  padding: 22px 22px 4px;
+  overflow-y: auto;
+}
+
+.first-run-mark {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.first-run .confirm h2 {
+  padding: 12px 0 0;
+  outline: none;
+  font-size: 16px;
+}
+
+.first-run .confirm-foot {
+  align-items: center;
+}
+
+.first-run .confirm-foot .first-run-skip {
+  margin-right: auto;
+  padding: 0 9px;
+  background: none;
+  color: var(--text-2);
+}
+
+.first-run .confirm-foot .first-run-skip:hover {
+  background: var(--hover);
+}
+
+.first-run-scroll > p[role="status"]:first-of-type {
+  padding: 4px 0 18px;
+}

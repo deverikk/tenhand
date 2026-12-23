@@ -1,0 +1,10 @@
+.ready-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.ready-head .settings-cap {
+  margin: 0;
+}

@@ -135,7 +135,7 @@ fn in_bash(bash: &Path, text: &str) -> Command {
 }
 
 /// Not the `bash.exe` of Windows itself, which opens Linux.
-fn git_bash() -> Option<PathBuf> {
+pub fn git_bash() -> Option<PathBuf> {
     if let Some(named) = env::var_os("CLAUDE_CODE_GIT_BASH_PATH").map(PathBuf::from)
         && named.is_file()
     {
