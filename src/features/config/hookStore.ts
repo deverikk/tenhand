@@ -88,6 +88,10 @@ export const hookStore = createRoot(() => {
       if (current()?.key === key || selected() === key) setSelected(hookKey(after));
       await refresh();
     },
+    async add(entry: Hook["entry"]) {
+      await swap(null, entry);
+      await refresh();
+    },
     async remove(hook: Hook) {
       await swap(hook.entry, null);
       drafts.drop(hook.key);

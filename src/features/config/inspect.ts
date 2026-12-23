@@ -1,4 +1,4 @@
-import { readList, splitSkill } from "./skills";
+import { readList, readValue, splitSkill } from "./skills";
 
 export interface LookedAt {
   name: string;
@@ -46,7 +46,7 @@ const RUNS_ON_OPENING = /(?:^|\s)!`[^`]+`|^\s*```!/;
 const SETS_ITSELF_UP = /(?:^|\/)SKILL\.md$|^(?:commands|agents)\/.*\.md$/i;
 const isMarkdown = (name: string) => /\.md$/i.test(name);
 
-/** Places worth reading before adding a skill. It can miss things, so it never says one is safe. */
+/** Places worth reading before adding something. It can miss things, so it never says one is safe. */
 export function findings(files: LookedAt[]): Finding[] {
   const found: Finding[] = [];
   for (const { name, text } of files) {
@@ -85,6 +85,9 @@ function settingsFindings(file: string, text: string): Finding[] {
     found.push({ file, line: lineOf("allowed-tools"), says: `Lets Claude use ${tools.join(", ")} without asking` });
   }
   if (lineOf("hooks")) found.push({ file, line: lineOf("hooks"), says: "Runs commands on its own while Claude works" });
+  if (/^agents\//.test(file) && readValue(text, "permissionMode") === "bypassPermissions") {
+    found.push({ file, line: lineOf("permissionMode"), says: "Does everything without asking you" });
+  }
   return found;
 }
 

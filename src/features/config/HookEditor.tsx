@@ -22,6 +22,7 @@ import {
 } from "./hooks";
 import { HookTry } from "./HookTry";
 import { hookStore as store } from "./hookStore";
+import { JustAdded } from "./JustAdded";
 import { ANSWERS, COMMON, FILTER_CHOICES, momentOf, MOMENTS } from "./moments";
 import { SettingLine } from "./SettingLine";
 
@@ -105,6 +106,11 @@ export function HookEditor(props: { hook: Hook }) {
       </header>
       <div class="config-strips">
         <EditingStrips editing={editing} />
+        <JustAdded
+          key={props.hook.key}
+          name={hookName(entry())}
+          undo={() => void editing.attempt(() => store.remove(props.hook))}
+        />
       </div>
       <div class="config-body">
         <fieldset class="config-form" disabled={readOnly()}>

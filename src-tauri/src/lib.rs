@@ -34,6 +34,7 @@ mod github_pulls;
 mod github_threads;
 mod hook_test;
 mod hooks;
+mod import_kinds;
 mod instructions;
 mod merge;
 mod merge_editor;
@@ -252,7 +253,7 @@ pub fn run() {
             plugins::change_plugins,
             permissions::list_permissions,
             permissions::change_permissions,
-            skill_import::find_skills,
+            skill_import::find_in_link,
             skill_import::find_dropped,
             skill_import::look_inside,
             skill_import::add_looked_at,
