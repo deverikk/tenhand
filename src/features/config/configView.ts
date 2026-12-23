@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-export type ConfigView = "instructions" | "skills" | "agents";
+export type ConfigView = "instructions" | "skills" | "agents" | "hooks";
 
 const [get, set] = createSignal<ConfigView>("instructions");
 

@@ -3,7 +3,8 @@ import { Dynamic } from "solid-js/web";
 import { currentProject, projectFor, ProjectTile } from "../session";
 import { agentStore } from "./agentStore";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, PersonIcon } from "./icons";
+import { hookStore } from "./hookStore";
+import { BoltIcon, BookIcon, HookIcon, PersonIcon } from "./icons";
 import { instructionStore } from "./instructionStore";
 import { skillStore } from "./skillStore";
 import "./Config.css";
@@ -19,6 +20,7 @@ export function ConfigSidebar() {
     },
     { view: "skills", label: "Skills", icon: BoltIcon, count: () => skillStore.listed().length },
     { view: "agents", label: "Subagents", icon: PersonIcon, count: () => agentStore.listed().length },
+    { view: "hooks", label: "Hooks", icon: HookIcon, count: () => hookStore.listed().length },
   ];
 
   return (

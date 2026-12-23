@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, For, Show, type JSX } from "solid-js";
+import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
 import {
@@ -15,6 +15,7 @@ import {
 } from "./agents";
 import { ChipList } from "./ChipList";
 import type { Editing } from "./Editing";
+import { SettingLine } from "./SettingLine";
 import { readList, readValue, setList, setValue, splitSkill, withBody } from "./skills";
 
 const SAME = "";
@@ -65,16 +66,18 @@ export function AgentForm(props: { editing: Editing; name: string; problem: stri
     );
 
   const Choice = (about: { label: string; note: string; key: string; options: SelectOption<string>[] }) => (
-    <SettingLine shown={more() || value(about.key) !== SAME} label={about.label} note={about.note}>
-      <SelectMenu
-        below
-        label={about.label}
-        value={value(about.key)}
-        text={withValue(about.options, value(about.key)).find((option) => option.value === value(about.key))!.label}
-        options={withValue(about.options, value(about.key))}
-        onSelect={(next) => write(about.key, next)}
-      />
-    </SettingLine>
+    <Show when={more() || value(about.key) !== SAME}>
+      <SettingLine label={about.label} note={about.note}>
+        <SelectMenu
+          below
+          label={about.label}
+          value={value(about.key)}
+          text={withValue(about.options, value(about.key)).find((option) => option.value === value(about.key))!.label}
+          options={withValue(about.options, value(about.key))}
+          onSelect={(next) => write(about.key, next)}
+        />
+      </SettingLine>
+    </Show>
   );
 
   return (
@@ -192,33 +195,33 @@ export function AgentForm(props: { editing: Editing; name: string; problem: stri
         </button>
         <Choice label="Effort" note="How long it thinks" key="effort" options={EFFORTS} />
         <Choice label="Permissions" note="What it does before it acts" key="permissionMode" options={PERMISSIONS} />
-        <SettingLine shown={more() || value("maxTurns") !== SAME} label="Stops after" note="Even if it isn't finished">
-          <SelectMenu
-            below
-            label="Stops after"
-            value={value("maxTurns")}
-            text={value("maxTurns") ? `${value("maxTurns")} steps` : "No limit"}
-            options={withValue(
-              [
-                { value: SAME, label: "No limit" },
-                ...STEP_LIMITS.map((steps) => ({ value: steps, label: `${steps} steps` })),
-              ],
-              value("maxTurns"),
-            )}
-            onSelect={(next) => props.editing.write(setSteps(text(), next || null))}
-          />
-        </SettingLine>
-        <SettingLine
-          shown={more() || value("isolation") === "worktree"}
-          label="Own copy of the project"
-          note="Works in a worktree"
-        >
-          <Switch
-            label="Own copy of the project"
-            checked={value("isolation") === "worktree"}
-            onChange={(on) => write("isolation", on ? "worktree" : SAME)}
-          />
-        </SettingLine>
+        <Show when={more() || value("maxTurns") !== SAME}>
+          <SettingLine label="Stops after" note="Even if it isn't finished">
+            <SelectMenu
+              below
+              label="Stops after"
+              value={value("maxTurns")}
+              text={value("maxTurns") ? `${value("maxTurns")} steps` : "No limit"}
+              options={withValue(
+                [
+                  { value: SAME, label: "No limit" },
+                  ...STEP_LIMITS.map((steps) => ({ value: steps, label: `${steps} steps` })),
+                ],
+                value("maxTurns"),
+              )}
+              onSelect={(next) => props.editing.write(setSteps(text(), next || null))}
+            />
+          </SettingLine>
+        </Show>
+        <Show when={more() || value("isolation") === "worktree"}>
+          <SettingLine label="Own copy of the project" note="Works in a worktree">
+            <Switch
+              label="Own copy of the project"
+              checked={value("isolation") === "worktree"}
+              onChange={(on) => write("isolation", on ? "worktree" : SAME)}
+            />
+          </SettingLine>
+        </Show>
         <Show when={more() || skills().length}>
           <ChipList
             label="Skills it starts with"
@@ -240,19 +243,5 @@ export function AgentForm(props: { editing: Editing; name: string; problem: stri
         </Show>
       </div>
     </fieldset>
-  );
-}
-
-function SettingLine(props: { shown: boolean; label: string; note: string; children: JSX.Element }) {
-  return (
-    <Show when={props.shown}>
-      <div class="config-set">
-        <span>
-          {props.label}
-          <span class="config-hint">{props.note}</span>
-        </span>
-        {props.children}
-      </div>
-    </Show>
   );
 }
