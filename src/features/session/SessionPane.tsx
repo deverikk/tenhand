@@ -17,6 +17,7 @@ import { createHeldConnectors, createHeldHooks } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
 import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
+import { createSync, SyncControls, SyncNote } from "./SyncControls";
 import { SessionHeader, type WorktreePlace } from "./SessionHeader";
 import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree, stopSetup } from "./prepareWorktree";
@@ -959,6 +960,17 @@ function SessionPane(props: {
     }
   };
 
+  const sync = createSync({
+    sessionId,
+    path: () => (inSession() && !opened()?.worktreeGone ? (worktree()?.path ?? folder()) : ""),
+    onAsk: (prompt) => {
+      const alone = !draft().trim() && !tray.items().length;
+      setDraft(alone ? prompt : `${draft().trimEnd()}\n\n${prompt}`);
+      if (alone) void send();
+      else input?.focus();
+    },
+  });
+
   const paletteCommands: Command[] = [
     {
       id: "session.current.attach",
@@ -1135,6 +1147,7 @@ function SessionPane(props: {
               onContinue={details.onContinue}
             >
               <SubagentsChip sessionId={sessionId} />
+              <SyncControls sync={sync} showBranch={!worktree()} />
               <button
                 type="button"
                 class="header-button"
@@ -1148,6 +1161,7 @@ function SessionPane(props: {
                 <DetailsIcon />
               </button>
             </SessionHeader>
+            <SyncNote sync={sync} />
           </Show>
           <div class="column">
             <Show when={run()?.setup}>

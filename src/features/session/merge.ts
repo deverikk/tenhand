@@ -82,7 +82,7 @@ export function mergedText(merged: Merged): string {
   return `${done} The worktree is kept, so its folder stays.`;
 }
 
-export function resolvePrompt(check: MergeCheck): string {
+export function resolvePrompt(check: Pick<MergeCheck, "target" | "branch" | "conflicts">): string {
   return [
     `Merge ${check.target} into this branch (${check.branch}) and resolve the conflicts in:`,
     ...check.conflicts.map((file) => `- ${file}`),

@@ -69,6 +69,7 @@ mod skill_import;
 mod skill_sources;
 mod skills;
 mod stoppable;
+mod sync;
 mod taskbar;
 mod terminal;
 mod tray;
@@ -208,6 +209,12 @@ pub fn run() {
             commit::draft_commit_message,
             commit::commit_changes,
             commit::undo_commit,
+            sync::sync_look,
+            sync::sync_pull,
+            sync::sync_push,
+            sync::sync_state,
+            sync::sync_undo,
+            sync::sync_update,
             discard::discard_files,
             discard::discard_lines,
             discard::undo_discard,
