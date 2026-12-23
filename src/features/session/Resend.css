@@ -1,0 +1,149 @@
+.message-tools {
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  margin-bottom: -10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  opacity: 0;
+}
+
+.user-message:hover .message-tools,
+.message-tools:focus-within {
+  opacity: 1;
+}
+
+.message-tools > span {
+  margin-right: 4px;
+}
+
+.message-tools button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.message-tools button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.message-tools button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.message-tools svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.message-editor {
+  display: grid;
+  gap: 10px;
+  justify-self: end;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+
+.message-editor-text {
+  display: grid;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.message-editor-text::after {
+  content: attr(data-text);
+  visibility: hidden;
+}
+
+.message-editor-text::after,
+.message-editor-text textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.message-editor-text textarea {
+  overflow: hidden;
+  outline: none;
+  background: none;
+  color: var(--text);
+  resize: none;
+}
+
+.message-editor-files {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.message-editor-files input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--text);
+}
+
+.message-editor-files small {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.message-editor-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.message-editor-note.failed,
+.go-on .failed {
+  color: var(--danger);
+}
+
+.message-editor-foot,
+.go-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.message-editor-foot > span,
+.go-on > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.messages li.replaced,
+.user-message:has(.message-editor) + .message.assistant {
+  opacity: 0.45;
+}

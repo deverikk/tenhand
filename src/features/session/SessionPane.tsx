@@ -1,5 +1,6 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { unwrap } from "solid-js/store";
 import { commands, events, executeCommand, workspace, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { createHeldConnectors } from "./heldConnectors";
@@ -52,7 +53,16 @@ import { MessageList } from "./MessageList";
 import { composerDraft, composerFocus } from "./composerDraft";
 import { keepDraft } from "./drafts";
 import { createRecall, sentMessages } from "./recall";
-import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
+import { GoOnRow, MessageEditor, MessageTools } from "./Resend";
+import { goOnAfter, replaceFrom } from "./replace";
+import {
+  conversationCut,
+  placeCheckpoints,
+  rewindLabel,
+  type Checkpoints,
+  type GoingBack,
+  type RewindChoice,
+} from "./checkpoints";
 import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
 import type { Turn } from "./messages";
 import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
@@ -65,7 +75,7 @@ import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, typ
 import { ProjectHome } from "./ProjectHome";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
-import { rememberStart, resumeSession } from "./resume";
+import { rememberStart, resumeSession, sendTurn } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
 import { SubagentsChip } from "./SubagentsLeft";
@@ -391,7 +401,6 @@ function SessionPane(props: {
     listModels();
     if (saved) void openSaved();
     if (live) scroll.jumpToEnd();
-    if (props.start) begin(props.start);
     if (props.continueFrom) {
       folders.select(props.continueFrom.project);
       setWhere("worktree");
@@ -403,6 +412,7 @@ function SessionPane(props: {
       setMadeWorktree(props.samePlace.worktree);
       input?.focus();
     }
+    if (props.start) begin(props.start);
     if (props.onBranch) {
       folders.select(props.onBranch.project);
       setWhere("worktree");
@@ -487,11 +497,12 @@ function SessionPane(props: {
       void refetchCheckpoints();
     }
   }
-  const placed = () =>
+  const placed = createMemo(() =>
     placeCheckpoints(
       turns().map(({ id, prompt, attachments }) => ({ id, prompt: labelOf(prompt, attachments) })),
       checkpoints.latest?.checkpoints ?? [],
-    );
+    ),
+  );
   const checkpointSub = events.on("sidecar.event", ({ payload: event }) => {
     if ((event.type === "session.started" || event.type === "session.ended") && event.payload.sessionId === sessionId) {
       void refetchCheckpoints();
@@ -680,7 +691,7 @@ function SessionPane(props: {
     const sent =
       from && !resume
         ? continuationPrompt(prompt, from, !!newWorktree && newWorktree.startFrom === from.branch)
-        : props.samePlace && !resume
+        : props.samePlace && !props.samePlace.fresh && !resume
           ? samePlacePrompt(prompt, props.samePlace.title)
           : prompt;
     const shared = resume ? null : props.samePlace?.worktree;
@@ -791,6 +802,79 @@ function SessionPane(props: {
       effort: effortLevel(effort()) ?? undefined,
       ...changes,
     });
+
+  const [edited, setEdited] = createSignal<{ turnId: string; text: string } | null>(null);
+  createEffect(() => running() && setEdited(null));
+  const editedTurn = createMemo(() => turns().find(({ id }) => id === edited()?.turnId));
+  const editBlocked = () => {
+    if (running()) return "Claude is working. Stop it first, or add a new message.";
+    if (opened()?.worktreeGone) return "This session's folder is gone, so it can't go back.";
+    return canRewind() ? null : "This isn't ready yet.";
+  };
+  const edit = (turn: Turn) => setEdited({ turnId: turn.id, text: turn.prompt });
+
+  /** Runs a message again from where it stands, in place of what came after it. */
+  const sendAgain = async (turn: Turn, prompt: string, putBack: boolean) => {
+    const replace = replaceFrom(turns(), turn.id);
+    if (replace.kind === "no") throw new Error(replace.reason);
+    const mark = placed().get(turn.id);
+    const attachments = unwrap(turn.attachments);
+    if (putBack && mark) {
+      await executeCommand("session.rewindCode", {
+        sessionId,
+        path: sessionPath(),
+        checkpoint: mark.checkpoint.id,
+        label: rewindLabel(mark.number),
+      });
+    }
+    if (replace.kind === "newSession") {
+      const shown = mode();
+      return current.startInSamePlace(
+        { title: "", folder: folder(), worktree: worktree(), fresh: true },
+        {
+          prompt,
+          attachments,
+          mode: modeKnown() && isSessionMode(shown) ? shown : undefined,
+          model: model() ?? undefined,
+          effort: effort(),
+        },
+      );
+    }
+    await executeCommand("session.rewindConversation", { sessionId, resumeAt: replace.resumeAt });
+    runs.truncate(sessionId, turns().length - replace.later - 1);
+    setEdited(null);
+    setReopened(null);
+    rememberStart(startSettings());
+    scroll.jumpToEnd();
+    await sendTurn(sessionId, prompt, attachments);
+  };
+
+  /** Asks first when that would put files back or leave this session. */
+  const runAgain = async (turn: Turn) => {
+    const mark = placed().get(turn.id);
+    try {
+      const files = mark
+        ? await executeCommand<GoingBack[]>("session.checkpointChanges", {
+            path: sessionPath(),
+            checkpoint: mark.checkpoint.id,
+          })
+        : [];
+      if (files.length || replaceFrom(turns(), turn.id).kind !== "here") return void edit(turn);
+      await sendAgain(turn, turn.prompt, false);
+    } catch (error) {
+      sessionFailed(`Couldn't start over: ${String(error)}`);
+    }
+  };
+
+  /** A message that never reached Claude goes back to the message box and out again. */
+  const sendUnstarted = (turn: Turn) => {
+    const attachments = unwrap(turn.attachments);
+    runs.truncate(sessionId, 0);
+    runs.setNotice(sessionId, null);
+    setDraft(turn.prompt);
+    tray.restore(attachments);
+    void send();
+  };
 
   const modelOf = (family: string) =>
     models().find((option) => `${option.value} ${option.displayName}`.toLowerCase().includes(family));
@@ -1091,6 +1175,59 @@ function SessionPane(props: {
                     ? (tool) => setReopened({ id: tool.id, questions: questionsOf(tool.input) })
                     : undefined
                 }
+                tools={(turn) => (
+                  <MessageTools
+                    text={turn.prompt}
+                    sentAt={placed().get(turn.id)?.checkpoint.at ?? null}
+                    blocked={editBlocked()}
+                    onEdit={readOnly() || !hasHistory() ? undefined : () => edit(turn)}
+                    onRewind={
+                      readOnly() || !placed().has(turn.id)
+                        ? undefined
+                        : (anchor) => setRewinding({ ...placed().get(turn.id)!, anchor })
+                    }
+                  />
+                )}
+                editing={
+                  editedTurn() && {
+                    turnId: editedTurn()!.id,
+                    editor: () => {
+                      const turn = editedTurn()!;
+                      const files = () => {
+                        const mark = placed().get(turn.id);
+                        return mark ? { path: sessionPath(), checkpoint: mark.checkpoint.id } : null;
+                      };
+                      return (
+                        <MessageEditor
+                          text={edited()?.text ?? ""}
+                          onText={(text) => setEdited({ turnId: turn.id, text })}
+                          hasAttachments={turn.attachments.length > 0}
+                          replace={replaceFrom(turns(), turn.id)}
+                          files={files()}
+                          onCancel={() => {
+                            setEdited(null);
+                            input?.focus();
+                          }}
+                          onSend={(putBack) => sendAgain(turn, edited()!.text.trim(), putBack)}
+                        />
+                      );
+                    },
+                  }
+                }
+                ending={(turn) => {
+                  const ended =
+                    running() || readOnly() || edited() || run()?.failure || usageWait() || opened()?.worktreeGone
+                      ? null
+                      : goOnAfter(turn, hasHistory());
+                  return ended ? (
+                    <GoOnRow
+                      after={ended}
+                      detail={turn.detail}
+                      onGoOn={() => (ended === "neverStarted" ? sendUnstarted(turn) : resume())}
+                      onStartOver={ended === "neverStarted" ? undefined : () => void runAgain(turn)}
+                    />
+                  ) : null;
+                }}
                 before={(turn) => (
                   <Show when={placed().get(turn.id)}>
                     {(mark) => (
