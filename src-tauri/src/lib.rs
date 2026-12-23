@@ -45,6 +45,7 @@ mod session_pulls;
 mod sessions;
 mod setup;
 mod sidecar;
+mod skill_files;
 mod skill_import;
 mod skills;
 mod stoppable;
@@ -219,6 +220,7 @@ pub fn run() {
             skills::set_skill_listing,
             skills::draft_skill,
             skill_import::find_skills,
+            skill_import::find_dropped,
             skill_import::look_inside,
             skill_import::add_looked_at,
             skill_import::drop_looked_at,
