@@ -1236,7 +1236,12 @@ function SessionPane(props: {
               )}
             </Show>
             <Show when={!readOnly() && !opened()?.worktreeGone}>
-              <ProgressLine turns={turns()} asking={permissions().length > 0} onLeave={() => input?.focus()} />
+              <ProgressLine
+                sessionId={sessionId}
+                turns={turns()}
+                asking={permissions().length > 0}
+                onLeave={() => input?.focus()}
+              />
               <QueueList
                 sessionId={sessionId}
                 running={running()}

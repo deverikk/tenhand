@@ -61,6 +61,12 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand('{"type":"session.stopTask","sessionId":"s1"}'), /taskId/);
   });
 
+  it("accepts reading a task's output", () => {
+    const command = { type: "task.output", sessionId: "s1", taskId: "b1", most: 4096, known: 12 };
+    assert.deepEqual(parseCommand(JSON.stringify(command)), command);
+    assert.throws(() => parseCommand(JSON.stringify({ ...command, most: 0 })), /most/);
+  });
+
   it("accepts a session stop", () => {
     assert.deepEqual(parseCommand('{"type":"session.stop","sessionId":"s1"}'), {
       type: "session.stop",

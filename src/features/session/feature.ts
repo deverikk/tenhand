@@ -24,6 +24,7 @@ import { shownFiles, type ShownFile } from "./shownFile";
 import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { runs } from "./runs";
 import { drafts, loadDrafts } from "./drafts";
+import { taskOutputs, type ReadTaskOutput } from "./taskOutputs";
 import { shownSubagents } from "./shownSubagent";
 import { SubagentIcon } from "./SubagentCard";
 import { SubagentPane } from "./SubagentPane";
@@ -194,6 +195,7 @@ export const sessionFeature: Feature = {
         const stopping = "sessionId" in payload && !!runs.get(payload.sessionId as string)?.stopping;
         const reread = type === "session.messagesRead" && queues.rereads(payload.sessionId, payload.messageIds);
         if (!reread) runs.handle(event);
+        taskOutputs.handle(event);
         queues.handle(event, stopping);
         // Stop can overtake the start of a reply, and then found nothing to stop.
         if (type === "session.started" && stopping) void invoke("stop_session", { sessionId: payload.sessionId });
@@ -266,10 +268,10 @@ export const sessionFeature: Feature = {
     });
     ctx.registerCommand({
       id: "session.stopTask",
-      title: "Stop a subagent",
+      title: "Stop a subagent or a background task",
       category: "Session",
       run: (args: { sessionId: string; taskId: string }) => {
-        runs.stopSubagent(args.sessionId, args.taskId);
+        runs.stopTask(args.sessionId, args.taskId);
         return invoke("stop_task", { ...args });
       },
     });
@@ -665,6 +667,12 @@ export const sessionFeature: Feature = {
         showPane();
         workspace.open("file", workspace.isOpen("diff") ? { tabWith: "diff" } : undefined);
       },
+    });
+    ctx.registerCommand({
+      id: "session.readTaskOutput",
+      title: "Read a background task's output",
+      category: "Session",
+      run: (args: ReadTaskOutput) => invoke("read_task_output", { ...args }),
     });
     ctx.registerCommand({
       id: "session.showSubagent",

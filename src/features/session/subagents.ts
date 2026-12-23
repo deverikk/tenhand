@@ -191,6 +191,16 @@ export function savedTurns(
   return turns;
 }
 
+/** The command a step ran, whoever ran it. */
+export function commandOf(turns: readonly Turn[], toolId: string | undefined): string | undefined {
+  if (!toolId) return undefined;
+  for (const turn of withSubagents(turns)) {
+    const step = turn.items.find((item) => item.kind === "tool" && item.id === toolId);
+    if (step?.kind === "tool") return text(step.input?.command) || undefined;
+  }
+  return undefined;
+}
+
 const stepsOf = (tool: ToolCall) =>
   (tool.agent?.work.items ?? []).filter((item): item is ToolCall => item.kind === "tool" && item.name !== HANDBACK);
 

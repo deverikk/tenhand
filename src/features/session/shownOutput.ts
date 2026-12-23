@@ -4,6 +4,8 @@ export interface ShownOutput {
   title: string;
   /** As the step returned it, with the colours a program asked for. */
   text: string;
+  /** The background task to follow, whose output is still being written. */
+  task?: string;
 }
 
 /** The output open in the output pane, for each session. */
