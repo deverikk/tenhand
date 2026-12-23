@@ -37,7 +37,10 @@ import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
+import { ClosedStrip } from "./ClosedStrip";
+import { forgetClosed, loadCutOff } from "./cutOff";
 import { SessionList } from "./SessionList";
+import type { CutOff } from "./waits";
 import { SessionsIcon } from "./SessionsIcon";
 import {
   deleteWarning,
@@ -127,6 +130,7 @@ export interface OpenedSession {
   model: string | null;
   effort: EffortLevel | null;
   outcome: Outcome | null;
+  cutOff: CutOff | null;
   imported: boolean;
   resumeAt: string | null;
 }
@@ -203,6 +207,8 @@ export const sessionFeature: Feature = {
       const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
       if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
     });
+    void loadCutOff();
+    ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
     ctx.track(toDisposable(resumeAfterLimits()));
 
     // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
@@ -248,6 +254,7 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: (args: StartSession) => {
         rememberStart(args);
+        forgetClosed(args.sessionId);
         return invoke("start_session", { request: args });
       },
     });
@@ -841,6 +848,7 @@ export const sessionFeature: Feature = {
         await invoke("delete_session", { sessionId: session.id });
         runs.forget(session.id);
         queues.forget(session.id);
+        forgetClosed(session.id);
         return true;
       },
     });

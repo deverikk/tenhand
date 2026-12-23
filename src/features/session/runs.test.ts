@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { current } from "./current";
 import type { ChannelEvent } from "./feature";
 import { createRuns, isPaused } from "./runs";
+import { cutOffFailure } from "./waits";
 
 // Test events carry only the fields the store reads.
 const event = (type: string, payload: object) => ({ type, payload }) as ChannelEvent;
@@ -145,6 +146,28 @@ describe("session runs", () => {
 
     expect(runs.running("a")).toBe(false);
     expect(runs.get("b")!.turns[0].status).toBe("failed");
+  });
+
+  it("offers to go on when the helper closes mid-reply, until it does", () => {
+    const runs = setup();
+    runs.begin("a", "One", null);
+    runs.begin("b", "Two", null);
+    runs.handle(textDelta("a", "Working"));
+    runs.handle(event("sidecar.exited", { restarting: true }));
+    expect(runs.get("a")!.failure).toMatchObject({ cutOff: "helper" });
+    expect(runs.get("b")!.failure).toBeNull();
+
+    runs.resume("a");
+    expect(runs.get("a")!.failure).toBeNull();
+    expect(runs.running("a")).toBe(true);
+  });
+
+  it("doesn't put saved history over a reply under way", () => {
+    const runs = setup();
+    runs.begin("a", "One", null);
+    runs.restore("a", [], true, cutOffFailure("crash"));
+    expect(runs.running("a")).toBe(true);
+    expect(runs.get("a")!.failure).toBeNull();
   });
 
   it("reports a reply that couldn't start on its own session", () => {

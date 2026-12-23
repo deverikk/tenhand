@@ -70,6 +70,8 @@ mod trials;
 mod window_place;
 mod worktree;
 
+use std::sync::Mutex;
+
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -204,6 +206,7 @@ pub fn run() {
             sidecar::rewind_conversation,
             review::file_versions,
             sessions::list_sessions,
+            sessions::take_crashed_sessions,
             search::search_sessions,
             mentions::mention_files,
             mentions::session_excerpt,
@@ -348,7 +351,8 @@ pub fn run() {
             tray::create(app.handle())?;
             awake::watch_battery(app.handle());
             // Runs still open from a previous launch ended when Tenhand was killed.
-            sidecar::interrupt_runs(app.handle(), "failed");
+            let crashed = sidecar::interrupt_runs(app.handle(), sessions::CutOff::Crash);
+            app.manage(sessions::Crashed(Mutex::new(crashed)));
             attachments::sweep(app.handle());
             trials::sweep(app.handle());
             sidecar::start(app.handle());

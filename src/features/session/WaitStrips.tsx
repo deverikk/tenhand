@@ -1,5 +1,6 @@
 import { Match, Show, Switch } from "solid-js";
 import { ClockIcon } from "../../ui/ClockIcon";
+import { StopIcon } from "../../ui/commandIcons";
 import { Strip } from "../../ui/Strip";
 import { createTicking } from "../../ui/ticking";
 import { limitName, resetText } from "../usage";
@@ -54,7 +55,7 @@ export function WaitStrips(props: {
   };
   const retry = (primary: boolean) => (
     <button type="button" class="strip-button" classList={{ primary }} onClick={() => props.onRetry()}>
-      Try again
+      {props.failure?.cutOff && props.failure.cutOff !== "helper" ? "Continue" : "Try again"}
     </button>
   );
   return (
@@ -72,7 +73,8 @@ export function WaitStrips(props: {
       <Match when={props.failure}>
         {(failure) => (
           <Strip
-            failed
+            failed={failure().cutOff !== "quit"}
+            icon={<StopIcon />}
             title={failure().title}
             body={failure().body}
             below={
