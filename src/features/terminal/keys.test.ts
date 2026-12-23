@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReply, lineCount, terminalKey } from "./keys";
+import { isReply, lineCount, terminalKey, tidyLines } from "./keys";
 
 const key = (key: string, mods: Partial<{ ctrl: boolean; shift: boolean; alt: boolean }> = {}, code = "") => ({
   key,
@@ -28,6 +28,12 @@ describe("terminalKey", () => {
     expect(terminalKey(key("f", { ctrl: true }), false)).toBe("find");
   });
 
+  it("sends to Claude only when text is selected", () => {
+    expect(terminalKey(key("Enter", { ctrl: true, shift: true }), true)).toBe("send");
+    expect(terminalKey(key("Enter", { ctrl: true, shift: true }), false)).toBe("shell");
+    expect(terminalKey(key("Enter", { ctrl: true }), true)).toBe("shell");
+  });
+
   it("gives every other key to the shell", () => {
     expect(terminalKey(key("n", { ctrl: true }), false)).toBe("shell");
     expect(terminalKey(key("r", { ctrl: true }), false)).toBe("shell");
@@ -52,5 +58,12 @@ describe("isReply", () => {
     for (const data of ["a", "\r", "\x1b", "\x1b[A", "\x1b[3~", "\x1b[1;5C"]) {
       expect(isReply(data), JSON.stringify(data)).toBe(false);
     }
+  });
+});
+
+describe("tidyLines", () => {
+  it("drops the blanks around and after lines, not before them", () => {
+    expect(tidyLines("\r\n\n  at a.ts:2  \r\n\nEnd   \n\n")).toBe("  at a.ts:2\n\nEnd");
+    expect(tidyLines("   \n ")).toBe("");
   });
 });

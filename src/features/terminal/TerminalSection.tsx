@@ -41,6 +41,17 @@ export function TerminalSection(props: SettingsSectionProps) {
           />
         </span>
       </SettingRow>
+      <SettingRow
+        query={props.query}
+        label="Copy when selecting"
+        description={settings().copyOnSelect ? "The bar to send it to Claude stays away" : "Off, so the bar can show"}
+      >
+        <Switch
+          label="Copy when selecting"
+          checked={settings().copyOnSelect}
+          onChange={(copyOnSelect) => terminalSettings.update({ copyOnSelect })}
+        />
+      </SettingRow>
       <SettingRow query={props.query} label="Ask before closing" description="If something still runs">
         <Switch
           label="Ask before closing"

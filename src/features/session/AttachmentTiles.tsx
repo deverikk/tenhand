@@ -8,6 +8,7 @@ import { viewer } from "./AttachmentViewer";
 import { pictureUrl } from "./preparePicture";
 import type { Attachment } from "./protocol";
 import type { ShownFile } from "./shownFile";
+import { isFromTerminal } from "./terminalLines";
 import "./AttachmentTiles.css";
 
 const GAP = 7;
@@ -18,6 +19,7 @@ const NARROW = 360;
 const PICTURE = "M3 3h10v10H3zM3 11l3-3 2.5 2.5L10.5 9 13 11M10 6h.01";
 const FILE = "M4 2.5h5l3 3v8H4zM9 2.5v3h3";
 const TEXT = "M3.5 4h9M3.5 7h9M3.5 10h6";
+const TERMINAL = "m3.5 5 3 3-3 3M8.5 11.5h4";
 const CROSS = "M4.5 4.5l7 7m0-7l-7 7";
 
 const icon = (d: string) => (
@@ -29,7 +31,8 @@ export const PictureIcon = () => icon(PICTURE);
 
 type Tile = Attachment & Partial<Pick<TrayItem, "state" | "note">>;
 
-const kindIcon = (kind: Attachment["kind"]) => icon(kind === "image" ? PICTURE : kind === "text" ? TEXT : FILE);
+const kindIcon = ({ kind, about }: Attachment) =>
+  icon(kind === "image" ? PICTURE : kind !== "text" ? FILE : isFromTerminal(about) ? TERMINAL : TEXT);
 
 function Thumbnail(props: { tile: Tile; onGone(): void }) {
   const [url] = createResource(
@@ -79,7 +82,7 @@ function TileView(props: {
           when={picture()}
           fallback={
             <>
-              <Switch fallback={kindIcon(props.tile.kind)}>
+              <Switch fallback={kindIcon(props.tile)}>
                 <Match when={props.tile.state === "working"}>
                   <Spinner />
                 </Match>
@@ -266,7 +269,7 @@ export function SentAttachments(props: { attachments: readonly Attachment[]; onR
 export function AttachmentCount(props: { attachments: readonly Attachment[] }) {
   return (
     <span class="attachment-count" data-tip={props.attachments.map(({ name }) => name).join("\n")}>
-      {kindIcon(props.attachments[0].kind)}
+      {kindIcon(props.attachments[0])}
       <span class="queue-spoken">Attachments: </span>
       {props.attachments.length}
     </span>

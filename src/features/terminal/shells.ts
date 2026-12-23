@@ -8,12 +8,13 @@ export interface TerminalSettings {
   shell: string;
   textSize: number;
   askBeforeClosing: boolean;
+  copyOnSelect: boolean;
 }
 
 export const POWERSHELL = "powershell";
 export const TEXT_SIZES = [10, 11, 12, 13, 14, 16, 18];
 
-const DEFAULTS: TerminalSettings = { shell: POWERSHELL, textSize: 12, askBeforeClosing: true };
+const DEFAULTS: TerminalSettings = { shell: POWERSHELL, textSize: 12, askBeforeClosing: true, copyOnSelect: false };
 
 export function parseTerminal(raw: string | null): TerminalSettings {
   let stored: Partial<TerminalSettings> = {};
@@ -27,6 +28,7 @@ export function parseTerminal(raw: string | null): TerminalSettings {
     textSize: TEXT_SIZES.includes(stored.textSize as number) ? (stored.textSize as number) : DEFAULTS.textSize,
     askBeforeClosing:
       typeof stored.askBeforeClosing === "boolean" ? stored.askBeforeClosing : DEFAULTS.askBeforeClosing,
+    copyOnSelect: stored.copyOnSelect === true,
   };
 }
 

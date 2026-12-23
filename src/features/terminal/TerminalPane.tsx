@@ -8,6 +8,7 @@ import { terminalSettings } from "./settings";
 import { isWsl, mountedPath, POWERSHELL, shellName } from "./shells";
 import type { TerminalTab } from "./tabs";
 import { terminalTabs } from "./tabStore";
+import { SelectionBar } from "./SelectionBar";
 import { TabStrip } from "./TabStrip";
 import { openTab, terminalFor, type SessionTerminal } from "./terminals";
 import { findColors } from "./theme";
@@ -153,7 +154,8 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
         )}
       </Show>
       <div class="terminal-host" ref={host} />
-      <Show when={terminal.finding()}>
+      <SelectionBar terminal={terminal} />
+      <Show when={terminal.finding() !== null}>
         <FindBox terminal={terminal} />
       </Show>
       <Show when={exit()}>
@@ -174,6 +176,11 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
             <button type="button" class="terminal-exit-action" onClick={() => terminal.restart()}>
               Restart
             </button>
+            <Show when={ended().code}>
+              <button type="button" class="terminal-exit-action primary" onClick={() => terminal.sendToClaude()}>
+                Send to Claude
+              </button>
+            </Show>
           </div>
         )}
       </Show>
@@ -183,7 +190,7 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
 
 function FindBox(props: { terminal: SessionTerminal }) {
   const { search, term } = props.terminal;
-  const [query, setQuery] = createSignal("");
+  const [query, setQuery] = createSignal(props.terminal.finding() ?? "");
   const [results, setResults] = createSignal<{ index: number; count: number } | null>(null);
   let input!: HTMLInputElement;
 
@@ -192,7 +199,7 @@ function FindBox(props: { terminal: SessionTerminal }) {
   const previous = () => query() && search.findPrevious(query(), options());
   const close = () => {
     search.clearDecorations();
-    props.terminal.setFinding(false);
+    props.terminal.setFinding(null);
     term.focus();
   };
 
@@ -201,6 +208,7 @@ function FindBox(props: { terminal: SessionTerminal }) {
     const changed = search.onDidChangeResults(({ resultIndex, resultCount }) =>
       setResults({ index: resultIndex, count: resultCount }),
     );
+    if (query()) next();
     onCleanup(() => changed.dispose());
   });
 

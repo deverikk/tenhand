@@ -9,7 +9,8 @@ import { askConfirm } from "../../ui/confirm";
 import type { SessionPlace } from "../session/feature";
 import { watchAddresses } from "./addresses";
 import { busy } from "./busy";
-import { isReply, lineCount, terminalKey } from "./keys";
+import { MOST_LINES } from "../session";
+import { isReply, lineCount, terminalKey, tidyLines } from "./keys";
 import { shells, terminalSettings } from "./settings";
 import { isWsl, shellName } from "./shells";
 import { commandName, MAX_TABS, programName, type TerminalTab } from "./tabs";
@@ -36,8 +37,12 @@ export interface SessionTerminal {
   readonly term: Terminal;
   readonly search: SearchAddon;
   state: Accessor<ShellState>;
-  finding: Accessor<boolean>;
-  setFinding(open: boolean): void;
+  /** What Find starts with, or null while it's closed. */
+  finding: Accessor<string | null>;
+  setFinding(text: string | null): void;
+  copySelection(): void;
+  /** Puts lines in the message box: what is selected, or the end of the output. */
+  sendToClaude(): void;
   /** Puts the terminal on screen inside `host`, starting its shell the first time. */
   show(host: HTMLElement): void;
   fit(): void;
@@ -70,7 +75,7 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
   term.loadAddon(search);
 
   const [state, setState] = createSignal<ShellState>({ kind: "idle" });
-  const [finding, setFinding] = createSignal(false);
+  const [finding, setFinding] = createSignal<string | null>(null);
   const { id } = tab;
   const { sessionId } = place;
   const shell = () => terminalTabs.of(sessionId).tabs.find((other) => other.id === id)?.shell ?? tab.shell;
@@ -160,6 +165,21 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     { capture: true },
   );
 
+  const copySelection = () => {
+    const selected = term.getSelection();
+    if (selected) void navigator.clipboard.writeText(selected).catch(report("copy failed"));
+  };
+
+  const sendToClaude = () => {
+    const text = tidyLines(term.getSelection() || lastLines(term, MOST_LINES));
+    const current = terminalTabs.of(sessionId).tabs.find((other) => other.id === id);
+    if (!text || !current) return;
+    term.clearSelection();
+    executeCommand("session.attachLines", { sessionId, terminal: tabName(current), text }).catch(
+      report("could not add the lines to the message"),
+    );
+  };
+
   term.attachCustomKeyEventHandler((e) => {
     const action = terminalKey(e, term.hasSelection());
     if (action === "shell") return true;
@@ -167,10 +187,10 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     e.preventDefault();
     if (e.type !== "keydown") return false;
     if (action === "copy") {
-      const selected = term.getSelection();
-      if (selected) void navigator.clipboard.writeText(selected).catch(report("copy failed"));
+      copySelection();
       term.clearSelection();
-    } else setFinding(true);
+    } else if (action === "send") sendToClaude();
+    else setFinding("");
     return false;
   });
   term.onData((data) => {
@@ -199,6 +219,8 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     state,
     finding,
     setFinding,
+    copySelection,
+    sendToClaude,
     show(host) {
       if (element.parentElement !== host) host.append(element);
       if (!opened) {
@@ -232,6 +254,22 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     focus: () => term.focus(),
     used: () => used,
   };
+}
+
+/** The last lines of the output, with a line that wrapped as one. */
+function lastLines(term: Terminal, most: number) {
+  const buffer = term.buffer.active;
+  const lines: string[] = [];
+  let part = "";
+  for (let y = buffer.baseY + buffer.cursorY; y >= 0 && lines.length < most; y--) {
+    const line = buffer.getLine(y);
+    if (!line) continue;
+    part = line.translateToString(!part) + part;
+    if (line.isWrapped) continue;
+    lines.unshift(part);
+    part = "";
+  }
+  return lines.join("\n");
 }
 
 /** What is typed from a place in the buffer on, without the greyed suggestion a shell may show after it. */

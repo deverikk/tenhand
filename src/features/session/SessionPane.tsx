@@ -1,5 +1,15 @@
 import { homeDir } from "@tauri-apps/api/path";
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { unwrap } from "solid-js/store";
 import { commands, events, executeCommand, workspace, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
@@ -50,7 +60,7 @@ import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
-import { composerDraft, composerFocus } from "./composerDraft";
+import { composerDraft, composerFocus, composerLines } from "./composerDraft";
 import { keepDraft } from "./drafts";
 import { FindBar, type ChatReach } from "./FindBar";
 import { createRecall, sentMessages } from "./recall";
@@ -637,6 +647,16 @@ function SessionPane(props: {
   });
 
   const canAttach = () => !readOnly() && !opened()?.worktreeGone && !firstLaunch();
+  createEffect(() => {
+    const lines = composerLines.waiting().some((other) => other.sessionId === sessionId);
+    if (!lines || loading()) return;
+    untrack(() => {
+      const taken = composerLines.take(sessionId);
+      if (!canAttach()) return sessionFailed("This session can't take a message, so the lines weren't added.");
+      for (const { terminal, text } of taken) tray.addLines(terminal, text);
+      queueMicrotask(() => input?.focus());
+    });
+  });
   const attachFiles = async () => {
     const picked = await executeCommand<string[] | null>("session.chooseFiles", { defaultPath: folder() || undefined });
     if (picked) tray.addPaths(picked);

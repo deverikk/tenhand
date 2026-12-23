@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultShell, mountedPath, parseTerminal, shellName } from "./shells";
 
-const defaults = { shell: "powershell", textSize: 12, askBeforeClosing: true };
+const defaults = { shell: "powershell", textSize: 12, askBeforeClosing: true, copyOnSelect: false };
 
 describe("terminal settings", () => {
   it("fall back to the defaults", () => {
@@ -11,7 +11,7 @@ describe("terminal settings", () => {
   });
 
   it("keep what was chosen", () => {
-    const chosen = { shell: "wsl:Ubuntu", textSize: 14, askBeforeClosing: false };
+    const chosen = { shell: "wsl:Ubuntu", textSize: 14, askBeforeClosing: false, copyOnSelect: true };
     expect(parseTerminal(JSON.stringify(chosen))).toEqual(chosen);
   });
 });

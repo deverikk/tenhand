@@ -16,7 +16,7 @@ import {
 import type { Attachment, EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
-import { composerDraft } from "./composerDraft";
+import { composerDraft, composerLines, type TerminalLines } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
 import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
@@ -755,6 +755,15 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: ({ text }: { text: string }) => {
         composerDraft.request(text);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.attachLines",
+      title: "Put lines from a terminal in the message box",
+      category: "Session",
+      run: (lines: TerminalLines) => {
+        composerLines.add(lines);
         showPane();
       },
     });
