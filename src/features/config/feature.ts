@@ -2,7 +2,7 @@ import { activePage, type Feature } from "../../core";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon, PlugIcon } from "./icons";
+import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon, PlugIcon, ShieldIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -73,6 +73,15 @@ export const configFeature: Feature = {
       palette: true,
       icon: PlugIcon,
       run: open("connectors"),
+    });
+    ctx.registerCommand({
+      id: "config.permissions",
+      title: "Show permissions",
+      description: "What Claude may do without asking",
+      category: "Agent config",
+      palette: true,
+      icon: ShieldIcon,
+      run: open("permissions"),
     });
     ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({

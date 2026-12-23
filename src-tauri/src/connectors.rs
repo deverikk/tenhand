@@ -158,6 +158,22 @@ fn project_state(state: &Map<String, Value>, folder: &Path) -> Map<String, Value
         .unwrap_or_default()
 }
 
+/// Whether you told Claude Code that you trust the project. What the project itself allows waits for that.
+pub fn is_trusted(app: &AppHandle, folder: &Path) -> bool {
+    Homes::of(app).is_ok_and(|homes| {
+        let state = settings::read(&homes.state).unwrap_or_default();
+        trusts(&state, folder)
+    })
+}
+
+/// Trust is kept for the whole repository.
+fn trusts(state: &Map<String, Value>, folder: &Path) -> bool {
+    let project = project_of(folder);
+    let root = project.ancestors().find(|at| at.join(".git").exists());
+    let about = project_state(state, root.unwrap_or(&project));
+    about.get("hasTrustDialogAccepted") == Some(&true.into())
+}
+
 fn names(settings: &Map<String, Value>, key: &str) -> Vec<String> {
     let list = settings.get(key).and_then(Value::as_array);
     let names = list.into_iter().flatten().filter_map(Value::as_str);
@@ -666,6 +682,21 @@ mod tests {
             BTreeSet::from(["postgres".into()])
         );
         assert_eq!(find(&homes, None).connectors.len(), 1);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn trust_counts_for_the_whole_repository() {
+        let (root, _, project) = scratch("trust");
+        let inside = project.join("app/src");
+        fs::create_dir_all(&inside).unwrap();
+        let path = project.display().to_string().replace('\\', "/");
+        let state = |yes: bool| {
+            let state = json!({ "projects": { path.clone(): { "hasTrustDialogAccepted": yes } } });
+            state.as_object().unwrap().clone()
+        };
+        assert!(trusts(&state(true), &project) && trusts(&state(true), &inside));
+        assert!(!trusts(&state(false), &project) && !trusts(&Map::new(), &project));
         fs::remove_dir_all(&root).unwrap();
     }
 

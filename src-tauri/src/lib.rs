@@ -38,6 +38,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod permissions;
 mod pictures;
 mod ports;
 mod preview;
@@ -241,6 +242,8 @@ pub fn run() {
             hooks::list_hooks,
             hooks::save_hook,
             hooks::set_hooks_off,
+            permissions::list_permissions,
+            permissions::change_permissions,
             skill_import::find_skills,
             skill_import::find_dropped,
             skill_import::look_inside,

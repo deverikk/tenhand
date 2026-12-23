@@ -1,9 +1,6 @@
 //! The hooks Claude Code runs at set moments, kept in its settings files.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -35,19 +32,12 @@ pub struct Hook {
     plugin: Option<String>,
 }
 
-/// A settings file Claude Code can't read, so nothing in it counts.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Broken {
-    file: PathBuf,
-    line: usize,
-}
-
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Hooks {
     hooks: Vec<Hook>,
     /// Every one of them is turned off here.
     off: bool,
-    broken: Vec<Broken>,
+    broken: Vec<settings::Broken>,
 }
 
 /// Without a folder, only what counts everywhere.
@@ -84,16 +74,8 @@ fn find(config: &Path, folder: Option<&Path>) -> Hooks {
             });
         }
     }
-    let broken = files.iter().filter_map(|file| {
-        let text = fs::read_to_string(file).ok()?;
-        let error = serde_json::from_str::<Map<String, Value>>(&text).err()?;
-        Some(Broken {
-            file: file.clone(),
-            line: error.line(),
-        })
-    });
     Hooks {
-        broken: broken.collect(),
+        broken: settings::broken(&files),
         off: all_off(&files),
         hooks,
     }
@@ -281,6 +263,8 @@ fn set_off(config: &Path, folder: Option<&Path>, off: bool) -> Result<(), String
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
