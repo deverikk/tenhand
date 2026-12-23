@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createEffect, createRoot, on } from "solid-js";
+import { createEffect, createRoot, on, untrack } from "solid-js";
 import { activePage, executeCommand, toDisposable, type Feature } from "../../core";
-import { projectFor, sessionCost, sessionIds, sessionPhaseOf, sessionPulls } from "../session";
+import {
+  holdResumes,
+  projectFor,
+  sessionCost,
+  sessionIds,
+  sessionLimit,
+  sessionPhaseOf,
+  sessionPulls,
+} from "../session";
 import { board, type Card } from "./cards";
 import { createAutoStart, type ReadyCard } from "./autoStart";
 import { savedChecks, type GateResult } from "./checks";
@@ -13,7 +21,8 @@ import { openPullFor, PullOverlay } from "./PullDialog";
 import { setStartingIssue, type IssueToStart } from "./issue";
 import { IssueOverlay } from "./IssueDialog";
 import type { Notice } from "../notifications/notice";
-import { retryStart, startAsIs, stopCard } from "./startCard";
+import { queue } from "./queue";
+import { retryStart, startQueued, stopCard, type QueueNews } from "./startCard";
 import { columnFor, phaseLine, type ColumnId } from "./columns";
 import { BoardPage } from "./BoardPage";
 import { CardBar, CardList } from "./CardView";
@@ -66,14 +75,21 @@ export const boardFeature: Feature = {
     };
     const startWaiting = createAutoStart(
       () => invoke<ReadyCard[]>("ready_cards", { open: board.project() }),
-      ({ card, project, blocker }) => {
-        const { name } = projectFor(project);
-        return startAsIs(card, project, {
-          byItself: true,
-          started: (sessionId) => post(startedByItself(card, sessionId, name, blocker)),
-          failed: (reason) => post(couldntStart(card, project, name, reason)),
-        });
-      },
+      ({ card, blocker }) => queue.add(card, { blocker }),
+    );
+    const queueNews: QueueNews = {
+      started: ({ card, project }, sessionId, blocker) =>
+        post(startedByItself(card, sessionId, projectFor(project).name, blocker)),
+      failed: ({ card, project }, reason) => post(couldntStart(card, project, projectFor(project).name, reason)),
+    };
+    // Pausing the line also keeps cards that wait for a plan limit from carrying on after it.
+    holdResumes(async (id) => !queue.settings.value().starting && !!(await board.cardForSession(id)));
+    ctx.track(toDisposable(() => holdResumes(() => false)));
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type !== "session.message" || event.payload.message.type !== "rate_limit_event") return;
+        queue.setPaidUsage(!!event.payload.message.rate_limit_info.isUsingOverage);
+      }),
     );
     const withCard = async (sessionId: string, run: (card: Card) => unknown) => {
       const card = await board.cardForSession(sessionId);
@@ -95,9 +111,28 @@ export const boardFeature: Feature = {
       // Looked at again whenever a card of any project may have finished, or another project opens.
       createEffect(
         on([board.changes, board.project], () => {
-          void startWaiting().catch((reason) => board.setFailure(String(reason)));
+          void Promise.all([startWaiting(), queue.refresh()]).catch((reason) => board.setFailure(String(reason)));
         }),
       );
+      createEffect(() => {
+        const next = queue.next();
+        if (!next) return;
+        untrack(() =>
+          startQueued(next, queueNews).catch((reason) => {
+            queue.skip(next.card.id);
+            board.setFailure(String(reason));
+          }),
+        );
+      });
+      const atLimit = new Map<string, boolean>();
+      createEffect(() => {
+        for (const id of sessionIds()) {
+          const waiting = !!sessionLimit(id);
+          if (waiting === (atLimit.get(id) ?? false)) continue;
+          atLimit.set(id, waiting);
+          void board.waits(id, waiting).catch(() => {});
+        }
+      });
       const sentCost = new Map<string, number>();
       createEffect(() => {
         for (const id of sessionIds()) {
@@ -230,6 +265,23 @@ export const boardFeature: Feature = {
       palette: true,
       enabled: () => !!board.project(),
       run: () => invoke("edit_checks", { repo: board.project() }),
+    });
+    ctx.registerCommand({
+      id: "board.pauseQueue",
+      title: "Pause waiting cards",
+      description: "Nothing on the board starts by itself until you go on",
+      category: "Board",
+      palette: true,
+      enabled: () => queue.settings.value().starting,
+      run: () => queue.settings.update({ starting: false }),
+    });
+    ctx.registerCommand({
+      id: "board.resumeQueue",
+      title: "Go on with waiting cards",
+      category: "Board",
+      palette: true,
+      enabled: () => !queue.settings.value().starting,
+      run: () => queue.settings.update({ starting: true }),
     });
     ctx.registerCommand({
       id: "board.show",

@@ -19,6 +19,8 @@ export interface UsageWait {
   until: number;
   /** The run has ended, so starting it again is up to the app. */
   ended: boolean;
+  /** The limit has reset, but the board keeps its cards waiting. */
+  held?: boolean;
 }
 
 export interface Failure {
@@ -131,5 +133,6 @@ export const stopwatch = (ms: number) => {
 export function waitNote(wait: Wait | null | undefined, now = Date.now()): string | null {
   if (!wait) return null;
   if (wait.kind === "retry") return "Trying again";
+  if (wait.kind === "limit" && wait.held) return "Paused by you";
   return wait.kind === "limit" ? `Until ${resetText(wait.until, now)}` : "Making room";
 }

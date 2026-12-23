@@ -1,8 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { placeBelow } from "./placeBelow";
 import "./StartPopover.css";
-
-const EDGE = 8;
 
 export function SendBackPopover(props: {
   anchor: HTMLElement;
@@ -35,11 +34,7 @@ export function SendBackPopover(props: {
     if (!popover.contains(e.target as Element)) props.onClose();
   };
   onMount(() => {
-    const box = props.anchor.getBoundingClientRect();
-    const own = popover.getBoundingClientRect();
-    popover.style.left = `${Math.max(EDGE, Math.min(box.left, innerWidth - own.width - EDGE))}px`;
-    const below = box.bottom + 6;
-    popover.style.top = `${below + own.height > innerHeight - EDGE ? Math.max(EDGE, box.top - own.height - 6) : below}px`;
+    placeBelow(popover, props.anchor);
     field.focus();
     addEventListener("pointerdown", onOutside, true);
   });

@@ -4,6 +4,7 @@ import { executeCommand } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { branchFromMessage, type Branches } from "../session";
 import type { Card } from "./cards";
+import { placeBelow } from "./placeBelow";
 import "./StartPopover.css";
 
 export interface StartChoice {
@@ -12,12 +13,12 @@ export interface StartChoice {
   runSetupScript: boolean;
 }
 
-const EDGE = 8;
-
 export function StartPopover(props: {
   card: Card;
   project: string;
   anchor: HTMLElement;
+  /** It has to wait its turn. */
+  inLine: boolean;
   onStart(choice: StartChoice): void;
   onClose(): void;
 }) {
@@ -51,11 +52,7 @@ export function StartPopover(props: {
     if (!popover.contains(target) && !target.closest(".menu")) close();
   };
   onMount(() => {
-    const box = props.anchor.getBoundingClientRect();
-    const own = popover.getBoundingClientRect();
-    popover.style.left = `${Math.max(EDGE, Math.min(box.left, innerWidth - own.width - EDGE))}px`;
-    const below = box.bottom + 6;
-    popover.style.top = `${below + own.height > innerHeight - EDGE ? Math.max(EDGE, box.top - own.height - 6) : below}px`;
+    placeBelow(popover, props.anchor);
     branchInput.focus();
     branchInput.select();
     addEventListener("pointerdown", onOutside, true);
@@ -113,7 +110,7 @@ export function StartPopover(props: {
             Cancel
           </button>
           <button type="button" class="board-button primary" disabled={!valid()} onClick={start}>
-            Start
+            {props.inLine ? "Put in line" : "Start"}
           </button>
         </div>
       </div>

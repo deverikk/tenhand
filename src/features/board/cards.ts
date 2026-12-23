@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createResource, createRoot, createSignal, on } from "solid-js";
 import { currentProject, projectFor } from "../session";
-import { inColumn, positionAt, type ColumnId } from "./columns";
+import { inColumn, inLine, positionAt, type ColumnId } from "./columns";
+import type { QueuedStart } from "./line";
 
 export interface Card {
   id: number;
@@ -31,6 +32,8 @@ export interface Card {
   issueNumber: number | null;
   startFailure: string | null;
   selfStartedAt: number | null;
+  queuePosition: number | null;
+  startChoice: string | null;
 }
 
 export interface CardWorktree {
@@ -98,15 +101,17 @@ export const board = createRoot(() => {
       replace(await invoke<Card>("update_card", { id, draft }));
       changed();
     },
-    // index places it among the column's other cards; the bottom when left out.
+    // index places it among the column's other cards, below those in line; the bottom when left out.
     moveTo(card: Card, to: ColumnId, index?: number) {
-      const column = inColumn(cards.latest ?? [], to).filter((other) => other.id !== card.id);
+      const column = inColumn(cards.latest ?? [], to).filter(
+        (other) => other.id !== card.id && other.queuePosition === null,
+      );
       const position = positionAt(column, index ?? column.length);
-      if (card.status === to && card.position === position) return Promise.resolve();
+      if (card.status === to && card.position === position && card.queuePosition === null) return Promise.resolve();
       return this.move(card, to, position);
     },
     async move(card: Card, status: Card["status"], position: number) {
-      replace({ ...card, status, position });
+      replace({ ...card, status, position, queuePosition: null });
       try {
         replaceIfShown(await invoke<Card>("move_card", { id: card.id, status, position }));
         changed();
@@ -115,9 +120,37 @@ export const board = createRoot(() => {
         throw reason;
       }
     },
+    // index places it among this board's cards in line; the end of the whole line when left out.
+    async enqueue(card: Card, start?: QueuedStart, index?: number) {
+      const others = inLine(cards.latest ?? []).filter((other) => other.id !== card.id);
+      const position =
+        index === undefined || index >= others.length
+          ? null
+          : positionAt(
+              others.map((other) => ({ position: other.queuePosition! })),
+              index,
+            );
+      const choice = start ? JSON.stringify(start) : null;
+      replaceIfShown(await invoke<Card>("queue_card", { id: card.id, choice, position }));
+      changed();
+    },
+    async unqueue(card: Card) {
+      replaceIfShown(await invoke<Card>("unqueue_card", { id: card.id }));
+      changed();
+    },
+    async waits(sessionId: string, waiting: boolean) {
+      const card = await invoke<Card | null>("card_waits", { sessionId, waiting });
+      if (card) replaceIfShown(card);
+    },
     // Shown in Running at once; saved as started only once its worktree exists.
     starting(card: Card) {
-      replaceIfShown({ ...card, status: "running", position: Number.MAX_SAFE_INTEGER, startFailure: null });
+      replaceIfShown({
+        ...card,
+        status: "running",
+        position: Number.MAX_SAFE_INTEGER,
+        startFailure: null,
+        queuePosition: null,
+      });
     },
     async started(card: Card, worktree: CardWorktree) {
       replaceIfShown(await invoke<Card>("start_card", { id: card.id, worktree }));
@@ -158,12 +191,14 @@ export const board = createRoot(() => {
       await invoke("delete_card", { id: card.id });
       mutate((all) => all?.filter((other) => other.id !== card.id));
       setDeleted(card);
+      changed();
     },
     async undoDelete() {
       const card = deleted();
       if (!card) return;
       setDeleted(null);
       await invoke("restore_card", { project: project(), card });
+      changed();
       void refetch();
     },
     forgetDeleted: () => setDeleted(null),

@@ -26,6 +26,30 @@ export function PlusIcon() {
   );
 }
 
+export function MinusIcon() {
+  return (
+    <Icon>
+      <path d="M4 8h8" />
+    </Icon>
+  );
+}
+
+export function PauseIcon() {
+  return (
+    <Icon>
+      <path d="M5.5 3.5v9M10.5 3.5v9" />
+    </Icon>
+  );
+}
+
+export function LineIcon() {
+  return (
+    <Icon>
+      <path d="M3 4h10M3 8h10M3 12h5" />
+    </Icon>
+  );
+}
+
 export function ChevronLeftIcon() {
   return (
     <Icon>

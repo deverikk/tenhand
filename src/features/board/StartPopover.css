@@ -13,11 +13,6 @@
   font-size: var(--text-xs);
 }
 
-.start-popover > b {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
 .start-field {
   display: grid;
   gap: 5px;
@@ -95,4 +90,32 @@
   padding: 7px 11px;
   line-height: 1.45;
   resize: none;
+}
+
+.start-popover b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.at-once b {
+  flex: 1;
+}
+
+.at-once .board-icon-button {
+  margin: 0;
+}
+
+.at-once .board-icon-button[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.at-once-count {
+  min-width: 18px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.at-once .menu-sep {
+  margin-inline: 0;
 }

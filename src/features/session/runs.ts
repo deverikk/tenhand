@@ -252,6 +252,10 @@ export function createRuns() {
         if (run.notice?.source === "session") run.notice = null;
       });
     },
+    holdWait: (id: string, held: boolean) =>
+      change(id, (run) => {
+        if (run.wait?.kind === "limit") run.wait.held = held;
+      }),
     stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
     restore(id: string, turns: Turn[], hasHistory: boolean, failure: Failure | null = null) {
       if (isRunning(id)) return;

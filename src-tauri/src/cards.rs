@@ -57,6 +57,12 @@ pub struct Card {
     /// When it started by itself; cleared once you open the card.
     #[serde(default)]
     self_started_at: Option<i64>,
+    /// Its place in the line of cards waiting to start, which every project shares.
+    #[serde(default)]
+    queue_position: Option<f64>,
+    /// How to start it when its turn comes, as the board recorded it.
+    #[serde(default)]
+    start_choice: Option<String>,
 }
 
 /// A waiting card that can start by itself now, with what it needs from its own project.
@@ -68,15 +74,23 @@ pub struct Ready {
     blocker: String,
 }
 
+/// A card in line, with the project it starts in.
+#[derive(Debug, Serialize)]
+pub struct Queued {
+    card: Card,
+    project: String,
+}
+
 const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
-    waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at";
+    waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at,
+    queue_position, start_choice";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
     format!(
-        "run_ms = run_ms + CASE WHEN status = 'running' AND ?2 <> 'running' THEN {now} - running_since ELSE 0 END,
+        "run_ms = run_ms + CASE WHEN status = 'running' AND ?2 <> 'running' THEN coalesce({now} - running_since, 0) ELSE 0 END,
          running_since = CASE WHEN ?2 <> 'running' THEN NULL WHEN status = 'running' THEN running_since ELSE {now} END"
     )
 }
@@ -110,6 +124,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         issue_number: row.get(24)?,
         start_failure: row.get(25)?,
         self_started_at: row.get(26)?,
+        queue_position: row.get(27)?,
+        start_choice: row.get(28)?,
     })
 }
 
@@ -176,6 +192,44 @@ pub fn ready_cards(
     database: State<'_, Database>,
 ) -> Result<Vec<Ready>, String> {
     ready(&database.lock(), open.as_deref()).map_err(|error| error.to_string())
+}
+
+/// Every project's cards in line, first to start first. `open` is the project on screen.
+#[tauri::command(async)]
+pub fn queued_cards(
+    open: Option<String>,
+    database: State<'_, Database>,
+) -> Result<Vec<Queued>, String> {
+    queued(&database.lock(), open.as_deref()).map_err(|error| error.to_string())
+}
+
+/// Puts a card in line, or moves it there; the end of the line without a position.
+#[tauri::command(async)]
+pub fn queue_card(
+    id: i64,
+    choice: Option<String>,
+    position: Option<f64>,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    enqueue(&database.lock(), id, choice.as_deref(), position, db::now())
+        .map_err(|error| format!("Couldn't put the task in line: {error}"))
+}
+
+#[tauri::command(async)]
+pub fn unqueue_card(id: i64, database: State<'_, Database>) -> Result<Card, String> {
+    unqueue(&database.lock(), id)
+        .map_err(|error| format!("Couldn't take the task out of line: {error}"))
+}
+
+/// Stops or restarts the running time of the card in this session, while it waits for a plan limit.
+#[tauri::command(async)]
+pub fn card_waits(
+    session_id: String,
+    waiting: bool,
+    database: State<'_, Database>,
+) -> Result<Option<Card>, String> {
+    pause_clock(&database.lock(), &session_id, waiting, db::now())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
@@ -388,7 +442,10 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
         .query_row(
             &format!(
                 "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5,
-                 waits_for = ?6, auto_start = ?7
+                 waits_for = ?6, auto_start = ?7,
+                 queue_position = CASE WHEN EXISTS
+                     (SELECT 1 FROM cards AS other WHERE other.id = ?6 AND other.status <> 'done')
+                     THEN NULL ELSE queue_position END
                  WHERE id = ?1 RETURNING {COLUMNS}"
             ),
             params![
@@ -417,7 +474,8 @@ pub fn move_to(
         .query_row(
             &format!(
                 "UPDATE cards SET status = ?2, position = ?3, updated_at = ?4,
-                 start_failure = CASE WHEN ?2 = 'needs-you' THEN start_failure END, {}
+                 start_failure = CASE WHEN ?2 = 'needs-you' THEN start_failure END,
+                 queue_position = NULL, start_choice = NULL, {}
                  WHERE id = ?1 RETURNING {COLUMNS}",
                 timed("?4")
             ),
@@ -444,18 +502,23 @@ pub struct Worktree {
     pub by_itself: bool,
 }
 
-/// Cards of a removed project stay put, unless it's `open` again.
-fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Ready>> {
-    let columns = COLUMNS
+fn joined_columns() -> String {
+    COLUMNS
         .split(',')
         .map(|column| format!("cards.{}", column.trim()))
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(", ")
+}
+
+/// Cards of a removed project stay put, unless it's `open` again.
+fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Ready>> {
+    let columns = joined_columns();
     let mut statement = connection.prepare(&format!(
         "SELECT {columns}, cards.project_key, blocker.title FROM cards
          JOIN cards AS blocker ON blocker.id = cards.waits_for AND blocker.status = 'done'
          LEFT JOIN projects ON projects.key = cards.project_key
          WHERE cards.auto_start AND cards.status = 'backlog' AND cards.session_id IS NULL
+           AND cards.queue_position IS NULL
            AND (NOT coalesce(projects.removed, 0) OR cards.project_key = folder_key(?1))
          ORDER BY cards.position, cards.id"
     ))?;
@@ -463,11 +526,84 @@ fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Re
         .query_map([open], |row| {
             Ok(Ready {
                 card: from_row(row)?,
-                project: true_path(row.get(27)?),
-                blocker: row.get(28)?,
+                project: true_path(row.get(29)?),
+                blocker: row.get(30)?,
             })
         })?
         .collect()
+}
+
+/// A card whose blocker was put back to work keeps its place but isn't up yet.
+fn queued(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Queued>> {
+    let columns = joined_columns();
+    let mut statement = connection.prepare(&format!(
+        "SELECT {columns}, cards.project_key FROM cards
+         LEFT JOIN cards AS blocker ON blocker.id = cards.waits_for
+         LEFT JOIN projects ON projects.key = cards.project_key
+         WHERE cards.queue_position IS NOT NULL AND cards.status = 'backlog'
+           AND coalesce(blocker.status, 'done') = 'done'
+           AND (NOT coalesce(projects.removed, 0) OR cards.project_key = folder_key(?1))
+         ORDER BY cards.queue_position, cards.id"
+    ))?;
+    statement
+        .query_map([open], |row| {
+            Ok(Queued {
+                card: from_row(row)?,
+                project: true_path(row.get(29)?),
+            })
+        })?
+        .collect()
+}
+
+/// Without a choice, one it already has is kept.
+fn enqueue(
+    connection: &Connection,
+    id: i64,
+    choice: Option<&str>,
+    position: Option<f64>,
+    now: i64,
+) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET status = 'backlog', start_failure = NULL, updated_at = ?4,
+             start_choice = coalesce(?2, start_choice),
+             queue_position = coalesce(?3, (SELECT max(queue_position) + 1 FROM cards), 0)
+             WHERE id = ?1 AND session_id IS NULL RETURNING {COLUMNS}"
+        ),
+        params![id, choice, position, now],
+        from_row,
+    )
+}
+
+fn unqueue(connection: &Connection, id: i64) -> rusqlite::Result<Card> {
+    connection.query_row(
+        &format!(
+            "UPDATE cards SET queue_position = NULL, start_choice = NULL
+             WHERE id = ?1 RETURNING {COLUMNS}"
+        ),
+        [id],
+        from_row,
+    )
+}
+
+fn pause_clock(
+    connection: &Connection,
+    session_id: &str,
+    waiting: bool,
+    now: i64,
+) -> rusqlite::Result<Option<Card>> {
+    connection
+        .query_row(
+            &format!(
+                "UPDATE cards SET
+                 run_ms = run_ms + CASE WHEN ?2 THEN coalesce(?3 - running_since, 0) ELSE 0 END,
+                 running_since = CASE WHEN ?2 THEN NULL ELSE coalesce(running_since, ?3) END
+                 WHERE session_id = ?1 AND status = 'running' RETURNING {COLUMNS}"
+            ),
+            params![session_id, waiting, now],
+            from_row,
+        )
+        .optional()
 }
 
 /// A board only knows its folder in lower case; the disk knows how the name is written.
@@ -484,7 +620,7 @@ fn fail_start(connection: &Connection, id: i64, reason: &str, now: i64) -> rusql
     connection.query_row(
         &format!(
             "UPDATE cards SET status = ?2, start_failure = ?3, updated_at = ?4,
-             position = {BOTTOM_OF_TARGET}, {}
+             position = {BOTTOM_OF_TARGET}, queue_position = NULL, start_choice = NULL, {}
              WHERE id = ?1 RETURNING {COLUMNS}",
             timed("?4")
         ),
@@ -513,7 +649,8 @@ pub fn start(
             &format!(
                 "UPDATE cards SET status = ?2, session_id = ?3, branch = ?4, worktree = ?5, base = ?6,
                      updated_at = ?7, position = {BOTTOM_OF_TARGET}, start_failure = NULL,
-                     self_started_at = CASE WHEN ?8 THEN ?7 END, {}
+                     self_started_at = CASE WHEN ?8 THEN ?7 END,
+                     queue_position = NULL, start_choice = NULL, {}
                  WHERE id = ?1 RETURNING {COLUMNS}",
                 timed("?7")
             ),
@@ -660,9 +797,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
               plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number,
-              start_failure, self_started_at)
+              start_failure, self_started_at, queue_position, start_choice)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28)",
+              ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28,
+              ?29, ?30)",
             params![
                 card.id,
                 project,
@@ -691,7 +829,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.pull_number,
                 card.issue_number,
                 card.start_failure,
-                card.self_started_at
+                card.self_started_at,
+                card.queue_position,
+                card.start_choice
             ],
         )
         .map(drop)
@@ -872,6 +1012,89 @@ mod tests {
         start(&connection, second_waiting, &place("s1", "feat/banner"), 4).unwrap();
         fail_start(&connection, first_waiting, "the disk is full", 4).unwrap();
         assert!(ids(Some("C:/one")).is_empty());
+    }
+
+    #[test]
+    fn cards_of_every_project_wait_in_one_line_until_they_start() {
+        let connection = db::in_memory();
+        let add = |project: &str, title: &str| {
+            create(&connection, project, draft(title, ""), 1)
+                .unwrap()
+                .id
+        };
+        let line = || -> Vec<i64> {
+            let line = queued(&connection, None).unwrap();
+            line.iter().map(|next| next.card.id).collect()
+        };
+        let (tray, sounds, banner) = (
+            add("C:/one", "Tray"),
+            add("C:/two", "Sounds"),
+            add("C:/one", "Banner"),
+        );
+        let first = enqueue(&connection, tray, Some("{}"), None, 2).unwrap();
+        enqueue(&connection, sounds, None, None, 2).unwrap();
+        enqueue(&connection, banner, None, None, 2).unwrap();
+        assert_eq!(line(), [tray, sounds, banner]);
+        assert_eq!(queued(&connection, None).unwrap()[1].project, r"c:\two");
+
+        let ahead = first.queue_position.unwrap() - 1.0;
+        enqueue(&connection, banner, None, Some(ahead), 3).unwrap();
+        let moved = enqueue(&connection, tray, None, None, 3).unwrap();
+        assert_eq!(moved.start_choice.as_deref(), Some("{}"));
+        assert_eq!(line(), [banner, sounds, tray]);
+
+        start(&connection, banner, &place("s1", "feat/banner"), 4).unwrap();
+        assert!(enqueue(&connection, banner, None, None, 4).is_err());
+        fail_start(&connection, sounds, "the disk is full", 4).unwrap();
+        assert_eq!(line(), [tray]);
+        let out = unqueue(&connection, tray).unwrap();
+        assert_eq!((out.queue_position, out.start_choice), (None, None));
+
+        let again = enqueue(&connection, sounds, None, None, 5).unwrap();
+        assert_eq!(
+            (again.status.as_str(), again.start_failure),
+            ("backlog", None)
+        );
+        let waits = Draft {
+            waits_for: Some(tray),
+            ..draft("Sounds", "")
+        };
+        let blocked = enqueue(&connection, tray, None, None, 5).and_then(|_| {
+            connection.execute(
+                "UPDATE cards SET waits_for = ?1 WHERE id = ?2",
+                [banner, tray],
+            )
+        });
+        assert_eq!(blocked, Ok(1));
+        assert_eq!(line(), [sounds]);
+        let edited = update(&connection, sounds, waits, 6).unwrap();
+        assert_eq!(edited.queue_position, None);
+    }
+
+    #[test]
+    fn waiting_for_a_plan_limit_is_not_running_time() {
+        let connection = db::in_memory();
+        let card = create(&connection, "C:/app", draft("Tray icon", ""), 0).unwrap();
+        start(&connection, card.id, &place("s1", "feat/tray"), 1_000).unwrap();
+        let clock = |waiting, now| {
+            let card = pause_clock(&connection, "s1", waiting, now)
+                .unwrap()
+                .unwrap();
+            (card.run_ms, card.running_since)
+        };
+        assert_eq!(clock(true, 3_000), (2_000, None));
+        assert_eq!(clock(true, 5_000), (2_000, None));
+        assert_eq!(clock(false, 9_000), (2_000, Some(9_000)));
+        clock(true, 10_000);
+        let stopped = follow_session(&connection, "s1", "needs-you", 20_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!((stopped.run_ms, stopped.running_since), (3_000, None));
+        assert!(
+            pause_clock(&connection, "s1", false, 21_000)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
