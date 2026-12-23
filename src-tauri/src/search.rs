@@ -82,6 +82,7 @@ pub struct Hit {
     pub title: String,
     pub snippet: String,
     pub folder: Option<String>,
+    pub archived: bool,
     pub updated_at: i64,
 }
 
@@ -101,11 +102,12 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
                     highlight(session_text, 1, ?2, ?3),
                     snippet(session_text, 2, ?2, ?3, '…', 12),
                     sessions.folder,
+                    sessions.archived_at IS NOT NULL,
                     sessions.updated_at
              FROM session_text JOIN sessions ON sessions.id = session_text.session_id
              WHERE session_text MATCH ?1
                AND NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(sessions.folder))
-             ORDER BY bm25(session_text, 0, 5, 1)
+             ORDER BY sessions.archived_at IS NOT NULL, bm25(session_text, 0, 5, 1)
              LIMIT ?4",
         )?
         .query_map(marks, |row| {
@@ -114,7 +116,8 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
                 title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 snippet: row.get(2)?,
                 folder: row.get(3)?,
-                updated_at: row.get(4)?,
+                archived: row.get(4)?,
+                updated_at: row.get(5)?,
             })
         })?
         .collect()
@@ -184,6 +187,21 @@ mod tests {
         assert_eq!(hits[0].snippet, "The \u{2}cookie\u{3} expired too early.");
         assert_eq!(hits[0].title, "Fix the login bug");
         assert!(search(&connection, "  ").unwrap().is_empty());
+    }
+
+    #[test]
+    fn lists_archived_sessions_last() {
+        let connection = db::in_memory();
+        session(&connection, "a", "Login", 100);
+        session(&connection, "b", "Notes about the old login page", 200);
+        for id in ["a", "b"] {
+            store(&connection, id, "", 300).unwrap();
+        }
+        assert_eq!(ids(&search(&connection, "login").unwrap()), ["a", "b"]);
+        crate::archive::archive(&connection, &["a".into()], false, 400).unwrap();
+        let hits = search(&connection, "login").unwrap();
+        assert_eq!(ids(&hits), ["b", "a"]);
+        assert!(!hits[0].archived && hits[1].archived);
     }
 
     #[test]

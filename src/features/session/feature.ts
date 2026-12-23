@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { batch, createEffect, createRoot, on } from "solid-js";
+import { batch, createEffect, createRoot, on, onCleanup } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
@@ -39,10 +39,16 @@ import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
 import { parseReplies, type NewComment, type ReviewComment } from "./comments";
 import { currentProject } from "./folderState";
+import { archivedText, reasonText } from "./archive";
+import { archiveSettings } from "./archiveSettings";
+import { archiveView } from "./archiveView";
+import { createAutoArchive } from "./autoArchive";
 import { ClosedStrip } from "./ClosedStrip";
 import { forgetClosed, loadCutOff } from "./cutOff";
 import { SessionList } from "./SessionList";
 import type { CutOff } from "./waits";
+import { QuietStrip } from "./QuietStrip";
+import { sessionPulls } from "./sessionPulls";
 import { SessionsIcon } from "./SessionsIcon";
 import {
   deleteWarning,
@@ -54,6 +60,7 @@ import {
 } from "./history";
 import { noteViewed, switchOrder } from "./switcher";
 import { createUnread } from "./unread";
+import { baseName, projectFolder } from "./paths";
 import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
@@ -166,6 +173,10 @@ export interface MarkUnread {
   unread: boolean;
 }
 
+export interface SomeSessions {
+  sessionIds: string[];
+}
+
 export interface StopSession {
   sessionId: string;
 }
@@ -189,6 +200,10 @@ export type RespondPermission = PermissionReply & {
   sessionId: string;
   requestId: string;
 };
+
+const ARCHIVE_EVERY = 5 * 60_000;
+// Gives a changed setting time to settle, and Tenhand time to start.
+const ARCHIVE_AFTER = 5_000;
 
 export const sessionFeature: Feature = {
   id: "session",
@@ -267,12 +282,54 @@ export const sessionFeature: Feature = {
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => unread.handle(payload)));
     addEventListener("focus", unread.look);
     ctx.track(toDisposable(() => removeEventListener("focus", unread.look)));
+    // Saved at once: a merge while Tenhand is closed has to come after the first start, not after each.
+    archiveSettings.update({});
+    const auto = createAutoArchive({
+      settings: archiveSettings.value,
+      update: archiveSettings.update,
+      sessions: () => invoke<SessionSummary[]>("list_sessions"),
+      pullsOf: sessionPulls.of,
+      inUse: (id) =>
+        runs.running(id) ||
+        isPaused(runs.get(id)) ||
+        runs.needsYou(id) ||
+        current.id() === id ||
+        !!drafts.get(id) ||
+        queues.messages(id).length > 0,
+      archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
+      archive: (sessionIds) => invoke<string[]>("archive_sessions", { sessionIds, byItself: true }),
+      tell(archived, why) {
+        if (!archiveSettings.value().tell) return;
+        const [folder, ...others] = new Set(archived.map((session) => projectFolder(session.folder)));
+        const reason = reasonText(why, archiveSettings.value().quietDays);
+        ctx.events.emit("notifications.post", {
+          sessionId: null,
+          kind: "finished",
+          title: archivedText(archived),
+          body: folder && !others.length ? `${reason}, in ${baseName(folder)}` : reason,
+          urgent: false,
+          inboxOnly: true,
+          open: { command: "session.showArchived", args: { folder: others.length ? null : folder } },
+          actions: [],
+        });
+      },
+      now: Date.now,
+    });
+    ctx.registerStrip({ id: "session.quiet", component: () => QuietStrip({ auto }) });
+    const archiveClock = setInterval(() => void auto.run(), ARCHIVE_EVERY);
+    ctx.track(toDisposable(() => clearInterval(archiveClock)));
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
       createEffect(queues.keepStranded);
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
       createEffect(on(onScreen, unread.look));
+      createEffect(() => {
+        const { afterMerge, quietDays } = archiveSettings.value();
+        if (!afterMerge && !quietDays) return;
+        const timer = setTimeout(() => void auto.run(), ARCHIVE_AFTER);
+        onCleanup(() => clearTimeout(timer));
+      });
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
       createEffect(() => workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder())));
       ctx.track(toDisposable(dispose));
@@ -805,7 +862,8 @@ export const sessionFeature: Feature = {
       icon: SwitchIcon,
       options: async () => {
         const sessions = await executeCommand<SessionSummary[]>("session.list");
-        return switchOrder(sessions, recent, viewing()).map((session) => ({
+        const listed = sessions.filter((session) => !session.archivedAt);
+        return switchOrder(listed, recent, viewing()).map((session) => ({
           label: sessionTitle(session),
           detail: sessionPlace(session) + statusNote(session.id),
           args: session.id,
@@ -872,6 +930,34 @@ export const sessionFeature: Feature = {
       title: "Mark a session as unread or read",
       category: "Session",
       run: ({ sessionId, unread: mark }: MarkUnread) => unread.mark(sessionId, mark),
+    });
+    ctx.registerCommand({
+      id: "session.archive",
+      title: "Archive sessions",
+      category: "Session",
+      run: ({ sessionIds }: SomeSessions) =>
+        invoke<string[]>("archive_sessions", {
+          sessionIds: sessionIds.filter((id) => !runs.running(id)),
+          byItself: false,
+        }),
+    });
+    ctx.registerCommand({
+      id: "session.unarchive",
+      title: "Bring archived sessions back",
+      category: "Session",
+      run: ({ sessionIds }: SomeSessions) => invoke("unarchive_sessions", { sessionIds }),
+    });
+    ctx.registerCommand({
+      id: "session.showArchived",
+      title: "Show archived sessions",
+      category: "Session",
+      run: ({ folder }: { folder: string | null }) => {
+        currentProject.setAll(!folder);
+        if (folder) currentProject.set(folder);
+        archiveView.set(true);
+        showPane();
+        sidebarShown.set(true);
+      },
     });
     ctx.registerCommand({
       id: "session.delete",

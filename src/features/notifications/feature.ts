@@ -131,6 +131,7 @@ export const notificationsFeature: Feature = {
         read: where === "none",
         target,
       });
+      if (notice.inboxOnly) return;
       const preference = preferences.value().events[notice.kind];
       const place = deliver(where, preference.delivery);
       const sound = preference.sound && !notice.silent;

@@ -9,11 +9,14 @@ import { PullMark } from "./PullMark";
 import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
 import { sessionPulls } from "./sessionPulls";
 import { waitNote } from "./waits";
+import { archivedOn, archivedText } from "./archive";
+import { ARCHIVE_PATH, ArchiveIcon } from "./ArchiveIcon";
+import { archiveView } from "./archiveView";
 import { collapsed } from "./collapsed";
 import { drafts } from "./drafts";
 import { current } from "./current";
 import { currentProject } from "./folderState";
-import { sessionPlace, sessionTitle, type SessionSummary } from "./history";
+import { keepUnchanged, sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
 import { isPaused, runs } from "./runs";
 import {
@@ -40,6 +43,7 @@ interface OpenMenu {
 }
 
 const WAIT = "Wait for the reply to finish";
+const UNDO_FOR = 10_000;
 
 const rings = createEntrances();
 const arrivals = createEntrances();
@@ -59,7 +63,9 @@ const NeedsYouGlyph = (props: { session: SessionSummary }) => (
 const GROUP_SIZE = 3;
 
 export function SessionList() {
-  const [sessions, { refetch, mutate }] = createResource(() => executeCommand<SessionSummary[]>("session.list"));
+  const [sessions, { refetch, mutate }] = createResource(async (_: true, { value }: { value?: SessionSummary[] }) =>
+    keepUnchanged(value ?? [], await executeCommand<SessionSummary[]>("session.list")),
+  );
   const [now, setNow] = createSignal(Date.now());
   const [menu, setMenu] = createSignal<OpenMenu | null>(null);
   const [editing, setEditing] = createSignal<string | null>(null);
@@ -100,7 +106,12 @@ export function SessionList() {
   const selected = (): Project =>
     groupProjects(all()).find((project) => project.key === selectedKey()) ?? projectFor(currentProject.folder());
   const inView = (session: SessionSummary) => currentProject.all() || projectKey(session.folder) === selectedKey();
-  const shown = () => all().filter(inView);
+  const shown = () => all().filter((session) => inView(session) && !session.archivedAt);
+  const archived = () =>
+    all()
+      .filter((session) => inView(session) && session.archivedAt)
+      .sort((a, b) => b.archivedAt! - a.archivedAt!);
+  createEffect(() => sessions.state === "ready" && !archived().length && archiveView.set(false));
   const pinned = () => shown().filter((session) => session.pinned);
   const recent = () => shown().filter((session) => !session.pinned);
   const loose = () => all().filter((session) => projectKey(session.folder) === "").length;
@@ -216,6 +227,46 @@ export function SessionList() {
   const toggleUnread = (session: SessionSummary) =>
     executeCommand("session.markUnread", { sessionId: session.id, unread: !session.unread }).catch(failed);
 
+  const [undoable, setUndoable] = createSignal<{ text: string; sessionIds: string[] } | null>(null);
+  let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(undoTimer));
+
+  // The rows leave with the focus in them, so it goes to the one that takes their place.
+  const nextTo = (sessionIds: string[]) => {
+    const rows = [...document.querySelectorAll<HTMLElement>(".session-scroll .session-row[data-session]")];
+    const focused = rows.indexOf(document.activeElement as HTMLElement);
+    if (focused < 0) return undefined;
+    const stays = (row: HTMLElement) => !sessionIds.includes(row.dataset.session!);
+    return (rows.slice(focused).find(stays) ?? rows.slice(0, focused).reverse().find(stays))?.dataset.session;
+  };
+
+  const move = async (command: "session.archive" | "session.unarchive", sessionIds: string[]) => {
+    const next = nextTo(sessionIds);
+    try {
+      const moved = await executeCommand<string[] | null>(command, { sessionIds });
+      await refetch();
+      if (next) focusRow(next);
+      return moved ?? [];
+    } catch (error) {
+      failed(error);
+      return [];
+    }
+  };
+
+  const archive = async (session: SessionSummary) => {
+    const sessionIds = await move("session.archive", [session.id]);
+    if (!sessionIds.length) return;
+    setUndoable({ text: archivedText([session]), sessionIds });
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
+  };
+
+  const undo = () => {
+    const last = undoable();
+    setUndoable(null);
+    if (last) void move("session.unarchive", last.sessionIds);
+  };
+
   const remove = (session: SessionSummary) => executeCommand("session.delete", { session }).catch(failed);
 
   const icon = (path: string) => (
@@ -249,19 +300,41 @@ export function SessionList() {
     ];
   };
 
+  const renameAction = (session: SessionSummary): MenuAction => ({
+    label: "Rename",
+    icon: icon("M10.5 2.5l3 3-8 8h-3v-3z"),
+    shortcut: "F2",
+    disabledReason: running(session) ? WAIT : undefined,
+    run: () => startRename(session),
+  });
+
+  const deleteAction = (session: SessionSummary): MenuAction => ({
+    label: "Delete…",
+    separated: true,
+    icon: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"),
+    shortcut: "Shift+Del",
+    danger: true,
+    disabledReason: running(session) ? WAIT : undefined,
+    run: () => void remove(session),
+  });
+
+  const archivedActions = (session: SessionSummary): MenuAction[] => [
+    {
+      label: "Bring back",
+      icon: icon("M3 6.5h7a3 3 0 0 1 0 6H7M5.5 4 3 6.5 5.5 9"),
+      run: () => void move("session.unarchive", [session.id]),
+    },
+    renameAction(session),
+    deleteAction(session),
+  ];
+
   const actions = (session: SessionSummary): MenuAction[] => [
     {
       label: session.pinned ? "Unpin" : "Pin",
       icon: icon("M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5"),
       run: () => void togglePin(session),
     },
-    {
-      label: "Rename",
-      icon: icon("M10.5 2.5l3 3-8 8h-3v-3z"),
-      shortcut: "F2",
-      disabledReason: running(session) ? WAIT : undefined,
-      run: () => startRename(session),
-    },
+    renameAction(session),
     {
       label: session.unread ? "Mark as read" : "Mark as unread",
       icon: icon("M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"),
@@ -269,14 +342,14 @@ export function SessionList() {
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     {
-      label: "Delete…",
-      separated: true,
-      icon: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"),
+      label: "Archive",
+      icon: icon(ARCHIVE_PATH),
       shortcut: "Del",
-      danger: true,
+      separated: true,
       disabledReason: running(session) ? WAIT : undefined,
-      run: () => void remove(session),
+      run: () => void archive(session),
     },
+    deleteAction(session),
   ];
 
   const openHome = (path: string) => void executeCommand("project.openHome", { path });
@@ -324,7 +397,7 @@ export function SessionList() {
   const sessionMenu = (session: SessionSummary) => ({
     id: `session:${session.id}`,
     label: `Actions for ${sessionTitle(session)}`,
-    actions: actions(session),
+    actions: session.archivedAt ? archivedActions(session) : actions(session),
   });
 
   const isMenuOpen = (id: string) => menu()?.id === id;
@@ -363,8 +436,10 @@ export function SessionList() {
 
   const onRowKeyDown = (session: SessionSummary, e: KeyboardEvent) => {
     if (e.key === "F2") startRename(session);
-    else if (e.key === "Delete" && !running(session)) void remove(session);
-    else return;
+    else if (e.key === "Delete" && !running(session)) {
+      if (e.shiftKey) void remove(session);
+      else if (!session.archivedAt) void archive(session);
+    } else return;
     e.preventDefault();
   };
 
@@ -454,6 +529,9 @@ export function SessionList() {
               <Show when={didFail(session()) && !props.pin}>
                 <span class="session-failed">Failed</span>
               </Show>
+              <Show when={session().archivedAt}>
+                {(at) => <span class="session-archived-on">{archivedOn(at(), now())}</span>}
+              </Show>
             </button>
           }
         >
@@ -524,6 +602,30 @@ export function SessionList() {
           </ul>
         </li>
       </Show>
+    </>
+  );
+
+  const closeArchived = () => {
+    archiveView.set(false);
+    queueMicrotask(() => document.querySelector<HTMLElement>(".session-to-archive")?.focus());
+  };
+
+  const Archived = () => (
+    <>
+      <div class="session-archive-head">
+        <button type="button" class="session-back" aria-label="Back to sessions" onClick={closeArchived}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M10 4L6 8l4 4" />
+          </svg>
+        </button>
+        <b>Archived</b>
+        <span class="session-group-count">{archived().length}</span>
+      </div>
+      <div class="session-scroll">
+        <ul class="session-project-list" aria-label="Archived sessions">
+          <For each={archived()}>{(session) => <Row session={session} />}</For>
+        </ul>
+      </div>
     </>
   );
 
@@ -718,7 +820,7 @@ export function SessionList() {
           }
         >
           <Show
-            when={shown().length}
+            when={shown().length || archived().length}
             fallback={
               <Show when={sessions.state === "ready"} fallback={<LoadingRows phase={loadPhase()} onRetry={refetch} />}>
                 <div class="session-list-empty" role="status">
@@ -728,60 +830,82 @@ export function SessionList() {
               </Show>
             }
           >
-            <div class="session-scroll">
-              <Show when={pinned().length}>
-                <ul class="session-pins" aria-label="Pinned">
-                  <For each={pinned()}>{(session) => <Row session={session} pin />}</For>
-                </ul>
-              </Show>
-              <Show
-                when={currentProject.all()}
-                fallback={
-                  <ul class="session-project-list" aria-label={`${selected().name} sessions`}>
-                    <For each={tree().tops}>
-                      {(session) => <Family session={session} subs={tree().subs.get(session.id) ?? []} />}
-                    </For>
+            <Show when={!archiveView.open()} fallback={<Archived />}>
+              <div class="session-scroll">
+                <Show when={!shown().length}>
+                  <p class="session-list-note">Every session here is archived.</p>
+                </Show>
+                <Show when={pinned().length}>
+                  <ul class="session-pins" aria-label="Pinned">
+                    <For each={pinned()}>{(session) => <Row session={session} pin />}</For>
                   </ul>
-                }
-              >
-                <For each={groups()}>
-                  {(group) => (
-                    <section class="session-group" aria-label={group.project.name}>
-                      <button
-                        type="button"
-                        class="session-group-head"
-                        data-tip={`Switch to ${group.project.name}`}
-                        onClick={() => choose({ path: group.project.path ?? "" })}
-                      >
-                        <ProjectTile project={group.project} />
-                        <span class="session-group-name">{group.project.name}</span>
-                        <span class="session-group-count">{group.project.sessions.length}</span>
-                        <svg viewBox="0 0 16 16" aria-hidden="true">
-                          <path d="m6 3.5 4.5 4.5L6 12.5" />
-                        </svg>
-                      </button>
-                      <ul>
-                        <For each={group.top}>
-                          {(session) => <Family session={session} subs={group.subs.get(session.id) ?? []} />}
-                        </For>
-                      </ul>
-                      <Show when={group.more > 0}>
+                </Show>
+                <Show
+                  when={currentProject.all()}
+                  fallback={
+                    <ul class="session-project-list" aria-label={`${selected().name} sessions`}>
+                      <For each={tree().tops}>
+                        {(session) => <Family session={session} subs={tree().subs.get(session.id) ?? []} />}
+                      </For>
+                    </ul>
+                  }
+                >
+                  <For each={groups()}>
+                    {(group) => (
+                      <section class="session-group" aria-label={group.project.name}>
                         <button
                           type="button"
-                          class="session-group-more"
-                          aria-label={`Show all ${group.project.sessions.length} ${group.project.name} sessions`}
+                          class="session-group-head"
+                          data-tip={`Switch to ${group.project.name}`}
                           onClick={() => choose({ path: group.project.path ?? "" })}
                         >
-                          {group.more} more
+                          <ProjectTile project={group.project} />
+                          <span class="session-group-name">{group.project.name}</span>
+                          <span class="session-group-count">{group.project.sessions.length}</span>
+                          <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="m6 3.5 4.5 4.5L6 12.5" />
+                          </svg>
                         </button>
-                      </Show>
-                    </section>
-                  )}
-                </For>
-              </Show>
-            </div>
+                        <ul>
+                          <For each={group.top}>
+                            {(session) => <Family session={session} subs={group.subs.get(session.id) ?? []} />}
+                          </For>
+                        </ul>
+                        <Show when={group.more > 0}>
+                          <button
+                            type="button"
+                            class="session-group-more"
+                            aria-label={`Show all ${group.project.sessions.length} ${group.project.name} sessions`}
+                            onClick={() => choose({ path: group.project.path ?? "" })}
+                          >
+                            {group.more} more
+                          </button>
+                        </Show>
+                      </section>
+                    )}
+                  </For>
+                </Show>
+                <Show when={archived().length}>
+                  <button type="button" class="session-row session-to-archive" onClick={() => archiveView.set(true)}>
+                    <ArchiveIcon />
+                    <span class="session-title">Archived</span>
+                    <span class="session-archived-on">{archived().length}</span>
+                  </button>
+                </Show>
+              </div>
+            </Show>
           </Show>
         </Show>
+      </Show>
+      <Show when={undoable()}>
+        {(last) => (
+          <div class="session-undo" role="status">
+            <span>{last().text}</span>
+            <button type="button" onClick={undo}>
+              Undo
+            </button>
+          </div>
+        )}
       </Show>
       <Show when={addingTo()}>{(session) => <AddPull session={session()} onClose={() => setAddingTo(null)} />}</Show>
       <Show when={menu()}>

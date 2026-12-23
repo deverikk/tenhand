@@ -65,7 +65,7 @@ export function RunningPage(props: { path: string }) {
       : undefined;
   const entries = (): Entry[] =>
     (sessions.latest ?? [])
-      .filter((session) => projectKey(session.folder) === key())
+      .filter((session) => projectKey(session.folder) === key() && !session.archivedAt)
       .flatMap((session) => {
         const tree = treeOf(session);
         const board = boardOf(runs.get(session.id), !!tree && (tree.ahead > 0 || tree.changed > 0));

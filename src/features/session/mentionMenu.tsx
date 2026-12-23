@@ -167,7 +167,7 @@ export function createMentionMenu(props: {
         (session) =>
           session.id !== props.session && session.title && sessionTitle(session).toLowerCase().includes(wanted),
       )
-      .sort((a, b) => mine(b) - mine(a) || b.updatedAt - a.updatedAt)
+      .sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || mine(b) - mine(a) || b.updatedAt - a.updatedAt)
       .slice(0, limit)
       .map(sessionRow);
   };

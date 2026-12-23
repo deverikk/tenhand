@@ -13,6 +13,9 @@ export interface SessionSummary {
   pinned: boolean;
   /** It finished while you were elsewhere. */
   unread: boolean;
+  archivedAt: number | null;
+  /** When it was last given a prompt or brought back from the archive. */
+  pickedUpAt: number | null;
   updatedAt: number;
 }
 
@@ -21,6 +24,15 @@ export const sessionTitle = (session: Pick<SessionSummary, "title">) => session.
 export const sessionPlace = (session: { folder: string | null }) => {
   const folder = projectFolder(session.folder);
   return folder ? baseName(folder) : "No folder";
+};
+
+/** Keeps the objects of sessions that stayed the same, so their rows and the focus in them stay too. */
+export const keepUnchanged = (before: SessionSummary[], after: SessionSummary[]) => {
+  const known = new Map(before.map((session) => [session.id, session]));
+  return after.map((session) => {
+    const old = known.get(session.id);
+    return old && JSON.stringify(old) === JSON.stringify(session) ? old : session;
+  });
 };
 
 export function deleteWarning(session: SessionSummary) {
@@ -53,6 +65,7 @@ export interface SearchHit {
   title: string;
   snippet: string;
   folder: string | null;
+  archived: boolean;
   updatedAt: number;
 }
 

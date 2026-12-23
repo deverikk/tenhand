@@ -19,6 +19,8 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   outcome: null,
   pinned: false,
   unread: false,
+  archivedAt: null,
+  pickedUpAt: null,
   updatedAt: 0,
   ...change,
 });
