@@ -99,3 +99,20 @@ it("points at the worktree's own copy of a project file", async () => {
   const moved = await relocate("a", [file, { kind: "project", name: "main.ts", path: "main.ts" }], place);
   expect(moved).toEqual([file, { kind: "project", name: "main.ts", path: "kept-main.ts" }]);
 });
+
+it("sends terminal lines with their secrets covered until they are uncovered", async () => {
+  const tray = setup();
+  tray.addLines("Tests", "one\nTOKEN=abc");
+  await tray.settle();
+  const [{ id, name, about }] = tray.items();
+  expect([name, about]).toEqual(["Tests, 2 lines", "1 covered, from the terminal"]);
+  expect(await tray.textOf(id)).toBe("one\nTOKEN=••••••••");
+
+  tray.uncover(id);
+  expect(await tray.textOf(id)).toBe("one\nTOKEN=abc");
+  tray.editText(id, "TOKEN=abc");
+  await tray.settle();
+  expect(tray.release()).toEqual([
+    { kind: "text", name: "Tests, 1 line", path: "C:\\kept\\Pasted text.txt", about: "from the terminal" },
+  ]);
+});

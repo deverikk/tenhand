@@ -1,5 +1,13 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { activePage, commands, executeCommand, toDisposable, workspace, type Feature } from "../../core";
+import {
+  activePage,
+  commands,
+  executeCommand,
+  fixedShortcuts,
+  toDisposable,
+  workspace,
+  type Feature,
+} from "../../core";
 import type { SessionSummary } from "../session";
 import type { SessionPlace } from "../session/feature";
 import { PlusIcon, ShellIcon, TerminalIcon } from "./icons";
@@ -75,6 +83,15 @@ export const terminalFeature: Feature = {
         else await openUrl(url);
       },
     });
+
+    ctx.track(
+      fixedShortcuts.register({
+        id: "terminal.send",
+        title: "Put the text selected in a terminal in the message box",
+        category: "Session",
+        bindings: ["Ctrl+Shift+Enter"],
+      }),
+    );
 
     ctx.registerSettingsSection({
       id: "terminal",

@@ -95,6 +95,16 @@
   background: var(--hover);
 }
 
+.terminal-exit-action + .terminal-exit-action {
+  margin-left: 0;
+}
+
+.terminal-exit-action.primary,
+.terminal-exit-action.primary:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .terminal-find {
   position: absolute;
   top: var(--space-2);

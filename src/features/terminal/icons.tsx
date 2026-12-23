@@ -14,3 +14,4 @@ export const ClearIcon = icon("M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.5v3h-3");
 export const SettingsIcon = icon(
   "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1 1M11.2 11.2l1 1M12.2 3.8l-1 1M4.8 11.2l-1 1",
 );
+export const SendIcon = icon("M8 13V3M3.5 7.5 8 3l4.5 4.5");

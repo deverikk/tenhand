@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { aboutFile, aboutText, MOST_PICTURES, problemWith, TOO_MANY, type Added } from "./attachments";
 import { preparePicture } from "./preparePicture";
 import type { Attachment } from "./protocol";
+import { isFromTerminal, takeLines, terminalTile, uncover, type Cover } from "./terminalLines";
 
 const SHOWN_AFTER_MS = 500;
 const PASTED = "Pasted text";
@@ -17,6 +18,8 @@ export interface TrayItem extends Attachment {
   /** Pasted text, while it can still be edited. */
   text?: string;
   unsaved?: boolean;
+  /** Lines from a terminal whose keys and passwords are covered. Only kept here, never saved. */
+  covers?: Cover[];
   /** Its copy belongs to this message alone, so it can go when the attachment does. */
   fresh: boolean;
 }
@@ -144,7 +147,12 @@ export function createTray(options: {
 
   const storeText = async (id: string, text: string) => {
     const path = await store(sessionId, id, `${PASTED}.txt`, new Blob([text]));
-    change(id, { path, about: aboutText(text), unsaved: get(id)?.text !== text });
+    change(id, { path, ...described(id, text), unsaved: get(id)?.text !== text });
+  };
+
+  const described = (id: string, text: string): Partial<TrayItem> => {
+    const item = get(id);
+    return item && isFromTerminal(item.about) ? terminalTile(item.name, text) : { about: aboutText(text) };
   };
 
   const addText = (text: string): string => {
@@ -154,6 +162,16 @@ export function createTray(options: {
       change(id, { state: "ready", note: undefined });
     });
     return items().at(-1)!.id;
+  };
+
+  const addLines = (terminal: string, lines: string) => {
+    const { text, covers } = takeLines(lines);
+    const tile = terminalTile(terminal, text);
+    start(tile.name, "text", async (id) => {
+      change(id, { ...tile, text, covers, hidden: false });
+      await storeText(id, text);
+      change(id, { state: "ready", note: undefined });
+    });
   };
 
   /** Text the app looks up itself, such as a pull request the message mentions. */
@@ -185,6 +203,7 @@ export function createTray(options: {
     spoken,
     addPaths,
     addText,
+    addLines,
     addNote,
     remove,
     ready,
@@ -195,7 +214,15 @@ export function createTray(options: {
     filled: () => items().some((item) => item.state !== "failed"),
     failed: () => items().filter((item) => item.state === "failed").length,
 
-    editText: (id: string, text: string) => change(id, { text, about: aboutText(text), unsaved: true }),
+    editText: (id: string, text: string) => change(id, { text, ...described(id, text), unsaved: true }),
+
+    /** Shows what was covered again, and sends it. */
+    uncover(id: string) {
+      const item = get(id);
+      if (item?.text === undefined || !item.covers) return;
+      const text = uncover(item.text, item.covers);
+      change(id, { text, ...described(id, text), covers: undefined, unsaved: true });
+    },
 
     async textOf(id: string): Promise<string> {
       const item = get(id);
