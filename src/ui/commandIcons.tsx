@@ -26,3 +26,4 @@ export const AtIcon = icon(
   "M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zm0-2.5V9a1.5 1.5 0 0 0 3 0V8A5.5 5.5 0 1 0 11 12.6",
 );
 export const BackIcon = icon("M10 3.5 5.5 8l4.5 4.5");
+export const SearchIcon = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2");

@@ -52,6 +52,7 @@ import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
 import { composerDraft, composerFocus } from "./composerDraft";
 import { keepDraft } from "./drafts";
+import { FindBar, type ChatReach } from "./FindBar";
 import { createRecall, sentMessages } from "./recall";
 import { GoOnRow, MessageEditor, MessageTools } from "./Resend";
 import { goOnAfter, replaceFrom } from "./replace";
@@ -97,7 +98,16 @@ import { touchedPaths } from "./touched";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { Strip } from "../../ui/Strip";
-import { AllowIcon, DenyIcon, EffortIcon, FolderIcon, ModelIcon, ShieldIcon, StopIcon } from "../../ui/commandIcons";
+import {
+  AllowIcon,
+  DenyIcon,
+  EffortIcon,
+  FolderIcon,
+  ModelIcon,
+  SearchIcon,
+  ShieldIcon,
+  StopIcon,
+} from "../../ui/commandIcons";
 import "./SessionPane.css";
 
 export function CurrentSession() {
@@ -290,6 +300,16 @@ function SessionPane(props: {
   const nearlyFull = () =>
     !running() && !fullNoted().has(sessionId) && context.started() && (context.percent() ?? 0) >= NEARLY_FULL;
   let revealTurn: (turnId: string) => void = () => {};
+  let chatReach: ChatReach | undefined;
+  let focusFind = () => {};
+  const [finding, setFinding] = createSignal<string | null>(null);
+  const find = () => {
+    if (finding() !== null) return focusFind();
+    const selected = getSelection();
+    const inChat = selected?.anchorNode && scroll.scroller()?.contains(selected.anchorNode);
+    const text = inChat ? selected.toString().trim() : "";
+    setFinding(text.includes("\n") ? "" : text);
+  };
 
   const turnConnector = async (name: string, on: boolean, tokens = 0) => {
     try {
@@ -921,6 +941,16 @@ function SessionPane(props: {
       run: attachFiles,
     },
     {
+      id: "session.current.find",
+      title: "Find in this chat",
+      category: "Session",
+      keybinding: "Ctrl+F",
+      palette: true,
+      icon: SearchIcon,
+      enabled: () => turns().length > 0 && !document.activeElement?.closest(".xterm, .cm-editor"),
+      run: find,
+    },
+    {
       id: "session.current.stop",
       title: "Stop the running reply",
       description: "Works while a reply is streaming",
@@ -1051,6 +1081,20 @@ function SessionPane(props: {
         <Show when={detailsOpen()}>
           <DetailsCard source={details} onClose={closeDetails} />
         </Show>
+        <Show when={finding() !== null && turns().length}>
+          <FindBar
+            turns={turns()}
+            start={finding()!}
+            reach={chatReach!}
+            scroller={scroll.scroller}
+            onMove={scroll.letGo}
+            onClose={() => {
+              setFinding(null);
+              input?.focus({ preventScroll: true });
+            }}
+            onFocus={(focus) => (focusFind = focus)}
+          />
+        </Show>
         <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
           <Show when={inSession() || worktree()}>
             <SessionHeader
@@ -1170,6 +1214,7 @@ function SessionPane(props: {
                 replied={run()?.replied}
                 wait={run()?.wait}
                 onReveal={(reveal) => (revealTurn = reveal)}
+                onReach={(reach) => (chatReach = reach)}
                 onAnswerNow={
                   canAnswerLate()
                     ? (tool) => setReopened({ id: tool.id, questions: questionsOf(tool.input) })

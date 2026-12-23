@@ -2,6 +2,8 @@ import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
+import type { ChatReach } from "./FindBar";
+import { foldsAround, PROMPT_BLOCK } from "./findInChat";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
@@ -76,7 +78,12 @@ function TurnView(props: TurnViewProps) {
           when={editor()}
           fallback={
             <>
-              <UserMessage text={props.turn.prompt} attachments={props.turn.attachments} repo={props.repo} />
+              <UserMessage
+                text={props.turn.prompt}
+                attachments={props.turn.attachments}
+                repo={props.repo}
+                block={PROMPT_BLOCK}
+              />
               {props.tools}
             </>
           }
@@ -160,6 +167,7 @@ interface MessageListProps {
   withoutFiles?: boolean;
   /** Hands over a way to scroll to where a turn's conversation was last shortened. */
   onReveal?(reveal: (turnId: string) => void): void;
+  onReach?(reach: ChatReach): void;
 }
 
 export function MessageList(props: MessageListProps) {
@@ -206,6 +214,31 @@ export function MessageList(props: MessageListProps) {
       const lines = props.scroller()?.querySelectorAll(`li[data-index="${index}"] .compacted`);
       lines?.[lines.length - 1]?.scrollIntoView({ block: "center" });
     }, 100);
+  });
+
+  const indexOf = (turnId: string) => props.turns.findIndex(({ id }) => id === turnId);
+  props.onReach?.({
+    show: (turnId) => {
+      const index = indexOf(turnId);
+      if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
+    },
+    row: (turnId) => props.scroller()?.querySelector(`.messages > li[data-index="${indexOf(turnId)}"]`) ?? null,
+    unfold: (turnId, stepId) => {
+      const turn = props.turns[indexOf(turnId)];
+      const folds = turn ? foldsAround(turn, stepId) : [];
+      const before = expanded();
+      setExpanded((current) => new Map([...current, ...folds.map((fold) => [fold, true] as const)]));
+      return () =>
+        setExpanded((current) => {
+          const next = new Map(current);
+          for (const fold of folds) {
+            const was = before.get(fold);
+            if (was === undefined) next.delete(fold);
+            else next.set(fold, was);
+          }
+          return next;
+        });
+    },
   });
 
   return (
