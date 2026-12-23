@@ -11,15 +11,18 @@ import {
   readPart,
   type InstructionFile,
 } from "./instructions";
+import { change, createNews } from "./news";
+import { sameData } from "./pageHelpers";
 
 export type Saved = { kind: "done" } | { kind: "changed"; text: string };
 
 export const instructionStore = createRoot(() => {
   const [lookFrom, setLookFrom] = createSignal(currentProject.folder());
-  const [files, setFiles] = createSignal<InstructionFile[] | null>(null);
+  const [files, setFiles] = createSignal<InstructionFile[] | null>(null, sameData);
   const [places, setPlaces] = createSignal<string[]>([]);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const news = createNews();
   const [home, setHome] = createSignal("");
   void invoke<string>("config_home")
     .then(setHome)
@@ -30,6 +33,10 @@ export const instructionStore = createRoot(() => {
     try {
       const found = await invoke<InstructionFile[]>("list_instructions", { folder: folder || null });
       if (folder !== lookFrom()) return;
+      news.see(
+        folder,
+        found.map(({ path, text }) => [path, text]),
+      );
       setFiles(found);
       if (folder === currentProject.folder()) setPlaces(placesToLook(found));
       setError(null);
@@ -67,14 +74,18 @@ export const instructionStore = createRoot(() => {
     places,
     home,
     current,
-    select: setSelected,
+    select(path: string) {
+      news.looked(current()?.path);
+      setSelected(path);
+    },
+    note: (path: string) => news.note(path, current()?.path === path),
     error,
     refresh,
     exists: (path: string) => files()?.some((file) => file.path === path) ?? false,
     async save(path: string): Promise<void> {
       const draft = drafts.get(path);
       if (!draft) return;
-      const saved = await invoke<Saved>("save_config_file", { path, ...draft });
+      const saved = await change<Saved>("save_config_file", { path, ...draft });
       // What was typed during the save stays a draft on top of it.
       if (saved.kind === "done") {
         const now = drafts.get(path);
@@ -84,7 +95,7 @@ export const instructionStore = createRoot(() => {
       await refresh();
     },
     async remove(path: string) {
-      await invoke("recycle_config", { path });
+      await change("recycle_config", { path });
       drafts.drop(path);
       await refresh();
     },

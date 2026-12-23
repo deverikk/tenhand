@@ -9,6 +9,7 @@ import { currentProject, projectFor } from "../session";
 import { trapFocus } from "./dialog";
 import { FileIcon, PromptIcon } from "./icons";
 import { canRunText, factLines, findings, scriptFacts, type LookedAt } from "./inspect";
+import { change } from "./news";
 import { PlacePick } from "./PlacePick";
 import { nameProblem, readValue, slug } from "./skills";
 import { skillStore as store } from "./skillStore";
@@ -161,7 +162,7 @@ export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
     if (!canAdd()) return;
     const { id, files } = look()!;
     void attempt("Adding…", async () => {
-      const path = await invoke<string>("add_looked_at", { id, name: name(), folder: everywhere() ? null : folder });
+      const path = await change<string>("add_looked_at", { id, name: name(), folder: everywhere() ? null : folder });
       await store.added(path, files.length, everywhere());
       close();
     });

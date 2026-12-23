@@ -48,6 +48,11 @@ export const drafts = createRoot(() => {
       const draft = all()[path];
       if (draft) change({ ...all(), [path]: { ...draft, before } });
     },
+    /** Its file is gone, so saving it makes a new one. */
+    loseFile(path: string) {
+      const draft = all()[path];
+      if (draft) change({ ...all(), [path]: { ...draft, before: null } });
+    },
     drop,
   };
 });

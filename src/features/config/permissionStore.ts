@@ -3,6 +3,7 @@ import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js
 import { currentProject, projectFor } from "../session";
 import { hookPlaces } from "./hooks";
 import { instructionStore } from "./instructionStore";
+import { sameData } from "./pageHelpers";
 import type { Entry, ExtraFolder, Rule } from "./permissions";
 
 interface Found {
@@ -13,7 +14,7 @@ interface Found {
 }
 
 export const permissionStore = createRoot(() => {
-  const [found, setFound] = createSignal<Found | null>(null);
+  const [found, setFound] = createSignal<Found | null>(null, sameData);
   const [error, setError] = createSignal<string | null>(null);
   const folder = currentProject.folder;
 

@@ -28,6 +28,7 @@ export function SkillsPage() {
     about: aboutSkill(skill, store.listed()),
     unused: skill.listing === "off" || !!hiddenBy(skill, store.listed()),
     unsaved: !!drafts.get(skill.path),
+    note: store.note(skill.path),
   });
 
   return (

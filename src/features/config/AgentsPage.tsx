@@ -32,6 +32,7 @@ export function AgentsPage() {
       about: aboutAgent(agent, off, store.listed()),
       unused: off || !!beatenBy(agent, store.listed()),
       unsaved: !!drafts.get(agent.path),
+      note: store.note(agent.path),
     };
   };
   const builtIn = (): ListRow[] =>

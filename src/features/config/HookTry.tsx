@@ -68,7 +68,7 @@ export function HookTry(props: { hook: Hook; entry: HookEntry }) {
   };
 
   return (
-    <section class="config-try" aria-label="Try it">
+    <section class="config-hook-try" aria-label="Try it">
       <header>
         <b>Try it</b>
         <SelectMenu

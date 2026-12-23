@@ -11,6 +11,7 @@ import { HooksPage } from "./HooksPage";
 import { InstructionsPage } from "./InstructionsPage";
 import { PermissionsPage } from "./PermissionsPage";
 import { SkillsPage } from "./SkillsPage";
+import { watchFiles } from "./watching";
 import "../session/DropOverlay.css";
 
 const PAGES: Record<ConfigView, Component> = {
@@ -25,6 +26,7 @@ const PAGES: Record<ConfigView, Component> = {
 export function ConfigPage() {
   let page!: HTMLDivElement;
   onCleanup(adding.close);
+  watchFiles();
   const dropping = createDrop({
     folderTarget: () => undefined,
     takesFolder: () => false,

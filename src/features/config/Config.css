@@ -1327,7 +1327,7 @@
   left: auto;
 }
 
-.config-try {
+.config-hook-try {
   display: grid;
   gap: 10px;
   margin-top: 16px;
@@ -1337,7 +1337,7 @@
   font-size: 12.5px;
 }
 
-.config-try > header {
+.config-hook-try > header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1345,17 +1345,17 @@
   border: 0;
 }
 
-.config-try > header b {
+.config-hook-try > header b {
   flex: 1;
   font-weight: 500;
 }
 
-.config-try .select-menu .menu {
+.config-hook-try .select-menu .menu {
   right: 0;
   left: auto;
 }
 
-.config-try pre {
+.config-hook-try pre {
   max-height: 180px;
   margin: 0;
   padding: 10px 12px;
@@ -1369,7 +1369,7 @@
   overflow-wrap: anywhere;
 }
 
-.config-try p {
+.config-hook-try p {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1377,7 +1377,7 @@
   color: var(--text-2);
 }
 
-.config-try > .strip-button {
+.config-hook-try > .strip-button {
   justify-self: start;
 }
 
@@ -1721,4 +1721,20 @@
   .config-add.rule .config-dialog {
     overflow: visible;
   }
+}
+
+.config-watching {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: auto 0 0;
+  padding: 10px 10px 4px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.config-watching svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
 }

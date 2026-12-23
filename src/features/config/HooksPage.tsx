@@ -32,6 +32,7 @@ export function HooksPage() {
     about: [placeLabel(hook, project()), forText(hook.entry)].filter(Boolean).join(" · "),
     unused: store.allOff(),
     unsaved: !!drafts.get(hook.key),
+    note: store.note(hook.key),
   });
 
   return (

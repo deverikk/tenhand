@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
@@ -8,6 +7,7 @@ import { textDiff } from "../session/fileDiff";
 import { trapFocus } from "./dialog";
 import { FileIcon, PromptIcon } from "./icons";
 import { findings } from "./inspect";
+import { change } from "./news";
 import type { SkillOrigin } from "./SkillSource";
 import { arriving, type Change, type Update } from "./updates";
 
@@ -32,7 +32,7 @@ export function SkillUpdate(props: { name: string; source: SkillOrigin; update: 
     setBusy(true);
     setError("");
     try {
-      await invoke(command, { folder: props.source.folder(), ...args });
+      await change(command, { folder: props.source.folder(), ...args });
       await props.source.settled();
       props.onClose();
     } catch (reason) {

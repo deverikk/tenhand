@@ -4,21 +4,28 @@ import { currentProject, projectFor } from "../session";
 import { agentPath, BUILT_IN, namedAgent, newAgent, ruleName, type Agent, type AgentFile } from "./agents";
 import { drafts } from "./drafts";
 import { instructionStore, type Saved } from "./instructionStore";
+import { change, createNews } from "./news";
+import { sameData } from "./pageHelpers";
 import { freeName, readValue, setValue } from "./skills";
 import { folderOf } from "./updates";
 
 export const agentStore = createRoot(() => {
-  const [onDisk, setOnDisk] = createSignal<Agent[] | null>(null);
+  const [onDisk, setOnDisk] = createSignal<Agent[] | null>(null, sameData);
   const [off, setOff] = createSignal<string[]>([]);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const folder = currentProject.folder;
+  const news = createNews();
 
   const refresh = async () => {
     const asked = folder();
     try {
       const found = await invoke<{ agents: AgentFile[]; off: string[] }>("list_agents", { folder: asked || null });
       if (asked !== folder()) return;
+      news.see(
+        asked,
+        found.agents.map(({ path, text }) => [path, text]),
+      );
       setOnDisk(found.agents.map(namedAgent));
       setOff(found.off);
       setError(null);
@@ -48,7 +55,7 @@ export const agentStore = createRoot(() => {
     builtIn() ? null : (listed().find(({ path }) => path === selected()) ?? groups()[0]?.agents[0] ?? null),
   );
   const setOffHere = async (name: string, isOff: boolean) => {
-    await invoke("set_agent_off", { folder: folder() || null, name, off: isOff });
+    await change("set_agent_off", { folder: folder() || null, name, off: isOff });
     await refresh();
   };
 
@@ -58,7 +65,11 @@ export const agentStore = createRoot(() => {
     current,
     /** The built-in one that is selected, or the first when there are no others. */
     builtIn: () => builtIn() ?? (onDisk() && !listed().length ? BUILT_IN[0] : undefined),
-    select: setSelected,
+    select(path: string) {
+      news.looked(current()?.path);
+      setSelected(path);
+    },
+    note: (path: string) => news.note(path, current()?.path === path),
     error,
     refresh,
     isOff: (name: string) => off().includes(name),
@@ -83,7 +94,7 @@ export const agentStore = createRoot(() => {
       if (!draft || !agent) return;
       const name = readValue(draft.text, "name") || agent.name;
       const target = draft.before === null ? `${folderOf(path)}\\${name}.md` : path;
-      const saved = await invoke<Saved>("save_config_file", { path: target, ...draft });
+      const saved = await change<Saved>("save_config_file", { path: target, ...draft });
       if (saved.kind === "changed" && target !== path) throw new Error(`There is a file for ${name} already.`);
       if (saved.kind === "done") {
         const now = drafts.get(path);
@@ -99,7 +110,7 @@ export const agentStore = createRoot(() => {
       await refresh();
     },
     async remove(agent: Agent) {
-      await invoke("recycle_config", { path: agent.path });
+      await change("recycle_config", { path: agent.path });
       drafts.drop(agent.path);
       if (off().includes(ruleName(agent))) await setOffHere(ruleName(agent), false);
       await refresh();

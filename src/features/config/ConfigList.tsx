@@ -13,6 +13,8 @@ export interface ListRow {
   /** Greyed, because nothing uses it. */
   unused?: boolean;
   unsaved?: boolean;
+  /** Said instead of what it's about, such as that it changed just now. */
+  note?: string;
   /** Short text at the end, such as a size. */
   side?: string;
   mark?: "needs" | "busy" | "bad";
@@ -86,7 +88,7 @@ export function ConfigList(props: {
                   <Dynamic component={row.icon} />
                   <span class="config-item-text">
                     <b>{row.label}</b>
-                    <span>{row.unsaved ? "Draft, not saved" : row.about}</span>
+                    <span>{row.unsaved ? "Draft, not saved" : (row.note ?? row.about)}</span>
                   </span>
                   <Show when={row.side}>
                     <span class="config-item-size">{row.side}</span>
