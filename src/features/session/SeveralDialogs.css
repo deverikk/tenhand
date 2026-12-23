@@ -1,0 +1,67 @@
+.several-names {
+  display: grid;
+  gap: 5px;
+  margin: 8px 20px 2px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+  font-size: 12.5px;
+  list-style: none;
+}
+
+.several-names li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.several-names .several-more {
+  color: var(--text-2);
+}
+
+.several-worktrees {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 20px 0;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.several-worktrees.off {
+  cursor: default;
+}
+
+.several-worktrees input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.several-worktrees b {
+  display: block;
+  font-weight: 500;
+}
+
+.several-worktrees.off b,
+.several-worktrees span span {
+  color: var(--text-2);
+}
+
+.several-worktrees span span {
+  font-size: var(--text-xs);
+}
+
+.confirm-foot .several-quiet {
+  padding: 0 9px;
+  background: none;
+  color: var(--text-2);
+}
+
+.confirm-foot .several-quiet:hover {
+  background: var(--hover);
+  color: var(--text);
+}

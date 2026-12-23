@@ -30,6 +30,9 @@ import {
 } from "./projects";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import type { GitStatus } from "./feature";
+import { selection } from "./selection";
+import { ArchiveBusyDialog, DeleteSeveralDialog } from "./SeveralDialogs";
+import { countText, type WorktreeToRemove } from "./severalSessions";
 import { SearchResults } from "./SessionSearch";
 import "./SessionList.css";
 
@@ -44,6 +47,10 @@ interface OpenMenu {
 
 const WAIT = "Wait for the reply to finish";
 const UNDO_FOR = 10_000;
+const STOP_WITHIN = 15_000;
+const PIN = "M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5";
+const SPEECH = "M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z";
+const BIN = "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9";
 
 const rings = createEntrances();
 const arrivals = createEntrances();
@@ -227,13 +234,20 @@ export function SessionList() {
   const toggleUnread = (session: SessionSummary) =>
     executeCommand("session.markUnread", { sessionId: session.id, unread: !session.unread }).catch(failed);
 
-  const [undoable, setUndoable] = createSignal<{ text: string; sessionIds: string[] } | null>(null);
+  const [undoable, setUndoable] = createSignal<{ text: string; undo(): Promise<unknown> } | null>(null);
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(undoTimer));
 
+  const offerUndo = (text: string, undo: () => Promise<unknown>) => {
+    setUndoable({ text, undo });
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
+  };
+
   // The rows leave with the focus in them, so it goes to the one that takes their place.
+  const listedRows = () => [...document.querySelectorAll<HTMLElement>(".session-scroll .session-row[data-session]")];
   const nextTo = (sessionIds: string[]) => {
-    const rows = [...document.querySelectorAll<HTMLElement>(".session-scroll .session-row[data-session]")];
+    const rows = listedRows();
     const focused = rows.indexOf(document.activeElement as HTMLElement);
     if (focused < 0) return undefined;
     const stays = (row: HTMLElement) => !sessionIds.includes(row.dataset.session!);
@@ -249,22 +263,19 @@ export function SessionList() {
       return moved ?? [];
     } catch (error) {
       failed(error);
-      return [];
+      return null;
     }
   };
 
   const archive = async (session: SessionSummary) => {
     const sessionIds = await move("session.archive", [session.id]);
-    if (!sessionIds.length) return;
-    setUndoable({ text: archivedText([session]), sessionIds });
-    clearTimeout(undoTimer);
-    undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
+    if (sessionIds?.length) offerUndo(archivedText([session]), () => move("session.unarchive", sessionIds));
   };
 
   const undo = () => {
     const last = undoable();
     setUndoable(null);
-    if (last) void move("session.unarchive", last.sessionIds);
+    if (last) void last.undo().catch(failed);
   };
 
   const remove = (session: SessionSummary) => executeCommand("session.delete", { session }).catch(failed);
@@ -300,6 +311,114 @@ export function SessionList() {
     ];
   };
 
+  const picked = createMemo(() => all().filter((session) => selection.has(session.id)));
+  const idle = () => picked().filter((session) => !running(session));
+  const several = () => picked().length > 1;
+  const [asking, setAsking] = createSignal<"archive" | "delete" | null>(null);
+
+  createEffect(() => {
+    if (searching()) return selection.clear();
+    if (sessions.state !== "ready") return;
+    selection.keep((archiveView.open() ? archived() : shown().filter(listed)).map((session) => session.id));
+  });
+  onCleanup(() => selection.clear());
+
+  const selectAgain = (sessionIds: string[]) => () => selection.set(sessionIds);
+
+  const archiveThese = async (these: SessionSummary[]) => {
+    const moved = await move(
+      "session.archive",
+      these.map((session) => session.id),
+    );
+    if (!moved?.length) return;
+    offerUndo(archivedText(these.filter((session) => moved.includes(session.id))), () =>
+      move("session.unarchive", moved).then(selectAgain(moved)),
+    );
+  };
+
+  const stopped = async (session: SessionSummary) => {
+    if (isPaused(runs.get(session.id))) runs.stopWaiting(session.id);
+    else if (running(session)) await executeCommand("session.stop", { sessionId: session.id });
+    const until = Date.now() + STOP_WITHIN;
+    while (running(session)) {
+      if (Date.now() > until) throw new Error(`Couldn't stop “${sessionTitle(session)}”, so it stays in the list.`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+
+  const archivePicked = () => {
+    if (!idle().length) return;
+    if (idle().length < picked().length) setAsking("archive");
+    else void archiveThese(picked());
+  };
+
+  const archiveAnswered = async (stop: boolean) => {
+    const these = stop ? picked() : idle();
+    setAsking(null);
+    if (stop) {
+      const results = await Promise.allSettled(these.filter(running).map(stopped));
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) failed(failure.reason);
+    }
+    await archiveThese(these.filter((session) => !running(session)));
+    if (!stop) selection.clear();
+  };
+
+  const bringBackPicked = async () => {
+    const sessionIds = selection.ids();
+    if (!(await move("session.unarchive", sessionIds))) return;
+    selection.clear();
+    offerUndo(`${countText(sessionIds.length)} brought back`, () => move("session.archive", sessionIds));
+  };
+
+  const markPicked = async (
+    command: "session.pin" | "session.markUnread",
+    key: "pinned" | "unread",
+    to: boolean,
+    done: string,
+  ) => {
+    const changing = picked().filter((session) => session[key] !== to);
+    const set = (value: boolean) =>
+      Promise.all(changing.map(({ id }) => executeCommand(command, { sessionId: id, [key]: value })));
+    selection.clear();
+    try {
+      await set(to);
+      offerUndo(`${countText(changing.length)} ${done}`, () => set(!to));
+    } catch (error) {
+      failed(error);
+    }
+  };
+
+  const deletePicked = () => {
+    if (picked().length === 1) void remove(picked()[0]);
+    else if (idle().length) setAsking("delete");
+  };
+
+  const deleteAnswered = async (worktrees: WorktreeToRemove[]) => {
+    const these = idle();
+    const stay = picked().filter(running);
+    setAsking(null);
+    const reasons: string[] = [];
+    for (const session of these) {
+      try {
+        await executeCommand("session.deleteConfirmed", { session });
+      } catch (error) {
+        stay.push(session);
+        reasons.push(`“${sessionTitle(session)}” is still here. ${String(error)}`);
+      }
+    }
+    const left = new Set(stay.map((session) => session.id));
+    for (const { repo, path, sessionIds } of worktrees) {
+      if (sessionIds.some((id) => left.has(id))) continue;
+      await executeCommand("project.removeWorktree", { repo, path, force: false }).catch((error) =>
+        reasons.push(String(error)),
+      );
+    }
+    await refetch();
+    selection.set([...left]);
+    if (reasons.length) setProblem(reasons.join("\n"));
+  };
+
   const renameAction = (session: SessionSummary): MenuAction => ({
     label: "Rename",
     icon: icon("M10.5 2.5l3 3-8 8h-3v-3z"),
@@ -311,7 +430,7 @@ export function SessionList() {
   const deleteAction = (session: SessionSummary): MenuAction => ({
     label: "Delete…",
     separated: true,
-    icon: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"),
+    icon: icon(BIN),
     shortcut: "Shift+Del",
     danger: true,
     disabledReason: running(session) ? WAIT : undefined,
@@ -331,13 +450,13 @@ export function SessionList() {
   const actions = (session: SessionSummary): MenuAction[] => [
     {
       label: session.pinned ? "Unpin" : "Pin",
-      icon: icon("M6 2.5h4l-.5 4 2.5 2.5H4L6.5 6.5zM8 9v4.5"),
+      icon: icon(PIN),
       run: () => void togglePin(session),
     },
     renameAction(session),
     {
       label: session.unread ? "Mark as read" : "Mark as unread",
-      icon: icon("M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"),
+      icon: icon(SPEECH),
       run: () => void toggleUnread(session),
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
@@ -351,6 +470,40 @@ export function SessionList() {
     },
     deleteAction(session),
   ];
+
+  const pickedActions = (): MenuAction[] => {
+    const pin = picked().some((session) => !session.pinned);
+    const unread = picked().some((session) => !session.unread);
+    const marks: MenuAction[] = [
+      {
+        label: pin ? "Pin" : "Unpin",
+        icon: icon(PIN),
+        run: () => void markPicked("session.pin", "pinned", pin, pin ? "pinned" : "unpinned"),
+      },
+      {
+        label: unread ? "Mark as unread" : "Mark as read",
+        icon: icon(SPEECH),
+        run: () => void markPicked("session.markUnread", "unread", unread, unread ? "marked unread" : "marked read"),
+      },
+    ];
+    return [
+      ...(archiveView.open() ? [] : marks),
+      {
+        label: "Delete…",
+        icon: icon(BIN),
+        shortcut: "Shift+Del",
+        separated: !archiveView.open(),
+        danger: true,
+        disabledReason: idle().length ? undefined : WAIT,
+        run: deletePicked,
+      },
+    ];
+  };
+  const pickedMenu = () => ({
+    id: "selection",
+    label: `Actions for ${countText(picked().length)}`,
+    actions: pickedActions(),
+  });
 
   const openHome = (path: string) => void executeCommand("project.openHome", { path });
 
@@ -431,11 +584,36 @@ export function SessionList() {
 
   const onContextMenu = (session: SessionSummary, e: MouseEvent) => {
     const row = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".session-row");
-    if (row) openAt(sessionMenu(session), row, e);
+    if (row) openAt(several() && selection.has(session.id) ? pickedMenu() : sessionMenu(session), row, e);
+  };
+
+  const listedIds = () => listedRows().map((row) => row.dataset.session!);
+
+  const onRowClick = (session: SessionSummary, e: MouseEvent) => {
+    if (e.shiftKey) selection.extend(session.id, listedIds(), current.id());
+    else if (e.ctrlKey || selection.on()) selection.toggle(session.id);
+    else current.open(session.id);
+  };
+
+  const toggleSelecting = () => {
+    if (selection.on()) return selection.clear();
+    selection.start();
+    listedRows()[0]?.focus();
+  };
+
+  const clearSelection = () => {
+    selection.clear();
+    if (!(document.activeElement as HTMLElement | null)?.dataset.session) listedRows()[0]?.focus();
   };
 
   const onRowKeyDown = (session: SessionSummary, e: KeyboardEvent) => {
-    if (e.key === "F2") startRename(session);
+    if (e.ctrlKey && e.key === " ") selection.toggle(session.id);
+    else if (e.ctrlKey && e.key.toLowerCase() === "a") selection.set(listedIds());
+    else if (e.key === "Escape" && selection.on()) selection.clear();
+    else if (e.key === "Delete" && selection.on()) {
+      if (e.shiftKey) deletePicked();
+      else if (!archiveView.open()) archivePicked();
+    } else if (e.key === "F2") startRename(session);
     else if (e.key === "Delete" && !running(session)) {
       if (e.shiftKey) void remove(session);
       else if (!session.archivedAt) void archive(session);
@@ -473,16 +651,24 @@ export function SessionList() {
             <button
               type="button"
               class="session-row"
-              classList={{ unread: unread(session(), props.subs) }}
+              classList={{ unread: unread(session(), props.subs), picked: selection.has(session().id) }}
               data-session={session().id}
               aria-current={session().id === current.id() && !current.onPage() ? "true" : undefined}
               data-tip-cut=".session-title"
               data-tip={sessionTitle(session())}
-              onClick={() => current.open(session().id)}
-              onDblClick={() => startRename(session())}
+              aria-pressed={selection.on() ? selection.has(session().id) : undefined}
+              onClick={(e) => onRowClick(session(), e)}
+              onDblClick={(e) => !selection.on() && !e.ctrlKey && startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}
             >
               <Switch fallback={<span class="session-glyph" aria-hidden="true" />}>
+                <Match when={selection.on()}>
+                  <span class="session-check" aria-hidden="true">
+                    <svg viewBox="0 0 16 16">
+                      <path d="M3.5 8.5l3 3 6-7" />
+                    </svg>
+                  </span>
+                </Match>
                 <Match when={needsYou(session())}>
                   <NeedsYouGlyph session={session()} />
                 </Match>
@@ -526,6 +712,9 @@ export function SessionList() {
               <Show when={!needsYou(session()) && waitNote(runs.get(session().id)?.wait)}>
                 {(note) => <span class="session-wait">{note()}</span>}
               </Show>
+              <Show when={selection.on() && running(session()) && !needsYou(session())}>
+                <span class="session-working">Working</span>
+              </Show>
               <Show when={didFail(session()) && !props.pin}>
                 <span class="session-failed">Failed</span>
               </Show>
@@ -558,7 +747,7 @@ export function SessionList() {
         <Show when={editing() !== session().id && pulls().length}>
           <PullMark groups={groups()} now={now()} />
         </Show>
-        <Show when={editing() !== session().id && !props.pin}>
+        <Show when={editing() !== session().id && !props.pin && !selection.on()}>
           <button
             type="button"
             class="session-more"
@@ -620,6 +809,9 @@ export function SessionList() {
         </button>
         <b>Archived</b>
         <span class="session-group-count">{archived().length}</span>
+        <button type="button" class="session-start-select" onClick={toggleSelecting}>
+          {selection.on() ? "Done" : "Select"}
+        </button>
       </div>
       <div class="session-scroll">
         <ul class="session-project-list" aria-label="Archived sessions">
@@ -896,6 +1088,79 @@ export function SessionList() {
             </Show>
           </Show>
         </Show>
+      </Show>
+      <Show when={picked().length}>
+        <div
+          class="session-picked"
+          role="toolbar"
+          aria-label="Selected sessions"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            clearSelection();
+          }}
+        >
+          <b role="status">{picked().length} selected</b>
+          <Show
+            when={!archiveView.open()}
+            fallback={
+              <button type="button" class="session-picked-main" onClick={() => void bringBackPicked()}>
+                Bring back
+              </button>
+            }
+          >
+            <button
+              type="button"
+              class="session-picked-main"
+              aria-disabled={!idle().length || undefined}
+              data-tip={idle().length ? "Archive (Del)" : WAIT}
+              onClick={archivePicked}
+            >
+              Archive
+            </button>
+          </Show>
+          <button
+            type="button"
+            class="session-picked-icon"
+            aria-label="More actions for the selection"
+            aria-haspopup="menu"
+            aria-expanded={isMenuOpen("selection")}
+            data-tip="More actions"
+            onClick={(e) => openBelow(pickedMenu(), e.currentTarget)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="session-picked-icon"
+            aria-label="Clear selection"
+            data-tip="Clear selection (Esc)"
+            onClick={clearSelection}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4.5 4.5l7 7m0-7l-7 7" />
+            </svg>
+          </button>
+        </div>
+      </Show>
+      <Show when={asking() === "archive"}>
+        <ArchiveBusyDialog
+          sessions={picked()}
+          busy={picked().filter(running)}
+          onArchive={(stop) => void archiveAnswered(stop)}
+          onCancel={() => setAsking(null)}
+        />
+      </Show>
+      <Show when={asking() === "delete"}>
+        <DeleteSeveralDialog
+          sessions={idle()}
+          all={all()}
+          busy={picked().length - idle().length}
+          onDelete={(worktrees) => void deleteAnswered(worktrees)}
+          onCancel={() => setAsking(null)}
+        />
       </Show>
       <Show when={undoable()}>
         {(last) => (

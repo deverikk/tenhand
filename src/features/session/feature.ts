@@ -48,6 +48,7 @@ import { forgetClosed, loadCutOff } from "./cutOff";
 import { SessionList } from "./SessionList";
 import type { CutOff } from "./waits";
 import { QuietStrip } from "./QuietStrip";
+import { selection } from "./selection";
 import { sessionPulls } from "./sessionPulls";
 import { SessionsIcon } from "./SessionsIcon";
 import {
@@ -309,7 +310,10 @@ export const sessionFeature: Feature = {
           body: folder && !others.length ? `${reason}, in ${baseName(folder)}` : reason,
           urgent: false,
           inboxOnly: true,
-          open: { command: "session.showArchived", args: { folder: others.length ? null : folder } },
+          open: {
+            command: "session.showArchived",
+            args: { folder: others.length ? null : folder, sessionIds: archived.map((session) => session.id) },
+          },
           actions: [],
         });
       },
@@ -951,13 +955,30 @@ export const sessionFeature: Feature = {
       id: "session.showArchived",
       title: "Show archived sessions",
       category: "Session",
-      run: ({ folder }: { folder: string | null }) => {
-        currentProject.setAll(!folder);
-        if (folder) currentProject.set(folder);
-        archiveView.set(true);
+      run: ({ folder, sessionIds }: { folder: string | null; sessionIds?: string[] }) => {
+        batch(() => {
+          currentProject.setAll(!folder);
+          if (folder) currentProject.set(folder);
+          archiveView.set(true);
+          selection.set(sessionIds ?? []);
+        });
         showPane();
         sidebarShown.set(true);
       },
+    });
+    const deleteSession = async (session: SessionSummary) => {
+      if (runs.running(session.id)) throw new Error("Wait for the reply to finish.");
+      if (session.id === current.id()) current.startNew();
+      await invoke("delete_session", { sessionId: session.id });
+      runs.forget(session.id);
+      queues.forget(session.id);
+      forgetClosed(session.id);
+    };
+    ctx.registerCommand({
+      id: "session.deleteConfirmed",
+      title: "Delete a session that was asked about already",
+      category: "Session",
+      run: ({ session }: { session: SessionSummary }) => deleteSession(session),
     });
     ctx.registerCommand({
       id: "session.delete",
@@ -972,11 +993,7 @@ export const sessionFeature: Feature = {
           danger: true,
         });
         if (!sure) return false;
-        if (session.id === current.id()) current.startNew();
-        await invoke("delete_session", { sessionId: session.id });
-        runs.forget(session.id);
-        queues.forget(session.id);
-        forgetClosed(session.id);
+        await deleteSession(session);
         return true;
       },
     });
