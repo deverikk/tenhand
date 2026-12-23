@@ -1,18 +1,17 @@
-import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
+import { Strip } from "../../ui/Strip";
 import type { SessionPlace } from "../session/feature";
-import { terminalFor, type SessionTerminal } from "./terminals";
+import { TerminalIcon } from "./icons";
+import { terminalSettings } from "./settings";
+import { isWsl, mountedPath, POWERSHELL, shellName } from "./shells";
+import type { TerminalTab } from "./tabs";
+import { terminalTabs } from "./tabStore";
+import { TabStrip } from "./TabStrip";
+import { openTab, terminalFor, type SessionTerminal } from "./terminals";
 import { findColors } from "./theme";
 import "./TerminalPane.css";
-
-export function TerminalIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m3.5 5 3 3-3 3M8.5 11.5h4" />
-    </svg>
-  );
-}
 
 let shown: SessionTerminal | undefined;
 
@@ -51,9 +50,42 @@ export function TerminalPane(_props: PaneProps) {
 }
 
 function SessionTerminalView(props: { place: SessionPlace }) {
-  const terminal = terminalFor(props.place);
-  let host!: HTMLDivElement;
+  const state = () => terminalTabs.of(props.place.sessionId);
+  if (!state().tabs.length) openTab(props.place);
+  const activeId = createMemo(() => state().active);
+  const active = () => state().tabs.find((tab) => tab.id === activeId());
   const where = () => props.place.branch ?? folderName(props.place.cwd);
+  const chip = () => [where(), props.place.port ? `PORT ${props.place.port}` : null].filter(Boolean).join(" · ");
+
+  return (
+    <div class="terminal-pane">
+      <TabStrip place={props.place}>
+        <Show when={chip()}>
+          <span class="terminal-chip">{chip()}</span>
+        </Show>
+      </TabStrip>
+      <Show when={activeId()} keyed>
+        <TabView place={props.place} tab={active()!} />
+      </Show>
+    </div>
+  );
+}
+
+const [readNotes, setReadNotes] = createSignal<ReadonlySet<string>>(new Set());
+
+function noteFor(tab: TerminalTab): string | null {
+  if (terminalTabs.fromBefore(tab.id) && tab.command) {
+    return `Back in its folder. ${tab.command} stopped when Tenhand closed.`;
+  }
+  const mounted = isWsl(tab.shell) && tab.cwd ? mountedPath(tab.cwd) : null;
+  return mounted && `This folder is ${mounted} in ${shellName(tab.shell)}. Files there are slower to read.`;
+}
+
+function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
+  const { tab } = props;
+  const terminal = terminalFor(props.place, tab);
+  let host!: HTMLDivElement;
+  const note = () => (readNotes().has(tab.id) ? null : noteFor(tab));
 
   onMount(() => {
     shown = terminal;
@@ -71,15 +103,54 @@ function SessionTerminalView(props: { place: SessionPlace }) {
     const state = terminal.state();
     return state.kind === "exited" ? state : null;
   };
+  const missing = () => {
+    const state = terminal.state();
+    return state.kind === "missing" ? state : null;
+  };
+  const dismiss = () => setReadNotes((read) => new Set(read).add(tab.id));
+  const usePowerShell = () => {
+    dismiss();
+    terminalTabs.change(props.place.sessionId, tab.id, { shell: POWERSHELL });
+    if (terminalSettings.value().shell === tab.shell) terminalSettings.update({ shell: POWERSHELL });
+    terminal.restart();
+  };
 
   return (
-    <div class="terminal-pane">
-      <Show when={where() || props.place.port}>
-        <div class="terminal-bar">
-          <span class="terminal-chip">
-            {[where(), props.place.port ? `PORT ${props.place.port}` : null].filter(Boolean).join(" · ")}
-          </span>
-        </div>
+    <div class="terminal-body">
+      <Show when={note()}>
+        {(text) => (
+          <div class="terminal-note">
+            <span>{text()}</span>
+            <button
+              type="button"
+              class="terminal-find-button"
+              aria-label="Dismiss"
+              onClick={() => {
+                dismiss();
+                terminal.focus();
+              }}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4.5 4.5 7 7m0-7-7 7" />
+              </svg>
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={missing()}>
+        {(gone) => (
+          <div class="terminal-missing">
+            <Strip
+              failed
+              title={`Couldn't start ${shellName(tab.shell)}`}
+              body={`${gone().program} isn't there any more`}
+            >
+              <button type="button" class="strip-button" onClick={usePowerShell}>
+                Use PowerShell
+              </button>
+            </Strip>
+          </div>
+        )}
       </Show>
       <div class="terminal-host" ref={host} />
       <Show when={terminal.finding()}>

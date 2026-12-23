@@ -1,14 +1,19 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { events, executeCommand } from "../../core";
+import { events, executeCommand, workspace } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import type { SessionPlace } from "../session/feature";
 import { watchAddresses } from "./addresses";
-import { lineCount, terminalKey } from "./keys";
+import { busy } from "./busy";
+import { isReply, lineCount, terminalKey } from "./keys";
+import { shells, terminalSettings } from "./settings";
+import { isWsl, shellName } from "./shells";
+import { commandName, MAX_TABS, programName, type TerminalTab } from "./tabs";
+import { terminalTabs } from "./tabStore";
 import { terminalTheme } from "./theme";
 import "@xterm/xterm/css/xterm.css";
 
@@ -16,10 +21,17 @@ const SCROLLBACK = 10_000;
 
 type TerminalEvent = { kind: "output"; data: string } | { kind: "exit"; code: number | null };
 
-export type ShellState = { kind: "idle" } | { kind: "running" } | { kind: "exited"; code: number | null };
+type SpawnError = { kind: "missing"; program: string } | { kind: "failed"; message: string };
+
+export type ShellState =
+  | { kind: "idle" }
+  | { kind: "running" }
+  | { kind: "exited"; code: number | null }
+  | { kind: "missing"; program: string };
 
 export interface SessionTerminal {
-  readonly place: SessionPlace;
+  readonly id: string;
+  readonly sessionId: string;
   readonly element: HTMLDivElement;
   readonly term: Terminal;
   readonly search: SearchAddon;
@@ -30,19 +42,22 @@ export interface SessionTerminal {
   show(host: HTMLElement): void;
   fit(): void;
   restart(): void;
+  clear(): void;
   focus(): void;
+  /** Whether anything was typed into this shell. */
+  used(): boolean;
 }
 
 const open = new Map<string, SessionTerminal>();
 
 const report = (what: string) => (error: unknown) => console.error(`[terminal] ${what}`, error);
 
-function create(place: SessionPlace): SessionTerminal {
+function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
   const element = document.createElement("div");
   element.className = "terminal-screen";
   const term = new Terminal({
     fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
-    fontSize: 12,
+    fontSize: terminalSettings.value().textSize,
     lineHeight: 1.25,
     scrollback: SCROLLBACK,
     cursorBlink: true,
@@ -56,15 +71,20 @@ function create(place: SessionPlace): SessionTerminal {
 
   const [state, setState] = createSignal<ShellState>({ kind: "idle" });
   const [finding, setFinding] = createSignal(false);
-  const id = place.sessionId;
+  const { id } = tab;
+  const { sessionId } = place;
+  const shell = () => terminalTabs.of(sessionId).tabs.find((other) => other.id === id)?.shell ?? tab.shell;
   let opened = false;
+  let used = false;
+  let prompt: { line: IMarker; x: number } | undefined;
+  let typed: string | null = null;
 
   watchAddresses(term, {
     port: place.port,
     open: (url) => void executeCommand("terminal.openPreview", { url }).catch(report("could not open the preview")),
     found(url) {
       const onScreen = element.isConnected && element.offsetParent !== null;
-      if (!onScreen) events.emit("terminal.address", { sessionId: id, url, branch: place.branch });
+      if (!onScreen) events.emit("terminal.address", { sessionId, url, branch: place.branch });
     },
   });
 
@@ -72,16 +92,50 @@ function create(place: SessionPlace): SessionTerminal {
     const events = new Channel<TerminalEvent>();
     events.onmessage = (event) => {
       if (event.kind === "output") term.write(event.data);
-      else setState({ kind: "exited", code: event.code });
+      else {
+        busy.unwatch(id);
+        setState({ kind: "exited", code: event.code });
+      }
     };
+    used = false;
+    prompt = undefined;
     setState({ kind: "running" });
     invoke("spawn_terminal", {
-      request: { id, cwd: place.cwd, port: place.port, cols: term.cols, rows: term.rows },
+      request: { id, shell: shell(), cwd: tab.cwd, port: place.port, cols: term.cols, rows: term.rows },
       onEvent: events,
-    }).catch((error) => {
-      term.write(`\r\n\x1b[31m${String(error)}\x1b[0m\r\n`);
-      setState({ kind: "exited", code: null });
-    });
+    })
+      .then(() => {
+        // wsl.exe always has a helper process, so it would look busy forever.
+        if (state().kind === "running" && !isWsl(shell())) busy.watch(id, named);
+      })
+      .catch((error: SpawnError | string) => {
+        if (typeof error === "object" && error.kind === "missing") return setState(error);
+        term.write(`\r\n\x1b[31m${typeof error === "object" ? error.message : error}\x1b[0m\r\n`);
+        setState({ kind: "exited", code: null });
+      });
+  };
+
+  const named = (program: string) =>
+    terminalTabs.change(sessionId, id, { command: typed ?? programName(program).slice(0, 40) });
+
+  /** Remembers the line typed at the prompt, as its command may give the tab its name. */
+  const follow = (data: string) => {
+    if (data === "\x03" || data === "\f") {
+      prompt?.line.dispose();
+      prompt = undefined;
+      return;
+    }
+    if (busy.program(id)) return;
+    const buffer = term.buffer.active;
+    if (buffer.type !== "normal") return;
+    if (!prompt) {
+      const line = term.registerMarker(0);
+      if (line) prompt = { line, x: buffer.cursorX };
+    }
+    if (!data.includes("\r")) return;
+    typed = prompt ? commandName(textFrom(term, prompt.line.line, prompt.x)) : null;
+    prompt?.line.dispose();
+    prompt = undefined;
   };
 
   // The browser's own paste event needs no clipboard permission; xterm pastes from it unless a
@@ -120,6 +174,10 @@ function create(place: SessionPlace): SessionTerminal {
     return false;
   });
   term.onData((data) => {
+    if (!isReply(data)) {
+      follow(data);
+      used = true;
+    }
     if (state().kind === "running") invoke("write_terminal", { id, data }).catch(report("write failed"));
   });
   term.onResize(({ cols, rows }) => {
@@ -133,7 +191,8 @@ function create(place: SessionPlace): SessionTerminal {
   };
 
   return {
-    place,
+    id,
+    sessionId,
     element,
     term,
     search,
@@ -162,17 +221,48 @@ function create(place: SessionPlace): SessionTerminal {
       start();
       term.focus();
     },
+    clear() {
+      // An idle shell redraws its own prompt, so its idea of the screen stays right.
+      if (state().kind === "running" && !busy.program(id) && shell() !== "cmd") {
+        invoke("write_terminal", { id, data: "\f" }).catch(report("write failed"));
+        term.write("\x1b[3J");
+      } else term.clear();
+      term.focus();
+    },
     focus: () => term.focus(),
+    used: () => used,
   };
 }
 
-export function terminalFor(place: SessionPlace) {
-  let terminal = open.get(place.sessionId);
+/** What is typed from a place in the buffer on, without the greyed suggestion a shell may show after it. */
+function textFrom(term: Terminal, row: number, x: number) {
+  const buffer = term.buffer.active;
+  let text = "";
+  for (let y = Math.max(row, 0); y <= buffer.baseY + buffer.cursorY; y++) {
+    const line = buffer.getLine(y);
+    if (!line || (y > row && !line.isWrapped)) break;
+    for (let column = y === row ? x : 0; column < line.length; column++) {
+      const cell = line.getCell(column);
+      if (cell && !cell.isDim()) text += cell.getChars() || (cell.getWidth() ? " " : "");
+    }
+  }
+  return text;
+}
+
+export function terminalFor(place: SessionPlace, tab: TerminalTab) {
+  let terminal = open.get(tab.id);
   if (!terminal) {
-    terminal = create(place);
-    open.set(place.sessionId, terminal);
+    terminal = create(place, tab);
+    open.set(tab.id, terminal);
   }
   return terminal;
+}
+
+export const terminalState = (id: string): ShellState => open.get(id)?.state() ?? { kind: "idle" };
+
+export function openTab(place: SessionPlace, shell = shells.preferred()) {
+  if (terminalTabs.of(place.sessionId).tabs.length >= MAX_TABS) return null;
+  return terminalTabs.add(place.sessionId, { shell, cwd: place.cwd });
 }
 
 export function retheme() {
@@ -180,11 +270,59 @@ export function retheme() {
   for (const terminal of open.values()) terminal.term.options.theme = theme;
 }
 
-export function closeTerminal(sessionId: string) {
-  const terminal = open.get(sessionId);
+createRoot(() =>
+  createEffect(
+    on(
+      () => terminalSettings.value().textSize,
+      (size) => {
+        for (const terminal of open.values()) {
+          terminal.term.options.fontSize = size;
+          terminal.fit();
+        }
+      },
+      { defer: true },
+    ),
+  ),
+);
+
+function end(id: string) {
+  const terminal = open.get(id);
   if (!terminal) return;
-  open.delete(sessionId);
-  invoke("kill_terminal", { id: sessionId }).catch(report("kill failed"));
+  open.delete(id);
+  busy.unwatch(id);
+  invoke("kill_terminal", { id }).catch(report("kill failed"));
   terminal.term.dispose();
   terminal.element.remove();
+}
+
+async function stillRuns(tab: TerminalTab): Promise<string | null> {
+  if (terminalState(tab.id).kind !== "running") return null;
+  if (isWsl(tab.shell)) {
+    return open.get(tab.id)?.used()
+      ? `Tenhand can't see whether something still runs in ${shellName(tab.shell)}.`
+      : null;
+  }
+  const program = await busy.check(tab.id);
+  if (!program) return null;
+  return `${(busy.program(tab.id) && tab.command) || programName(program)} still runs in it.`;
+}
+
+export const tabName = (tab: TerminalTab) => tab.name ?? tab.command ?? shellName(tab.shell);
+
+export async function closeTab(sessionId: string, tab: TerminalTab) {
+  const running = terminalSettings.value().askBeforeClosing ? await stillRuns(tab) : null;
+  if (running) {
+    const sure = await askConfirm({ title: `Close “${tabName(tab)}”?`, body: running, action: "Stop and close" });
+    if (!sure) return;
+  }
+  end(tab.id);
+  terminalTabs.close(sessionId, tab.id);
+  if (!terminalTabs.of(sessionId).tabs.length) workspace.close("terminal");
+}
+
+export function closeSession(sessionId: string) {
+  for (const tab of terminalTabs.of(sessionId).tabs) {
+    end(tab.id);
+    terminalTabs.close(sessionId, tab.id);
+  }
 }

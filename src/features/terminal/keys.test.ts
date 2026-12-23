@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineCount, terminalKey } from "./keys";
+import { isReply, lineCount, terminalKey } from "./keys";
 
 const key = (key: string, mods: Partial<{ ctrl: boolean; shift: boolean; alt: boolean }> = {}, code = "") => ({
   key,
@@ -41,5 +41,16 @@ describe("lineCount", () => {
     expect(lineCount("npm test")).toBe(1);
     expect(lineCount("npm test\n")).toBe(1);
     expect(lineCount("cd app\r\nnpm test")).toBe(2);
+  });
+});
+
+describe("isReply", () => {
+  it("tells xterm's own answers from typing", () => {
+    for (const data of ["\x1b[1;1R", "\x1b[?1;2c", "\x1b[>0;276;0c", "\x1b[I", "\x1b]11;rgb:ffff/ffff/ffff\x1b\\"]) {
+      expect(isReply(data), JSON.stringify(data)).toBe(true);
+    }
+    for (const data of ["a", "\r", "\x1b", "\x1b[A", "\x1b[3~", "\x1b[1;5C"]) {
+      expect(isReply(data), JSON.stringify(data)).toBe(false);
+    }
   });
 });
