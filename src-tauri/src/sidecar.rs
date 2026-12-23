@@ -23,7 +23,7 @@ use crate::{
     attachments::{self, Attachment},
     db::{self, Database},
     notify, search,
-    sessions::{self, Setting},
+    sessions::{self, CutOff, Setting},
     tray,
 };
 
@@ -300,7 +300,7 @@ fn supervise(app: &AppHandle) {
         if app.state::<Sidecar>().shutting_down.load(Ordering::SeqCst) {
             return;
         }
-        interrupt_runs(app, "failed");
+        interrupt_runs(app, CutOff::Helper);
         failures = if started.elapsed() >= STABLE_RUN {
             1
         } else {
@@ -560,6 +560,7 @@ pub struct OpenedSession {
     outcome: Option<String>,
     imported: bool,
     resume_at: Option<String>,
+    cut_off: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -601,6 +602,7 @@ pub fn open_session(
         outcome: saved.outcome,
         imported: saved.imported,
         resume_at: saved.resume_at,
+        cut_off: saved.cut_off,
     })
 }
 
@@ -1068,16 +1070,23 @@ pub fn kill(app: &AppHandle) {
     if let Some(child) = sidecar.child.lock().unwrap().take() {
         let _ = child.kill();
     }
-    interrupt_runs(app, "stopped");
+    interrupt_runs(app, CutOff::Quit);
 }
 
-pub fn interrupt_runs(app: &AppHandle, outcome: &str) {
+pub fn interrupt_runs(app: &AppHandle, by: CutOff) -> Vec<String> {
     // Apart from the match, which would hold the lock while the tray reads titles through it.
-    let marked = sessions::interrupted(&app.state::<Database>().lock(), outcome);
+    let marked = sessions::interrupted(&app.state::<Database>().lock(), by);
     match marked {
-        Ok(true) => sessions_changed(app),
-        Ok(false) => {}
-        Err(error) => log_error!("[sessions] could not mark interrupted runs {outcome}: {error}"),
+        Ok(ids) => {
+            if !ids.is_empty() {
+                sessions_changed(app);
+            }
+            ids
+        }
+        Err(error) => {
+            log_error!("[sessions] could not mark runs cut off by {by:?}: {error}");
+            Vec::new()
+        }
     }
 }
 

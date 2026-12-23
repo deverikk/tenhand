@@ -14,10 +14,10 @@ import {
 import { events, executeCommand, storedSettings } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
-import type { LoadHistory, OpenedSession, StartSession, StopSession } from "./feature";
-import { savedTurns, type SavedHistory } from "./subagents";
+import type { OpenedSession, StartSession, StopSession } from "./feature";
 import { isSessionMode } from "./modes";
 import { runs } from "./runs";
+import { loadTranscript } from "./transcript";
 import { diffFocus, matchFocus } from "./diffFocus";
 import { Spinner } from "../../ui/Spinner";
 import { MergeDiff } from "./MergeDiff";
@@ -165,34 +165,6 @@ export function ViewedBox(props: { on: boolean; label: string; onChange(on: bool
 
 const commentsText = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
 const sendLabel = (count: number) => `Send ${commentsText(count)}`;
-
-/** A transcript sent to from here must already hold the session's history, or the session view would show only this turn. */
-async function loadTranscript(sessionId: string, session: OpenedSession) {
-  if (runs.get(sessionId)?.turns.length) return;
-  const history = await new Promise<SavedHistory>((resolve, reject) => {
-    const sub = events.on("sidecar.event", ({ payload: event }) => {
-      if (event.type === "session.history" && event.payload.sessionId === sessionId) {
-        sub.dispose();
-        resolve(event.payload);
-      } else if (
-        event.type === "error" &&
-        typeof event.payload.command === "object" &&
-        event.payload.command.type === "session.history" &&
-        "sessionId" in event.payload.command &&
-        event.payload.command.sessionId === sessionId
-      ) {
-        sub.dispose();
-        reject(new Error(event.payload.message || "Couldn't load this session's messages."));
-      }
-    });
-    executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory).catch((error) => {
-      sub.dispose();
-      reject(error);
-    });
-  });
-  if (!runs.get(sessionId)?.turns.length)
-    runs.restore(sessionId, savedTurns(history, session.cwd, session.outcome), history.messages.length > 0);
-}
 
 export function ReviewPage(props: { sessionId: string; onFileCount?: (count: number | null) => void }) {
   let root: HTMLElement | undefined;

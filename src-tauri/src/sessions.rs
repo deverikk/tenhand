@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, sync::Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -39,6 +39,7 @@ pub fn started(
              model = excluded.model,
              effort = excluded.effort,
              outcome = NULL,
+             cut_off = NULL,
              imported = 0,
              updated_at = excluded.updated_at",
         params![
@@ -285,13 +286,14 @@ pub struct Saved {
     pub outcome: Option<String>,
     pub imported: bool,
     pub resume_at: Option<String>,
+    pub cut_off: Option<String>,
 }
 
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
             "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port,
-                    worktree_branch, resume_at
+                    worktree_branch, resume_at, cut_off
              FROM sessions WHERE id = ?1",
             [id],
             |row| {
@@ -306,6 +308,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     port: row.get(7)?,
                     worktree_branch: row.get(8)?,
                     resume_at: row.get(9)?,
+                    cut_off: row.get(10)?,
                 })
             },
         )
@@ -315,7 +318,10 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
 /// Where the next resume continues the conversation from, after a rewind; None resumes at the end.
 pub fn set_resume_at(connection: &Connection, id: &str, at: Option<&str>) -> rusqlite::Result<()> {
     connection
-        .execute("UPDATE sessions SET resume_at = ?2 WHERE id = ?1", (id, at))
+        .execute(
+            "UPDATE sessions SET resume_at = ?2, cut_off = NULL WHERE id = ?1",
+            (id, at),
+        )
         .map(drop)
 }
 
@@ -379,14 +385,48 @@ pub fn ended(
     Ok(updated > 0)
 }
 
-// For runs cut off before Claude Code said how they ended, because the bridge or Tenhand went away.
-// Their last activity is unknown, so they keep their place in the list.
-pub fn interrupted(connection: &Connection, outcome: &str) -> rusqlite::Result<bool> {
-    let updated = connection.execute(
-        "UPDATE sessions SET outcome = ?1 WHERE outcome IS NULL AND imported = 0",
-        [outcome],
-    )?;
-    Ok(updated > 0)
+/// What went away before Claude Code said how a run ended.
+#[derive(Debug, Clone, Copy)]
+pub enum CutOff {
+    Helper,
+    Crash,
+    Quit,
+}
+
+impl CutOff {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Helper => "helper",
+            Self::Crash => "crash",
+            Self::Quit => "quit",
+        }
+    }
+
+    fn outcome(self) -> &'static str {
+        match self {
+            Self::Helper | Self::Crash => "failed",
+            Self::Quit => "stopped",
+        }
+    }
+}
+
+// The last activity of these runs is unknown, so they keep their place in the list.
+pub fn interrupted(connection: &Connection, by: CutOff) -> rusqlite::Result<Vec<String>> {
+    connection
+        .prepare(
+            "UPDATE sessions SET outcome = ?1, cut_off = ?2
+             WHERE outcome IS NULL AND imported = 0 RETURNING id",
+        )?
+        .query_map([by.outcome(), by.name()], |row| row.get(0))?
+        .collect()
+}
+
+/// Sessions that were running when Tenhand last closed unexpectedly, until the interface asks.
+pub struct Crashed(pub Mutex<Vec<String>>);
+
+#[tauri::command]
+pub fn take_crashed_sessions(crashed: State<'_, Crashed>) -> Vec<String> {
+    std::mem::take(&mut crashed.0.lock().unwrap())
 }
 
 // Each result carries the session's running totals, including turns before a resume.
@@ -691,6 +731,7 @@ mod tests {
                 outcome: Some("stopped".into()),
                 imported: false,
                 resume_at: None,
+                cut_off: None,
             })
         );
         assert_eq!(saved(&connection, "unknown").unwrap(), None);
@@ -904,7 +945,7 @@ mod manage_tests {
         .unwrap();
 
         let outcome = |id: &str| saved(&connection, id).unwrap().unwrap().outcome;
-        assert!(interrupted(&connection, "failed").unwrap());
+        assert_eq!(interrupted(&connection, CutOff::Crash).unwrap(), ["cut"]);
         assert_eq!(outcome("cut").as_deref(), Some("failed"));
         assert_eq!(outcome("done").as_deref(), Some("completed"));
         assert_eq!(outcome("found"), None);
@@ -913,7 +954,40 @@ mod manage_tests {
             .into_iter()
             .find(|s| s.id == "cut");
         assert_eq!(cut.unwrap().updated_at, 100);
-        assert!(!interrupted(&connection, "failed").unwrap());
+        assert!(interrupted(&connection, CutOff::Crash).unwrap().is_empty());
+    }
+
+    #[test]
+    fn remembers_what_cut_a_run_off_until_it_goes_on() {
+        let connection = db::in_memory();
+        let start =
+            || started(&connection, "s1", None, "Fix it", &Settings::default(), 100).unwrap();
+        let state = || {
+            let saved = saved(&connection, "s1").unwrap().unwrap();
+            (saved.outcome, saved.cut_off)
+        };
+        for (by, outcome, cut_off) in [
+            (CutOff::Helper, "failed", "helper"),
+            (CutOff::Crash, "failed", "crash"),
+            (CutOff::Quit, "stopped", "quit"),
+        ] {
+            start();
+            interrupted(&connection, by).unwrap();
+            assert_eq!(state(), (Some(outcome.into()), Some(cut_off.into())));
+        }
+        start();
+        assert_eq!(state(), (None, None));
+        ended(&connection, "s1", Some("completed"), 150).unwrap();
+        assert_eq!(state(), (Some("completed".into()), None));
+    }
+
+    #[test]
+    fn a_rewind_leaves_nothing_to_go_on_with() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "Fix it", &Settings::default(), 100).unwrap();
+        interrupted(&connection, CutOff::Crash).unwrap();
+        set_resume_at(&connection, "s1", Some("entry")).unwrap();
+        assert_eq!(saved(&connection, "s1").unwrap().unwrap().cut_off, None);
     }
 
     #[test]

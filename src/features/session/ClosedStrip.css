@@ -1,0 +1,64 @@
+.closed-strip {
+  display: flex;
+  flex: none;
+  gap: 9px;
+  margin: 0 6px 6px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  animation: arrive var(--dur-settle) var(--ease-settle);
+}
+
+:root[data-motion="reduce"] .closed-strip {
+  animation: none;
+}
+
+.closed-strip > .strip-mark {
+  margin-top: 5px;
+}
+
+.closed-strip-body {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+}
+
+.closed-strip-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.closed-strip-list {
+  display: grid;
+  gap: 5px;
+  max-height: 160px;
+  margin: 0;
+  padding: 9px 12px;
+  overflow-y: auto;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+  list-style: none;
+}
+
+.closed-strip-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.closed-strip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closed-strip-list .strip-button {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duration, failureOf, refusedBy, retryWait, stopwatch, waitNote } from "./waits";
+import { cutOffFailure, duration, failureOf, refusedBy, retryWait, stopwatch, waitNote } from "./waits";
 
 type Retry = Parameters<typeof retryWait>[0];
 type Reply = Parameters<typeof failureOf>[0];
@@ -72,6 +72,17 @@ describe("failures", () => {
     expect(failureOf(reply("", { error: "authentication_failed" }), 3, NOW, NOW).title).toMatch(/signed out/);
     expect(failureOf(reply("", { error: "billing_error" }), 0, null, NOW).title).toMatch(/billing/);
     expect(failureOf(reply("", { error: "model_not_found" }), 0, null, NOW).body).toMatch(/another model/);
+  });
+
+  it("offers to go on after a cut-off run", () => {
+    expect(cutOffFailure("helper")).toEqual({
+      title: "Claude stopped working",
+      body: "The helper process closed. Changes so far are kept.",
+      tooLong: false,
+      cutOff: "helper",
+    });
+    expect(cutOffFailure("crash").title).toBe("Tenhand closed unexpectedly");
+    expect(cutOffFailure("quit").title).toBe("Tenhand was closed");
   });
 
   it("knows a conversation that got too long", () => {

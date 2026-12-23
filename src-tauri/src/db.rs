@@ -283,6 +283,7 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM drafts WHERE session_id = old.id;
     END;
 ",
+    "ALTER TABLE sessions ADD COLUMN cut_off TEXT CHECK (cut_off IN ('helper', 'crash', 'quit'));",
 ];
 
 const BACKUPS: &str = "backups";

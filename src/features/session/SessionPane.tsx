@@ -69,9 +69,10 @@ import { rememberStart, resumeSession } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
 import { SubagentsChip } from "./SubagentsLeft";
-import { askedBy, savedTurns, type SavedHistory } from "./subagents";
+import { askedBy, type SavedHistory } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
+import { restoreTurns } from "./transcript";
 import { WaitStrips } from "./WaitStrips";
 import type {
   ModelOption,
@@ -371,8 +372,7 @@ function SessionPane(props: {
 
   function showHistory(saved: SavedHistory) {
     const history = saved.messages;
-    const restored = savedTurns(saved, workingIn(), opened()?.outcome ?? null, opened()?.resumeAt);
-    runs.restore(sessionId, restored, history.length > 0);
+    const restored = restoreTurns(sessionId, opened(), saved);
     setLoading(false);
     scroll.jumpToEnd();
     if (!restored.length) {

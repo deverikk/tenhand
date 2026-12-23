@@ -7,7 +7,16 @@ import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "
 import type { WorktreeSetup } from "./setup";
 import { applyToTurns, endSubagents, subagentsIn } from "./subagents";
 import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
-import { failureOf, isApiError, refusedBy, retryWait, type Failure, type UsageWait, type Wait } from "./waits";
+import {
+  cutOffFailure,
+  failureOf,
+  isApiError,
+  refusedBy,
+  retryWait,
+  type Failure,
+  type UsageWait,
+  type Wait,
+} from "./waits";
 
 export interface SessionRun {
   turns: Turn[];
@@ -122,7 +131,9 @@ export function createRuns() {
       setAll(
         produce((runs) => {
           for (const run of Object.values(runs)) {
-            if (!isPaused(run)) finish(run, "failed", "The connection to Claude Code was lost");
+            if (isPaused(run)) continue;
+            if (run.hasHistory && run.turns.at(-1)?.status === "running") run.failure = cutOffFailure("helper");
+            finish(run, "failed", "The connection to Claude Code was lost");
           }
         }),
       );
@@ -234,14 +245,19 @@ export function createRuns() {
       });
     },
     stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
-    restore(id: string, turns: Turn[], hasHistory: boolean) {
+    restore(id: string, turns: Turn[], hasHistory: boolean, failure: Failure | null = null) {
+      if (isRunning(id)) return;
       change(id, (run) => {
+        run.failure = failure;
         run.turns = turns;
         run.hasHistory = hasHistory;
       });
     },
     truncate(id: string, keep: number) {
-      change(id, (run) => void run.turns.splice(keep));
+      change(id, (run) => {
+        run.turns.splice(keep);
+        run.failure = null;
+      });
     },
     fail(id: string, message: string) {
       change(id, (run) => {

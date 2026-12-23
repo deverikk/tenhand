@@ -8,6 +8,7 @@ export * from "./sidebar";
 export * from "./activityBar";
 export * from "./overlays";
 export * from "./titleBar";
+export * from "./strips";
 export * from "./settings";
 export * from "./feature";
 export * from "./keybindings";

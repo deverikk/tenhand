@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { activePage, overlays, pages, sidebar, sidebarShown } from "./core";
+import { activePage, overlays, pages, sidebar, sidebarShown, strips } from "./core";
 import { ActivityBar } from "./ActivityBar";
 import { TitleBar } from "./TitleBar";
 import { Workspace } from "./Workspace";
@@ -17,6 +17,7 @@ function App() {
   return (
     <div class="frame">
       <TitleBar />
+      <For each={strips.all()}>{(strip) => <Dynamic component={strip.component} />}</For>
       <div class="shell">
         <ActivityBar edge={sidebarOpen()} />
         <Show when={sidebarOpen()}>

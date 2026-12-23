@@ -25,7 +25,11 @@ export interface Failure {
   title: string;
   body: string;
   tooLong: boolean;
+  cutOff?: CutOff;
 }
+
+/** What went away in the middle of a run: Claude's helper process, or Tenhand by a crash or by quitting. */
+export type CutOff = "helper" | "crash" | "quit";
 
 export const RESUME_PROMPT = "Continue from where you left off.";
 
@@ -77,6 +81,19 @@ const ACCOUNT: Partial<Record<NonNullable<AssistantMessage["error"]>, [string, s
   billing_error: ["There's a problem with billing", "Check your Claude plan or credits, then try again."],
   model_not_found: ["This model isn't available to you", "Choose another model below, then try again."],
 };
+
+const WAS_RUNNING = "This session was still running. Its chat and changes are kept.";
+
+const CUT_OFF: Record<CutOff, [string, string]> = {
+  helper: ["Claude stopped working", `The helper process closed. ${KEPT}`],
+  crash: ["Tenhand closed unexpectedly", WAS_RUNNING],
+  quit: ["Tenhand was closed", WAS_RUNNING],
+};
+
+export function cutOffFailure(cutOff: CutOff): Failure {
+  const [title, body] = CUT_OFF[cutOff];
+  return { title, body, tooLong: false, cutOff };
+}
 
 export const isApiError = (message: AssistantMessage) =>
   (message as { is_api_error_message?: boolean }).is_api_error_message === true;
