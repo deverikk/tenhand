@@ -223,6 +223,7 @@ pub fn run() {
             attachments::attachment_exists,
             attachments::clipboard_files,
             sidecar::set_permission_mode,
+            sidecar::stop_task,
             sidecar::set_model,
             sidecar::set_effort,
             session_pulls::session_pulls,

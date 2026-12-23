@@ -54,6 +54,8 @@ export function PermissionPrompt(props: {
   cwd: string;
   queued: number;
   answering: boolean;
+  /** The subagent that asks, after the ones it was started by. */
+  from?: string[];
   /** The plan this one replaces, when you sent that one back. */
   previousPlan?: string;
   /** How many more prompts one reason could cover. */
@@ -171,6 +173,9 @@ export function PermissionPrompt(props: {
           <KindIcon kind={permissionKind(props.request.toolName)} />
         </span>
         <div class="permission-text">
+          <Show when={props.from?.length}>
+            <p class="permission-note">From subagent · {props.from!.join(", ")}</p>
+          </Show>
           <h2 class="permission-title" id={`${id}-title`}>
             {title()}
           </h2>

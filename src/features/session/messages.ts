@@ -4,7 +4,7 @@ import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import type { Picture } from "./pictures";
 import { patchHunks } from "./toolFacts";
-import { toolSummary } from "./tools";
+import { isSubagentTool, toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
 import { RESUME_PROMPT } from "./waits";
 
@@ -118,8 +118,10 @@ function upsertTool(turn: Turn, { id, name, input: raw }: ToolUse, cwd: string) 
   const input = isRecord(raw) && Object.keys(raw).length > 0 ? raw : undefined;
   const summary = toolSummary(name, input, cwd);
   const existing = findTool(turn, id);
-  if (!existing) turn.items.push({ kind: "tool", id, name, summary, status: "running", input });
-  else if (input) Object.assign(existing, { summary, input });
+  if (!existing) {
+    const agent = isSubagentTool(name) ? { agent: { work: newTurn("") } } : {};
+    turn.items.push({ kind: "tool", id, name, summary, status: "running", input, ...agent });
+  } else if (input) Object.assign(existing, { summary, input });
 }
 
 // Each finished text block arrives right after its deltas, so `streaming` holds only the current block.
@@ -253,6 +255,12 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   }
 }
 
+/** Like `applyMessage`, for a message from long ago: nothing in it says how long its steps took. */
+export function applySaved(turn: Turn, entry: SessionMessage, cwd: string) {
+  if (entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
+  else if (entry.type === "user") applyToolResults(turn, entry as UserMessage);
+}
+
 // Claude Code also writes user messages it made itself: command output, interrupt markers, reports.
 const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
 
@@ -303,8 +311,7 @@ export function turnsFromHistory(
     if (entry.type === "system") {
       const { at } = entry as HistoryMessage;
       turn.items.push(compacted(entry as unknown as CompactBoundary, at ?? null));
-    } else if (prompt === null && entry.type === "assistant") applyAssistant(turn, entry as AssistantMessage, cwd);
-    else if (prompt === null && entry.type === "user") applyToolResults(turn, entry as UserMessage);
+    } else if (prompt === null) applySaved(turn, entry, cwd);
     if (entry.uuid === until) {
       outcome = null;
       break;

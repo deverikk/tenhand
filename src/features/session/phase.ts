@@ -2,9 +2,8 @@ import { permissionTitle } from "./permissions";
 import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
 import type { SetupFailure } from "./setup";
+import { workingIn } from "./subagents";
 import { waitNote } from "./waits";
-
-const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
 
 /** Where a session's latest turn stands, for views that summarise it, such as board cards. */
 export type SessionPhase =
@@ -19,9 +18,7 @@ export type SessionPhase =
   | { kind: "stopped" };
 
 export function runningSubagents(run: SessionRun | undefined): number {
-  const items = run?.turns.at(-1)?.items ?? [];
-  return items.filter((item) => item.kind === "tool" && item.status === "running" && SUBAGENT_TOOLS.has(item.name))
-    .length;
+  return workingIn(run?.turns ?? []).length;
 }
 
 export function sessionPhase(run: SessionRun | undefined): SessionPhase | null {

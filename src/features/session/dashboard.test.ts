@@ -11,6 +11,7 @@ const run = (over: Partial<SessionRun> = {}): SessionRun => ({
   mode: null,
   model: null,
   stopping: false,
+  replied: false,
   permissions: [],
   answering: false,
   usage: null,

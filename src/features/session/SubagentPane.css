@@ -1,0 +1,19 @@
+.subagent-pane:focus-visible {
+  outline: none;
+}
+
+.subagent-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.subagent-note {
+  flex: none;
+  margin: 0;
+  padding: 10px var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
