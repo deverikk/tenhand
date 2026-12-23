@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { Spinner } from "../../ui/Spinner";
@@ -33,18 +34,22 @@ interface Look {
 }
 
 type ImportError =
-  | { kind: "badLink" | "nothing" | "noSkill" | "offline" }
+  | { kind: "badLink" | "badFile" | "nothing" | "noSkill" | "offline" }
   | { kind: "rateLimited"; until: number }
   | { kind: "failed"; message: string };
 
-function problemOf(error: ImportError | string): { title: string; body: string; again?: boolean } {
+function problemOf(error: ImportError | string, file?: string): { title: string; body: string; again?: boolean } {
   if (typeof error === "string") return { title: "That didn't work", body: error };
   switch (error.kind) {
     case "badLink":
       return { title: "That isn't a link to a skill", body: "Use a GitHub repository or folder, or a SKILL.md file." };
+    case "badFile":
+      return { title: `${file} can't be looked into`, body: "Use a folder, a .zip or a .md file." };
     case "nothing":
+      if (file) return { title: `${file} isn't there anymore`, body: "Nothing was added." };
       return { title: "Nothing at that link", body: "Check the address, or that you may see it." };
     case "noSkill":
+      if (file) return { title: `There's no skill in ${file}`, body: "It needs a folder with a SKILL.md file." };
       return { title: "No skill at that link", body: "It needs a folder with a SKILL.md file." };
     case "offline":
       return { title: "Can't reach that site", body: "Nothing was added.", again: true };
@@ -57,7 +62,9 @@ function problemOf(error: ImportError | string): { title: string; body: string; 
   }
 }
 
-export function AddFromLink(props: { onClose(): void }) {
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+export function AddFromLink(props: { dropped?: string[]; onClose(): void }) {
   let dialog!: HTMLDivElement;
   let field: HTMLInputElement | undefined;
   let closed = false;
@@ -82,13 +89,13 @@ export function AddFromLink(props: { onClose(): void }) {
     returnTo?.focus();
   };
 
-  const attempt = async (doing: string, work: () => Promise<void>) => {
+  const attempt = async (doing: string, work: () => Promise<void>, file?: string) => {
     setBusy(doing);
     setProblem(null);
     try {
       await work();
     } catch (reason) {
-      setProblem(problemOf(reason as ImportError | string));
+      setProblem(problemOf(reason as ImportError | string, file));
     }
     setBusy("");
     if (!closed && !dialog.contains(document.activeElement)) dialog.focus();
@@ -102,15 +109,38 @@ export function AddFromLink(props: { onClose(): void }) {
     setShown(first);
     setLook(looked);
   };
+  const show = async (answer: Found) => {
+    if (closed) return;
+    if (answer.inside && answer.skills.length === 1) return open(answer.skills[0]);
+    setFound(answer);
+  };
   const follow = () => {
     if (!link().trim() || busy()) return;
-    void attempt("Looking inside…", async () => {
-      const answer = await invoke<Found>("find_skills", { link: link() });
-      if (closed) return;
-      if (answer.inside && answer.skills.length === 1) return open(answer.skills[0]);
-      setFound(answer);
-    });
+    void attempt("Looking inside…", async () => show(await invoke<Found>("find_skills", { link: link() })));
   };
+  const openFile = (path: string) => {
+    setLook(null);
+    setFound(null);
+    void attempt(
+      "Looking inside…",
+      async () => show(await invoke<Found>("find_dropped", { file: path })),
+      fileName(path),
+    );
+  };
+  const pick = async () => {
+    const picked = await pickFile({ filters: [{ name: "Skills", extensions: ["zip", "md"] }] });
+    if (picked) openFile(picked);
+  };
+  createEffect(
+    on(
+      () => props.dropped,
+      (dropped) => {
+        if (!dropped?.length || busy()) return;
+        if (dropped.length === 1) openFile(dropped[0]);
+        else setProblem({ title: "One at a time", body: "Drop one folder, .zip or .md file." });
+      },
+    ),
+  );
 
   const text = () => look()?.files.find(({ name }) => name === "SKILL.md")?.text ?? "";
   const name = () => {
@@ -307,7 +337,7 @@ export function AddFromLink(props: { onClose(): void }) {
               )}
             </Match>
             <Match when={true}>
-              <h2 id="add-skill-title">Add from a link</h2>
+              <h2 id="add-skill-title">Add from a link or file</h2>
               <div class="config-dialog">
                 <label class="config-field">
                   <span class="config-label">Link</span>
@@ -326,6 +356,9 @@ export function AddFromLink(props: { onClose(): void }) {
                   />
                   <span class="config-hint">A GitHub repository or folder, or a link to a SKILL.md file</span>
                 </label>
+                <button type="button" class="config-dash" disabled={!!busy()} onClick={() => void pick()}>
+                  Or drop a folder, a .zip or a .md file here
+                </button>
               </div>
             </Match>
           </Switch>

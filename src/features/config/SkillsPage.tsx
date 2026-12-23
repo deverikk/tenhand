@@ -4,6 +4,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { SessionMenu } from "../session";
 import { AddFromLink } from "./AddFromLink";
+import { adding } from "./adding";
 import { drafts } from "./drafts";
 import { BoltIcon, BoxIcon, LinkIcon, PlusIcon, PromptIcon } from "./icons";
 import { NewSkill } from "./NewSkill";
@@ -18,8 +19,11 @@ const iconOf = (skill: Skill) => (skill.command ? PromptIcon : skill.plugin ? Bo
 export function SkillsPage() {
   keepFresh(store.refresh);
   let addButton!: HTMLButtonElement;
-  const [adding, setAdding] = createSignal<"new" | "link" | null>(null);
   const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
+  const droppedNow = () => {
+    const now = adding.get();
+    return now?.kind === "link" ? now.dropped : undefined;
+  };
   const unused = (skill: Skill) => skill.listing === "off" || !!hiddenBy(skill, store.listed());
 
   return (
@@ -48,8 +52,8 @@ export function SkillsPage() {
                 at={at()}
                 trigger={addButton}
                 actions={[
-                  { label: "New skill…", icon: <BoltIcon />, run: () => setAdding("new") },
-                  { label: "From a link…", icon: <LinkIcon />, run: () => setAdding("link") },
+                  { label: "New skill…", icon: <BoltIcon />, run: () => adding.set({ kind: "new" }) },
+                  { label: "From a link or file…", icon: <LinkIcon />, run: () => adding.set({ kind: "link" }) },
                 ]}
                 onClose={(refocus) => {
                   setMenuAt(null);
@@ -110,7 +114,7 @@ export function SkillsPage() {
               title="No skills yet"
               body="A skill is a short guide that Claude opens when a task calls for it."
               action={
-                <button type="button" class="empty-state-button primary" onClick={() => setAdding("new")}>
+                <button type="button" class="empty-state-button primary" onClick={() => adding.set({ kind: "new" })}>
                   New skill
                 </button>
               }
@@ -118,11 +122,11 @@ export function SkillsPage() {
           </section>
         </Match>
       </Switch>
-      <Show when={adding() === "new"}>
-        <NewSkill onClose={() => setAdding(null)} />
+      <Show when={adding.get()?.kind === "new"}>
+        <NewSkill onClose={adding.close} />
       </Show>
-      <Show when={adding() === "link"}>
-        <AddFromLink onClose={() => setAdding(null)} />
+      <Show when={adding.get()?.kind === "link"}>
+        <AddFromLink dropped={droppedNow()} onClose={adding.close} />
       </Show>
     </div>
   );

@@ -1,4 +1,4 @@
-//! Skills from a link. What's fetched waits in memory, so nothing is written until it's added.
+//! Skills from a link or a file. What's read waits in memory, so nothing is written until it's added.
 
 use std::{
     collections::HashSet,
@@ -17,12 +17,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
-use crate::{github_api::limited, github_auth, instructions::config_folder, skills::check_name};
+use crate::{
+    github_api::limited, github_auth, instructions::config_folder, skill_files, skills::check_name,
+};
 
-const SKILL_FILE: &str = "SKILL.md";
+pub const SKILL_FILE: &str = "SKILL.md";
 const MAX_FILES: usize = 300;
-const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
-const MAX_BYTES: u64 = 20 * 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const FETCHERS: usize = 8;
 /// A branch name can have slashes, which a link doesn't tell apart from folders.
 const MAX_BRANCH_PARTS: usize = 5;
@@ -37,6 +39,8 @@ const RUNS: [&str; 34] = [
 pub enum ImportError {
     /// The text isn't a link this can follow.
     BadLink,
+    /// Not a folder, a .zip or a .md file.
+    BadFile,
     Nothing,
     NoSkill,
     Offline,
@@ -48,7 +52,7 @@ pub enum ImportError {
     },
 }
 
-fn failed(message: impl Into<String>) -> ImportError {
+pub fn failed(message: impl Into<String>) -> ImportError {
     ImportError::Failed {
         message: message.into(),
     }
@@ -80,6 +84,11 @@ pub enum Place {
     },
     File {
         url: String,
+    },
+    /// On this computer: a folder, a .zip or a single file, and where in it.
+    Disk {
+        file: PathBuf,
+        path: String,
     },
 }
 
@@ -129,12 +138,12 @@ struct Waiting {
 pub struct Import(Mutex<Option<Waiting>>);
 
 #[derive(Debug, Clone, PartialEq)]
-struct Entry {
-    path: String,
-    size: u64,
-    executable: bool,
+pub struct Entry {
+    pub path: String,
+    pub size: u64,
+    pub executable: bool,
     /// A link or a nested repository instead of a file.
-    special: bool,
+    pub special: bool,
 }
 
 fn parse(link: &str) -> Option<Link> {
@@ -439,15 +448,8 @@ fn find_in(
     let skills = found
         .into_iter()
         .map(|path| FoundSkill {
-            name: path
-                .rsplit('/')
-                .next()
-                .filter(|name| !name.is_empty())
-                .unwrap_or(&repo)
-                .to_owned(),
-            runs: files
-                .iter()
-                .any(|file| is_under(&file.path, &path) && can_run(&file.path, file.executable)),
+            name: name_in(&path, &repo),
+            runs: any_runs(&files, &path),
             place: Place::GitHub {
                 owner: owner.clone(),
                 repo: repo.clone(),
@@ -461,6 +463,48 @@ fn find_in(
         inside: from == folder,
         skills,
     })
+}
+
+/// The top has no name of its own, so it goes by what holds it.
+fn name_in(path: &str, top: &str) -> String {
+    let name = path.rsplit('/').next().filter(|name| !name.is_empty());
+    name.unwrap_or(top).to_owned()
+}
+
+fn any_runs(files: &[Entry], folder: &str) -> bool {
+    files
+        .iter()
+        .any(|file| is_under(&file.path, folder) && can_run(&file.path, file.executable))
+}
+
+#[tauri::command(async)]
+pub fn find_dropped(file: PathBuf) -> Result<Found, ImportError> {
+    let files = skill_files::list(&file)?;
+    let top = skill_files::name_of(&file);
+    let skills: Vec<_> = skill_folders(&files, "")
+        .into_iter()
+        .map(|path| FoundSkill {
+            name: name_in(&path, &top),
+            runs: any_runs(&files, &path),
+            place: Place::Disk {
+                file: file.clone(),
+                path,
+            },
+        })
+        .collect();
+    if skills.is_empty() {
+        return Err(ImportError::NoSkill);
+    }
+    Ok(Found {
+        source: file_name(&file),
+        skills,
+        inside: true,
+    })
+}
+
+fn file_name(file: &Path) -> String {
+    let name = file.file_name().unwrap_or(file.as_os_str());
+    name.to_string_lossy().into_owned()
 }
 
 /// Tells the branch from the folder by asking for ever longer branch names.
@@ -506,13 +550,20 @@ pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, Impo
                 entries.into_iter().partition(|entry| entry.special);
             check_size(&wanted, cut)?;
             let files = fetch_all(&fetcher, &format!("{full}/{commit}"), path, &wanted)?;
-            let name = path
-                .rsplit('/')
-                .next()
-                .filter(|name| !name.is_empty())
-                .unwrap_or(repo);
             let skipped = special.into_iter().map(|entry| entry.path).collect();
-            (name.to_owned(), full, Some(commit.clone()), files, skipped)
+            let name = name_in(path, repo);
+            (name, full, Some(commit.clone()), files, skipped)
+        }
+        Place::Disk { file, path } => {
+            let entries = skill_files::list(file)?.into_iter();
+            let (special, wanted): (Vec<_>, Vec<_>) = entries
+                .filter(|entry| is_under(&entry.path, path))
+                .partition(|entry| entry.special);
+            check_size(&wanted, false)?;
+            let files = skill_files::read(file, path, &wanted)?;
+            let skipped = special.into_iter().map(|entry| entry.path).collect();
+            let name = name_in(path, &skill_files::name_of(file));
+            (name, file_name(file), None, files, skipped)
         }
     };
     if !files.iter().any(|(name, ..)| name == SKILL_FILE) {
@@ -551,7 +602,7 @@ pub fn look_inside(place: Place, import: State<'_, Import>) -> Result<Look, Impo
     })
 }
 
-fn looks_like_a_page(text: &str) -> bool {
+pub fn looks_like_a_page(text: &str) -> bool {
     let start = text.trim_start().to_lowercase();
     start.starts_with("<!doctype html") || start.starts_with("<html")
 }
@@ -605,7 +656,8 @@ fn is_safe(path: &str) -> bool {
     })
 }
 
-type Fetched = (String, Vec<u8>, bool);
+/// The name inside the skill, what it holds and whether it's marked as a program.
+pub type Fetched = (String, Vec<u8>, bool);
 
 fn fetch_all(
     fetcher: &Fetcher,

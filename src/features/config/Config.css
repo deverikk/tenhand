@@ -1084,3 +1084,33 @@
   color: var(--text-2);
   font-size: var(--text-xs);
 }
+
+.config-root {
+  position: relative;
+  height: 100%;
+}
+
+/* Above the dialog, which takes a drop too. */
+.config-drop {
+  z-index: 901;
+}
+
+.config-dash {
+  padding: 18px;
+  border: 1.5px dashed var(--line);
+  border-radius: 11px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.config-dash:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.config-dash:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+}
