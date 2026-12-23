@@ -17,21 +17,36 @@ export function skillPrompt(need: string): string {
   ].join("\n\n");
 }
 
+export function agentPrompt(need: string): string {
+  return [
+    "Write a Claude Code subagent: a helper with one kind of job, kept in a Markdown file, that Claude hands work to and gets a report back from.",
+    `The job it should do:\n${need}`,
+    [
+      "Start with frontmatter between two --- lines, with exactly these keys:",
+      "name: one or two words in small letters, joined by dashes.",
+      'description: one or two sentences on one line that begin with "Use" and say when to hand work to it.',
+      "tools: Read, Grep, Glob. Add Edit, Write only if the job is to change files, Bash only if it must run commands, and WebSearch, WebFetch only if it needs the web.",
+    ].join("\n"),
+    "Then write its instructions, speaking to it as you: how to go about the job, what to leave alone and what to put in the report. Keep it under 20 lines. Don't invent files, commands or tools that weren't mentioned.",
+    "Reply with the file only: no code fence around it and no other text.",
+  ].join("\n\n");
+}
+
 /** Models sometimes put a line or a fence around the file; keep only the file. */
 export function cleanSkill(reply: string): string {
   const text = reply.replaceAll("\r\n", "\n").trim();
   const fenced = /^[^\n]*\n*```[^\n]*\n(---\n[\s\S]*)\n```$/.exec(text) ?? /^```[^\n]*\n([\s\S]*)\n```$/.exec(text);
   const file = (fenced ? fenced[1] : text).trim();
-  if (!/^---\n[\s\S]*?\n---(\n|$)/.test(file)) throw new Error("Claude's draft wasn't a skill. Try again.");
+  if (!/^---\n[\s\S]*?\n---(\n|$)/.test(file)) throw new Error("Claude's draft couldn't be used. Try again.");
   return `${file}\n`;
 }
 
-export async function draftSkill(cwd: string, need: string): Promise<string> {
+export async function draftSkill(cwd: string, kind: "skill" | "agent", need: string): Promise<string> {
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), DRAFT_TIMEOUT_MS);
   try {
     const draft = query({
-      prompt: skillPrompt(need),
+      prompt: kind === "agent" ? agentPrompt(need) : skillPrompt(need),
       options: {
         ...baseOptions(cwd),
         abortController,
@@ -43,7 +58,7 @@ export async function draftSkill(cwd: string, need: string): Promise<string> {
     });
     for await (const message of draft) {
       if (message.type !== "result") continue;
-      if (message.subtype !== "success") throw new Error("Claude couldn't draft the skill.");
+      if (message.subtype !== "success") throw new Error("Claude couldn't draft it.");
       return cleanSkill(message.result);
     }
     throw new Error("Claude didn't reply.");

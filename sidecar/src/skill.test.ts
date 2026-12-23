@@ -26,6 +26,6 @@ describe("cleanSkill", () => {
   });
 
   it("refuses a reply that isn't a skill", () => {
-    assert.throws(() => cleanSkill("What should it do?"), /wasn't a skill/);
+    assert.throws(() => cleanSkill("What should it do?"), /couldn't be used/);
   });
 });

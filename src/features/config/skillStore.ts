@@ -102,20 +102,20 @@ export const skillStore = createRoot(() => {
   };
 });
 
-export function draftSkill(folder: string, need: string): Promise<string> {
+export function draftFile(kind: "skill" | "agent", folder: string, need: string): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
       if (event.type === "skill.drafted" && event.payload.requestId === requestId) {
         sub.dispose();
         if (event.payload.text) resolve(event.payload.text);
-        else reject(new Error(event.payload.error ?? "Claude couldn't draft the skill."));
+        else reject(new Error(event.payload.error ?? "Claude couldn't draft it."));
       } else if (event.type === "sidecar.exited") {
         sub.dispose();
         reject(new Error("The connection to Claude Code was lost."));
       }
     });
-    invoke("draft_skill", { folder: folder || null, need, requestId }).catch((error) => {
+    invoke("draft_skill", { folder: folder || null, kind, need, requestId }).catch((error) => {
       sub.dispose();
       reject(error);
     });

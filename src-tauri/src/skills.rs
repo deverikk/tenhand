@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -11,7 +10,8 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, State};
 
 use crate::{
-    config_files::{Saved, leave_out_of_git, read_text, save},
+    claude_settings as settings,
+    config_files::{Saved, read_text, save},
     db::Database,
     instructions::config_folder,
     sidecar::{Command, Sidecar},
@@ -19,7 +19,6 @@ use crate::{
 };
 
 const SKILL_FILE: &str = "SKILL.md";
-const LOCAL_SETTINGS: &str = "settings.local.json";
 const OVERRIDES: &str = "skillOverrides";
 const MAX_FILES: usize = 200;
 const MAX_DEPTH: usize = 6;
@@ -74,14 +73,18 @@ fn find(config: &Path, folder: Option<&Path>) -> Vec<Skill> {
     }
     read_place(config, Origin::Yours, None, &mut found);
 
-    let settings = settings_files(config, folder);
-    let listings = merged(&settings, OVERRIDES);
+    let settings = settings::files(config, folder);
+    let listings = settings::merged(&settings, OVERRIDES);
     for skill in &mut found {
         if let Some(listing) = listings.get(&skill.name).and_then(Value::as_str) {
             skill.listing = listing.to_owned();
         }
     }
-    for (plugin, place) in plugins(config, folder, &merged(&settings, "enabledPlugins")) {
+    for (plugin, place) in plugins(
+        config,
+        folder,
+        &settings::merged(&settings, "enabledPlugins"),
+    ) {
         for skills in skill_folders(&place) {
             read_skills(&skills, Origin::Plugin, Some(&plugin), &mut found);
         }
@@ -92,7 +95,7 @@ fn find(config: &Path, folder: Option<&Path>) -> Vec<Skill> {
 }
 
 /// The folder and those above it, up to the top of its repository.
-fn places(folder: &Path) -> Vec<&Path> {
+pub fn places(folder: &Path) -> Vec<&Path> {
     let above: Vec<&Path> = folder.ancestors().collect();
     match above.iter().position(|place| place.join(".git").exists()) {
         Some(top) => above[..=top].to_vec(),
@@ -100,7 +103,7 @@ fn places(folder: &Path) -> Vec<&Path> {
     }
 }
 
-fn same_folder(a: &Path, b: &Path) -> bool {
+pub fn same_folder(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
@@ -109,7 +112,7 @@ fn read_place(place: &Path, origin: Origin, plugin: Option<&str>, found: &mut Ve
     read_commands(&place.join("commands"), 0, origin, plugin, found);
 }
 
-fn sorted(folder: &Path) -> Vec<PathBuf> {
+pub fn sorted(folder: &Path) -> Vec<PathBuf> {
     let mut entries: Vec<PathBuf> = fs::read_dir(folder)
         .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
         .unwrap_or_default();
@@ -197,38 +200,13 @@ fn list_files(root: &Path, folder: &Path, depth: usize, files: &mut Vec<SkillFil
     }
 }
 
-/// In the order Claude Code reads them; a later one wins.
-fn settings_files(config: &Path, folder: Option<&Path>) -> Vec<PathBuf> {
-    let mut files = vec![config.join("settings.json")];
-    if let Some(folder) = folder {
-        let place = folder.join(".claude");
-        files.push(place.join("settings.json"));
-        files.push(place.join(LOCAL_SETTINGS));
-    }
-    files
-}
-
-fn merged(files: &[PathBuf], key: &str) -> Map<String, Value> {
-    let mut all = Map::new();
-    for file in files {
-        if let Some(Value::Object(set)) = json(file).and_then(|mut found| found.remove(key)) {
-            all.extend(set);
-        }
-    }
-    all
-}
-
-fn json(path: &Path) -> Option<Map<String, Value>> {
-    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
-}
-
 /// The plugins that are installed for this folder and turned on, with where each one is.
-fn plugins(
+pub fn plugins(
     config: &Path,
     folder: Option<&Path>,
     enabled: &Map<String, Value>,
 ) -> Vec<(String, PathBuf)> {
-    let list = json(&config.join("plugins/installed_plugins.json"))
+    let list = settings::read(&config.join("plugins/installed_plugins.json"))
         .and_then(|mut found| found.remove("plugins"));
     let Some(Value::Object(list)) = list else {
         return Vec::new();
@@ -249,7 +227,7 @@ fn plugins(
 
 /// A plugin can name more folders than the usual one.
 fn skill_folders(plugin: &Path) -> Vec<PathBuf> {
-    let named = json(&plugin.join(".claude-plugin/plugin.json"))
+    let named = settings::read(&plugin.join(".claude-plugin/plugin.json"))
         .and_then(|mut about| about.remove("skills"));
     let named = match named {
         Some(Value::String(one)) => vec![one],
@@ -378,55 +356,32 @@ fn set_listing(
     name: &str,
     listing: Option<&str>,
 ) -> Result<(), String> {
-    let mut files = settings_files(config, folder);
+    let mut files = settings::files(config, folder);
     let path = files.pop().ok_or("There are no settings to change.")?;
-    let failed = |error: std::io::Error| format!("Couldn't save {}: {error}", path.display());
-    let (mut settings, is_new) = match fs::read_to_string(&path) {
-        Ok(text) => {
-            let read = serde_json::from_str::<Map<String, Value>>(&text);
-            let settings = read.map_err(|error| {
-                format!(
-                    "{} has a mistake in it, so it wasn't changed: {error}",
-                    path.display()
-                )
-            })?;
-            (settings, false)
-        }
-        Err(error) if error.kind() == ErrorKind::NotFound => (Map::new(), true),
-        Err(error) => return Err(failed(error)),
-    };
-    let set = settings
-        .entry(OVERRIDES)
-        .or_insert_with(|| Map::new().into());
-    let set = set
-        .as_object_mut()
-        .ok_or_else(|| format!("{OVERRIDES} in {} isn't a list of skills.", path.display()))?;
     // Settings read before this one can say something else, which only "on" undoes.
-    let elsewhere = merged(&files, OVERRIDES).contains_key(name);
-    match listing.or(elsewhere.then_some("on")) {
-        Some(listing) => set.insert(name.to_owned(), listing.into()),
-        None => set.shift_remove(name),
-    };
-    if set.is_empty() {
-        settings.shift_remove(OVERRIDES);
-    }
-    if is_new && settings.is_empty() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(failed)?;
-    }
-    let text = serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?;
-    fs::write(&path, text + "\n").map_err(failed)?;
-    if is_new && folder.is_some() {
-        leave_out_of_git(&path)?;
-    }
-    Ok(())
+    let elsewhere = settings::merged(&files, OVERRIDES).contains_key(name);
+    settings::edit(&path, |settings| {
+        let set = settings
+            .entry(OVERRIDES)
+            .or_insert_with(|| Map::new().into());
+        let set = set
+            .as_object_mut()
+            .ok_or_else(|| format!("{OVERRIDES} in {} isn't a list of skills.", path.display()))?;
+        match listing.or(elsewhere.then_some("on")) {
+            Some(listing) => set.insert(name.to_owned(), listing.into()),
+            None => set.shift_remove(name),
+        };
+        if set.is_empty() {
+            settings.shift_remove(OVERRIDES);
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command(async)]
 pub fn draft_skill(
     folder: Option<PathBuf>,
+    kind: String,
     need: String,
     request_id: String,
     app: AppHandle,
@@ -436,6 +391,7 @@ pub fn draft_skill(
     sidecar.send(&Command::SkillDraft {
         request_id,
         cwd: folder.unwrap_or(home).display().to_string(),
+        kind,
         need,
     })
 }
@@ -521,7 +477,7 @@ mod tests {
         let root = scratch("off");
         let (config, project) = (root.join("home"), root.join("project"));
         write(&config.join("skills/pdf/SKILL.md"), "pdf");
-        let local = project.join(".claude").join(LOCAL_SETTINGS);
+        let local = project.join(".claude").join("settings.local.json");
         write(&local, r#"{"zebra":1,"apple":{"b":1,"a":2}}"#);
 
         set_listing(&config, Some(&project), "pdf", Some("off")).unwrap();

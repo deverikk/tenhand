@@ -1,8 +1,9 @@
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createUniqueId, For, Show } from "solid-js";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { tokensText } from "../session/context";
+import { ChipList } from "./ChipList";
 import { openFile, type Editing } from "./Editing";
-import { CrossIcon, FileIcon } from "./icons";
+import { FileIcon } from "./icons";
 import {
   nameProblem,
   readList,
@@ -29,59 +30,19 @@ const shownTool = (tool: string) => /^Bash\((.+)\)$/.exec(tool)?.[1] ?? tool;
 const isToolName = (typed: string) => /^(mcp__|[A-Z])/.test(typed);
 
 function AllowedTools(props: { editing: Editing; readOnly: boolean }) {
-  const [adding, setAdding] = createSignal(false);
   const tools = () => readList(props.editing.text(), "allowed-tools");
   const change = (next: string[]) => props.editing.write(setList(props.editing.text(), "allowed-tools", next));
-  const add = (typed: string) => {
-    const tool = typed.trim();
-    if (tool) change([...tools(), isToolName(tool) ? tool : `Bash(${tool})`]);
-    setAdding(false);
-  };
-
   return (
-    <div class="config-field" role="group" aria-label="May use without asking">
-      <span class="config-label">May use without asking</span>
-      <div class="config-tools">
-        <For each={tools()}>
-          {(tool) => (
-            <span class="config-tool">
-              {shownTool(tool)}
-              <Show when={!props.readOnly}>
-                <button
-                  type="button"
-                  aria-label={`Ask before ${shownTool(tool)}`}
-                  onClick={() => change(tools().filter((other) => other !== tool))}
-                >
-                  <CrossIcon />
-                </button>
-              </Show>
-            </span>
-          )}
-        </For>
-        <Show when={!props.readOnly} fallback={<Show when={!tools().length}>Nothing extra</Show>}>
-          <Show
-            when={adding()}
-            fallback={
-              <button type="button" class="strip-button quiet" onClick={() => setAdding(true)}>
-                Add
-              </button>
-            }
-          >
-            <input
-              class="config-input small"
-              aria-label="A command or tool"
-              placeholder="git log *"
-              ref={(input) => queueMicrotask(() => input.focus())}
-              onBlur={(e) => add(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") add(e.currentTarget.value);
-                else if (e.key === "Escape") setAdding(false);
-              }}
-            />
-          </Show>
-        </Show>
-      </div>
-    </div>
+    <ChipList
+      label="May use without asking"
+      items={tools()}
+      shown={shownTool}
+      readOnly={props.readOnly}
+      adds="A command or tool"
+      placeholder="git log *"
+      onAdd={(tool) => change([...tools(), isToolName(tool) ? tool : `Bash(${tool})`])}
+      onRemove={(tool) => change(tools().filter((other) => other !== tool))}
+    />
   );
 }
 
