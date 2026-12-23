@@ -291,7 +291,8 @@ fn clear(root: &Path, connection: &Connection) -> Result<(), Box<dyn std::error:
     }
     let mut known = connection.prepare(
         "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)
-             OR EXISTS (SELECT 1 FROM queued_messages WHERE session_id = ?1)",
+             OR EXISTS (SELECT 1 FROM queued_messages WHERE session_id = ?1)
+             OR EXISTS (SELECT 1 FROM drafts WHERE session_id = ?1)",
     )?;
     for entry in fs::read_dir(root)? {
         let entry = entry?;

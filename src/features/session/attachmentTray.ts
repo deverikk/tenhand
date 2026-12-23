@@ -34,6 +34,9 @@ async function store(sessionId: string, id: string, name: string, content: Blob)
   return invoke<string>("save_attachment", new Uint8Array(await content.arrayBuffer()), { headers });
 }
 
+/** An own copy is kept in a folder with its id. */
+const ownId = (path: string) => path.split(/[\\/]/).at(-2) || crypto.randomUUID();
+
 const asAttachment = ({ kind, name, path, about }: Attachment): Attachment => ({
   kind,
   name,
@@ -241,6 +244,21 @@ export function createTray(options: {
           fresh: false,
         })),
       ]),
+
+    /** Attachments of a draft, which are still this message box's own. One that is gone by now says so. */
+    async bringBack(attachments: readonly Attachment[]) {
+      const back = attachments.map((attachment) => ({
+        ...attachment,
+        id: attachment.kind === "project" ? crypto.randomUUID() : ownId(attachment.path),
+        state: "ready" as const,
+        fresh: attachment.kind !== "project",
+      }));
+      setItems((all) => [...back, ...all]);
+      for (const { id, path } of back) {
+        const there = await invoke<boolean>("attachment_exists", { path }).catch(() => true);
+        if (!there) change(id, { state: "failed", note: "It isn't there anymore" });
+      }
+    },
 
     discard() {
       for (const item of items()) if (item.fresh) discardCopy(item.id);

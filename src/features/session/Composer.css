@@ -83,6 +83,13 @@
   flex: 1;
 }
 
+.composer-recall {
+  padding-right: 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .composer-progress {
   position: absolute;
   inset: 0;
@@ -264,6 +271,12 @@
 
 @container composer (max-width: 348px) {
   .composer-bar .options-trigger {
+    display: none;
+  }
+}
+
+@container composer (max-width: 460px) {
+  .composer-recall span {
     display: none;
   }
 }

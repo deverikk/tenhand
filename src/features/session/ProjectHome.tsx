@@ -6,6 +6,7 @@ import { Composer } from "./Composer";
 import { current } from "./current";
 import { DEFAULT_EFFORT, effortLevels, type EffortChoice } from "./effort";
 import type { GitStatus } from "./feature";
+import { drafts, keepDraft } from "./drafts";
 import { DropOverlay } from "./DropOverlay";
 import { createDrop } from "./fileDrop";
 import { createTray } from "./attachmentTray";
@@ -61,7 +62,8 @@ export function ProjectHome(props: { path: string }) {
     return `${sessionsText} · last change ${when === "Just now" ? "just now" : when}`;
   };
 
-  const sessionId = crypto.randomUUID();
+  const sessionId = drafts.unsavedIn(props.path)?.sessionId ?? crypto.randomUUID();
+  let starting = false;
   const place = { cwd: props.path, project: props.path };
   const [sending, setSending] = createSignal(false);
   let input: HTMLTextAreaElement | undefined;
@@ -73,7 +75,16 @@ export function ProjectHome(props: { path: string }) {
       input?.focus();
     },
   });
-  onCleanup(tray.discard);
+  keepDraft({
+    sessionId,
+    text: prompt,
+    setText: setPrompt,
+    tray,
+    folder: () => props.path,
+    unsaved: () => true,
+    keeps: () => !starting,
+    input: () => input,
+  });
   const attachFiles = async () => {
     const picked = await executeCommand<string[] | null>("session.chooseFiles", { defaultPath: props.path });
     if (picked) tray.addPaths(picked);
@@ -103,6 +114,8 @@ export function ProjectHome(props: { path: string }) {
     const text = prompt().trim();
     const attachments = tray.release();
     if (!text && !attachments.length) return;
+    starting = true;
+    drafts.clear(sessionId);
     currentProject.set(props.path);
     current.startNew({
       id: sessionId,

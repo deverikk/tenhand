@@ -50,6 +50,8 @@ import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
 import { composerDraft, composerFocus } from "./composerDraft";
+import { keepDraft } from "./drafts";
+import { createRecall, sentMessages } from "./recall";
 import { conversationCut, placeCheckpoints, rewindLabel, type Checkpoints, type RewindChoice } from "./checkpoints";
 import { CheckpointMark, CheckpointsPanel, RewindPopover, type RewindTarget } from "./Rewind";
 import { turnsFromHistory, type Turn } from "./messages";
@@ -579,7 +581,17 @@ function SessionPane(props: {
     onFolder: (path) => addToDraft(quotedPath(path)),
   });
   const [sending, setSending] = createSignal(false);
-  onCleanup(() => !sending() && tray.discard());
+  const recall = createRecall({ text: draft, setText: setDraft, sent: () => sentMessages(turns()) });
+  keepDraft({
+    sessionId,
+    text: () => recall.kept() || draft(),
+    setText: setDraft,
+    tray,
+    folder: () => folder() || null,
+    unsaved: () => !saved && !hasHistory() && !running(),
+    keeps: () => saved || hasHistory() || !(props.onBranch || props.continueFrom || props.samePlace),
+    input: () => input,
+  });
 
   const canAttach = () => !readOnly() && !opened()?.worktreeGone && !firstLaunch();
   const attachFiles = async () => {
@@ -649,7 +661,7 @@ function SessionPane(props: {
     if (!prompt && !tray.ready().length) return;
     let attachments = tray.release();
     if (running()) {
-      setDraft("");
+      setDraft(recall.sent());
       return sendLater(prompt, attachments, when);
     }
     const onBranch = !hasHistory() ? props.onBranch : undefined;
@@ -671,7 +683,7 @@ function SessionPane(props: {
           : prompt;
     const shared = resume ? null : props.samePlace?.worktree;
     runs.begin(sessionId, sent, folder(), attachments);
-    setDraft("");
+    setDraft(recall.sent());
     setReopened(null);
     slideFrom(dock, dockTop);
     scroll.jumpToEnd();
@@ -1268,6 +1280,7 @@ function SessionPane(props: {
                 onStop={stop}
                 canInterrupt={canInterrupt()}
                 onUp={() => focusLastWaiting()}
+                recall={recall}
                 textareaRef={(el) => (input = el)}
                 formRef={(el) => (composer = el)}
                 dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}

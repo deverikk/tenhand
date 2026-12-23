@@ -682,6 +682,7 @@
   line-height: 1.5;
 }
 
+.session-draft,
 .session-wait {
   flex: none;
   color: var(--text-2);

@@ -270,6 +270,19 @@ const MIGRATIONS: &[&str] = &[
         skipped TEXT
     ) STRICT;
 ",
+    "
+    CREATE TABLE drafts (
+        session_id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        attachments TEXT NOT NULL,
+        folder TEXT,
+        unsaved INTEGER NOT NULL CHECK (unsaved IN (0, 1)),
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER drafts_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM drafts WHERE session_id = old.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";
