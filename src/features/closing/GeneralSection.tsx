@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import type { SettingsSectionProps } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { matchesQuery, SettingRow } from "../../ui/SettingRow";
+import { AwakeRows } from "../awake";
 import { EditorRow } from "../editor";
 import { ON_CLOSE, ON_CLOSE_LABELS } from "./closing";
 import { closingSettings } from "./settings";
@@ -29,6 +30,7 @@ export function GeneralSection(props: SettingsSectionProps) {
           />
         </span>
       </SettingRow>
+      <AwakeRows query={props.query} />
       <EditorRow query={props.query} />
     </>
   );

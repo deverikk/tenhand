@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal, Show } from "solid-js";
 import { executeCommand, toDisposable, type Feature } from "../../core";
+import { AWAKE_KEYWORDS } from "../awake";
 import { checkingCards } from "../board";
 import { sessionIds, sessionPhaseOf, sessionPlace, sessionTitle, type SessionSummary } from "../session";
 import { SlidersIcon } from "../../ui/commandIcons";
@@ -91,6 +92,7 @@ export const closingFeature: Feature = {
         "window",
         "agents",
         "background",
+        ...AWAKE_KEYWORDS,
         ...EDITOR_KEYWORDS,
       ],
       component: GeneralSection,
