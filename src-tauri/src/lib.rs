@@ -17,6 +17,7 @@ mod connector_login;
 mod connectors;
 mod context;
 mod db;
+mod drafts;
 mod editors;
 mod file_links;
 mod folders;
@@ -210,6 +211,8 @@ pub fn run() {
             sidecar::delete_session,
             sidecar::stop_session,
             queue::list_queues,
+            drafts::list_drafts,
+            drafts::save_draft,
             queue::save_queue,
             queue::queue_messages,
             attachments::add_attachment,

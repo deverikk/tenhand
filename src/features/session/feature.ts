@@ -23,6 +23,7 @@ import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
 import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { runs } from "./runs";
+import { drafts, loadDrafts } from "./drafts";
 import { loadQueues, queues } from "./messageQueue";
 import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
@@ -192,6 +193,13 @@ export const sessionFeature: Feature = {
       });
     ctx.track(ctx.events.on("sidecar.event", ({ payload }) => follow(payload)));
     void loadQueues();
+    const begun = () => drafts.unsavedIn(currentProject.folder())?.sessionId;
+    current.findBegun(begun);
+    void loadDrafts().then(() => {
+      const { id, saved, start, onBranch, continueFrom, samePlace } = current.session();
+      const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
+      if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
+    });
     ctx.track(toDisposable(resumeAfterLimits()));
 
     // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.

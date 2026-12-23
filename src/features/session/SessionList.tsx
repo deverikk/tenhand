@@ -10,6 +10,7 @@ import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pull
 import { sessionPulls } from "./sessionPulls";
 import { waitNote } from "./waits";
 import { collapsed } from "./collapsed";
+import { drafts } from "./drafts";
 import { current } from "./current";
 import { currentProject } from "./folderState";
 import { sessionPlace, sessionTitle, type SessionSummary } from "./history";
@@ -424,6 +425,9 @@ export function SessionList() {
               </span>
               <Show when={pulls().length}>
                 <span class="visually-hidden">, {spokenMark(pulls())}</span>
+              </Show>
+              <Show when={drafts.get(session().id) && session().id !== current.id() && !needsYou(session())}>
+                <span class="session-draft">Draft</span>
               </Show>
               <Show when={needsYou(session())}>
                 <span class="session-needs">Needs you</span>

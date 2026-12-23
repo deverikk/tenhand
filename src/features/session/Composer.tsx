@@ -12,6 +12,7 @@ import { createMentionMenu } from "./mentionMenu";
 import { writtenAs } from "./mentions";
 import { PastedPanel } from "./PastedPanel";
 import { StopSquare } from "./QueueList";
+import type { Recall } from "./recall";
 import { SessionMenu } from "./SessionMenu";
 import type { OwnCommand } from "./slashCommands";
 import { createSlashMenu } from "./slashMenu";
@@ -51,6 +52,8 @@ interface ComposerProps {
   canInterrupt?: boolean;
   /** Up in an empty box; returns whether it went anywhere. */
   onUp?(): boolean;
+  /** Earlier messages, with the arrow keys. */
+  recall?: Recall;
   lead?: JSX.Element;
   tools?: JSX.Element;
   textareaRef?(el: HTMLTextAreaElement): void;
@@ -179,6 +182,33 @@ export function Composer(props: ComposerProps) {
     textarea.setSelectionRange(to, to);
     noteCaret();
     return true;
+  };
+
+  const recalled = () => {
+    const end = textarea.value.length;
+    textarea.setSelectionRange(end, end);
+    noteCaret();
+    slash.shut();
+    mention.shut();
+    matchScroll();
+  };
+  const recallKey = (e: KeyboardEvent): boolean => {
+    const { recall } = props;
+    if (!recall || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return false;
+    if (e.key === "Escape" && recall.leave()) {
+      e.stopPropagation();
+      return (recalled(), true);
+    }
+    const go = e.key === "ArrowUp" ? recall.earlier : e.key === "ArrowDown" && recall.active() ? recall.later : null;
+    if (!go) return false;
+    const { selectionStart: at, selectionEnd, value } = textarea;
+    if (at !== selectionEnd) return false;
+    // Only the browser knows where a wrapped line begins: a caret it can't move is on the first or last one.
+    setTimeout(() => {
+      if (value && (textarea.value !== value || textarea.selectionStart !== at)) return;
+      if (go()) recalled();
+    });
+    return !value;
   };
 
   const matchScroll = () => {
@@ -357,6 +387,7 @@ export function Composer(props: ComposerProps) {
             onScroll={matchScroll}
             value={props.value}
             onInput={() => {
+              props.recall?.edited();
               changed();
               matchScroll();
             }}
@@ -367,6 +398,7 @@ export function Composer(props: ComposerProps) {
               if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z" && undoPaste()) return e.preventDefault();
               const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
               if (e.key === "ArrowUp" && plain && !props.value && props.onUp?.()) return e.preventDefault();
+              if (recallKey(e)) return e.preventDefault();
               if (e.key !== "Enter" || e.shiftKey) return;
               e.preventDefault();
               send(e.ctrlKey ? "now" : e.altKey ? "held" : "step");
@@ -396,6 +428,14 @@ export function Composer(props: ComposerProps) {
             {props.lead}
           </div>
           <span class="composer-gap" />
+          <Show when={props.recall?.label()}>
+            {(label) => (
+              <span class="composer-recall" role="status">
+                {label()}
+                <span> · Esc for your draft</span>
+              </span>
+            )}
+          </Show>
           {props.tools}
           <Show when={props.busy}>
             <button

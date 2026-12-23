@@ -47,6 +47,7 @@ type PageKind = "home" | "worktrees" | "running";
 type Page = { kind: PageKind; path: string };
 
 export const current = createRoot(() => {
+  let begun: () => string | undefined = () => undefined;
   const [session, setSession] = createSignal<CurrentSession>({ id: crypto.randomUUID(), saved: false });
   const [page, setPage] = createSignal<Page | null>(null);
   const pagePath = (kind: PageKind) => {
@@ -56,7 +57,7 @@ export const current = createRoot(() => {
   const show = (next: CurrentSession) => {
     const fromPage = page() !== null;
     setPage(null);
-    if (next.id !== session().id || (fromPage && next.saved && !session().saved)) setSession(next);
+    if (next.id !== session().id || next.start || (fromPage && next.saved && !session().saved)) setSession(next);
   };
   return {
     session,
@@ -65,7 +66,10 @@ export const current = createRoot(() => {
     worktrees: () => pagePath("worktrees"),
     running: () => pagePath("running"),
     onPage: () => page() !== null,
-    startNew: (start?: SessionStart) => show({ id: start?.id ?? crypto.randomUUID(), saved: false, start }),
+    startNew: (start?: SessionStart) =>
+      show({ id: start?.id ?? (start ? undefined : begun()) ?? crypto.randomUUID(), saved: false, start }),
+    /** Finds the new session a message was begun for, so that starting one goes on with it. */
+    findBegun: (find: () => string | undefined) => void (begun = find),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     startOnBranch: (on: OnBranch) => show({ id: crypto.randomUUID(), saved: false, onBranch: on }),
     startInSamePlace: (place: SamePlace) => show({ id: crypto.randomUUID(), saved: false, samePlace: place }),
