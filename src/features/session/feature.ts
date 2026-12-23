@@ -34,7 +34,7 @@ import { askConfirm } from "../../ui/confirm";
 import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./worktrees";
 import type { CommandEnd } from "./setup";
 import type { Changes, FileStatus, FileVersions } from "./review";
-import { draftCommitMessage, type CommitOutcome, type Uncommitted } from "./commit";
+import { draftCommitMessage, type CommitOutcome, type LastCommit, type Uncommitted } from "./commit";
 import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
 import type { Discarded, Lines } from "./discard";
@@ -696,13 +696,20 @@ export const sessionFeature: Feature = {
       id: "project.commit",
       title: "Commit the chosen files",
       category: "Project",
-      run: (args: { path: string; files: string[]; message: string }) => invoke<CommitOutcome>("commit_changes", args),
+      run: (args: { path: string; files: string[]; message: string; amend?: string }) =>
+        invoke<CommitOutcome>("commit_changes", args),
     });
     ctx.registerCommand({
       id: "project.undoCommit",
       title: "Undo the last commit and keep its changes",
       category: "Project",
-      run: (args: { path: string; sha: string }) => invoke<void>("undo_commit", args),
+      run: (args: { path: string; sha: string; before?: string }) => invoke<void>("undo_commit", args),
+    });
+    ctx.registerCommand({
+      id: "project.lastCommit",
+      title: "Read the last commit",
+      category: "Project",
+      run: (args: { path: string }) => invoke<LastCommit | null>("last_commit", args),
     });
     ctx.registerCommand({
       id: "project.discardFiles",

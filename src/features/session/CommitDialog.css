@@ -22,6 +22,45 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
+.commit-amend {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 4px 9px 4px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.commit-amend:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.commit-amend:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.commit-amend > span:last-child {
+  min-width: 0;
+}
+
+.commit-amend small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .commit-all {
   padding: 4px;
   border-bottom: 1px solid var(--line);

@@ -17,7 +17,9 @@ describe("commit", () => {
 
   it("names how many files and how many weren't viewed", () => {
     expect(commitTitle(0)).toBe("Commit changes");
-    expect(committedText(4)).toBe("Committed 4 files");
+    expect(committedText({ count: 4 })).toBe("Committed 4 files");
+    expect(committedText({ count: 1, before: "a" })).toBe("Added 1 file to the last commit");
+    expect(committedText({ count: 0, before: "a" })).toBe("Changed the last commit's message");
     expect(commitRestText(2)).toBe("Commit the other 2…");
     expect(commitRestText(1)).toBe("Commit the other one…");
     expect(commitTitle(1)).toBe("Commit 1 file");

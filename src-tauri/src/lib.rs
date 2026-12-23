@@ -208,6 +208,7 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            commit::last_commit,
             commit::undo_commit,
             sync::sync_look,
             sync::sync_pull,
