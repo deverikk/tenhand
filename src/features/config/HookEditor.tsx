@@ -20,6 +20,7 @@ import {
   type Hook,
   type HookEntry,
 } from "./hooks";
+import { HookTry } from "./HookTry";
 import { hookStore as store } from "./hookStore";
 import { ANSWERS, COMMON, FILTER_CHOICES, momentOf, MOMENTS } from "./moments";
 import { SettingLine } from "./SettingLine";
@@ -240,6 +241,9 @@ export function HookEditor(props: { hook: Hook }) {
             )}
           </Show>
         </fieldset>
+        <Show when={typeOf(entry()) === "command" && path()} keyed>
+          <HookTry hook={props.hook} entry={entry()} />
+        </Show>
       </div>
       <Show
         when={!readOnly()}
