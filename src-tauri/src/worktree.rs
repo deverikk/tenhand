@@ -328,7 +328,7 @@ pub(crate) fn compared_to(
     }
 }
 
-fn main_ref(path: &Path) -> Option<String> {
+pub(crate) fn main_ref(path: &Path) -> Option<String> {
     let porcelain = git(path, &["worktree", "list", "--porcelain"]).ok()?;
     let (_, main, _) = parse_worktrees(&porcelain).into_iter().next()?;
     let main = main?;
@@ -336,7 +336,7 @@ fn main_ref(path: &Path) -> Option<String> {
     Some(git(path, &["rev-parse", "--abbrev-ref", &upstream]).unwrap_or(main))
 }
 
-fn parse_counts(counts: &str) -> (u32, u32) {
+pub(crate) fn parse_counts(counts: &str) -> (u32, u32) {
     let mut numbers = counts.split_whitespace().map(|n| n.parse().unwrap_or(0));
     (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
 }
@@ -349,6 +349,25 @@ pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = git_output(dir, args)?;
     if output.status.success() {
         Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+/// For talking to a remote: fails instead of waiting for a password nobody can type.
+pub(crate) fn git_quiet(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = git_command(dir, args);
+    command.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+    if std::env::var_os("GIT_SSH_COMMAND").is_none()
+        && git(dir, &["config", "core.sshCommand"]).is_err()
+    {
+        command.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+    }
+    let output = command
+        .output()
+        .map_err(|error| format!("Couldn't run git: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
     }

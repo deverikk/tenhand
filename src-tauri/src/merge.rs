@@ -65,7 +65,7 @@ fn parse_conflicts(out: &str) -> Vec<String> {
     files
 }
 
-fn conflicts(main: &Path, target: &str, branch: &str) -> Result<Vec<String>, String> {
+pub(crate) fn conflicts(main: &Path, target: &str, branch: &str) -> Result<Vec<String>, String> {
     let output = git_output(
         main,
         &[
