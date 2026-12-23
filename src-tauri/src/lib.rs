@@ -210,6 +210,7 @@ pub fn run() {
             review::file_versions,
             sessions::list_sessions,
             sessions::take_crashed_sessions,
+            sessions::mark_session_unread,
             search::search_sessions,
             mentions::mention_files,
             mentions::session_excerpt,

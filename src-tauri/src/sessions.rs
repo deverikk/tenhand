@@ -3,9 +3,9 @@ use std::{path::Path, sync::Mutex};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 
-use crate::db::Database;
+use crate::{db::Database, sidecar};
 
 #[derive(Debug, Default)]
 pub struct Settings<'a> {
@@ -126,6 +126,7 @@ pub struct Summary {
     pub port: Option<u16>,
     pub outcome: Option<String>,
     pub pinned: bool,
+    pub unread: bool,
     pub updated_at: i64,
 }
 
@@ -137,7 +138,9 @@ pub fn list_sessions(database: State<'_, Database>) -> Result<Vec<Summary>, Stri
 pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
-            "SELECT id, title, folder, worktree, parent, port, outcome, pinned, updated_at FROM sessions
+            "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
+                    updated_at
+             FROM sessions
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
@@ -151,7 +154,8 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 port: row.get(5)?,
                 outcome: row.get(6)?,
                 pinned: row.get(7)?,
-                updated_at: row.get(8)?,
+                unread: row.get(8)?,
+                updated_at: row.get(9)?,
             })
         })?
         .collect()
@@ -179,6 +183,30 @@ pub fn pin(connection: &Connection, id: &str, pinned: bool) -> rusqlite::Result<
         params![id, pinned],
     )?;
     Ok(updated > 0)
+}
+
+// Returns whether the mark changed, so opening a session that was already read refreshes nothing.
+pub fn set_unread(connection: &Connection, id: &str, unread: bool) -> rusqlite::Result<bool> {
+    let updated = connection.execute(
+        "UPDATE sessions SET unread = ?2 WHERE id = ?1 AND unread <> ?2",
+        params![id, unread],
+    )?;
+    Ok(updated > 0)
+}
+
+#[tauri::command(async)]
+pub fn mark_session_unread(
+    session_id: String,
+    unread: bool,
+    app: AppHandle,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    let changed = set_unread(&database.lock(), &session_id, unread)
+        .map_err(|error| format!("Couldn't mark this session: {error}"))?;
+    if changed {
+        sidecar::sessions_changed(&app);
+    }
+    Ok(())
 }
 
 // Claude Code's transcript is deleted later and can survive, so the id is kept for the import to skip.
@@ -817,6 +845,7 @@ mod tests {
                     port: None,
                     outcome: Some("failed".into()),
                     pinned: false,
+                    unread: false,
                     updated_at: 300,
                 },
                 Summary {
@@ -828,6 +857,7 @@ mod tests {
                     port: None,
                     outcome: None,
                     pinned: false,
+                    unread: false,
                     updated_at: 250,
                 },
                 Summary {
@@ -839,6 +869,7 @@ mod tests {
                     port: None,
                     outcome: None,
                     pinned: false,
+                    unread: false,
                     updated_at: 200,
                 },
             ]
@@ -880,6 +911,22 @@ mod manage_tests {
             Some("Login bug")
         );
         assert!(!rename(&connection, "unknown", "Login bug").unwrap());
+    }
+
+    #[test]
+    fn an_unread_mark_stays_until_it_is_taken_away() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "Fix it", &Settings::default(), 100).unwrap();
+        let unread = || list(&connection).unwrap()[0].unread;
+        assert!(!unread());
+        assert!(set_unread(&connection, "s1", true).unwrap());
+        assert!(!set_unread(&connection, "s1", true).unwrap());
+        started(&connection, "s1", None, "Go on", &Settings::default(), 200).unwrap();
+        assert!(unread());
+        assert!(set_unread(&connection, "s1", false).unwrap());
+        assert!(!unread());
+        assert!(!set_unread(&connection, "gone", true).unwrap());
+        assert_eq!(list(&connection).unwrap()[0].updated_at, 200);
     }
 
     #[test]

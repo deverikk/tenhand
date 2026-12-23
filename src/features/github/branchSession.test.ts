@@ -11,6 +11,7 @@ const session = (id: string, folder: string | null, worktree: string | null, upd
   port: null,
   outcome: null,
   pinned: false,
+  unread: false,
   updatedAt,
 });
 

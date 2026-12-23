@@ -5,6 +5,7 @@ import { batch, createEffect, createRoot, on } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
+  pages,
   executeCommand,
   workspace,
   fixedShortcuts,
@@ -22,7 +23,7 @@ import { FileIcon, FilePane } from "./FilePane";
 import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
 import { shownOutputs, type ShownOutput } from "./shownOutput";
-import { runs } from "./runs";
+import { isPaused, runs } from "./runs";
 import { drafts, loadDrafts } from "./drafts";
 import { taskOutputs, type ReadTaskOutput } from "./taskOutputs";
 import { shownSubagents } from "./shownSubagent";
@@ -52,6 +53,7 @@ import {
   type SessionSummary,
 } from "./history";
 import { noteViewed, switchOrder } from "./switcher";
+import { createUnread } from "./unread";
 import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
@@ -159,6 +161,11 @@ export interface PinSession {
   pinned: boolean;
 }
 
+export interface MarkUnread {
+  sessionId: string;
+  unread: boolean;
+}
+
 export interface StopSession {
   sessionId: string;
 }
@@ -240,11 +247,32 @@ export const sessionFeature: Feature = {
 
     const showPane = () => activePage.showWorkspace();
     const viewing = () => (current.onPage() ? null : current.id());
+    const onScreen = () => {
+      const page = activePage.get();
+      return page && !pages.get(page)?.aboveWorkspace ? null : viewing();
+    };
+    // One at a time, so a mark never lands after the look that clears it.
+    let marking: Promise<unknown> = Promise.resolve();
+    const unread = createUnread({
+      onScreen,
+      focused: () => document.hasFocus(),
+      working: (id) => runs.running(id) || isPaused(runs.get(id)),
+      save(sessionId, unread) {
+        marking = marking
+          .then(() => invoke("mark_session_unread", { sessionId, unread }))
+          .catch((error: unknown) => console.error("[session] could not mark a session", error));
+        return marking;
+      },
+    });
+    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => unread.handle(payload)));
+    addEventListener("focus", unread.look);
+    ctx.track(toDisposable(() => removeEventListener("focus", unread.look)));
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
       createEffect(queues.keepStranded);
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
+      createEffect(on(onScreen, unread.look));
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
       createEffect(() => workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder())));
       ctx.track(toDisposable(dispose));
@@ -838,6 +866,12 @@ export const sessionFeature: Feature = {
       title: "Pin or unpin a session",
       category: "Session",
       run: (args: PinSession) => invoke("pin_session", { ...args }),
+    });
+    ctx.registerCommand({
+      id: "session.markUnread",
+      title: "Mark a session as unread or read",
+      category: "Session",
+      run: ({ sessionId, unread: mark }: MarkUnread) => unread.mark(sessionId, mark),
     });
     ctx.registerCommand({
       id: "session.delete",

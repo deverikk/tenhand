@@ -11,6 +11,8 @@ export interface SessionSummary {
   port: number | null;
   outcome: Outcome | null;
   pinned: boolean;
+  /** It finished while you were elsewhere. */
+  unread: boolean;
   updatedAt: number;
 }
 
