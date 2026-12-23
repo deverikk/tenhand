@@ -1566,3 +1566,159 @@
   width: 14px;
   height: 14px;
 }
+
+.config-permissions {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+.config-test {
+  position: relative;
+}
+
+.config-test svg {
+  position: absolute;
+  top: 9px;
+  left: 11px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.config-test .config-input {
+  padding-left: 33px;
+}
+
+.config-verdict {
+  min-height: 20px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.config-verdict b {
+  font-weight: 600;
+}
+
+.config-rule-list {
+  min-width: 0;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12.5px;
+}
+
+.config-rule-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 6px 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.config-rule-list h3 .config-hint {
+  flex: 1;
+  font-weight: 400;
+}
+
+.config-rule-list > p {
+  margin: 0;
+  padding: 0 14px 11px;
+}
+
+.config-rule-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.config-rule-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 6px 4px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.config-rule-list li > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.config-rule-list li.decides {
+  background: var(--sel);
+}
+
+.config-rule-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.config-rule-text .config-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.config-rule-list li.dead .config-mono {
+  color: var(--text-2);
+}
+
+.config-rule-about {
+  flex: 0 1 auto;
+  max-width: 45%;
+  text-align: right;
+}
+
+@container (max-width: 480px) {
+  .config-rule-about {
+    display: none;
+  }
+}
+
+.config-whose {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.config-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.config-wide {
+  align-items: flex-start;
+}
+
+.config-wide .config-tone {
+  margin-top: 5px;
+}
+
+.config-wide b {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.config-add.rule .menu {
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+@media (min-height: 561px) {
+  .config-add.rule,
+  .config-add.rule .config-dialog {
+    overflow: visible;
+  }
+}
