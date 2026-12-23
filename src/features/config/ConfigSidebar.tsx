@@ -1,17 +1,18 @@
-import { For, type Component } from "solid-js";
+import { For, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { currentProject, projectFor, ProjectTile } from "../session";
 import { agentStore } from "./agentStore";
 import { configView, type ConfigView } from "./configView";
+import { connectorStore } from "./connectorStore";
 import { hookStore } from "./hookStore";
-import { BoltIcon, BookIcon, HookIcon, PersonIcon } from "./icons";
+import { BoltIcon, BookIcon, HookIcon, PersonIcon, PlugIcon } from "./icons";
 import { instructionStore } from "./instructionStore";
 import { skillStore } from "./skillStore";
 import "./Config.css";
 
 export function ConfigSidebar() {
   const project = () => projectFor(currentProject.folder());
-  const items: { view: ConfigView; label: string; icon: Component; count(): number }[] = [
+  const items: { view: ConfigView; label: string; icon: Component; count(): number; needsYou?(): number }[] = [
     {
       view: "instructions",
       label: "Instructions",
@@ -21,6 +22,13 @@ export function ConfigSidebar() {
     { view: "skills", label: "Skills", icon: BoltIcon, count: () => skillStore.listed().length },
     { view: "agents", label: "Subagents", icon: PersonIcon, count: () => agentStore.listed().length },
     { view: "hooks", label: "Hooks", icon: HookIcon, count: () => hookStore.listed().length },
+    {
+      view: "connectors",
+      label: "Connectors",
+      icon: PlugIcon,
+      count: () => connectorStore.list().length,
+      needsYou: connectorStore.needsYou,
+    },
   ];
 
   return (
@@ -42,6 +50,9 @@ export function ConfigSidebar() {
           >
             <Dynamic component={item.icon} />
             <span>{item.label}</span>
+            <Show when={item.needsYou?.()}>
+              <span class="config-needs" role="img" aria-label="Needs you" />
+            </Show>
             <span class="config-count">{item.count() || ""}</span>
           </button>
         )}

@@ -51,6 +51,7 @@ export async function draftPullDescription(cwd: string, input: PullDraftInput): 
         abortController,
         model: "sonnet",
         tools: [],
+        strictMcpConfig: true,
         maxTurns: 1,
         persistSession: false,
       },

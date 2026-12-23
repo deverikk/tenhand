@@ -2,7 +2,7 @@ import { activePage, type Feature } from "../../core";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon } from "./icons";
+import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon, PlugIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -64,6 +64,15 @@ export const configFeature: Feature = {
       palette: true,
       icon: HookIcon,
       run: open("hooks"),
+    });
+    ctx.registerCommand({
+      id: "config.connectors",
+      title: "Show connectors",
+      description: "Tools Claude gets from other services, also called MCP servers",
+      category: "Agent config",
+      palette: true,
+      icon: PlugIcon,
+      run: open("connectors"),
     });
     ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({

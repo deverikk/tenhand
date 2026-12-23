@@ -2,6 +2,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, events, executeCommand, workspace, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
+import { createHeldConnectors } from "./heldConnectors";
 import { Banner, type Notice } from "./Banner";
 import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
@@ -201,6 +202,7 @@ function SessionPane(props: {
   const running = () => runs.running(sessionId);
   const locked = () => saved || hasHistory() || running();
   const folder = () => run()?.folder ?? (saved ? (opened()?.folder ?? "") : folders.folder());
+  const held = createHeldConnectors(folder);
   const sessionPath = () => workingIn() || folder();
   const settingUp = () => {
     const status = run()?.setup?.status;
@@ -1122,6 +1124,18 @@ function SessionPane(props: {
               >
                 <button type="button" class="strip-button" onClick={startOver}>
                   Continue in a new session
+                </button>
+              </Strip>
+            </Show>
+            <Show when={!readOnly() && held.names().length}>
+              <Strip
+                icon={<PlugIcon />}
+                title={`This project wants to use ${held.names().length === 1 ? "a connector" : `${held.names().length} connectors`}`}
+                body="Off until you say yes"
+                onDismiss={held.dismiss}
+              >
+                <button type="button" class="strip-button" onClick={() => void executeCommand("config.connectors")}>
+                  Look
                 </button>
               </Strip>
             </Show>

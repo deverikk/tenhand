@@ -66,7 +66,8 @@ pub fn start_trial(
             effort: None,
             port: None,
             resume_at: None,
-            without_connectors: Vec::new(),
+            without_connectors: crate::connectors::held_back(&app, &cwd),
+            keys: crate::connectors::keys(&cwd),
             trial: Some(Trial {
                 without_user_settings: is_yours(&config, &skill),
             }),

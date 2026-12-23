@@ -28,10 +28,10 @@ const CONNECT_CHECK_MS = 250;
 const FIRST_LIST_MS = 2_500;
 
 /** Tenhand's own tools reach Claude the way a connector's do. */
-const OWN_SERVER = "tenhand";
+export const OWN_SERVER = "tenhand";
 
 // Claude Code names tools after a server with every other character replaced.
-const toolPrefix = (server: string) => server.replace(/[^a-zA-Z0-9_-]/g, "_");
+export const toolPrefix = (server: string) => server.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 const sum = (counts: { tokens: number }[]) => counts.reduce((total, { tokens }) => total + tokens, 0);
 
@@ -82,7 +82,7 @@ export function contextReading(usage: Usage, servers: Pick<McpServerStatus, "nam
 }
 
 /** Connectors join a few seconds after Claude Code starts, and only then count. */
-async function connected(query: Query) {
+export async function connected(query: Query) {
   const start = Date.now();
   while (true) {
     const servers = await query.mcpServerStatus();
