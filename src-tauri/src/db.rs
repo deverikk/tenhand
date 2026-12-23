@@ -302,6 +302,11 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN queue_position REAL;
     ALTER TABLE cards ADD COLUMN start_choice TEXT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN model TEXT;
+    ALTER TABLE cards ADD COLUMN effort TEXT;
+    ALTER TABLE cards ADD COLUMN permission_mode TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

@@ -256,6 +256,10 @@
   font-size: 11px;
 }
 
+.board-card-model {
+  white-space: nowrap;
+}
+
 .board-empty {
   align-self: center;
 }

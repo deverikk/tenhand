@@ -15,7 +15,7 @@ import { AttachmentViewer } from "./AttachmentViewer";
 import { currentProject } from "./folderState";
 import { shortPath } from "./folders";
 import { sessionTitle, timeAgo, type SessionSummary } from "./history";
-import { keepDefaultEfforts, loadSavedModels } from "./models";
+import { createModelList } from "./modelList";
 import { baseName } from "./paths";
 import { branchLabel, changesLabel, projectInitials, projectKey, projectTone } from "./projects";
 import type { SessionMode } from "./protocol";
@@ -32,7 +32,7 @@ export function ProjectHome(props: { path: string }) {
   const [home] = createResource(() => homeDir().catch(() => ""));
   const [prompt, setPrompt] = createSignal("");
   const [mode, setMode] = createSignal<SessionMode>("default");
-  const [models, setModels] = createSignal(loadSavedModels());
+  const models = createModelList();
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
   const [now, setNow] = createSignal(Date.now());
@@ -41,9 +41,7 @@ export function ProjectHome(props: { path: string }) {
   const clock = setInterval(() => setNow(Date.now()), 30_000);
   const sub = events.on("sidecar.event", ({ payload: event }) => {
     if (event.type === "sessions.changed") void refetch();
-    if (event.type === "models.listed") setModels((known) => keepDefaultEfforts(known, event.payload.models));
   });
-  void executeCommand("session.listModels").catch(() => {});
   onCleanup(() => {
     clearInterval(clock);
     sub.dispose();

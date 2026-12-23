@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { keepDefaultEfforts, loadSavedModels, matchModel, modelLabel, modelMenuOptions, saveModels } from "./models";
+import {
+  keepDefaultEfforts,
+  loadSavedModels,
+  matchModel,
+  modelLabel,
+  modelMenuOptions,
+  saveModels,
+  unusualModel,
+} from "./models";
 
 const models = [
   { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)", description: "Opus 5.5" },
@@ -35,6 +43,19 @@ describe("modelLabel", () => {
 
   it("shows an id it doesn't know as it is", () => {
     expect(modelLabel(models, "claude-custom-1")).toBe("claude-custom-1");
+  });
+});
+
+describe("unusualModel", () => {
+  it("names a model only when it isn't the default one", () => {
+    expect(unusualModel(models, null, null)).toBeNull();
+    expect(unusualModel(models, "opus", null)).toBeNull();
+    expect(unusualModel(models, "haiku", null)).toBe("Haiku 5.5");
+  });
+
+  it("goes by the model the session really uses", () => {
+    expect(unusualModel(models, "haiku", "claude-opus-5-5")).toBeNull();
+    expect(unusualModel(models, null, "claude-haiku-5-5")).toBe("Haiku 5.5");
   });
 });
 

@@ -18,6 +18,13 @@ pub struct Draft {
     waits_for: Option<i64>,
     #[serde(default)]
     auto_start: bool,
+    /// Left out, these follow the project.
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
     /// The GitHub issue a card is made from; only set when the card is created.
     #[serde(default)]
     issue: Option<i64>,
@@ -63,6 +70,12 @@ pub struct Card {
     /// How to start it when its turn comes, as the board recorded it.
     #[serde(default)]
     start_choice: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
 }
 
 /// A waiting card that can start by itself now, with what it needs from its own project.
@@ -85,7 +98,7 @@ const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
     waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at,
-    queue_position, start_choice";
+    queue_position, start_choice, model, effort, permission_mode";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -126,6 +139,9 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         self_started_at: row.get(26)?,
         queue_position: row.get(27)?,
         start_choice: row.get(28)?,
+        model: row.get(29)?,
+        effort: row.get(30)?,
+        permission_mode: row.get(31)?,
     })
 }
 
@@ -418,8 +434,8 @@ pub fn create(
         &format!(
             "INSERT INTO cards
              (project_key, title, prompt, plan_first, position, created_at, updated_at, waits_for, auto_start,
-              issue_number)
-             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9) RETURNING {COLUMNS}"
+              issue_number, model, effort, permission_mode)
+             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING {COLUMNS}"
         ),
         params![
             project,
@@ -430,7 +446,10 @@ pub fn create(
             now,
             draft.waits_for,
             draft.waits_for.is_some() && draft.auto_start,
-            draft.issue
+            draft.issue,
+            draft.model,
+            draft.effort,
+            draft.permission_mode
         ],
         from_row,
     )
@@ -442,7 +461,7 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
         .query_row(
             &format!(
                 "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5,
-                 waits_for = ?6, auto_start = ?7,
+                 waits_for = ?6, auto_start = ?7, model = ?8, effort = ?9, permission_mode = ?10,
                  queue_position = CASE WHEN EXISTS
                      (SELECT 1 FROM cards AS other WHERE other.id = ?6 AND other.status <> 'done')
                      THEN NULL ELSE queue_position END
@@ -455,7 +474,10 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
                 draft.plan_first,
                 now,
                 draft.waits_for,
-                draft.waits_for.is_some() && draft.auto_start
+                draft.waits_for.is_some() && draft.auto_start,
+                draft.model,
+                draft.effort,
+                draft.permission_mode
             ],
             from_row,
         )
@@ -514,7 +536,7 @@ fn joined_columns() -> String {
 fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Ready>> {
     let columns = joined_columns();
     let mut statement = connection.prepare(&format!(
-        "SELECT {columns}, cards.project_key, blocker.title FROM cards
+        "SELECT {columns}, cards.project_key, blocker.title AS blocker FROM cards
          JOIN cards AS blocker ON blocker.id = cards.waits_for AND blocker.status = 'done'
          LEFT JOIN projects ON projects.key = cards.project_key
          WHERE cards.auto_start AND cards.status = 'backlog' AND cards.session_id IS NULL
@@ -526,8 +548,8 @@ fn ready(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Re
         .query_map([open], |row| {
             Ok(Ready {
                 card: from_row(row)?,
-                project: true_path(row.get(29)?),
-                blocker: row.get(30)?,
+                project: true_path(row.get("project_key")?),
+                blocker: row.get("blocker")?,
             })
         })?
         .collect()
@@ -549,7 +571,7 @@ fn queued(connection: &Connection, open: Option<&str>) -> rusqlite::Result<Vec<Q
         .query_map([open], |row| {
             Ok(Queued {
                 card: from_row(row)?,
-                project: true_path(row.get(29)?),
+                project: true_path(row.get("project_key")?),
             })
         })?
         .collect()
@@ -797,10 +819,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
               plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number,
-              start_failure, self_started_at, queue_position, start_choice)
+              start_failure, self_started_at, queue_position, start_choice, model, effort, permission_mode)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
               ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28,
-              ?29, ?30)",
+              ?29, ?30, ?31, ?32, ?33)",
             params![
                 card.id,
                 project,
@@ -831,7 +853,10 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.start_failure,
                 card.self_started_at,
                 card.queue_position,
-                card.start_choice
+                card.start_choice,
+                card.model,
+                card.effort,
+                card.permission_mode
             ],
         )
         .map(drop)
@@ -848,6 +873,9 @@ mod tests {
             plan_first: false,
             waits_for: None,
             auto_start: false,
+            model: None,
+            effort: None,
+            permission_mode: None,
             issue: None,
         }
     }
@@ -935,6 +963,31 @@ mod tests {
         assert_eq!((edited.created_at, edited.updated_at), (1, 5));
         assert_eq!(list(&connection, "C:/app").unwrap(), [edited]);
         assert!(update(&connection, 999, draft("Gone", ""), 6).is_err());
+    }
+
+    #[test]
+    fn keeps_how_a_card_runs_until_it_follows_the_project_again() {
+        let connection = db::in_memory();
+        let chosen = Draft {
+            model: Some("haiku".into()),
+            effort: Some("low".into()),
+            permission_mode: Some("acceptEdits".into()),
+            ..draft("Rename", "")
+        };
+        let card = create(&connection, "C:/app", chosen, 1).unwrap();
+        assert_eq!(card.model.as_deref(), Some("haiku"));
+        assert_eq!(card.effort.as_deref(), Some("low"));
+        assert_eq!(card.permission_mode.as_deref(), Some("acceptEdits"));
+
+        delete(&connection, card.id).unwrap();
+        restore(&connection, "C:/app", &card).unwrap();
+        assert_eq!(get(&connection, card.id).unwrap(), card);
+
+        let card = update(&connection, card.id, draft("Rename", ""), 2).unwrap();
+        assert_eq!(
+            (card.model, card.effort, card.permission_mode),
+            (None, None, None)
+        );
     }
 
     #[test]

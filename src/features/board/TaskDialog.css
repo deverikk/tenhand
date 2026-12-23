@@ -70,8 +70,97 @@
   padding-left: 38px;
 }
 
-.task-wait {
+.task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-row :is(.options-trigger, .menu-trigger),
+.task-more .menu-trigger {
+  height: 30px;
+  max-width: 200px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface-sunk);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.task-row .options-trigger {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+}
+
+.task-row .options-trigger svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.task-row .model-panel {
+  right: auto;
+  left: 0;
+}
+
+.task-plan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12.5px;
+}
+
+.task-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.task-more-text {
+  display: grid;
+}
+
+.task-more-text small {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.task-more .select-menu .menu {
+  right: 0;
+  left: auto;
+}
+
+.task-more-toggle {
+  height: 32px;
+  margin: 0 auto 0 -14px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.task-more-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.task-more-toggle:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
 }

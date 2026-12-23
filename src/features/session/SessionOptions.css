@@ -37,6 +37,10 @@
   color: var(--text);
 }
 
+.options-trigger.chosen {
+  color: var(--text);
+}
+
 .options-trigger[aria-expanded="true"],
 .permission-trigger:not(.changed)[aria-expanded="true"] {
   background: var(--sel);

@@ -9,7 +9,7 @@ type PlanPhase = Extract<SessionPhase, { kind: "plan" }>;
 export async function approvePlan(card: Card, asking: PlanPhase, plan = asking.plan) {
   const sessionId = card.sessionId;
   if (!sessionId) return;
-  await executeCommand("session.setMode", { sessionId, mode: "default" });
+  await executeCommand("session.setMode", { sessionId, mode: card.permissionMode ?? "default" });
   await executeCommand("session.respondPermission", {
     sessionId,
     requestId: asking.requestId,

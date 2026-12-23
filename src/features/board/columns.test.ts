@@ -32,6 +32,9 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   selfStartedAt: null,
   queuePosition: null,
   startChoice: null,
+  model: null,
+  effort: null,
+  permissionMode: null,
 });
 
 describe("inColumn", () => {

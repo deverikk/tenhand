@@ -29,10 +29,16 @@ export const sessionLimit = (id: string) => {
   const wait = runs.get(id)?.wait;
   return wait?.kind === "limit" ? wait : null;
 };
-export const defaultModel = () => {
-  const row = loadSavedModels().find((model) => model.value === "default");
-  return row?.resolvedModel ?? "";
-};
+/** The exact model behind a choice such as "opus"; the default one without a choice. */
+export const modelId = (chosen: string | null) =>
+  loadSavedModels().find((model) => model.value === (chosen ?? "default"))?.resolvedModel ?? chosen ?? "";
+export const sessionModel = (id: string) => runs.get(id)?.model ?? null;
+export { createModelList } from "./modelList";
+export { loadSavedModels, unusualModel } from "./models";
+export { DEFAULT_EFFORT, effortLevel, effortLevels } from "./effort";
+export { MODE_OPTIONS } from "./modes";
+export type { EffortLevel, SessionMode } from "./protocol";
+export { SessionOptions } from "./SessionOptions";
 export { holdResumes } from "./resume";
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;

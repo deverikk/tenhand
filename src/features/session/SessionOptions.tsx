@@ -176,6 +176,8 @@ export function SessionOptions(props: {
   model: string;
   effort: EffortChoice;
   levels: EffortLevel[];
+  /** Offers to follow the project's model, for work that starts later. */
+  follow?: { on: boolean; onPick(): void };
   folder?: { path: string; onReveal(): void; onCopy(): Promise<void> };
   usage?: SessionUsage | null;
   /** What to know about a model before switching to it. */
@@ -195,7 +197,10 @@ export function SessionOptions(props: {
   const extraModels = () => options().filter((option) => option.extra);
   const fallbackEffort = () => defaultEffort(props.models, props.model);
   const efforts = () => (props.levels.length ? effortMenuOptions(props.levels, fallbackEffort()) : []);
-  const pickedModel = (option: ModelMenuOption) => option.value === props.model || option.alias === props.model;
+  const pickedModel = (option: ModelMenuOption) =>
+    !props.follow?.on && (option.value === props.model || option.alias === props.model);
+  // Beside "Same as the project", the default model is a choice of its own.
+  const valueOf = (option: ModelMenuOption) => (props.follow && option.alias) || option.value;
   const pickedEffort = () => efforts().find((option) => option.value === props.effort || option.level === props.effort);
   const label = () => {
     const name = props.models.length ? modelLabel(props.models, props.model) : "Options";
@@ -292,7 +297,7 @@ export function SessionOptions(props: {
       class="options-item"
       aria-pressed={pickedModel(rowProps.option)}
       data-tip={rowProps.option.detail}
-      onClick={() => props.onModel(rowProps.option.value)}
+      onClick={() => props.onModel(valueOf(rowProps.option))}
     >
       <Show when={pickedModel(rowProps.option)} fallback={<span class="options-check" />}>
         <Check />
@@ -319,6 +324,7 @@ export function SessionOptions(props: {
       <button
         type="button"
         class="options-trigger"
+        classList={{ chosen: props.follow && (!props.follow.on || props.effort !== "default") }}
         ref={popover.trigger}
         aria-haspopup="dialog"
         aria-expanded={popover.open()}
@@ -326,11 +332,27 @@ export function SessionOptions(props: {
         onClick={() => (popover.open() ? popover.close() : show())}
       >
         {label()}
+        <Show when={props.follow}>
+          <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
+          </svg>
+        </Show>
       </button>
       <popover.Panel class="model-panel" label="Model and effort">
         <Show when={props.models.length}>
           <div class="options-group" role="group" aria-label="Model">
             <p class="menu-label">Model</p>
+            <Show when={props.follow}>
+              {(follow) => (
+                <button type="button" class="options-item" aria-pressed={follow().on} onClick={() => follow().onPick()}>
+                  <Show when={follow().on} fallback={<span class="options-check" />}>
+                    <Check />
+                  </Show>
+                  <span class="options-name">Same as the project</span>
+                  <span class="options-tag">{modelLabel(props.models, "default")}</span>
+                </button>
+              )}
+            </Show>
             <For each={mainModels()}>{(option) => <ModelRow option={option} />}</For>
             <Show when={extraModels().length}>
               <button
