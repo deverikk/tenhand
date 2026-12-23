@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -64,6 +64,7 @@ export type Command =
   | { type: "sessions.list" }
   | { type: "sessions.index"; sessions: { sessionId: string; cwd: string }[] }
   | { type: "models.list" }
+  | { type: "commands.list"; cwd: string }
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
   | {
@@ -95,6 +96,17 @@ export type Command =
       reason?: string;
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
+
+/** Something typed as `/name`: a command or a skill. */
+export interface CommandOption {
+  name: string;
+  description: string;
+  /** What it wants after its name, such as `<file>`. */
+  hint: string;
+  aliases: string[];
+  /** Comes with Claude Code. */
+  builtin: boolean;
+}
 
 /** `user` is every project, `local` this one for only you, `project` everyone who has it. */
 export type ConnectorScope = "user" | "local" | "project";
@@ -261,6 +273,7 @@ export interface EventPayloads {
   "permission.settled": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
   "models.listed": { models: ModelOption[] };
+  "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
   "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
@@ -356,6 +369,9 @@ export function parseCommand(line: string): Command {
       ) {
         throw new Error("sessions must be a list of sessionId and cwd");
       }
+      return command;
+    case "commands.list":
+      requireString(command, "cwd");
       return command;
     case "commit.draft":
       requireString(command, "requestId");

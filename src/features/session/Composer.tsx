@@ -1,24 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createSignal, onMount, Show, type JSX } from "solid-js";
-import { withShortcut } from "../../core";
-import { AllowIcon } from "../../ui/commandIcons";
+import { batch, createSignal, onMount, Show, type JSX } from "solid-js";
+import { executeCommand, shortcutOf, withShortcut } from "../../core";
+import { AllowIcon, FileIcon, SlashIcon } from "../../ui/commandIcons";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
 import { AttachmentTray } from "./AttachmentTiles";
 import { isLongPaste, pastedName } from "./attachments";
 import type { Tray } from "./attachmentTray";
+import { ComposerMenu, rowId } from "./ComposerMenu";
 import { PastedPanel } from "./PastedPanel";
 import { StopSquare } from "./QueueList";
 import { SessionMenu } from "./SessionMenu";
+import type { OwnCommand } from "./slashCommands";
+import { createSlashMenu } from "./slashMenu";
 import "./Composer.css";
 
 /** When a message sent while Claude works goes out. */
 export type SendWhen = "step" | "held" | "now";
 
 const MENU_HEIGHT = 112;
+const ADD_MENU_HEIGHT = 76;
 
 interface ComposerProps {
   value: string;
+  /** Where Claude works, which decides the commands there are. */
+  folder: string;
+  /** What commands such as /clear open here. */
+  own?: Partial<Record<OwnCommand, () => void>>;
   tray: Tray;
   /** Waiting for an attachment to be ready before the message goes. */
   sending: boolean;
@@ -52,7 +60,79 @@ export function Composer(props: ComposerProps) {
   let lastPaste: { id: string; text: string; value: string } | null = null;
   const [menu, setMenu] = createSignal<{ x: number; y: number } | null>(null);
   let more: HTMLButtonElement | undefined;
+
+  const [caret, setCaret] = createSignal(0);
+  const [focused, setFocused] = createSignal(false);
+  const [adding, setAdding] = createSignal<{ x: number; y: number } | null>(null);
+  let add!: HTMLButtonElement;
+  let form!: HTMLFormElement;
+  let behind!: HTMLDivElement;
+
+  const changed = () =>
+    batch(() => {
+      props.onInput(textarea.value);
+      setCaret(textarea.selectionStart);
+      setFocused(true);
+    });
+  const noteCaret = () => setCaret(textarea.selectionStart);
+  const own: Record<OwnCommand, (() => void) | undefined> = {
+    model: () => form.querySelector<HTMLElement>(".options-trigger")?.click(),
+    permissions: () => form.querySelector<HTMLElement>(".permission-trigger")?.click(),
+    help: () => void executeCommand("settings.open", { section: "keyboard" }),
+    context: props.own?.context,
+    clear: props.own?.clear,
+  };
+  const runOwn = (command: OwnCommand) => own[command]?.();
+  const slash = createSlashMenu({
+    text: () => props.value,
+    caret,
+    folder: () => props.folder,
+    own: () => (Object.keys(own) as OwnCommand[]).filter((name) => own[name]),
+    onOwn: runOwn,
+    replace(length, text) {
+      const rest = textarea.value.slice(length);
+      textarea.setRangeText(text && /^\s/.test(rest) ? text.trimEnd() : text, 0, length, "end");
+      changed();
+    },
+  });
+  const slashOpen = () => focused() && slash.open();
+  const startSlash = () => {
+    textarea.focus();
+    textarea.setRangeText(textarea.value ? "/ " : "/", 0, 0);
+    textarea.setSelectionRange(1, 1);
+    changed();
+  };
+
+  /** Whether the open menu took the key. */
+  const menuKey = (e: KeyboardEvent): boolean => {
+    if (!slashOpen()) return false;
+    const count = slash.count();
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      slash.shut();
+      return true;
+    }
+    if (e.key === "Enter" && e.shiftKey) return (slash.shut(), false);
+    if (!count || e.ctrlKey || e.altKey || e.metaKey) return false;
+    if (e.key === "ArrowDown") slash.setAt((slash.at() + 1) % count);
+    else if (e.key === "ArrowUp") slash.setAt((Math.max(slash.at(), 0) + count - 1) % count);
+    else if (e.key === "Tab" && !e.shiftKey) slash.pick(Math.max(slash.at(), 0));
+    else if (e.key === "Enter" && slash.at() >= 0) slash.pick(slash.at());
+    else return false;
+    return true;
+  };
+
+  const matchScroll = () => {
+    behind.style.width = `${textarea.clientWidth}px`;
+    behind.scrollTop = textarea.scrollTop;
+  };
+
   const send = (when: SendWhen) => {
+    const command = slash.ownIn(props.value);
+    if (command && !props.tray.filled()) {
+      props.onInput("");
+      return runOwn(command);
+    }
     if (canSend()) props.onSend(when === "now" && !props.canInterrupt ? "step" : when);
   };
 
@@ -64,7 +144,7 @@ export function Composer(props: ComposerProps) {
   const insert = (text: string) => {
     textarea.focus();
     textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
-    props.onInput(textarea.value);
+    changed();
   };
   const putInMessage = (id: string, text: string) => {
     props.tray.remove(id);
@@ -122,7 +202,10 @@ export function Composer(props: ComposerProps) {
       <form
         class="composer"
         classList={{ dropping: !!props.dropHint, busy: props.busy }}
-        ref={(el) => props.formRef?.(el)}
+        ref={(el) => {
+          form = el;
+          props.formRef?.(el);
+        }}
         onSubmit={submit}
       >
         <Show when={props.dropHint}>
@@ -143,33 +226,81 @@ export function Composer(props: ComposerProps) {
             onLeave={() => textarea.focus()}
           />
         </Show>
-        <textarea
-          ref={textarea}
-          readOnly={props.sending}
-          rows={1}
-          aria-label="Message Claude"
-          placeholder={props.placeholder ?? (props.busy ? "Add something for Claude" : "Message Claude")}
-          value={props.value}
-          onInput={(e) => props.onInput(e.currentTarget.value)}
-          onPaste={(e) => void onPaste(e)}
-          onKeyDown={(e) => {
-            if (e.isComposing) return;
-            if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z" && undoPaste()) return e.preventDefault();
-            const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
-            if (e.key === "ArrowUp" && plain && !props.value && props.onUp?.()) return e.preventDefault();
-            if (e.key !== "Enter" || e.shiftKey) return;
-            e.preventDefault();
-            send(e.ctrlKey ? "now" : e.altKey ? "held" : "step");
-          }}
-        />
+        <Show when={slashOpen()}>
+          <ComposerMenu
+            id="slash-menu"
+            label="Commands and skills"
+            mono
+            groups={slash.groups()}
+            at={slash.at()}
+            onAt={slash.setAt}
+            onPick={slash.pick}
+          />
+        </Show>
+        <div class="composer-text">
+          <div class="composer-behind" ref={behind} aria-hidden="true">
+            <Show when={slash.started()}>
+              {(started) => (
+                <>
+                  <mark>{props.value.slice(0, started().length)}</mark>
+                  {props.value.slice(started().length)}
+                  <span class="composer-ghost">{started().ghost}</span>
+                </>
+              )}
+            </Show>
+          </div>
+          <textarea
+            ref={textarea}
+            readOnly={props.sending}
+            rows={1}
+            aria-label="Message Claude"
+            placeholder={
+              props.placeholder ?? (props.busy ? "Add something for Claude" : "Message Claude, / for commands")
+            }
+            aria-autocomplete="list"
+            aria-controls={slashOpen() ? "slash-menu" : undefined}
+            aria-activedescendant={slashOpen() && slash.at() >= 0 ? rowId("slash-menu", slash.at()) : undefined}
+            onFocus={() => {
+              setFocused(true);
+              noteCaret();
+            }}
+            onBlur={() => setFocused(false)}
+            onKeyUp={noteCaret}
+            onClick={noteCaret}
+            onScroll={matchScroll}
+            value={props.value}
+            onInput={() => {
+              changed();
+              matchScroll();
+            }}
+            onPaste={(e) => void onPaste(e)}
+            onKeyDown={(e) => {
+              if (e.isComposing) return;
+              if (menuKey(e)) return e.preventDefault();
+              if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z" && undoPaste()) return e.preventDefault();
+              const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+              if (e.key === "ArrowUp" && plain && !props.value && props.onUp?.()) return e.preventDefault();
+              if (e.key !== "Enter" || e.shiftKey) return;
+              e.preventDefault();
+              send(e.ctrlKey ? "now" : e.altKey ? "held" : "step");
+            }}
+          />
+        </div>
         <div class="composer-bar">
           <div class="composer-lead">
             <button
               type="button"
               class="composer-add"
-              aria-label="Attach images or files"
-              data-tip={withShortcut("Attach images or files", "session.current.attach")}
-              onClick={() => props.onAttach()}
+              ref={add}
+              aria-label="Add"
+              aria-haspopup="menu"
+              aria-expanded={!!adding()}
+              data-tip="Add files or a command"
+              onClick={(e) => {
+                if (adding()) return setAdding(null);
+                const box = e.currentTarget.getBoundingClientRect();
+                setAdding({ x: box.left, y: box.top - ADD_MENU_HEIGHT });
+              }}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M8 3.5v9M3.5 8h9" />
@@ -228,6 +359,29 @@ export function Composer(props: ComposerProps) {
                 </svg>
               </Show>
             </button>
+          </Show>
+          <Show when={adding()} keyed>
+            {(at) => (
+              <SessionMenu
+                label="Add"
+                class="add-menu"
+                at={at}
+                trigger={add}
+                actions={[
+                  {
+                    label: "Images or files",
+                    icon: <FileIcon />,
+                    shortcut: shortcutOf("session.current.attach"),
+                    run: () => props.onAttach(),
+                  },
+                  { label: "Commands and skills", icon: <SlashIcon />, shortcut: "/", run: startSlash },
+                ]}
+                onClose={(refocus) => {
+                  setAdding(null);
+                  if (refocus) textarea.focus();
+                }}
+              />
+            )}
           </Show>
           <Show when={menu()} keyed>
             {(at) => (

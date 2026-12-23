@@ -645,10 +645,6 @@ function SessionPane(props: {
     }
     const prompt = draft().trim();
     if (!prompt && !tray.ready().length) return;
-    if (prompt === "/context") {
-      setDraft("");
-      return void setContextView("card");
-    }
     let attachments = tray.release();
     if (running()) {
       setDraft("");
@@ -1253,6 +1249,8 @@ function SessionPane(props: {
             >
               <Composer
                 value={draft()}
+                folder={sessionPath() || folder() || home()}
+                own={{ context: () => setContextView("card"), clear: () => current.startNew() }}
                 tray={tray}
                 sending={sending()}
                 onAttach={() => void attachFiles()}
