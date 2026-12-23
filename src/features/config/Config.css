@@ -1326,3 +1326,75 @@
   bottom: auto;
   left: auto;
 }
+
+.config-try {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 14px 12px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12.5px;
+}
+
+.config-try > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.config-try > header b {
+  flex: 1;
+  font-weight: 500;
+}
+
+.config-try .select-menu .menu {
+  right: 0;
+  left: auto;
+}
+
+.config-try pre {
+  max-height: 180px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.config-try p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.config-try > .strip-button {
+  justify-self: start;
+}
+
+.config-tone {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--added);
+}
+
+.config-tone.stops {
+  background: var(--primary);
+}
+
+.config-tone.bad {
+  border-radius: 1px;
+  background: var(--danger);
+  transform: rotate(45deg);
+}

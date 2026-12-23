@@ -29,6 +29,7 @@ mod github_pages;
 mod github_pull_detail;
 mod github_pulls;
 mod github_threads;
+mod hook_test;
 mod hooks;
 mod instructions;
 mod merge;
@@ -226,6 +227,7 @@ pub fn run() {
             skills::draft_skill,
             agents::list_agents,
             agents::set_agent_off,
+            hook_test::test_hook,
             hooks::list_hooks,
             hooks::save_hook,
             hooks::set_hooks_off,

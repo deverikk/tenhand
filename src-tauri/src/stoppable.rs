@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -27,6 +27,12 @@ pub enum End {
     TimedOut,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pipe {
+    Output,
+    Errors,
+}
+
 /// The commands running now, by the id the interface gave them.
 #[derive(Default)]
 pub struct Commands(Mutex<HashMap<String, Arc<Stop>>>);
@@ -44,9 +50,21 @@ impl Commands {
         limit: Option<Duration>,
         output: impl Fn(String),
     ) -> Result<End, String> {
+        self.run_with(id, command, limit, None, |_, line| output(line))
+    }
+
+    /// The same, with something for the command to read and its errors kept apart.
+    pub fn run_with(
+        &self,
+        id: &str,
+        command: Command,
+        limit: Option<Duration>,
+        input: Option<String>,
+        output: impl Fn(Pipe, String),
+    ) -> Result<End, String> {
         let stop = Arc::new(Stop::default());
         self.lock().insert(id.into(), stop.clone());
-        let end = stream(command, limit, &stop, output);
+        let end = stream(command, limit, input, &stop, output);
         self.lock().remove(id);
         end
     }
@@ -137,11 +155,16 @@ impl Tree {
 fn stream(
     mut command: Command,
     limit: Option<Duration>,
+    input: Option<String>,
     stop: &Stop,
-    output: impl Fn(String),
+    output: impl Fn(Pipe, String),
 ) -> Result<End, String> {
     command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|error| error.to_string())?;
@@ -153,13 +176,19 @@ fn stream(
             return Err(format!("it couldn't be made stoppable: {error}"));
         }
     }
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        // A command that doesn't read it would block this.
+        thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+        });
+    }
     let (sender, lines) = channel();
-    forward(child.stdout.take().unwrap(), sender.clone());
-    forward(child.stderr.take().unwrap(), sender);
+    forward(Pipe::Output, child.stdout.take().unwrap(), sender.clone());
+    forward(Pipe::Errors, child.stderr.take().unwrap(), sender);
 
     let end = loop {
         match lines.recv_timeout(POLL) {
-            Ok(line) => output(line),
+            Ok((pipe, line)) => output(pipe, line),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => thread::sleep(POLL),
         }
@@ -188,16 +217,17 @@ fn stream(
 
 /// Passes on what is left. A program the command left running can hold the output open for as
 /// long as it likes, so this doesn't wait for the end of it.
-fn drain(lines: &Receiver<String>, output: impl Fn(String)) {
+fn drain(lines: &Receiver<(Pipe, String)>, output: impl Fn(Pipe, String)) {
     let until = Instant::now() + LAST_OUTPUT;
-    while let Ok(line) = lines.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        output(line);
+    while let Ok((pipe, line)) = lines.recv_timeout(until.saturating_duration_since(Instant::now()))
+    {
+        output(pipe, line);
     }
 }
 
 /// Reads to the end even when nobody listens anymore: a program left running would fail or
 /// block on a closed or full pipe.
-fn forward(stream: impl Read + Send + 'static, lines: Sender<String>) {
+fn forward(pipe: Pipe, stream: impl Read + Send + 'static, lines: Sender<(Pipe, String)>) {
     thread::spawn(move || {
         let mut reader = BufReader::new(stream);
         let mut line = Vec::new();
@@ -206,7 +236,7 @@ fn forward(stream: impl Read + Send + 'static, lines: Sender<String>) {
             .is_ok_and(|read| read > 0)
         {
             let text = String::from_utf8_lossy(&line);
-            let _ = lines.send(text.trim_end_matches(['\r', '\n']).into());
+            let _ = lines.send((pipe, text.trim_end_matches(['\r', '\n']).into()));
             line.clear();
         }
     });
