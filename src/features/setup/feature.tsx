@@ -1,7 +1,9 @@
 import { createSignal, Show } from "solid-js";
 import { executeCommand, type Feature } from "../../core";
-import { AllowIcon } from "../../ui/commandIcons";
+import { AllowIcon, FileIcon } from "../../ui/commandIcons";
 import { firstRun } from "./checks";
+import { diagnostics } from "./diagnostics";
+import { DIAGNOSTICS_KEYWORDS } from "./DiagnosticsRow";
 import { FirstRun } from "./FirstRun";
 import { readiness, setupSettings } from "./readiness";
 import { SETUP_KEYWORDS, SetupSection } from "./SetupSection";
@@ -40,13 +42,24 @@ export const setupFeature: Feature = {
       icon: AllowIcon,
       run: () => executeCommand("settings.open", { section: "setup" }),
     });
+    ctx.registerCommand({
+      id: "setup.diagnostics",
+      title: "Copy diagnostics",
+      category: "Settings",
+      palette: true,
+      icon: FileIcon,
+      run: async () => {
+        await executeCommand("settings.open", { section: "setup" });
+        await diagnostics.read();
+      },
+    });
     ctx.registerSettingsSection({
       id: "setup",
       title: "Setup",
-      description: "What Tenhand needs on this PC.",
+      description: "What Tenhand needs on this PC, and details for a bug report.",
       icon: AllowIcon,
       order: 40,
-      keywords: SETUP_KEYWORDS,
+      keywords: [...SETUP_KEYWORDS, ...DIAGNOSTICS_KEYWORDS],
       component: SetupSection,
     });
   },

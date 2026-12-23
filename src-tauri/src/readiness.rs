@@ -141,6 +141,19 @@ pub fn check(commands: &Commands, home: &Path) -> Readiness {
     }
 }
 
+pub fn windows_version(commands: &Commands, home: &Path) -> Option<String> {
+    let shell = env::var_os("ComSpec").map(PathBuf::from)?;
+    ask(commands, home, &shell, &["/d", "/c", "ver"])
+        .as_deref()
+        .and_then(version_in_brackets)
+}
+
+/// The words around the number are in the language of Windows.
+fn version_in_brackets(said: &str) -> Option<String> {
+    let (_, inside) = said.split_once('[')?;
+    number(inside.split(']').next()?.split_whitespace().last()?)
+}
+
 fn missing(found: Found) -> Tool {
     Tool {
         found,
@@ -245,6 +258,11 @@ mod tests {
         );
         assert_eq!(git_version("git version 2.50.0").as_deref(), Some("2.50.0"));
         assert_eq!(git_version("fatal: no"), None);
+        assert_eq!(
+            version_in_brackets("\nMicrosoft Windows [Version 10.0.26300.1]\n").as_deref(),
+            Some("10.0.26300.1")
+        );
+        assert_eq!(version_in_brackets("nothing"), None);
     }
 
     #[test]
@@ -307,7 +325,9 @@ mod tests {
     #[ignore]
     fn checks_this_pc() {
         let found = check(&Commands::default(), &env::temp_dir());
-        println!("{found:?}");
+        let windows = windows_version(&Commands::default(), &env::temp_dir());
+        println!("{found:?} {windows:?}");
+        assert!(windows.is_some());
         assert_eq!(found.claude.found, Found::Yes);
         assert_eq!(found.git.found, Found::Yes);
         assert!(found.signed_in.is_some());
