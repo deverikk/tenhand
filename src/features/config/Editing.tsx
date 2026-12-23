@@ -161,8 +161,9 @@ export function EditingStrips(props: { editing: Editing }) {
   );
 }
 
-export function EditingFoot(props: { editing: Editing }) {
+export function EditingFoot(props: { editing: Editing; status?: string }) {
   const status = () => {
+    if (props.status) return props.status;
     if (props.editing.saved()) return "Saved. New sessions get this text.";
     const now = countTokens(props.editing.text());
     const draft = props.editing.draft();

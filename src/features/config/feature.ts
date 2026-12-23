@@ -2,7 +2,7 @@ import { activePage, type Feature } from "../../core";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
-import { BoltIcon, BookIcon, ConfigIcon, PersonIcon } from "./icons";
+import { BoltIcon, BookIcon, ConfigIcon, HookIcon, PersonIcon } from "./icons";
 
 export const configFeature: Feature = {
   id: "config",
@@ -55,6 +55,15 @@ export const configFeature: Feature = {
       palette: true,
       icon: PersonIcon,
       run: open("agents"),
+    });
+    ctx.registerCommand({
+      id: "config.hooks",
+      title: "Show hooks",
+      description: "Commands that run by themselves",
+      category: "Agent config",
+      palette: true,
+      icon: HookIcon,
+      run: open("hooks"),
     });
     ctx.registerPage({ id: "config", title: "Agent config", component: ConfigPage, sidebar: ConfigSidebar });
     ctx.registerActivityBarItem({

@@ -1,0 +1,90 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
+import { currentProject, projectFor } from "../session";
+import { samePath } from "../session/paths";
+import { drafts } from "./drafts";
+import { hookGroups, hookKey, hookPlaces, isHookKey, newHookKey, readEntry, startHook, textOf } from "./hooks";
+import type { FoundHook, Hook, HookStart } from "./hooks";
+import { instructionStore } from "./instructionStore";
+
+export const hookStore = createRoot(() => {
+  const [onDisk, setOnDisk] = createSignal<Hook[] | null>(null);
+  const [allOff, setAllOff] = createSignal(false);
+  const [broken, setBroken] = createSignal<{ file: string; line: number }[]>([]);
+  const [selected, setSelected] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const folder = currentProject.folder;
+  const places = () => hookPlaces(instructionStore.home(), folder(), projectFor(folder()).name);
+
+  const refresh = async () => {
+    const asked = folder();
+    try {
+      const found = await invoke<{ hooks: FoundHook[]; off: boolean; broken: { file: string; line: number }[] }>(
+        "list_hooks",
+        { folder: asked || null },
+      );
+      if (asked !== folder()) return;
+      const seen = new Set<string>();
+      const hooks = found.hooks.map((hook) => ({ ...hook, key: hookKey(hook.entry) }));
+      setOnDisk(hooks.filter(({ key }) => !seen.has(key) && seen.add(key)));
+      setAllOff(found.off);
+      setBroken(found.broken);
+      setError(null);
+    } catch (reason) {
+      if (asked === folder()) setError(String(reason));
+    }
+  };
+  createEffect(on(folder, () => void refresh()));
+
+  const exists = (key: string) => onDisk()?.some((hook) => hook.key === key) ?? false;
+  /** Also those whose hook is gone from its file, so nothing you wrote is lost. */
+  const begun = () =>
+    Object.entries(drafts.all()).flatMap(([key, { text }]): Hook[] => {
+      const entry = isHookKey(key) && onDisk() && !exists(key) ? readEntry(text) : null;
+      const place = entry && places().find(({ file }) => samePath(file, entry.file));
+      return entry && place ? [{ key, entry, origin: place.origin, private: place.private, plugin: null }] : [];
+    });
+  const listed = createMemo(() => [...begun(), ...(onDisk() ?? [])]);
+  const groups = createMemo(() => hookGroups(listed()));
+  const current = createMemo(() => listed().find(({ key }) => key === selected()) ?? groups()[0]?.hooks[0] ?? null);
+  const change = async (before: Hook["entry"] | null, after: Hook["entry"] | null) => {
+    await invoke("save_hook", { folder: folder() || null, before, after });
+  };
+
+  return {
+    listed,
+    groups,
+    current,
+    places,
+    allOff,
+    broken,
+    select: setSelected,
+    error,
+    refresh,
+    exists,
+    begin(start?: HookStart) {
+      const key = newHookKey();
+      drafts.write(key, textOf(startHook(places()[0].file, start)), null);
+      setSelected(key);
+    },
+    async save(key: string): Promise<void> {
+      const draft = drafts.get(key);
+      const after = draft && readEntry(draft.text);
+      if (!after) return;
+      const before = listed().find((hook) => hook.key === key);
+      await change(exists(key) && before ? before.entry : null, after);
+      drafts.drop(key);
+      if (current()?.key === key || selected() === key) setSelected(hookKey(after));
+      await refresh();
+    },
+    async remove(hook: Hook) {
+      await change(hook.entry, null);
+      drafts.drop(hook.key);
+      await refresh();
+    },
+    async setAllOff(off: boolean) {
+      await invoke("set_hooks_off", { folder: folder() || null, off });
+      await refresh();
+    },
+  };
+});

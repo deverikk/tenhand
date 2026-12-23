@@ -6,6 +6,7 @@ import { AgentsPage } from "./AgentsPage";
 import { adding } from "./adding";
 import { configView, type ConfigView } from "./configView";
 import { FolderIcon } from "./icons";
+import { HooksPage } from "./HooksPage";
 import { InstructionsPage } from "./InstructionsPage";
 import { SkillsPage } from "./SkillsPage";
 import "../session/DropOverlay.css";
@@ -14,6 +15,7 @@ const PAGES: Record<ConfigView, Component> = {
   instructions: InstructionsPage,
   skills: SkillsPage,
   agents: AgentsPage,
+  hooks: HooksPage,
 };
 
 export function ConfigPage() {
