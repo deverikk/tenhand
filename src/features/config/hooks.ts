@@ -15,6 +15,23 @@ export interface FoundHook {
   plugin: string | null;
 }
 
+/** One that came with the project and waits for a yes. */
+export interface AskedHook {
+  key: string;
+  place: string;
+  /** Null when it is set up in a skill, command or subagent. */
+  event: string | null;
+  matcher: string | null;
+  command: string;
+  was: string | null;
+  changedScripts: string[];
+}
+
+export interface HeldHooks {
+  asked: AskedHook[];
+  refused: number;
+}
+
 export interface Hook extends FoundHook {
   /** From what it is, as hooks have no name or number of their own. */
   key: string;
@@ -137,6 +154,12 @@ export function hookName(entry: HookEntry): string {
     .find((one) => one.trim());
   if (!line) return typeOf(entry) === "mcp_tool" ? `${entry.hook.tool ?? "A connector"}` : "New hook";
   return line.trim().length > 40 ? `${line.trim().slice(0, 39)}…` : line.trim();
+}
+
+export function askedWhen({ event, matcher }: AskedHook): string {
+  if (!event) return "While it's used";
+  const narrowed = forText({ file: "", event, matcher, hook: {} });
+  return [momentTitle(event), narrowed].filter(Boolean).join(" · ");
 }
 
 export const placeLabel = (hook: FoundHook, project: string) =>

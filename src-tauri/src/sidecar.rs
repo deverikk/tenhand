@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 23;
+const PROTOCOL_VERSION: u64 = 24;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -78,6 +78,9 @@ pub enum Command {
         /// What the project's connectors need, by the name their file has for it.
         #[serde(skip_serializing_if = "BTreeMap::is_empty")]
         keys: BTreeMap<String, String>,
+        /// Every hook, as Claude Code can't leave out only the project's.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        without_hooks: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
@@ -521,6 +524,7 @@ pub fn start_session(
     let mut without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
     without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
     let keys = crate::connectors::keys(Path::new(&cwd));
+    let without_hooks = crate::project_hooks::hold(&app, Path::new(&cwd));
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),
         cwd,
@@ -535,6 +539,7 @@ pub fn start_session(
         resume_at: resume_at.clone(),
         without_connectors,
         keys,
+        without_hooks,
         trial: None,
     });
     if sent.is_ok() && resume_at.is_some() {
@@ -1167,6 +1172,7 @@ mod tests {
             resume_at: None,
             without_connectors: Vec::new(),
             keys: BTreeMap::new(),
+            without_hooks: false,
             trial: None,
         };
         assert_eq!(
@@ -1206,10 +1212,12 @@ mod tests {
             resume_at: Some("u7".into()),
             without_connectors: vec!["Linear".into()],
             keys: BTreeMap::new(),
+            without_hooks: true,
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
+        assert_eq!(planned["withoutHooks"], json!(true));
         assert_eq!(planned["attachmentsFolder"], json!("kept"));
         assert_eq!(
             planned["attachments"],

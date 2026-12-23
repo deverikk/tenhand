@@ -138,7 +138,7 @@ fn project_files(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// A worktree shares what its project has.
-fn project_of(folder: &Path) -> PathBuf {
+pub fn project_of(folder: &Path) -> PathBuf {
     main_repo(folder).map_or_else(|| folder.to_owned(), PathBuf::from)
 }
 
@@ -227,7 +227,7 @@ fn waiting(homes: &Homes, folder: &Path) -> BTreeSet<String> {
     asked
 }
 
-fn comes_with_project(file: &Path) -> bool {
+pub fn comes_with_project(file: &Path) -> bool {
     let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str()))
     else {
         return true;

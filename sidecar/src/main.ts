@@ -14,7 +14,7 @@ import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
-import { readContext, readIdleContext, withoutConnectors } from "./context.ts";
+import { readContext, readIdleContext, leftOut } from "./context.ts";
 import { answerConnectors } from "./connectors.ts";
 import { listCommands } from "./commands.ts";
 import { draftCommitMessage } from "./commit.ts";
@@ -154,7 +154,7 @@ async function runSession(command: StartCommand) {
         ...(command.port && { PORT: String(command.port) }),
       },
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
-      ...withoutConnectors(command.withoutConnectors),
+      ...leftOut(command.withoutConnectors, command.withoutHooks),
     };
     session.run.inbox.send(command.prompt, command.attachments);
     session.query = query({ prompt: session.run.inbox, options });
@@ -182,7 +182,7 @@ function contextOf(command: Extract<Command, { type: "context.read" }>) {
     ...(command.model && { model: command.model }),
     ...(command.resume && { resume: command.sessionId }),
     ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
-    ...withoutConnectors(command.withoutConnectors),
+    ...leftOut(command.withoutConnectors),
     ...(command.keys && { env: { ...process.env, ...command.keys } }),
   });
 }

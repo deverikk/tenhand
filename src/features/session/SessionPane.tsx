@@ -3,7 +3,7 @@ import { createEffect, createMemo, createResource, createSignal, on, onCleanup, 
 import { unwrap } from "solid-js/store";
 import { commands, events, executeCommand, workspace, type Command } from "../../core";
 import { LimitBanner, LimitWarning, plan } from "../usage";
-import { createHeldConnectors } from "./heldConnectors";
+import { createHeldConnectors, createHeldHooks } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
 import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
@@ -167,6 +167,12 @@ const PlugIcon = () => (
   </svg>
 );
 
+const HookIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M10.5 2.5v6.7a3.3 3.3 0 1 1-6.6 0V7.5l2 2M9 2.5h3" />
+  </svg>
+);
+
 const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
 
 function SessionPane(props: {
@@ -251,6 +257,9 @@ function SessionPane(props: {
     if (madeWorktree() || !saved?.worktree) return madeWorktree();
     return { path: saved.worktree, base: saved.worktreeBase, branch: saved.worktreeBranch, port: saved.port };
   };
+
+  const hooksFolder = () => (opened()?.worktreeGone ? "" : (worktree()?.path ?? folder()));
+  const heldHooks = createHeldHooks(hooksFolder);
 
   const windowOf = (value: string) => models().find((option) => option.value === value)?.contextWindow;
   const context = createSessionContext({
@@ -1332,6 +1341,22 @@ function SessionPane(props: {
                 onDismiss={held.dismiss}
               >
                 <button type="button" class="strip-button" onClick={() => void executeCommand("config.connectors")}>
+                  Look
+                </button>
+              </Strip>
+            </Show>
+            <Show when={!readOnly() && heldHooks.names().length}>
+              <Strip
+                icon={<HookIcon />}
+                title={`This project wants to run ${heldHooks.names().length === 1 ? "a hook" : `${heldHooks.names().length} hooks`} on your computer`}
+                body="Until you decide, no hooks run in it, not even yours"
+                onDismiss={heldHooks.dismiss}
+              >
+                <button
+                  type="button"
+                  class="strip-button"
+                  onClick={() => void executeCommand("config.hooks", hooksFolder())}
+                >
                   Look
                 </button>
               </Strip>

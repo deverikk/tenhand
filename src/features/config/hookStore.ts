@@ -4,7 +4,7 @@ import { currentProject, projectFor } from "../session";
 import { samePath } from "../session/paths";
 import { drafts } from "./drafts";
 import { hookGroups, hookKey, hookPlaces, isHookKey, newHookKey, readEntry, startHook, textOf } from "./hooks";
-import type { FoundHook, Hook, HookStart } from "./hooks";
+import type { FoundHook, HeldHooks, Hook, HookStart } from "./hooks";
 import { instructionStore } from "./instructionStore";
 import { change, createNews } from "./news";
 import { sameData } from "./pageHelpers";
@@ -15,13 +15,23 @@ export const hookStore = createRoot(() => {
   const [broken, setBroken] = createSignal<{ file: string; line: number }[]>([]);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [held, setHeld] = createSignal<HeldHooks>({ asked: [], refused: 0 }, sameData);
   const folder = currentProject.folder;
   const news = createNews();
   const places = () => hookPlaces(instructionStore.home(), folder(), projectFor(folder()).name);
 
+  /** A session's own copy of the project can bring other hooks than the project's folder. */
+  const [copy, setCopy] = createSignal<string | null>(null);
+  const heldFolder = () => copy() ?? folder();
+  const readHeld = async () => {
+    const asked = heldFolder();
+    const found = asked ? await invoke<HeldHooks>("project_hooks", { folder: asked }) : { asked: [], refused: 0 };
+    if (asked === heldFolder()) setHeld(found);
+  };
   const refresh = async () => {
     const asked = folder();
     try {
+      await readHeld();
       const found = await invoke<{ hooks: FoundHook[]; off: boolean; broken: { file: string; line: number }[] }>(
         "list_hooks",
         { folder: asked || null },
@@ -41,7 +51,12 @@ export const hookStore = createRoot(() => {
       if (asked === folder()) setError(String(reason));
     }
   };
-  createEffect(on(folder, () => void refresh()));
+  createEffect(
+    on(folder, () => {
+      setCopy(null);
+      void refresh();
+    }),
+  );
 
   const exists = (key: string) => onDisk()?.some((hook) => hook.key === key) ?? false;
   /** Also those whose hook is gone from its file, so nothing you wrote is lost. */
@@ -65,6 +80,19 @@ export const hookStore = createRoot(() => {
     places,
     allOff,
     broken,
+    held,
+    async answer(run: boolean) {
+      await invoke("answer_project_hooks", { folder: heldFolder(), keys: held().asked.map(({ key }) => key), run });
+      await readHeld();
+    },
+    async askAgain() {
+      await invoke("ask_project_hooks_again", { folder: heldFolder() });
+      await readHeld();
+    },
+    lookIn(folder: string | null) {
+      setCopy(folder);
+      void refresh();
+    },
     select(key: string) {
       news.looked(current()?.key);
       setSelected(key);

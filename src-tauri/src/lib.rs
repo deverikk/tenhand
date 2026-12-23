@@ -50,6 +50,7 @@ mod pictures;
 mod plugins;
 mod ports;
 mod preview;
+mod project_hooks;
 mod projects;
 mod pull_conflicts;
 mod pull_open;
@@ -268,6 +269,9 @@ pub fn run() {
             connector_login::cancel_sign_in,
             hook_test::test_hook,
             hooks::list_hooks,
+            project_hooks::project_hooks,
+            project_hooks::answer_project_hooks,
+            project_hooks::ask_project_hooks_again,
             hooks::save_hook,
             hooks::set_hooks_off,
             config_watch::watch_config,
