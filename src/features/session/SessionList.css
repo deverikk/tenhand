@@ -149,6 +149,23 @@
   transform: rotate(45deg);
 }
 
+.session-row.unread {
+  color: var(--text);
+}
+
+.session-row.unread .session-title {
+  font-weight: 600;
+}
+
+.session-glyph.unread {
+  width: 7px;
+  height: 7px;
+  margin: 0 2.5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--text);
+}
+
 .session-failed {
   flex: none;
   color: var(--danger);

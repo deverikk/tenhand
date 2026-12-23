@@ -18,6 +18,7 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   folder: null,
   outcome: null,
   pinned: false,
+  unread: false,
   updatedAt: 0,
   ...change,
 });

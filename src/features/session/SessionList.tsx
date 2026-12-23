@@ -185,6 +185,10 @@ export function SessionList() {
   const needsYou = (session: SessionSummary) => runs.needsYou(session.id);
   const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
 
+  // A folded session answers for its subsessions too.
+  const unread = (session: SessionSummary, subs: SessionSummary[] = []) =>
+    session.unread || (collapsed.has(session.id) && subs.some((sub) => sub.unread));
+
   const failed = (error: unknown) => setProblem(String(error));
   const focusRow = (id: string) =>
     queueMicrotask(() => document.querySelector<HTMLElement>(`.session-row[data-session="${id}"]`)?.focus());
@@ -208,6 +212,9 @@ export function SessionList() {
 
   const togglePin = (session: SessionSummary) =>
     executeCommand("session.pin", { sessionId: session.id, pinned: !session.pinned }).catch(failed);
+
+  const toggleUnread = (session: SessionSummary) =>
+    executeCommand("session.markUnread", { sessionId: session.id, unread: !session.unread }).catch(failed);
 
   const remove = (session: SessionSummary) => executeCommand("session.delete", { session }).catch(failed);
 
@@ -254,6 +261,11 @@ export function SessionList() {
       shortcut: "F2",
       disabledReason: running(session) ? WAIT : undefined,
       run: () => startRename(session),
+    },
+    {
+      label: session.unread ? "Mark as read" : "Mark as unread",
+      icon: icon("M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"),
+      run: () => void toggleUnread(session),
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     {
@@ -386,6 +398,7 @@ export function SessionList() {
             <button
               type="button"
               class="session-row"
+              classList={{ unread: unread(session(), props.subs) }}
               data-session={session().id}
               aria-current={session().id === current.id() && !current.onPage() ? "true" : undefined}
               data-tip-cut=".session-title"
@@ -408,6 +421,9 @@ export function SessionList() {
                 </Match>
                 <Match when={didFail(session())}>
                   <span class="session-glyph failed" aria-hidden="true" />
+                </Match>
+                <Match when={unread(session(), props.subs)}>
+                  <span class="session-glyph unread" role="img" aria-label="Unread" />
                 </Match>
                 <Match when={props.pin}>
                   <svg class="session-pin" viewBox="0 0 16 16" aria-hidden="true">
