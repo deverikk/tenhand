@@ -20,6 +20,8 @@ import { runs } from "./runs";
 import { loadTranscript } from "./transcript";
 import { diffFocus, matchFocus } from "./diffFocus";
 import { Spinner } from "../../ui/Spinner";
+import { askConfirm } from "../../ui/confirm";
+import { discardAllConfirm, discardedText, isUncommitted, pathsOf, type Discarded, type Lines } from "./discard";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
 import { commitRestText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
@@ -187,6 +189,17 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const gone = () => opened()?.worktreeGone ?? false;
   const [changes, { refetch }] = createResource(place, (where) =>
     executeCommand<Changes>("project.changedFiles", where),
+  );
+
+  const [pending] = createResource(
+    () => {
+      const path = place()?.path;
+      return changes.latest && path ? { path, changes: changes.latest } : null;
+    },
+    ({ path }) =>
+      executeCommand<Uncommitted>("project.uncommittedFiles", { path })
+        .then((found) => found.files)
+        .catch(() => []),
   );
 
   const refresh = () => {
@@ -429,6 +442,75 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     }
   };
 
+  const [discarded, setDiscarded] = createSignal<{ done: Discarded; text: string } | null>(null);
+  const [discarding, setDiscarding] = createSignal(false);
+  const discardWaits = () => {
+    if (replying()) return "Claude is still replying in this session";
+    if (workingHere()) return "Claude is working in this folder";
+    return discarding() ? "Discarding" : undefined;
+  };
+  const discardOff = (file: ChangedFile) =>
+    isUncommitted(file, pending.latest ?? []) ? discardWaits() : "These changes are already committed";
+  const discard = async (text: string, run: () => Promise<Discarded>) => {
+    if (discardWaits()) return;
+    setDiscarding(true);
+    setSendError("");
+    try {
+      setDiscarded({ done: await run(), text });
+      setCommitted(null);
+    } catch (error) {
+      setSendError(String(error));
+    } finally {
+      setDiscarding(false);
+      refresh();
+    }
+  };
+  const discardFile = (file: ChangedFile) =>
+    discard(discardedText(file), () =>
+      executeCommand("project.discardFiles", {
+        sessionId: props.sessionId,
+        path: place()!.path,
+        files: pathsOf(file),
+        label: `Before discarding ${fileName(file.path)}`,
+      }),
+    );
+  const discardLines = (file: ChangedFile, lines: Lines, shown: string) =>
+    discard(`Discarded 1 change in ${fileName(file.path)}.`, () =>
+      executeCommand("project.discardLines", {
+        sessionId: props.sessionId,
+        path: place()!.path,
+        file: file.path,
+        shown,
+        lines,
+        label: `Before discarding a change in ${fileName(file.path)}`,
+      }),
+    );
+  const discardAll = async () => {
+    const count = pending.latest?.length ?? 0;
+    if (!count || !(await askConfirm(discardAllConfirm(count)))) return;
+    await discard(`Discarded ${filesText(count)}.`, () =>
+      executeCommand("project.discardFiles", {
+        sessionId: props.sessionId,
+        path: place()!.path,
+        label: `Before discarding ${filesText(count)}`,
+      }),
+    );
+  };
+  const undoDiscard = async () => {
+    const last = discarded();
+    if (!last || discardWaits()) return;
+    setDiscarding(true);
+    try {
+      await executeCommand("project.undoDiscard", { path: place()!.path, discarded: last.done });
+    } catch (error) {
+      setSendError(String(error));
+    } finally {
+      setDiscarded(null);
+      setDiscarding(false);
+      refresh();
+    }
+  };
+
   const shownGroups = () => groupByFolder(counted().filter((file) => matchesFilter(file, filter())));
   const shownGenerated = () => generated().filter((file) => matchesFilter(file, filter()));
   const order = () => [...shownGroups().flatMap((group) => group.files), ...shownGenerated()];
@@ -540,7 +622,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               Commit…
             </button>
           </Show>
-          <Show when={place() && opened()?.worktree}>
+          <Show when={place() && (opened()?.worktree || pending.latest?.length)}>
             <button
               type="button"
               class="review-button review-more"
@@ -618,6 +700,26 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                 )}
               </Show>
               <button type="button" class="review-button quiet" onClick={() => setCommitted(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+        </Show>
+        <Show when={discarded()}>
+          {(last) => (
+            <div class="review-banner" role="status">
+              <span>{last().text}</span>
+              <span class="review-gap" />
+              <button
+                type="button"
+                class="review-button quiet"
+                disabled={!!discardWaits()}
+                data-tip={discardWaits()}
+                onClick={() => void undoDiscard()}
+              >
+                Undo
+              </button>
+              <button type="button" class="review-button quiet" onClick={() => setDiscarded(null)}>
                 Dismiss
               </button>
             </div>
@@ -735,6 +837,17 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                   threads={threadsFor(comments.latest ?? [], file.path, draft())}
                   showThread={showThread}
                   onComment={(target) => setDraft({ ...target, file: file.path })}
+                  discard={{
+                    offReason: discardOff(file),
+                    waits: discardWaits(),
+                    file: () => void discardFile(file),
+                    lines: (lines, shown) => void discardLines(file, lines, shown),
+                    find: () =>
+                      executeCommand<Lines[]>("project.uncommittedLines", {
+                        path: place()!.path,
+                        file: file.path,
+                      }).catch(() => []),
+                  }}
                 />
               )}
             </Show>
@@ -758,10 +871,20 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
             at={shown().at}
             trigger={shown().trigger}
             actions={[
+              ...(opened()?.worktree
+                ? [
+                    {
+                      label: "Merge into main…",
+                      disabledReason: replying() ? "Claude is still replying in this session" : undefined,
+                      run: () => setMerging(true),
+                    },
+                  ]
+                : []),
               {
-                label: "Merge into main…",
-                disabledReason: replying() ? "Claude is still replying in this session" : undefined,
-                run: () => setMerging(true),
+                label: "Discard all changes…",
+                separated: !!opened()?.worktree,
+                disabledReason: pending.latest?.length ? discardWaits() : "Everything here is already committed",
+                run: () => void discardAll(),
               },
             ]}
             onClose={(refocus) => {
@@ -836,7 +959,23 @@ export function FileDiffPane(props: {
   threads: Thread[];
   showThread(thread: Thread): JSX.Element;
   onComment(target: CommentTarget): void;
+  discard?: {
+    offReason?: string;
+    waits?: string;
+    file(): void;
+    lines(lines: Lines, shown: string): void;
+    find(): Promise<Lines[]>;
+  };
 }) {
+  const [menu, setMenu] = createSignal<{ at: { x: number; y: number }; trigger: HTMLElement }>();
+  const openMenu = (trigger: HTMLElement) => {
+    const box = trigger.getBoundingClientRect();
+    setMenu(menu() ? undefined : { trigger, at: { x: box.right - 210, y: box.bottom + 4 } });
+  };
+  const [uncommitted] = createResource(
+    () => (props.file.status === "M" && props.discard) || null,
+    (discard) => discard.find(),
+  );
   const [showGenerated, setShowGenerated] = createSignal(false);
   const wanted = () => !isGenerated(props.file) || showGenerated();
   const [versions, { refetch }] = createResource(
@@ -871,6 +1010,39 @@ export function FileDiffPane(props: {
           <ViewedBox on={props.viewed} label="Viewed" onChange={(on) => props.onViewed(on)} />
           <span aria-hidden="true">Viewed</span>
         </label>
+        <Show when={props.discard}>
+          <button
+            type="button"
+            class="review-button review-more"
+            aria-label={`More actions for ${fileName(props.file.path)}`}
+            aria-haspopup="menu"
+            aria-expanded={!!menu()}
+            onClick={(event) => openMenu(event.currentTarget)}
+          >
+            <MoreIcon />
+          </button>
+        </Show>
+        <Show when={menu()}>
+          {(shown) => (
+            <SessionMenu
+              label="File actions"
+              at={shown().at}
+              trigger={shown().trigger}
+              actions={[
+                {
+                  label: "Discard changes in this file",
+                  disabledReason: props.discard?.offReason,
+                  run: () => props.discard?.file(),
+                },
+              ]}
+              onClose={(refocus) => {
+                const trigger = shown().trigger;
+                setMenu(undefined);
+                if (refocus) trigger.focus();
+              }}
+            />
+          )}
+        </Show>
       </header>
       <div class="review-diff-body">
         <Switch>
@@ -933,6 +1105,15 @@ export function FileDiffPane(props: {
                     threads={props.threads}
                     showThread={props.showThread}
                     onComment={props.onComment}
+                    discard={
+                      uncommitted.latest?.length
+                        ? {
+                            lines: uncommitted.latest,
+                            offReason: props.discard?.waits,
+                            run: (lines) => props.discard?.lines(lines, shown.after ?? ""),
+                          }
+                        : undefined
+                    }
                   />
                 )}
               </Show>

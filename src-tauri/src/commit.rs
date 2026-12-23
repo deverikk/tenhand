@@ -183,7 +183,7 @@ fn has_commits(root: &Path) -> bool {
     git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok()
 }
 
-fn nul_separated<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<u8> {
+pub(crate) fn nul_separated<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<u8> {
     paths
         .flat_map(|path| path.bytes().chain(std::iter::once(0)))
         .collect()
@@ -202,7 +202,7 @@ fn staged_entries(listed: &[u8], files: &HashSet<&str>) -> Vec<u8> {
         .collect()
 }
 
-fn sides(file: &PendingFile) -> impl Iterator<Item = &str> {
+pub(crate) fn sides(file: &PendingFile) -> impl Iterator<Item = &str> {
     std::iter::once(file.path.as_str()).chain(file.old_path.as_deref())
 }
 
@@ -217,7 +217,7 @@ fn gone(files: &[PendingFile]) -> HashSet<&str> {
 }
 
 /// Everything on disk that differs from the last commit, whether or not it's staged.
-fn pending(root: &Path) -> Result<Vec<PendingFile>, String> {
+pub(crate) fn pending(root: &Path) -> Result<Vec<PendingFile>, String> {
     let scratch = ScratchIndex::copy_of(root)?;
     let untracked = git_bytes(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let untracked = String::from_utf8_lossy(&untracked);
@@ -286,7 +286,7 @@ fn pending(root: &Path) -> Result<Vec<PendingFile>, String> {
     Ok(files)
 }
 
-fn stamp(path: &Path) -> String {
+pub(crate) fn stamp(path: &Path) -> String {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return String::new();
     };
@@ -436,7 +436,7 @@ fn commit(
     })
 }
 
-fn finishing_a_merge(root: &Path) -> Result<bool, String> {
+pub(crate) fn finishing_a_merge(root: &Path) -> Result<bool, String> {
     for name in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
         if git_path(root, name)?.exists() {
             return Ok(true);
@@ -480,7 +480,7 @@ fn last_commit_paths(root: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
-fn match_index_to_head(root: &Path, paths: &[String]) -> Result<(), String> {
+pub(crate) fn match_index_to_head(root: &Path, paths: &[String]) -> Result<(), String> {
     let mut attempts = 0;
     loop {
         let reset = git_fed(

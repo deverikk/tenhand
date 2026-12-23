@@ -20,6 +20,7 @@ mod connectors;
 mod context;
 mod db;
 mod diagnostics;
+mod discard;
 mod drafts;
 mod editors;
 mod file_links;
@@ -203,6 +204,10 @@ pub fn run() {
             commit::draft_commit_message,
             commit::commit_changes,
             commit::undo_commit,
+            discard::discard_files,
+            discard::discard_lines,
+            discard::undo_discard,
+            discard::uncommitted_lines,
             merge::check_merge,
             merge::merge_worktree,
             merge::undo_merge,

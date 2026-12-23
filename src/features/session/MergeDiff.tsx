@@ -12,7 +12,7 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap, lineNumbers, WidgetType, type DecorationSet } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
-import { createEffect, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import {
   clampLine,
@@ -28,10 +28,30 @@ import {
   type CommentTarget,
   type Thread,
 } from "./comments";
+import { meets, newLines, type Lines } from "./discard";
 import type { DiffLayout } from "./review";
 import "./MergeDiff.css";
 
 const COLLAPSE = { margin: 3, minSize: 6 };
+const BAR_HEIGHT = 34;
+const SAME_PLACE_MS = 5000;
+
+/** Where the last diff was scrolled to, so reading a file again after a change doesn't jump to its top. */
+let leftAt = { path: "", top: 0, at: 0 };
+
+export interface DiscardLines {
+  /** Where the file differs from the last commit. */
+  lines: Lines[];
+  offReason?: string;
+  run(lines: Lines): void;
+}
+
+interface Bar {
+  chunk: Chunk;
+  number: number;
+  of: number;
+  top: number;
+}
 
 const disposers = new WeakMap<HTMLElement, () => void>();
 
@@ -215,8 +235,11 @@ export function MergeDiff(props: {
   threads: Thread[];
   showThread(thread: Thread): JSX.Element;
   onComment(target: CommentTarget): void;
+  discard?: DiscardLines;
 }) {
   let host!: HTMLDivElement;
+  let barEl: HTMLDivElement | undefined;
+  const [bar, setBar] = createSignal<Bar | null>(null);
   const language = new Compartment();
   // The merge view drops height changes that land while a measure of its own is pending, unless told it must measure.
   let remeasure = () => {};
@@ -237,8 +260,79 @@ export function MergeDiff(props: {
     threads,
     EditorView.updateListener.of((update) => {
       if (update.heightChanged) remeasure();
+      if (update.selectionSet && update.view.hasFocus) showBarAtCursor(update.view, side);
     }),
   ];
+
+  const allChunks = () => {
+    const [first] = views;
+    if (first?.side !== "unified") return pairChunks();
+    return lineChunks(first.view.state, getOriginalDoc(first.view.state));
+  };
+
+  /** Top and bottom of a change on one side, from the top of the host. */
+  const edges = (view: EditorView, side: CommentSide | "unified", chunk: Chunk) => {
+    const [from, to] = side === "old" ? [chunk.fromA, chunk.toA] : [chunk.fromB, chunk.toB];
+    if (to < from && side !== "unified") return null;
+    const doc = view.state.doc;
+    const at = view.documentTop - host.getBoundingClientRect().top;
+    const first = view.lineBlockAt(doc.line(clampLine(from, doc.lines)).from);
+    const last = to < from ? first : view.lineBlockAt(doc.line(clampLine(to, doc.lines)).from);
+    return { top: at + first.top, bottom: at + last.bottom };
+  };
+
+  const showBar = (chunks: Chunk[], index: number, bottom: number) => {
+    const chunk = chunks[index];
+    if (!props.discard?.lines.some((lines) => meets(lines, newLines(chunk)))) return setBar(null);
+    const top = Math.max(0, Math.min(bottom, host.clientHeight - BAR_HEIGHT));
+    setBar({ chunk, number: index + 1, of: chunks.length, top });
+  };
+
+  const showBarAtCursor = (view: EditorView, side: CommentSide) => {
+    if (!props.discard) return;
+    const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+    const chunks = allChunks();
+    const index = chunks.findIndex((chunk) =>
+      side === "old" ? chunk.fromA <= line && line <= chunk.toA : chunk.fromB <= line && line <= chunk.toB,
+    );
+    const at = views.find((one) => one.view === view);
+    const box = at && index >= 0 && edges(view, at.side, chunks[index]);
+    if (box) showBar(chunks, index, box.bottom);
+    else setBar(null);
+  };
+
+  const showBarUnder = (event: MouseEvent) => {
+    if (!props.discard || barEl?.contains(event.target as Node)) return;
+    const at = views.find(({ view }) => view.dom.contains(event.target as Node));
+    if (!at) return;
+    const y = event.clientY - host.getBoundingClientRect().top;
+    const chunks = allChunks();
+    const boxes = chunks.map((chunk) => edges(at.view, at.side, chunk));
+    // The bar sits right below its change, so the way there still counts as being on it.
+    const index = [0, BAR_HEIGHT]
+      .map((extra) => boxes.findIndex((box) => box && box.top <= y && y < box.bottom + extra))
+      .find((found) => found >= 0);
+    if (index === undefined) return hideBar();
+    showBar(chunks, index, boxes[index]!.bottom);
+  };
+
+  const hideBar = () => {
+    if (!barEl?.contains(document.activeElement)) setBar(null);
+  };
+
+  const commentOn = (chunk: Chunk) => {
+    const side = chunk.toB < chunk.fromB ? "old" : "new";
+    const [first] = views;
+    const state = side === "new" ? views.at(-1)?.view.state : first?.view.state;
+    if (!state) return;
+    if (side === "old" && first.side === "unified") {
+      const doc = getOriginalDoc(state);
+      const snippet = doc.sliceString(doc.line(chunk.fromA).from, doc.line(chunk.toA).to);
+      return props.onComment({ side, line: chunk.fromA, endLine: chunk.toA, snippet });
+    }
+    const [from, to] = side === "old" ? [chunk.fromA, chunk.toA] : [chunk.fromB, chunk.toB];
+    props.onComment(targetFrom(state, side, from, to));
+  };
 
   const placeThreads = () => {
     const chunks = pairChunks();
@@ -300,6 +394,16 @@ export function MergeDiff(props: {
       destroy = () => view.destroy();
     }
 
+    const scroller = props.layout === "split" ? host.querySelector(".cm-mergeView") : views[0].view.scrollDOM;
+    if (leftAt.path === props.path && Date.now() - leftAt.at < SAME_PLACE_MS) {
+      const { top } = leftAt;
+      requestAnimationFrame(() => scroller?.scrollTo({ top }));
+    }
+    scroller?.addEventListener("scroll", () => setBar(null), { passive: true });
+    onCleanup(() => {
+      leftAt = { path: props.path, top: scroller?.scrollTop ?? 0, at: Date.now() };
+    });
+
     const description = LanguageDescription.matchFilename(languages, props.path);
     void description?.load().then((support) => {
       if (gone) return;
@@ -310,6 +414,11 @@ export function MergeDiff(props: {
   createEffect(() => {
     void props.threads;
     placeThreads();
+  });
+
+  createEffect(() => {
+    void props.discard?.lines;
+    setBar(null);
   });
 
   onCleanup(() => {
@@ -325,7 +434,29 @@ export function MergeDiff(props: {
           <span>{props.afterLabel}</span>
         </div>
       </Show>
-      <div class="merge-host" ref={host} />
+      <div class="merge-area" onMouseMove={showBarUnder} onMouseLeave={hideBar}>
+        <div class="merge-host" ref={host} />
+        <Show when={bar()}>
+          {(shown) => (
+            <div class="merge-bar" ref={barEl} style={{ top: `${shown().top}px` }}>
+              <span>
+                Change {shown().number} of {shown().of}
+              </span>
+              <button
+                type="button"
+                disabled={!!props.discard?.offReason}
+                data-tip={props.discard?.offReason ?? "Back to how the last commit has it"}
+                onClick={() => props.discard?.run(newLines(shown().chunk))}
+              >
+                Discard
+              </button>
+              <button type="button" onClick={() => commentOn(shown().chunk)}>
+                Comment
+              </button>
+            </div>
+          )}
+        </Show>
+      </div>
     </div>
   );
 }
