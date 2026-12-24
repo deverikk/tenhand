@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { batch, createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { executeCommand, shortcutOf, withShortcut } from "../../core";
-import { AllowIcon, AtIcon, BackIcon, FileIcon, SlashIcon } from "../../ui/commandIcons";
+import { AllowIcon, AtIcon, BackIcon, FileIcon, FolderIcon, SlashIcon } from "../../ui/commandIcons";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
 import { AttachmentTray } from "./AttachmentTiles";
@@ -24,6 +24,7 @@ export type SendWhen = "step" | "held" | "now";
 const MENU_ID = "composer-menu";
 const MENU_HEIGHT = 112;
 const ADD_MENU_HEIGHT = 106;
+const ADD_FOLDER_HEIGHT = 41;
 
 interface ComposerProps {
   value: string;
@@ -39,6 +40,8 @@ interface ComposerProps {
   /** Waiting for an attachment to be ready before the message goes. */
   sending: boolean;
   onAttach(): void;
+  /** Lets Claude use a folder besides the session's own. */
+  onAddFolder?(): void;
   busy: boolean;
   stopping: boolean;
   /** Busy, but waiting for something: nothing moves. */
@@ -418,7 +421,7 @@ export function Composer(props: ComposerProps) {
               onClick={(e) => {
                 if (adding()) return setAdding(null);
                 const box = e.currentTarget.getBoundingClientRect();
-                setAdding({ x: box.left, y: box.top - ADD_MENU_HEIGHT });
+                setAdding({ x: box.left, y: box.top - ADD_MENU_HEIGHT - (props.onAddFolder ? ADD_FOLDER_HEIGHT : 0) });
               }}
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -503,6 +506,16 @@ export function Composer(props: ComposerProps) {
                   },
                   { label: "Commands and skills", icon: <SlashIcon />, shortcut: "/", run: startSlash },
                   { label: "Mention something", icon: <AtIcon />, shortcut: "@", run: startMention },
+                  ...(props.onAddFolder
+                    ? [
+                        {
+                          label: "Let Claude use another folder…",
+                          icon: <FolderIcon />,
+                          separated: true,
+                          run: () => props.onAddFolder!(),
+                        },
+                      ]
+                    : []),
                 ]}
                 onClose={(refocus) => {
                   setAdding(null);

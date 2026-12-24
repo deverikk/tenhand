@@ -97,6 +97,8 @@ export function QueueList(props: {
   asking: boolean;
   /** Waiting for a plan limit to reset. */
   paused: boolean;
+  /** Held up by the session's spending limit. */
+  atLimit: boolean;
   /** Whether what Claude is doing can be stopped right now. */
   canStop: boolean;
   onSendNow(id: string): void;
@@ -221,7 +223,7 @@ export function QueueList(props: {
     }
     if (props.canStop) {
       list.push({ label: "Stop and send now", icon: <StopSquare />, run: () => props.onSendNow(message.id) });
-    } else if (!props.running) {
+    } else if (!props.running && !props.atLimit) {
       list.push({ label: "Send now", icon: icon(UP), run: () => props.onSendNow(message.id) });
     }
     list.push({ label: "Remove", icon: <DenyIcon />, shortcut: "Del", danger: true, run: () => remove(message) });
@@ -361,6 +363,7 @@ export function QueueList(props: {
 
   const when = () => {
     const one = waiting() === 1;
+    if (props.atLimit) return "Sent once you raise the limit";
     if (props.paused) return `Claude reads ${one ? "it" : "them"} when the limit resets`;
     if (props.asking) return "· read after you answer";
     if (!group("step").length) return `Sent when Claude finishes`;

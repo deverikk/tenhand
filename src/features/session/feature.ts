@@ -13,7 +13,15 @@ import {
   toDisposable,
   type Feature,
 } from "../../core";
-import type { Attachment, EffortLevel, HostEvent, PermissionReply, SessionMode, SidecarEvent } from "./protocol";
+import type {
+  Attachment,
+  EffortLevel,
+  HostEvent,
+  PermissionReply,
+  SessionMode,
+  SessionOptions,
+  SidecarEvent,
+} from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
 import { composerDraft, composerLines, type TerminalLines } from "./composerDraft";
@@ -24,6 +32,7 @@ import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
 import { shownOutputs, type ShownOutput } from "./shownOutput";
 import { isPaused, runs } from "./runs";
+import { noteBackup, sessionSettings } from "./sessionSettings";
 import { drafts, loadDrafts } from "./drafts";
 import { taskOutputs, type ReadTaskOutput } from "./taskOutputs";
 import { shownSubagents } from "./shownSubagent";
@@ -67,7 +76,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
-import { rememberSettings, rememberStart, resumeAfterLimits } from "./resume";
+import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession } from "./resume";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
@@ -149,6 +158,8 @@ export interface OpenedSession {
   cutOff: CutOff | null;
   imported: boolean;
   resumeAt: string | null;
+  options: SessionOptions;
+  costUsd: number;
 }
 
 export interface GitStatus {
@@ -222,9 +233,14 @@ export const sessionFeature: Feature = {
         const { type, payload } = event;
         const stopping = "sessionId" in payload && !!runs.get(payload.sessionId as string)?.stopping;
         const reread = type === "session.messagesRead" && queues.rereads(payload.sessionId, payload.messageIds);
+        if (type === "session.message") noteBackup(payload.sessionId, payload.message);
         if (!reread) runs.handle(event);
         taskOutputs.handle(event);
         queues.handle(event, stopping);
+        // The limit was raised while Claude worked, which a run only learns by starting again.
+        if (type === "session.ended" && payload.reason === "limit" && !sessionSettings.atLimit(payload.sessionId)) {
+          void resumeSession(payload.sessionId);
+        }
         // Stop can overtake the start of a reply, and then found nothing to stop.
         if (type === "session.started" && stopping) void invoke("stop_session", { sessionId: payload.sessionId });
       });
@@ -385,6 +401,7 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: (args: SetModel) => {
         rememberSettings(args.sessionId, { model: args.model });
+        runs.setModel(args.sessionId, args.model);
         return invoke("set_model", { ...args });
       },
     });
@@ -396,6 +413,13 @@ export const sessionFeature: Feature = {
         rememberSettings(args.sessionId, { effort: args.effort ?? undefined });
         return invoke("set_effort", { ...args });
       },
+    });
+    ctx.registerCommand({
+      id: "session.usualCost",
+      title: "Read what sessions in a folder cost",
+      category: "Session",
+      run: (args: { folder: string | null; sessionId: string }) =>
+        invoke<[number, number] | null>("usual_cost", { ...args }),
     });
     ctx.registerCommand({
       id: "session.listModels",
@@ -413,8 +437,8 @@ export const sessionFeature: Feature = {
       id: "session.chooseFolder",
       title: "Choose the working folder",
       category: "Session",
-      run: ({ defaultPath }: { defaultPath?: string } = {}) =>
-        open({ directory: true, title: "Choose the folder Claude works in", defaultPath }),
+      run: ({ defaultPath, title }: { defaultPath?: string; title?: string } = {}) =>
+        open({ directory: true, title: title ?? "Choose the folder Claude works in", defaultPath }),
     });
     ctx.registerCommand({
       id: "session.chooseFiles",
@@ -971,7 +995,11 @@ export const sessionFeature: Feature = {
       id: "session.open",
       title: "Read how a saved session was set up",
       category: "Session",
-      run: ({ sessionId }: { sessionId: string }) => invoke<OpenedSession>("open_session", { sessionId }),
+      async run({ sessionId }: { sessionId: string }) {
+        const opened = await invoke<OpenedSession>("open_session", { sessionId });
+        sessionSettings.load(sessionId, opened.options);
+        return opened;
+      },
     });
     ctx.registerCommand({
       id: "session.place",

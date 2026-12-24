@@ -22,7 +22,7 @@ use rusqlite::Connection;
 use crate::{
     attachments::{self, Attachment},
     db::{self, Database},
-    notify, search,
+    notify, search, session_options,
     sessions::{self, CutOff, Setting},
     tray,
 };
@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 25;
+const PROTOCOL_VERSION: u64 = 26;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -90,6 +90,11 @@ pub enum Command {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         without_hooks: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
+        options: Option<session_options::Options>,
+        /// What the session has cost before this run, in US dollars.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spent: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
     #[serde(rename = "context.read", rename_all = "camelCase")]
@@ -141,6 +146,11 @@ pub enum Command {
     SessionSetEffort {
         session_id: String,
         effort: Option<EffortLevel>,
+    },
+    #[serde(rename = "session.setOptions", rename_all = "camelCase")]
+    SessionSetOptions {
+        session_id: String,
+        options: session_options::Options,
     },
     #[serde(rename = "sessions.list")]
     SessionsList,
@@ -196,6 +206,8 @@ pub enum Command {
         input: Option<Map<String, Value>>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         always: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
@@ -509,6 +521,15 @@ pub fn start_session(
         Some(cwd) => cwd,
         None => crate::folders::scratch_folder(&app, &session_id)?,
     };
+    let (options, spent) = {
+        let connection = database.lock();
+        session_options::saved(&connection, &session_id)
+            .and_then(|options| Ok((options, session_options::cost(&connection, &session_id)?)))
+            .map_err(|error| format!("Couldn't read this session's settings: {error}"))?
+    };
+    if options.limit.is_some_and(|limit| spent >= limit) {
+        return Err("This session has reached its spending limit.".into());
+    }
     // Saved before sending, or a run that fails at once could end before its row exists.
     let saved_effort = effort.map(wire_name);
     let settings = sessions::Settings {
@@ -551,6 +572,8 @@ pub fn start_session(
         keys,
         fixing,
         without_hooks,
+        spent: options.limit.map(|_| spent),
+        options: Some(options),
         trial: None,
     });
     if sent.is_ok() && resume_at.is_some() {
@@ -585,6 +608,8 @@ pub struct OpenedSession {
     imported: bool,
     resume_at: Option<String>,
     cut_off: Option<String>,
+    options: session_options::Options,
+    cost_usd: f64,
 }
 
 #[tauri::command(async)]
@@ -603,9 +628,17 @@ pub fn open_session(
     app: AppHandle,
     database: State<'_, Database>,
 ) -> Result<OpenedSession, String> {
-    let saved = sessions::saved(&database.lock(), &session_id)
-        .map_err(|error| format!("Couldn't open this session: {error}"))?
-        .ok_or("This session isn't saved anymore.")?;
+    let (saved, options, cost_usd) = {
+        let connection = database.lock();
+        sessions::saved(&connection, &session_id)
+            .and_then(|saved| {
+                let options = session_options::saved(&connection, &session_id)?;
+                let cost = session_options::cost(&connection, &session_id)?;
+                Ok(saved.map(|saved| (saved, options, cost)))
+            })
+            .map_err(|error| format!("Couldn't open this session: {error}"))?
+            .ok_or("This session isn't saved anymore.")?
+    };
     let cwd = match saved.worktree.as_ref().or(saved.folder.as_ref()) {
         Some(folder) => folder.clone(),
         None => crate::folders::scratch_folder(&app, &session_id)?,
@@ -627,6 +660,8 @@ pub fn open_session(
         imported: saved.imported,
         resume_at: saved.resume_at,
         cut_off: saved.cut_off,
+        options,
+        cost_usd,
     })
 }
 
@@ -1058,12 +1093,14 @@ pub fn read_plan_usage(sidecar: State<'_, Sidecar>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn respond_permission(
     session_id: String,
     request_id: String,
     decision: PermissionDecision,
     input: Option<Map<String, Value>>,
     always: Option<bool>,
+    folder: Option<String>,
     reason: Option<String>,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
@@ -1073,6 +1110,7 @@ pub fn respond_permission(
         decision,
         input,
         always: always.unwrap_or(false),
+        folder,
         reason,
     })
 }
@@ -1185,6 +1223,8 @@ mod tests {
             keys: BTreeMap::new(),
             fixing: None,
             without_hooks: false,
+            options: None,
+            spent: None,
             trial: None,
         };
         assert_eq!(
@@ -1226,12 +1266,23 @@ mod tests {
             keys: BTreeMap::new(),
             fixing: Some(Fixing { budget: 2.5 }),
             without_hooks: true,
+            options: Some(session_options::Options {
+                folders: vec![r"D:\lib".into()],
+                limit: Some(5.0),
+                ..Default::default()
+            }),
+            spent: Some(1.5),
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
         assert_eq!(planned["withoutHooks"], json!(true));
         assert_eq!(planned["fixing"], json!({ "budget": 2.5 }));
+        assert_eq!(
+            planned["options"],
+            json!({ "folders": [r"D:\lib"], "fallbackModel": null, "fastMode": false, "limit": 5.0 })
+        );
+        assert_eq!(planned["spent"], json!(1.5));
         assert_eq!(planned["attachmentsFolder"], json!("kept"));
         assert_eq!(
             planned["attachments"],
@@ -1316,6 +1367,7 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: None,
             always: false,
+            folder: None,
             reason: None,
         };
         assert_eq!(
@@ -1331,6 +1383,7 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: Some(input),
             always: false,
+            folder: None,
             reason: None,
         };
         assert_eq!(
@@ -1344,6 +1397,7 @@ mod tests {
             decision: PermissionDecision::Allow,
             input: None,
             always: true,
+            folder: None,
             reason: None,
         };
         assert_eq!(
@@ -1357,6 +1411,7 @@ mod tests {
             decision: PermissionDecision::Deny,
             input: None,
             always: false,
+            folder: None,
             reason: Some("Use padStart".into()),
         };
         assert_eq!(

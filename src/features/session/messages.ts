@@ -25,7 +25,14 @@ export interface MidTurnPrompt {
   attachments?: Attachment[];
 }
 
-export type TurnItem = { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted;
+/** The backup model goes on, because the session's own was too busy. */
+export interface TookOver {
+  kind: "tookOver";
+  from: string;
+  by: string;
+}
+
+export type TurnItem = { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted | TookOver;
 
 export interface Turn {
   id: string;

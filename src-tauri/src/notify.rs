@@ -151,6 +151,7 @@ fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action
         decision,
         input: None,
         always: false,
+        folder: None,
         reason: None,
     });
     if let Err(error) = sent {

@@ -70,6 +70,8 @@ pub fn start_trial(
             keys: crate::connectors::keys(&cwd),
             fixing: None,
             without_hooks: crate::project_hooks::hold(&app, folder.as_deref().unwrap_or(&cwd)),
+            options: None,
+            spent: None,
             trial: Some(Trial {
                 without_user_settings: is_yours(&config, &skill),
             }),

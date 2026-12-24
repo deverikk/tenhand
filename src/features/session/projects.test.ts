@@ -20,6 +20,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   port: null,
   folder,
   outcome: null,
+  limitReached: false,
   pinned: false,
   unread: false,
   archivedAt: null,

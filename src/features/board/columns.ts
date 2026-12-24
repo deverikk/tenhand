@@ -131,6 +131,8 @@ export function phaseLine(phase: SessionPhase): string {
       return "Finished";
     case "failed":
       return phase.detail ? `Run stopped · ${phase.detail}` : "Run stopped";
+    case "limit":
+      return "Stopped at its spending limit";
     case "stopped":
       return "Stopped by you";
   }

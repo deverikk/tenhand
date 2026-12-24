@@ -1,7 +1,7 @@
 import { batch } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { ChannelEvent } from "./feature";
-import type { Attachment } from "./protocol";
+import type { Attachment, EndReason } from "./protocol";
 
 /** A message written while Claude works. It is the user's to change until Claude reads it. */
 export interface QueuedMessage {
@@ -28,7 +28,7 @@ type Outgoing = Pick<QueuedMessage, "id" | "text" | "attachments">;
 
 export interface QueueHost {
   running(sessionId: string): boolean;
-  /** Waiting for a plan limit to reset, so nothing reads messages for now. */
+  /** Held up by a plan or spending limit, so nothing reads messages for now. */
   paused(sessionId: string): boolean;
   save(sessionId: string, messages: SavedMessage[]): void;
   /** Makes these the messages Claude reads after its current step. */
@@ -112,7 +112,7 @@ export function createQueues(host: QueueHost) {
       }
       return;
     }
-    if (host.running(id)) return;
+    if (host.running(id) || host.paused(id)) return;
     const next = ready(id, "step")[0] ?? ready(id, "held")[0];
     if (next) host.start(id, take(id, next.id)!);
   };
@@ -130,7 +130,7 @@ export function createQueues(host: QueueHost) {
       for (const message of queue.messages) message.unsent = true;
     });
 
-  const ended = (id: string, reason: "completed" | "stopped" | "failed", stopping: boolean) => {
+  const ended = (id: string, reason: EndReason, stopping: boolean) => {
     live.delete(id);
     const first = urgent.get(id);
     urgent.delete(id);
@@ -139,6 +139,8 @@ export function createQueues(host: QueueHost) {
       const message = take(id, first);
       if (message) return host.start(id, message);
     }
+    // The limit was raised meanwhile, so the session goes on at once.
+    if (reason === "limit") return;
     if (reason !== "completed") keepUnsent(id, reason);
     // The reply was done before Stop reached it, but Stop still means that nothing more goes out.
     else if (stopping) keepUnsent(id, "stopped");
@@ -147,6 +149,8 @@ export function createQueues(host: QueueHost) {
 
   return {
     messages: messagesOf,
+    /** Goes on with what waits, once nothing holds the session up anymore. */
+    settle,
     editing: (id: string) => all[id]?.editing ?? null,
     endedBy: (id: string) => all[id]?.endedBy ?? "stopped",
 
@@ -187,7 +191,7 @@ export function createQueues(host: QueueHost) {
     keepStranded() {
       for (const id of Object.keys(all)) {
         const { editing, messages } = all[id];
-        if (host.running(id) || live.has(id)) continue;
+        if (host.running(id) || live.has(id) || host.paused(id)) continue;
         if (messages.some((message) => !message.unsent && message.id !== editing)) {
           keepUnsent(id, host.endedBy(id));
         }

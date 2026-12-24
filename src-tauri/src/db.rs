@@ -320,6 +320,18 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (project, command, folder)
     ) STRICT;
 ",
+    "
+    CREATE TABLE session_options (
+        session_id TEXT PRIMARY KEY,
+        folders TEXT NOT NULL DEFAULT '[]',
+        fallback_model TEXT,
+        fast_mode INTEGER NOT NULL DEFAULT 0,
+        spend_limit REAL
+    ) STRICT;
+    CREATE TRIGGER session_options_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM session_options WHERE session_id = old.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

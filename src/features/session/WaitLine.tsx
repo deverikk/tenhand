@@ -1,8 +1,9 @@
 import { Match, Show, Switch } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
-import type { Compacted } from "./messages";
-import { formatTokens } from "./usage";
+import type { Compacted, TookOver } from "./messages";
+import { loadSavedModels } from "./models";
+import { formatTokens, modelName } from "./usage";
 import { duration, stopwatch, type Wait } from "./waits";
 import "./WaitLine.css";
 
@@ -59,6 +60,17 @@ export function CompactedLine(props: { made: Compacted }) {
   return (
     <div class="compacted" role="separator" aria-label={`Conversation shortened. ${tip()}`}>
       <span data-tip={tip()}>Conversation shortened</span>
+    </div>
+  );
+}
+
+export function TookOverLine(props: { took: TookOver }) {
+  const names = loadSavedModels();
+  const from = modelName(names, props.took.from).split(" ")[0];
+  const text = `${from} is busy, so ${modelName(names, props.took.by)} took over`;
+  return (
+    <div class="compacted" role="separator" aria-label={text}>
+      <span>{text}</span>
     </div>
   );
 }

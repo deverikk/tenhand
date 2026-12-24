@@ -109,3 +109,17 @@
   background-color: transparent;
   color: var(--text-2);
 }
+
+.strip-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--focus);
+}
+
+.limit-reached .strip {
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}

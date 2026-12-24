@@ -1,9 +1,11 @@
-import { createEffect, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { defaultEffort, effortMenuOptions, type EffortChoice } from "./effort";
 import { MODE_OPTIONS, modeLabel } from "./modes";
 import { modelLabel, modelMenuOptions, type ModelMenuOption } from "./models";
 import { baseName } from "./paths";
 import type { EffortLevel, ModelOption, PermissionMode, SessionMode } from "./protocol";
+import { BoltIcon, FastRow, LimitPanel, SpentRow, type Extras } from "./ExtraOptions";
+import { shortAmount } from "./spending";
 import { UsageDetails, usageSummary } from "./UsageMeter";
 import type { SessionUsage } from "./usage";
 import { exitOnClose } from "../../ui/motion";
@@ -19,7 +21,14 @@ const SHORT_EFFORT: Record<EffortLevel, string> = {
   max: "Max",
 };
 
-const FLYOUT_WIDTH = 220;
+type Flyout = "models" | "backup" | "limit";
+
+const FLYOUT_WIDTH: Record<Flyout, number> = { models: 220, backup: 220, limit: 268 };
+const FLYOUT_LABEL: Record<Flyout, string> = {
+  models: "More models",
+  backup: "If it's too busy",
+  limit: "Spending limit",
+};
 const FLYOUT_GAP = 6;
 
 export function createPopover() {
@@ -180,6 +189,9 @@ export function SessionOptions(props: {
   follow?: { on: boolean; onPick(): void };
   folder?: { path: string; onReveal(): void; onCopy(): Promise<void> };
   usage?: SessionUsage | null;
+  extras?: Extras;
+  /** Hands over a way to open the spending limit from elsewhere. */
+  onReady?(openLimit: () => void): void;
   /** What to know about a model before switching to it. */
   modelNote?(model: string): string | null;
   onModel(model: string): void;
@@ -187,9 +199,15 @@ export function SessionOptions(props: {
 }) {
   const popover = createPopover();
   let root!: HTMLDivElement;
-  let moreRow: HTMLButtonElement | undefined;
+  const rows: Partial<Record<Flyout, HTMLButtonElement>> = {};
   let flyoutEl: HTMLDivElement | undefined;
-  const [flyout, setFlyout] = createSignal<{ top: number; left: number; side: "left" | "right" } | null>(null);
+  const [flyout, setFlyout] = createSignal<{
+    kind: Flyout;
+    top: number;
+    left: number;
+    side: "left" | "right";
+  } | null>(null);
+  const openRow = () => rows[flyout()?.kind ?? "models"];
   const [copied, setCopied] = createSignal(false);
 
   const options = () => modelMenuOptions(props.models);
@@ -214,18 +232,21 @@ export function SessionOptions(props: {
     popover.show();
   };
 
-  const flyoutItems = () => [...(flyoutEl?.querySelectorAll<HTMLElement>("button") ?? [])];
+  const flyoutItems = () => [...(flyoutEl?.querySelectorAll<HTMLElement>("button, input") ?? [])];
 
   // Sits beside the popover, level with the row, on whichever side has room.
-  const openFlyout = (focus: boolean) => {
-    if (!moreRow) return;
-    const row = moreRow.getBoundingClientRect();
+  const openFlyout = (kind: Flyout, focus: boolean) => {
+    const from = rows[kind];
+    if (!from) return;
+    const width = FLYOUT_WIDTH[kind];
+    const row = from.getBoundingClientRect();
     const box = root.getBoundingClientRect();
-    const panel = moreRow.closest(".options-panel")!.getBoundingClientRect();
-    const left = panel.left - FLYOUT_WIDTH - FLYOUT_GAP >= 8;
+    const panel = from.closest(".options-panel")!.getBoundingClientRect();
+    const left = panel.left - width - FLYOUT_GAP >= 8;
     setFlyout({
+      kind,
       top: row.top - box.top - 6,
-      left: left ? panel.left - box.left - FLYOUT_WIDTH - FLYOUT_GAP : panel.right - box.left + FLYOUT_GAP,
+      left: left ? panel.left - box.left - width - FLYOUT_GAP : panel.right - box.left + FLYOUT_GAP,
       side: left ? "left" : "right",
     });
     if (focus)
@@ -235,7 +256,7 @@ export function SessionOptions(props: {
   createEffect(
     on(
       () => props.levels.length,
-      () => flyout() && requestAnimationFrame(() => flyout() && openFlyout(false)),
+      () => flyout() && requestAnimationFrame(() => flyout() && openFlyout(flyout()!.kind, false)),
       { defer: true },
     ),
   );
@@ -248,15 +269,17 @@ export function SessionOptions(props: {
 
   const closeFlyout = (refocus: boolean) => {
     cancelClose();
+    const from = openRow();
     setFlyout(null);
-    if (refocus) moreRow?.focus();
+    if (refocus) from?.focus();
   };
 
   // A short grace period lets the pointer cut across other rows on its way into the flyout.
   const onPointerOver = (e: PointerEvent) => {
-    if (!flyout()) return;
+    // What was typed as a limit isn't lost by moving the pointer.
+    if (!flyout() || flyout()?.kind === "limit") return;
     const target = e.target as Node;
-    if (moreRow?.contains(target) || flyoutEl?.contains(target)) cancelClose();
+    if (openRow()?.contains(target) || flyoutEl?.contains(target)) cancelClose();
     else closing ??= setTimeout(() => closeFlyout(false), 300);
   };
   onCleanup(cancelClose);
@@ -268,9 +291,11 @@ export function SessionOptions(props: {
   const onFlyoutKeyDown = (e: KeyboardEvent) => {
     const list = flyoutItems();
     const index = list.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape" || e.key === "ArrowLeft") closeFlyout(true);
+    const typing = document.activeElement instanceof HTMLInputElement;
+    if (e.key === "Escape" || (e.key === "ArrowLeft" && !typing)) closeFlyout(true);
     else if (e.key === "ArrowDown") list[(index + 1) % list.length]?.focus();
     else if (e.key === "ArrowUp") list[(index - 1 + list.length) % list.length]?.focus();
+    else if (typing) return e.stopPropagation();
     else return void flyoutTypeAhead(e, list);
     e.preventDefault();
     e.stopPropagation();
@@ -279,11 +304,54 @@ export function SessionOptions(props: {
   const keepInView = (el: HTMLDivElement) => {
     flyoutEl = el;
     exitOnClose(el);
-    queueMicrotask(() => {
+    const fit = () => {
       const over = el.getBoundingClientRect().bottom - (innerHeight - 8);
       if (over > 0) el.style.top = `${el.offsetTop - over}px`;
-    });
+    };
+    queueMicrotask(fit);
+    const resized = new ResizeObserver(fit);
+    resized.observe(el);
+    onCleanup(() => resized.disconnect());
   };
+
+  const opensFlyout = (kind: Flyout) => ({
+    ref: (el: HTMLButtonElement) => (rows[kind] = el),
+    "aria-haspopup": true,
+    get "aria-expanded"() {
+      return flyout()?.kind === kind;
+    },
+    onPointerEnter: () => {
+      clearTimeout(opening);
+      if (kind !== "limit") opening = setTimeout(() => flyout()?.kind !== kind && openFlyout(kind, false), 200);
+    },
+    onPointerLeave: () => clearTimeout(opening),
+    onClick: () => (flyout()?.kind === kind ? closeFlyout(false) : openFlyout(kind, true)),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== "ArrowRight") return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFlyout(kind, true);
+    },
+  });
+
+  // For the backup the default model goes by its own name, as "default" isn't one Claude Code knows there.
+  const backups = () =>
+    options()
+      .filter((option) => !option.extra && !pickedModel(option))
+      .map((option) => ({ value: option.alias ?? option.value, label: option.label }));
+  const backup = () => props.extras?.options.fallbackModel ?? null;
+  const pickBackup = (fallbackModel: string | null) => {
+    props.extras?.onChange({ fallbackModel });
+    closeFlyout(true);
+  };
+
+  props.onReady?.(() => {
+    if (!popover.open()) show();
+    queueMicrotask(() => {
+      rows.limit?.scrollIntoView({ block: "nearest" });
+      openFlyout("limit", true);
+    });
+  });
 
   const copy = async () => {
     await props.folder?.onCopy();
@@ -331,7 +399,10 @@ export function SessionOptions(props: {
         aria-label={`Model and effort: ${label()}`}
         onClick={() => (popover.open() ? popover.close() : show())}
       >
-        {label()}
+        <Show when={props.extras?.options.fastMode && !props.extras.fastBlocked}>
+          <BoltIcon />
+        </Show>
+        <span class="options-label">{label()}</span>
         <Show when={props.follow}>
           <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
             <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
@@ -358,22 +429,8 @@ export function SessionOptions(props: {
               <button
                 type="button"
                 class="options-item"
-                classList={{ active: !!flyout() }}
-                ref={moreRow}
-                aria-haspopup="true"
-                aria-expanded={!!flyout()}
-                onPointerEnter={() => {
-                  clearTimeout(opening);
-                  opening = setTimeout(() => !flyout() && openFlyout(false), 200);
-                }}
-                onPointerLeave={() => clearTimeout(opening)}
-                onClick={() => (flyout() ? closeFlyout(false) : openFlyout(true))}
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowRight") return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openFlyout(true);
-                }}
+                classList={{ active: flyout()?.kind === "models" }}
+                {...opensFlyout("models")}
               >
                 <Show when={pickedExtra()} fallback={<span class="options-check" />}>
                   <Check />
@@ -409,6 +466,46 @@ export function SessionOptions(props: {
           </div>
         </Show>
 
+        <Show when={props.extras}>
+          {(extras) => (
+            <>
+              <div class="options-group" role="group" aria-label="Speed and backup">
+                <FastRow extras={extras()} />
+                <button
+                  type="button"
+                  class="options-item extra-choice"
+                  classList={{ active: flyout()?.kind === "backup" }}
+                  {...opensFlyout("backup")}
+                >
+                  <span class="options-name two-lines">
+                    If it's too busy
+                    <small>Use another model instead</small>
+                  </span>
+                  <span class="options-tag">{backup() ? modelLabel(props.models, backup()!) : "Don't switch"}</span>
+                  <Chevron />
+                </button>
+              </div>
+              <div class="options-group" role="group" aria-label="Spending">
+                <Show when={extras().options.limit !== null}>
+                  <SpentRow extras={extras()} />
+                </Show>
+                <button
+                  type="button"
+                  class="options-item extra-choice"
+                  classList={{ active: flyout()?.kind === "limit" }}
+                  {...opensFlyout("limit")}
+                >
+                  <span class="options-name">Spending limit</span>
+                  <span class="options-tag">
+                    {extras().options.limit === null ? "No limit" : shortAmount(extras().options.limit!)}
+                  </span>
+                  <Chevron />
+                </button>
+              </div>
+            </>
+          )}
+        </Show>
+
         <Show when={props.folder}>
           {(folder) => (
             <div class="options-group options-foot" role="group" aria-label="Folder">
@@ -437,19 +534,47 @@ export function SessionOptions(props: {
           )}
         </Show>
       </popover.Panel>
-      <Show when={popover.open() && flyout()}>
-        {(place) => (
-          <div
-            class="menu options-panel options-flyout"
-            classList={{ right: place().side === "right" }}
-            style={{ top: `${place().top}px`, left: `${place().left}px`, width: `${FLYOUT_WIDTH}px` }}
-            role="group"
-            aria-label="More models"
-            ref={keepInView}
-            onKeyDown={onFlyoutKeyDown}
-          >
-            <For each={extraModels()}>{(option) => <ModelRow option={option} />}</For>
-          </div>
+      <Show when={popover.open() && flyout()?.kind} keyed>
+        {(kind) => (
+          <Show when={flyout()}>
+            {(place) => (
+              <div
+                class="menu options-panel options-flyout"
+                classList={{ right: place().side === "right" }}
+                style={{ top: `${place().top}px`, left: `${place().left}px`, width: `${FLYOUT_WIDTH[kind]}px` }}
+                role="group"
+                aria-label={FLYOUT_LABEL[kind]}
+                ref={keepInView}
+                onKeyDown={onFlyoutKeyDown}
+              >
+                <Switch>
+                  <Match when={kind === "models"}>
+                    <For each={extraModels()}>{(option) => <ModelRow option={option} />}</For>
+                  </Match>
+                  <Match when={kind === "backup"}>
+                    <For each={[{ value: null, label: "Don't switch" }, ...backups()]}>
+                      {(option) => (
+                        <button
+                          type="button"
+                          class="options-item"
+                          aria-pressed={option.value === backup()}
+                          onClick={() => pickBackup(option.value)}
+                        >
+                          <Show when={option.value === backup()} fallback={<span class="options-check" />}>
+                            <Check />
+                          </Show>
+                          <span class="options-name">{option.label}</span>
+                        </button>
+                      )}
+                    </For>
+                  </Match>
+                  <Match when={kind === "limit" && props.extras}>
+                    {(extras) => <LimitPanel extras={extras()} onDone={() => closeFlyout(true)} />}
+                  </Match>
+                </Switch>
+              </div>
+            )}
+          </Show>
         )}
       </Show>
     </div>

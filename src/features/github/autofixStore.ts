@@ -437,6 +437,11 @@ export const autofix = createRoot(() => {
         quiet.set(sessionId, Date.now());
         if (sessionPaused(sessionId) || (reason === "completed" && sessionStatus(sessionId))) return;
         if (reason === "stopped") return void turnOff(key);
+        if (reason === "limit") {
+          // It goes on by itself when the limit was raised meanwhile.
+          if (sessionStatus(sessionId) === "running") return;
+          return void conclude(key, { reason: "failed", detail: "The session has reached its spending limit" });
+        }
         void conclude(key, { reason, detail: sessionFailure(sessionId) ?? error });
       } else if (event.type === "sidecar.exited") {
         for (const [key, fix] of Object.entries(fixes())) {

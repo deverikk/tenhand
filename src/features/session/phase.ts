@@ -13,6 +13,7 @@ export type SessionPhase =
   | { kind: "question"; detail: string }
   | { kind: "plan"; requestId: string; input: Record<string, unknown>; plan: string }
   | { kind: "setup-failed"; how: SetupFailure }
+  | { kind: "limit" }
   | { kind: "done" }
   | { kind: "failed"; detail: string }
   | { kind: "stopped" };
@@ -36,6 +37,7 @@ export function sessionPhase(run: SessionRun | undefined): SessionPhase | null {
     return run.setup?.status === "running" || !run.workingIn
       ? { kind: "starting" }
       : { kind: "running", note: waitNote(run.wait) ?? undefined };
+  if (run.limited) return { kind: "limit" };
   if (last.status === "failed") return { kind: "failed", detail: run.failure?.title ?? last.detail };
   return { kind: last.status };
 }
