@@ -156,10 +156,6 @@
 
 .preview-size {
   flex: none;
-  max-width: 40%;
-}
-
-.preview-problems + .preview-size {
   max-width: 25%;
 }
 

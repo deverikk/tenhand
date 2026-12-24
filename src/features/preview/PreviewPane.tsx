@@ -19,6 +19,8 @@ import {
   type PreviewAction,
   type SessionPreview,
 } from "./previews";
+import { startDrawing, sendDrawing } from "./draw";
+import { DrawBar, DrawSheet } from "./DrawSheet";
 import { pick } from "./pick";
 import { NewProblems, ProblemsButton, ProblemsPanel } from "./ProblemsPanel";
 import "./PreviewPane.css";
@@ -269,6 +271,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   // Set when an address is asked for, so it loads even if the page is already on it.
   let force = asked !== undefined;
   let host!: HTMLDivElement;
+  let sheet: SVGSVGElement | undefined;
   const drivingHere = () => (driving()?.sessionId === props.place.sessionId ? driving() : null);
 
   const bounds = (): Bounds | null => {
@@ -290,6 +293,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
     // The page lays out in the app's own CSS pixels, at its real size even when shrunk to fit.
     const appZoom = window.devicePixelRatio / screenScale();
     preview.emulate(appZoom * shown.scale * preview.zoom(), preview.device().phone);
+    if (preview.drawing()) return null;
     // The native webview is placed in physical pixels, which also covers the app's own zoom.
     const scale = window.devicePixelRatio;
     return {
@@ -335,6 +339,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
         preview.zoom,
         screenScale,
         drivingHere,
+        preview.drawing,
       ],
       () => sync(),
     ),
@@ -374,57 +379,79 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   return (
     <div class="preview-pane" classList={{ driving: drivingHere() !== null }}>
       <div class="preview-bar" role="toolbar" aria-label="Preview">
-        <Tool label="Back" disabled={!preview.canGoBack()} onClick={() => act("back")}>
-          <path d="M9.5 3.5 5 8l4.5 4.5" />
-        </Tool>
-        <Tool label="Forward" disabled={!preview.canGoForward()} onClick={() => act("forward")}>
-          <path d="M6.5 3.5 11 8l-4.5 4.5" />
-        </Tool>
         <Show
-          when={preview.loading()}
+          when={preview.drawing()}
           fallback={
-            <Tool label="Reload" disabled={!preview.url()} onClick={() => act("reload")}>
-              <path d="M12.75 8A4.75 4.75 0 1 1 11.3 4.6M12.5 2.5v2.75H9.75" />
-            </Tool>
+            <>
+              <Tool label="Back" disabled={!preview.canGoBack()} onClick={() => act("back")}>
+                <path d="M9.5 3.5 5 8l4.5 4.5" />
+              </Tool>
+              <Tool label="Forward" disabled={!preview.canGoForward()} onClick={() => act("forward")}>
+                <path d="M6.5 3.5 11 8l-4.5 4.5" />
+              </Tool>
+              <Show
+                when={preview.loading()}
+                fallback={
+                  <Tool label="Reload" disabled={!preview.url()} onClick={() => act("reload")}>
+                    <path d="M12.75 8A4.75 4.75 0 1 1 11.3 4.6M12.5 2.5v2.75H9.75" />
+                  </Tool>
+                }
+              >
+                <Tool label="Stop" onClick={() => act("stop")}>
+                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                </Tool>
+              </Show>
+              <Show when={!preview.picking()} fallback={<PickHint />}>
+                <Show when={shown()} fallback={<div class="preview-address" />}>
+                  {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
+                </Show>
+              </Show>
+              <Tool
+                label={preview.picking() ? "Stop picking" : "Pick a part of the page. Shift picks several"}
+                pressed={preview.picking()}
+                disabled={!canPoint() && !preview.picking()}
+                onClick={() => (preview.picking() ? preview.stopPick() : pick(props.place.sessionId, preview))}
+              >
+                <path d="M6.5 6.5l7 2.5-3 1.5-1.5 3zM2.5 5V3.5a1 1 0 0 1 1-1H5M8 2.5h1.5M2.5 8v1.5M11.5 2.5h1a1 1 0 0 1 1 1v1M5 13.5H3.5a1 1 0 0 1-1-1v-1" />
+              </Tool>
+              <Show when={!preview.picking()}>
+                <Tool
+                  label="Draw on a picture of the page"
+                  disabled={!canPoint()}
+                  onClick={() => void startDrawing(props.place.sessionId, preview)}
+                >
+                  <path d="M3 13l.7-2.8 7-7a1.4 1.4 0 0 1 2.1 2.1l-7 7zM9.5 4.5l2 2" />
+                </Tool>
+                <ProblemsButton problems={preview.problems} />
+                <SizeMenu preview={preview} page={page()} />
+              </Show>
+              <MoreMenu
+                actions={[
+                  {
+                    label: "Open in your browser",
+                    icon: <OutsideIcon />,
+                    disabledReason: shown() ? undefined : NO_PAGE,
+                    run: openOutside,
+                  },
+                  {
+                    label: "DevTools",
+                    icon: <CodeIcon />,
+                    disabledReason: preview.url() ? undefined : NO_PAGE,
+                    run: () => act("devtools"),
+                  },
+                ]}
+              />
+            </>
           }
         >
-          <Tool label="Stop" onClick={() => act("stop")}>
-            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-          </Tool>
+          {(drawing) => (
+            <DrawBar
+              drawing={drawing()}
+              onCancel={() => preview.setDrawing(null)}
+              onDone={() => sheet && void sendDrawing(props.place.sessionId, preview, drawing(), sheet)}
+            />
+          )}
         </Show>
-        <Show when={!preview.picking()} fallback={<PickHint />}>
-          <Show when={shown()} fallback={<div class="preview-address" />}>
-            {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
-          </Show>
-        </Show>
-        <Tool
-          label={preview.picking() ? "Stop picking" : "Pick a part of the page. Shift picks several"}
-          pressed={preview.picking()}
-          disabled={!canPoint() && !preview.picking()}
-          onClick={() => (preview.picking() ? preview.stopPick() : pick(props.place.sessionId, preview))}
-        >
-          <path d="M6.5 6.5l7 2.5-3 1.5-1.5 3zM2.5 5V3.5a1 1 0 0 1 1-1H5M8 2.5h1.5M2.5 8v1.5M11.5 2.5h1a1 1 0 0 1 1 1v1M5 13.5H3.5a1 1 0 0 1-1-1v-1" />
-        </Tool>
-        <Show when={!preview.picking()}>
-          <ProblemsButton problems={preview.problems} />
-          <SizeMenu preview={preview} page={page()} />
-        </Show>
-        <MoreMenu
-          actions={[
-            {
-              label: "Open in your browser",
-              icon: <OutsideIcon />,
-              disabledReason: shown() ? undefined : NO_PAGE,
-              run: openOutside,
-            },
-            {
-              label: "DevTools",
-              icon: <CodeIcon />,
-              disabledReason: preview.url() ? undefined : NO_PAGE,
-              run: () => act("devtools"),
-            },
-          ]}
-        />
       </div>
       <div class="preview-host" ref={host}>
         <Show when={drivingHere()}>
@@ -451,6 +478,16 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                 width: `${box().width}px`,
                 height: `${box().height}px`,
               }}
+            />
+          )}
+        </Show>
+        <Show when={preview.drawing()} keyed>
+          {(drawing) => (
+            <DrawSheet
+              drawing={drawing}
+              size={box()}
+              sheetRef={(el) => (sheet = el)}
+              onCancel={() => preview.setDrawing(null)}
             />
           )}
         </Show>

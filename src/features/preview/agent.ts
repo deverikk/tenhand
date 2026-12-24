@@ -114,6 +114,9 @@ async function onScreen(sessionId: string): Promise<{ place: SessionPlace; previ
   if (place?.sessionId !== sessionId) {
     throw new Refused("The preview only works while this session is on screen in Tenhand. Ask the user to open it.");
   }
+  if (previewFor(sessionId).drawing()) {
+    throw new Refused("The user is drawing on a picture of the page. Try again once they are done.");
+  }
   activePage.showWorkspace();
   workspace.open("preview");
   return { place, preview: previewFor(sessionId) };

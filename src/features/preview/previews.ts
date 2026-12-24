@@ -2,6 +2,7 @@ import { createRoot, createSignal, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEVICES, type Device } from "./address";
+import type { Drawing } from "./marks";
 import { createProblems, type PageProblems, type Problem } from "./problems";
 
 type PreviewEvent =
@@ -59,6 +60,9 @@ export interface SessionPreview {
   picking: Accessor<boolean>;
   startPick(pick: Pick): void;
   stopPick(): void;
+  /** The page is held still while the user draws on a picture of it. */
+  drawing: Accessor<Drawing | null>;
+  setDrawing(drawing: Drawing | null): void;
 }
 
 const previews = new Map<string, SessionPreview>();
@@ -89,6 +93,7 @@ function create(id: string): SessionPreview {
   const [snapshot, setSnapshot] = createSignal<string | null>(null);
   const problems = createProblems();
   const [pick, setPick] = createSignal<Pick | null>(null);
+  const [drawing, setDrawing] = createSignal<Drawing | null>(null);
   const stopPick = () => {
     pick()?.end();
     setPick(null);
@@ -203,6 +208,8 @@ function create(id: string): SessionPreview {
       next.begin();
     },
     stopPick,
+    drawing,
+    setDrawing,
     blocked,
     failed,
     canGoBack,
