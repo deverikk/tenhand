@@ -36,6 +36,7 @@
     "highlight.js": "^11.13.0",
     "katex": "^0.19.1",
     "markdown-it": "^15.1.0",
+    "mermaid": "^13.0.0",
     "solid-js": "^1.9.21"
   },
   "devDependencies": {

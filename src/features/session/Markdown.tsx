@@ -2,10 +2,22 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import MarkdownIt, { type Token } from "markdown-it";
 import { createEffect, createSignal, Show } from "solid-js";
 import { languageOf, namedFile } from "./codeName";
+import { hydrateDiagrams, keepDiagrams } from "./diagramBlocks";
+import { shade } from "./diagrams";
 import { hydrateFormulas } from "./formulas";
 import { formulaOf, math, type Formula } from "./math";
 import { baseName } from "./paths";
-import { actionsOf, copyBlock, createWrapping, HAS_MENU, onBlockKey, RICH_BLOCK, toolHtml } from "./richBlocks";
+import {
+  actionsOf,
+  askToFix,
+  enlarge,
+  copyBlock,
+  createWrapping,
+  HAS_MENU,
+  onBlockKey,
+  RICH_BLOCK,
+  toolHtml,
+} from "./richBlocks";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import { FOLD_AFTER, tables } from "./tables";
 import { highlight } from "./highlight";
@@ -40,6 +52,11 @@ const mathHtml = ({ tex, raw, display }: Formula, tag: "span" | "div", name: str
 const mathBlock = (formula: Formula) =>
   `<div class="math-block" tabindex="0" role="group" aria-label="Formula">` +
   `<div class="block-tools block-ui">${toolHtml("copy")}</div>${mathHtml(formula, "div", "math block-scroll")}</div>`;
+const diagramBlock = (source: string, arriving: boolean) =>
+  `<div class="diagram-block" tabindex="0" role="group" aria-label="Diagram" data-source="${escapeHtml(source)}"` +
+  `${arriving ? " data-arriving" : ""}>` +
+  `<div class="block-tools block-ui">${toolHtml("enlarge")}${toolHtml("copy")}${toolHtml("more")}</div>` +
+  `<div class="diagram-view block-scroll"><p class="diagram-wait">Drawing…</p></div></div>`;
 md.renderer.rules.math_inline = (tokens, idx) => mathHtml(formulaOf(tokens[idx]), "span", "math");
 md.renderer.rules.math_block = (tokens, idx) => mathBlock(formulaOf(tokens[idx]));
 
@@ -47,9 +64,13 @@ md.renderer.rules.math_block = (tokens, idx) => mathBlock(formulaOf(tokens[idx])
 const above = (tokens: Token[], idx: number) =>
   tokens[idx - 1]?.type === "paragraph_close" ? tokens[idx - 2].content : undefined;
 
-md.renderer.rules.fence = (tokens, idx) => {
-  const { info, content } = tokens[idx];
+md.renderer.rules.fence = (tokens, idx, _options, env) => {
+  const { info, content, map } = tokens[idx];
   const language = languageOf(info);
+  if (language === "mermaid" || language === "mmd") {
+    const closed = !!map && map[1] - map[0] > content.split("\n").length;
+    return diagramBlock(content.trimEnd(), !closed && (env as { chips?: boolean }).chips === false);
+  }
   if (language === "math") return mathBlock({ tex: content.trim(), raw: content, display: true });
   const file = namedFile(info, content, above(tokens, idx));
   const name = file ? baseName(file.path) : language;
@@ -128,10 +149,13 @@ export function Markdown(props: {
       block?.classList.add("whole");
       return block?.focus({ preventScroll: true });
     }
+    const diagram = (e.target as Element).closest<HTMLElement>(".diagram-view img, .diagram-ask");
+    if (diagram) return (diagram.matches("img") ? enlarge : askToFix)(diagram.closest<HTMLElement>(RICH_BLOCK)!);
     const button = (e.target as Element).closest<HTMLElement>("[data-tool]");
     const block = button?.closest<HTMLElement>(RICH_BLOCK);
     if (!button || !block) return onLinkClick(e);
-    if (button.dataset.tool === "wrap") wrapping.toggle();
+    if (button.dataset.tool === "enlarge") enlarge(block);
+    else if (button.dataset.tool === "wrap") wrapping.toggle();
     else if (button.dataset.tool === "copy") copyBlock(block);
     else void openMenu(block, below(button), false);
   };
@@ -146,14 +170,24 @@ export function Markdown(props: {
     void openMenu(block, at, true);
   };
 
+  // Not only new text writes the message again, so the effects below follow this.
+  const [written, setWritten] = createSignal(0);
   createEffect(() => {
+    const restore = keepDiagrams(root);
     root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips, files: !!props.files });
+    restore(root);
     hydrateFormulas(root);
     hydrateChips(root);
     if (props.files) void hydrateFiles(root, props.text, props.files);
+    setWritten((times) => times + 1);
   });
   createEffect(() => {
-    void props.text;
+    void written();
+    void shade();
+    hydrateDiagrams(root, !!props.files);
+  });
+  createEffect(() => {
+    void written();
     const on = wrapping.on();
     root.classList.toggle("wrap-code", on);
     for (const button of root.querySelectorAll('[data-tool="wrap"]')) button.setAttribute("aria-pressed", String(on));

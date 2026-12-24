@@ -7,6 +7,7 @@ describe("kindOf", () => {
     expect(kindOf("pane-layout.SVG").kind).toBe("svg");
     expect(kindOf("shot.png")).toEqual({ kind: "image", label: "Image", mime: "image/png" });
     expect(kindOf("spec.pdf").kind).toBe("pdf");
+    expect(kindOf("flow.mmd").kind).toBe("diagram");
     expect(kindOf("dashboard.HTM").kind).toBe("html");
   });
 
@@ -20,6 +21,6 @@ describe("isKnownText", () => {
   it("tells plain text apart from kinds without a renderer", () => {
     expect(isKnownText("notes.txt")).toBe(true);
     expect(isKnownText("README")).toBe(true);
-    expect(isKnownText("flow.mmd")).toBe(false);
+    expect(isKnownText("table.parquet")).toBe(false);
   });
 });

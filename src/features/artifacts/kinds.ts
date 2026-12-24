@@ -1,4 +1,4 @@
-export type ArtifactKind = "markdown" | "html" | "svg" | "image" | "pdf" | "text";
+export type ArtifactKind = "markdown" | "diagram" | "html" | "svg" | "image" | "pdf" | "text";
 
 export interface KindInfo {
   kind: ArtifactKind;
@@ -23,6 +23,7 @@ const extension = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowe
 export function kindOf(name: string): KindInfo {
   const ext = name.includes(".") ? extension(name) : "";
   if (ext === "md" || ext === "markdown") return { kind: "markdown", label: "Markdown", mime: "text/markdown" };
+  if (ext === "mmd" || ext === "mermaid") return { kind: "diagram", label: "Mermaid", mime: "text/plain" };
   if (ext === "html" || ext === "htm") return { kind: "html", label: "HTML", mime: "text/html" };
   if (ext === "svg") return { kind: "svg", label: "SVG", mime: "image/svg+xml" };
   if (ext === "pdf") return { kind: "pdf", label: "PDF", mime: "application/pdf" };
