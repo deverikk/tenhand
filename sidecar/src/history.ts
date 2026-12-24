@@ -140,6 +140,7 @@ function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
     session_id: sessionId,
     parent_tool_use_id: null,
     parent_agent_id: null,
+    ...(typeof entry.timestamp === "string" && { timestamp: entry.timestamp }),
   };
   if (entry.type === "system") {
     if (entry.subtype !== "compact_boundary") return null;

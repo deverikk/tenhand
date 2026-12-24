@@ -1,7 +1,7 @@
 import { createResource, createSignal, onMount, Show } from "solid-js";
-import { executeCommand } from "../../core";
+import { executeCommand, fullTime, timeOfDay } from "../../core";
 import { AllowIcon, RestartIcon } from "../../ui/commandIcons";
-import { clockTime, type GoingBack } from "./checkpoints";
+import { type GoingBack } from "./checkpoints";
 import { replaceNote, type GoOn, type Replace } from "./replace";
 import "../../ui/Strip.css";
 import "./Resend.css";
@@ -17,6 +17,8 @@ const PencilIcon = () => (
     <path d="M3 13l.7-2.8 7-7 2.1 2.1-7 7zM9.3 4.6l2.1 2.1" />
   </svg>
 );
+
+export const MessageTime = (props: { at: number }) => <time data-tip={fullTime(props.at)}>{timeOfDay(props.at)}</time>;
 
 /** What can be done with a message the user sent. */
 export function MessageTools(props: {
@@ -38,7 +40,7 @@ export function MessageTools(props: {
   };
   return (
     <div class="message-tools">
-      <Show when={props.sentAt}>{(at) => <span>{clockTime(at())}</span>}</Show>
+      <Show when={props.sentAt}>{(at) => <MessageTime at={at()} />}</Show>
       <Show when={props.text}>
         <button
           type="button"

@@ -22,8 +22,9 @@
   margin: -6px 0 -12px -6px;
 }
 
-.message-tools > span {
-  margin-right: 4px;
+.message-tools > time {
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .message-tools button {

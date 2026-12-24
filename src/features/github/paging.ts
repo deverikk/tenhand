@@ -1,3 +1,4 @@
+import { timeOfDay } from "../../core/clock";
 import { createSignal } from "solid-js";
 import type { ListError } from "./pulls";
 
@@ -113,14 +114,12 @@ export interface End {
   action?: string;
 }
 
-const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 function endOfTask(task: Pick<Task, "loading" | "error">, busy: string, failed: string, now: number): End | null {
   if (task.loading()) return { kind: "loading", text: busy };
   const error = task.error();
   if (!error) return null;
   if (error.kind !== "rateLimited") return { kind: "failed", text: failed, action: "Try again" };
-  return error.until > now ? { kind: "paused", text: `GitHub needs a pause. More at ${clock(error.until)}` } : null;
+  return error.until > now ? { kind: "paused", text: `GitHub needs a pause. More at ${timeOfDay(error.until)}` } : null;
 }
 
 export interface ListEnd {

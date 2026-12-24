@@ -1,3 +1,4 @@
+import { timeOfDay } from "../../core";
 import { invoke } from "@tauri-apps/api/core";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
@@ -78,7 +79,7 @@ function problemOf(error: ImportError | string, file?: string): { title: string;
     case "offline":
       return { title: "Can't reach that site", body: "Nothing was added.", again: true };
     case "rateLimited": {
-      const time = new Date(error.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const time = timeOfDay(new Date(error.until).getTime());
       return { title: "GitHub asks to wait", body: `Try again after ${time}. Signing in to GitHub raises the limit.` };
     }
     default:

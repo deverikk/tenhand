@@ -1,5 +1,5 @@
 import { createSignal, For, Match, Show, Switch as Pick } from "solid-js";
-import { executeCommand } from "../../core";
+import { executeCommand, timeOfDay } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
 import { Spinner } from "../../ui/Spinner";
@@ -124,8 +124,6 @@ function Options(props: { pull: FixablePull; fix: AutoFix | undefined; onToggle(
     </div>
   );
 }
-
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const EyeIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -331,7 +329,7 @@ export function AutoFixPanel(props: {
           <For each={steps()}>
             {(step) => (
               <li class="af-step">
-                <time>{clock(step.at)}</time>
+                <time>{timeOfDay(step.at)}</time>
                 <Mark mark={step.mark} />
                 <span class="af-text">{step.text}</span>
                 <span class="af-side">{step.note}</span>

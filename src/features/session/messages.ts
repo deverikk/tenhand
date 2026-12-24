@@ -23,6 +23,7 @@ export interface MidTurnPrompt {
   kind: "prompt";
   text: string;
   attachments?: Attachment[];
+  at?: number;
 }
 
 /** The backup model goes on, because the session's own was too busy. */
@@ -44,6 +45,10 @@ export interface Turn {
   status: TurnStatus;
   detail: string;
   startedAt: number;
+  /** Left out for a saved message without a time. */
+  sentAt?: number;
+  /** When the last part of the reply came. */
+  repliedAt?: number;
   /** The turn's last transcript entry, where a rewound conversation picks up again. */
   lastUuid?: string;
 }
@@ -58,7 +63,7 @@ type ToolResultContent = Extract<
   { type: "tool_result" }
 >["content"];
 
-export const newTurn = (prompt: string, attachments: Attachment[] = []): Turn => ({
+export const newTurn = (prompt: string, attachments: Attachment[] = [], sentAt: number | null = Date.now()): Turn => ({
   id: crypto.randomUUID(),
   prompt,
   attachments,
@@ -67,6 +72,7 @@ export const newTurn = (prompt: string, attachments: Attachment[] = []): Turn =>
   status: "running",
   detail: "",
   startedAt: Date.now(),
+  ...(sentAt !== null && { sentAt }),
 });
 
 type ToolResultBlock = Exclude<ToolResultContent, string | undefined>[number];
@@ -230,10 +236,10 @@ export function restartClock(turn: Turn, toolId: string) {
   if (tool?.status === "running") tool.startedAt = Date.now();
 }
 
-export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[]) {
+export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[], at: number | null = Date.now()) {
   if (turn.streaming) turn.items.push({ kind: "text", text: turn.streaming });
   turn.streaming = "";
-  turn.items.push({ kind: "prompt", text, ...(attachments?.length && { attachments }) });
+  turn.items.push({ kind: "prompt", text, ...(at !== null && { at }), ...(attachments?.length && { attachments }) });
 }
 
 const compacted = ({ compact_metadata: made }: CompactBoundary, at: number | null): Compacted => ({
@@ -251,6 +257,7 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   if (message.type === "stream_event") applyStreamEvent(turn, message.event, cwd);
   else if (message.type === "assistant") {
     applyAssistant(turn, message, cwd);
+    if (!message.parent_tool_use_id) turn.repliedAt = Date.now();
     timeTools(turn);
   } else if (message.type === "user") {
     applyToolResults(turn, message);
@@ -270,6 +277,11 @@ export function applySaved(turn: Turn, entry: SessionMessage, cwd: string) {
 
 // Claude Code also writes user messages it made itself: command output, interrupt markers, reports.
 const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
+
+const timeOf = (entry: SessionMessage) => {
+  const at = Date.parse((entry as HistoryMessage).timestamp ?? "");
+  return Number.isNaN(at) ? null : at;
+};
 
 const attachmentsOf = (entry: SessionMessage) => (entry as HistoryMessage).attachments;
 
@@ -306,15 +318,16 @@ export function turnsFromHistory(
     const prompt = resumes ? null : promptOf(entry);
     const last = turns.at(-1);
     if (prompt !== null && last && (entry as HistoryMessage).midTurn) {
-      readMidTurn(last, prompt, attachmentsOf(entry));
+      readMidTurn(last, prompt, attachmentsOf(entry), timeOf(entry));
       continue;
     }
-    if (prompt !== null) turns.push(newTurn(prompt, attachmentsOf(entry)));
+    if (prompt !== null) turns.push(newTurn(prompt, attachmentsOf(entry), timeOf(entry)));
     // A reply is worth showing even when what it answers was left out.
-    if (!turns.length && entry.type === "assistant") turns.push(newTurn(""));
+    if (!turns.length && entry.type === "assistant") turns.push(newTurn("", [], null));
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;
+    if (entry.type === "assistant") turn.repliedAt = timeOf(entry) ?? undefined;
     if (entry.type === "system") {
       const { at } = entry as HistoryMessage;
       turn.items.push(compacted(entry as unknown as CompactBoundary, at ?? null));

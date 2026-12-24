@@ -1,3 +1,4 @@
+import { timeOfDay } from "../../core/clock";
 import { createSignal } from "solid-js";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
 
@@ -39,7 +40,7 @@ export function summary(usage: PlanUsage | null | undefined, now: number): strin
 
 export function resetText(when: string | number, now: number): string {
   const at = new Date(when);
-  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const time = timeOfDay(at.getTime());
   if (at.toDateString() === new Date(now).toDateString()) return time;
   if (at.getTime() - now < 6 * DAY) return `${at.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
   return at.toLocaleDateString(undefined, { month: "short", day: "numeric" });

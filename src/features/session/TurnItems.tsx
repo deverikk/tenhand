@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { SentAttachments } from "./AttachmentTiles";
 import type { FileContext } from "./fileChips";
 import { blockOf } from "./findInChat";
+import { MessageTime } from "./Resend";
 import { hydrateChips, promptHtml } from "./linkChips";
 import { lookingLabel, lookingRuns } from "./looking";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
@@ -75,7 +76,17 @@ export function TurnItems(props: TurnItemsProps) {
       return (
         <div class="mid-turn">
           <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} block={block} />
-          <span class="meta">Read while Claude worked</span>
+          <span class="meta">
+            Read while Claude worked
+            <Show when={item.at}>
+              {(at) => (
+                <>
+                  {" "}
+                  · <MessageTime at={at()} />
+                </>
+              )}
+            </Show>
+          </span>
         </div>
       );
     }

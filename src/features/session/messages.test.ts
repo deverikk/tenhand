@@ -329,9 +329,21 @@ describe("messages read and steps stopped while Claude works", () => {
     readMidTurn(turn, "And the date");
     assistant(turn, { type: "text", text: "Sure." });
     expect(turn.items.slice(1)).toEqual([
-      { kind: "prompt", text: "And the date" },
+      { kind: "prompt", text: "And the date", at: expect.any(Number) },
       { kind: "text", text: "Sure." },
     ]);
+  });
+
+  it("knows when a saved message was sent and the reply ended, if the transcript says", () => {
+    const at = "2026-12-21T14:02:18.000Z";
+    const history = [
+      { type: "user", uuid: "u1", timestamp: at, message: { content: "Build it" } },
+      { type: "assistant", uuid: "a1", timestamp: "2026-12-21T14:03:06.000Z", message: { content: [] } },
+      { type: "user", uuid: "u2", message: { content: "Thanks" } },
+    ] as unknown as SessionMessage[];
+    const [first, second] = turnsFromHistory(history, cwd, "completed");
+    expect([first.sentAt, first.repliedAt! - first.sentAt!]).toEqual([Date.parse(at), 48_000]);
+    expect(second.sentAt).toBeUndefined();
   });
 
   it("restores such a message into its turn, and never rewinds to it", () => {

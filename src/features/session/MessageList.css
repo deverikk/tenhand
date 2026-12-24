@@ -124,3 +124,20 @@
 .looked-line[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
+
+.day-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.day-mark::before,
+.day-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}

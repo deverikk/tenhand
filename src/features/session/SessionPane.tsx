@@ -1446,7 +1446,7 @@ function SessionPane(props: {
                 tools={(turn) => (
                   <MessageTools
                     text={turn.prompt}
-                    sentAt={placed().get(turn.id)?.checkpoint.at ?? null}
+                    sentAt={turn.sentAt ?? placed().get(turn.id)?.checkpoint.at ?? null}
                     blocked={editBlocked()}
                     onEdit={readOnly() || !hasHistory() ? undefined : () => edit(turn)}
                     onRewind={

@@ -211,6 +211,7 @@ export interface Attachment {
 export type HistoryMessage = SessionMessage & {
   midTurn?: boolean;
   attachments?: Attachment[];
+  timestamp?: string;
   /** When the conversation was shortened, on the entry that marks it. */
   at?: number;
 };
