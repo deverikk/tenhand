@@ -70,7 +70,7 @@ import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList } from "./MessageList";
-import { composerDraft, composerFocus, composerLines } from "./composerDraft";
+import { composerDraft, composerFocus, composerLines, composerParts } from "./composerDraft";
 import { keepDraft } from "./drafts";
 import { FindBar, type ChatReach } from "./FindBar";
 import { createRecall, sentMessages } from "./recall";
@@ -780,6 +780,15 @@ function SessionPane(props: {
       const taken = composerLines.take(sessionId);
       if (!canAttach()) return sessionFailed("This session can't take a message, so the lines weren't added.");
       for (const { terminal, text, from } of taken) tray.addLines(terminal, text, from);
+      queueMicrotask(() => input?.focus());
+    });
+  });
+  createEffect(() => {
+    if (loading() || !composerParts.waiting().some((other) => other.sessionId === sessionId)) return;
+    untrack(() => {
+      const taken = composerParts.take(sessionId);
+      if (!canAttach()) return sessionFailed("This session can't take a message, so nothing was added.");
+      for (const part of taken.flatMap(({ parts }) => parts)) tray.addPart(part);
       queueMicrotask(() => input?.focus());
     });
   });

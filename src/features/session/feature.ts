@@ -24,7 +24,14 @@ import type {
 } from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
-import { composerDraft, composerLines, type TerminalLines } from "./composerDraft";
+import {
+  composerDraft,
+  composerFocus,
+  composerLines,
+  composerParts,
+  type PageParts,
+  type TerminalLines,
+} from "./composerDraft";
 import { LinkCard } from "./LinkCard";
 import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
@@ -283,6 +290,11 @@ export const sessionFeature: Feature = {
     );
 
     const showPane = () => activePage.showWorkspace();
+    // The page has the keyboard, which only the system can take from it.
+    const focusMessage = async () => {
+      await invoke("focus_preview", { id: null });
+      composerFocus.request();
+    };
     const viewing = () => (current.onPage() ? null : current.id());
     const onScreen = () => {
       const page = activePage.get();
@@ -845,6 +857,22 @@ export const sessionFeature: Feature = {
         composerLines.add(lines);
         showPane();
       },
+    });
+    ctx.registerCommand({
+      id: "session.attachParts",
+      title: "Put parts of the previewed page in the message box",
+      category: "Session",
+      run: (parts: PageParts) => {
+        composerParts.add(parts);
+        showPane();
+        return focusMessage();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.focusMessage",
+      title: "Go to the message box",
+      category: "Session",
+      run: focusMessage,
     });
     ctx.registerCommand({
       id: "session.startInWorktree",

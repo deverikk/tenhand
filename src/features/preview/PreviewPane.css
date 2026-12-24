@@ -139,6 +139,16 @@
   stroke-linejoin: round;
 }
 
+.preview-tool[aria-pressed="true"] {
+  background: var(--press);
+  color: var(--text);
+}
+
+.preview-hint {
+  overflow: hidden;
+  cursor: default;
+}
+
 .preview-tool svg {
   width: 14px;
   height: 14px;

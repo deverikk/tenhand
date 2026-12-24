@@ -32,6 +32,10 @@ pub enum PreviewEvent {
     },
     /// The user clicked or typed in the page themselves.
     User,
+    /// The user pointed at a part of the page, or left without. Any script on the page can send this too.
+    Picked {
+        payload: String,
+    },
     Problem {
         problem: Problem,
     },
@@ -57,6 +61,26 @@ const USER_INPUT_SCRIPT: &str = r#"(() => {
   addEventListener("pointerdown", tell, true);
   addEventListener("keydown", tell, true);
 })();"#;
+
+const USER_BINDING: &str = "__tenhandUser";
+const PICK_BINDING: &str = "__tenhandPick";
+const MOST_PICKED: usize = 100_000;
+
+/// What a script in the page told the app, from the event's parameters.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn told(params: &str) -> Option<PreviewEvent> {
+    let params: serde_json::Value = serde_json::from_str(params).ok()?;
+    match params["name"].as_str()? {
+        USER_BINDING => Some(PreviewEvent::User),
+        PICK_BINDING => {
+            let payload = params["payload"].as_str()?;
+            (payload.len() <= MOST_PICKED).then(|| PreviewEvent::Picked {
+                payload: payload.into(),
+            })
+        }
+        _ => None,
+    }
+}
 
 /// Where the pane is, in physical pixels of the window.
 #[derive(Clone, Copy, Deserialize)]
@@ -310,10 +334,16 @@ mod native {
             }
         };
         let user_events = events.clone();
-        let user = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, _| {
-            let _ = user_events.send(PreviewEvent::User);
+        let told = move |_, args: Option<ICoreWebView2DevToolsProtocolEventReceivedEventArgs>| {
+            let Some(args) = args else { return Ok(()) };
+            let mut json = PWSTR::null();
+            unsafe { args.ParameterObjectAsJson(&mut json)? };
+            if let Some(event) = super::told(&take_pwstr(json)) {
+                let _ = user_events.send(event);
+            }
             Ok(())
-        }));
+        };
+        let user = DevToolsProtocolEventReceivedEventHandler::create(Box::new(told));
         if let Ok(receiver) = unsafe {
             webview.GetDevToolsProtocolEventReceiver(&HSTRING::from("Runtime.bindingCalled"))
         } {
@@ -323,11 +353,13 @@ mod native {
         for domain in ["Runtime", "Log", "Network"] {
             call(&webview, &format!("{domain}.enable"), serde_json::json!({}));
         }
-        call(
-            &webview,
-            "Runtime.addBinding",
-            serde_json::json!({ "name": "__tenhandUser" }),
-        );
+        for name in [super::USER_BINDING, super::PICK_BINDING] {
+            call(
+                &webview,
+                "Runtime.addBinding",
+                serde_json::json!({ "name": name }),
+            );
+        }
         call(
             &webview,
             "Page.addScriptToEvaluateOnNewDocument",
@@ -557,6 +589,16 @@ fn with_native(
     Ok(drop(webview))
 }
 
+/// Gives the keyboard to the page, or back to the app when there is no `id`.
+#[tauri::command]
+pub fn focus_preview(app: AppHandle, id: Option<String>) -> Result<(), String> {
+    let label = id.map_or("main".into(), |id| label(&id));
+    match app.get_webview(&label) {
+        Some(webview) => webview.set_focus().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 /// Puts a hidden preview to sleep. It wakes with `resume_preview`.
 #[tauri::command]
 pub fn suspend_preview(app: AppHandle, id: String) -> Result<(), String> {
@@ -651,6 +693,24 @@ mod tests {
         assert!(!allowed(&url("http://ipc.localhost/"), None));
         assert!(!allowed(&url("tauri://localhost/"), None));
         assert!(!allowed(&url("file:///C:/Windows/win.ini"), None));
+    }
+
+    #[test]
+    fn reads_what_the_page_says() {
+        let said = |name: &str, payload: &str| {
+            told(&serde_json::json!({ "name": name, "payload": payload }).to_string())
+        };
+        assert!(matches!(
+            said(USER_BINDING, "click"),
+            Some(PreviewEvent::User)
+        ));
+        assert!(matches!(
+            said(PICK_BINDING, "{}"),
+            Some(PreviewEvent::Picked { payload }) if payload == "{}"
+        ));
+        assert!(said(PICK_BINDING, &"x".repeat(MOST_PICKED + 1)).is_none());
+        assert!(said("somethingElse", "").is_none());
+        assert!(told("not json").is_none());
     }
 
     #[test]

@@ -8,9 +8,18 @@ type PreviewEvent =
   | { kind: "loading" | "loaded" | "blocked" | "failed"; url: string }
   | { kind: "history"; url: string; back: boolean; forward: boolean }
   | { kind: "user" }
+  | { kind: "picked"; payload: string }
   | { kind: "problem"; problem: Problem };
 
 export type PreviewAction = "back" | "forward" | "reload" | "stop" | "devtools";
+
+/** What pointing at a part of the page takes. */
+export interface Pick {
+  /** Again on every page the user goes to meanwhile. */
+  begin(): void;
+  end(): void;
+  picked(payload: string): void;
+}
 
 export interface Bounds {
   x: number;
@@ -47,6 +56,9 @@ export interface SessionPreview {
   waking: Accessor<boolean>;
   snapshot: Accessor<string | null>;
   problems: PageProblems;
+  picking: Accessor<boolean>;
+  startPick(pick: Pick): void;
+  stopPick(): void;
 }
 
 const previews = new Map<string, SessionPreview>();
@@ -76,6 +88,11 @@ function create(id: string): SessionPreview {
   const [waking, setWaking] = createSignal(false);
   const [snapshot, setSnapshot] = createSignal<string | null>(null);
   const problems = createProblems();
+  const [pick, setPick] = createSignal<Pick | null>(null);
+  const stopPick = () => {
+    pick()?.end();
+    setPick(null);
+  };
   let asleep = false;
   let wakingUp = false;
   let latest: Bounds | null = null;
@@ -123,6 +140,12 @@ function create(id: string): SessionPreview {
       case "problem":
         problems.add(event.problem);
         return;
+      case "picked": {
+        const done = pick();
+        setPick(null);
+        done?.picked(event.payload);
+        return;
+      }
       case "user":
         if (driving()?.sessionId === id) takeBack(id);
         return;
@@ -131,6 +154,7 @@ function create(id: string): SessionPreview {
         setLoading(false);
         clearTimeout(clearFailed);
         clearFailed = setTimeout(() => setFailed(null), FAILED_GRACE);
+        pick()?.begin();
     }
   };
 
@@ -173,6 +197,12 @@ function create(id: string): SessionPreview {
     waking,
     snapshot,
     problems,
+    picking: () => pick() !== null,
+    startPick(next) {
+      setPick(next);
+      next.begin();
+    },
+    stopPick,
     blocked,
     failed,
     canGoBack,
@@ -201,6 +231,7 @@ function create(id: string): SessionPreview {
     },
     place,
     hide() {
+      stopPick();
       if (!created || asleep) return place(null);
       const at = ++moves;
       const timeout = new Promise<null>((done) => setTimeout(() => done(null), SNAPSHOT_MS));
@@ -274,6 +305,7 @@ let lingering: ReturnType<typeof setTimeout> | undefined;
 
 export function startDriving(sessionId: string, label: string) {
   clearTimeout(lingering);
+  previews.get(sessionId)?.stopPick();
   driveState.setDriving({ sessionId, label });
 }
 

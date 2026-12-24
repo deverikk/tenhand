@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
 import { aboutFile, aboutText, MOST_PICTURES, problemWith, TOO_MANY, type Added } from "./attachments";
+import type { PagePart } from "./composerDraft";
 import { preparePicture } from "./preparePicture";
 import type { Attachment } from "./protocol";
 import { linesFrom, takeLines, terminalTile, uncover, type Cover, type LinesFrom } from "./terminalLines";
 
 const SHOWN_AFTER_MS = 500;
 const PASTED = "Pasted text";
+const PART = "Part of the page";
 
 export interface TrayItem extends Attachment {
   id: string;
@@ -186,6 +188,17 @@ export function createTray(options: {
     });
   };
 
+  /** What the user pointed at in the preview: its words, and a picture beside them. */
+  const addPart = ({ name, about, text, picture }: PagePart) => {
+    if (text !== undefined) {
+      start(name, "text", async (id) => {
+        const path = await store(sessionId, id, `${PART}.txt`, new Blob([text]));
+        change(id, { state: "ready", note: undefined, path, text, about });
+      });
+    }
+    if (picture) start(`${name}.png`, "image", (id) => makePicture(id, `${name}.png`, async () => picture));
+  };
+
   const remove = (id: string) => {
     const item = get(id);
     if (!item) return;
@@ -206,6 +219,7 @@ export function createTray(options: {
     addText,
     addLines,
     addNote,
+    addPart,
     remove,
     ready,
     addPicture: (name: string, content: Blob) =>

@@ -4,6 +4,7 @@ import { activePage, events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { RunRow } from "../runCommands";
+import { SessionMenu, type MenuAction } from "../session/SessionMenu";
 import type { SessionPlace } from "../session/feature";
 import { DEVICES, frame, isLocal, resolveAddress } from "./address";
 import {
@@ -18,6 +19,7 @@ import {
   type PreviewAction,
   type SessionPreview,
 } from "./previews";
+import { pick } from "./pick";
 import { NewProblems, ProblemsButton, ProblemsPanel } from "./ProblemsPanel";
 import "./PreviewPane.css";
 
@@ -69,19 +71,21 @@ const split = (url: string) => {
 };
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5];
+const NO_PAGE = "No page is open";
 const RETRY_MS = 2000;
 const WAKE_CHIP_MS = 200;
 const BANNER_PX = 30;
 const FRAME_PX = 2;
 const report = (error: unknown) => console.error("[preview] could not open the browser", error);
 
-function Tool(props: { label: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
+function Tool(props: { label: string; disabled?: boolean; pressed?: boolean; onClick(): void; children: JSX.Element }) {
   return (
     <button
       type="button"
       class="preview-tool"
       aria-label={props.label}
       data-tip={props.label}
+      aria-pressed={props.pressed}
       disabled={props.disabled}
       onClick={() => props.onClick()}
     >
@@ -89,6 +93,66 @@ function Tool(props: { label: string; disabled?: boolean; onClick(): void; child
         {props.children}
       </svg>
     </button>
+  );
+}
+
+const OutsideIcon = () => (
+  <svg viewBox="0 0 16 16">
+    <path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
+  </svg>
+);
+const CodeIcon = () => (
+  <svg viewBox="0 0 16 16">
+    <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5 7 12.5" />
+  </svg>
+);
+
+function MoreMenu(props: { actions: MenuAction[] }) {
+  const [at, setAt] = createSignal<{ x: number; y: number } | null>(null);
+  let trigger!: HTMLButtonElement;
+  return (
+    <>
+      <button
+        type="button"
+        class="preview-tool"
+        ref={trigger}
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={!!at()}
+        data-tip="More"
+        onClick={() => {
+          if (at()) return setAt(null);
+          const box = trigger.getBoundingClientRect();
+          setAt({ x: box.right, y: box.bottom + 4 });
+        }}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 8h.01M8 8h.01M12 8h.01" stroke-width="2" />
+        </svg>
+      </button>
+      <Show when={at()} keyed>
+        {(place) => (
+          <SessionMenu
+            label="More"
+            at={place}
+            trigger={trigger}
+            actions={props.actions}
+            onClose={(refocus) => {
+              setAt(null);
+              if (refocus) trigger.focus();
+            }}
+          />
+        )}
+      </Show>
+    </>
+  );
+}
+
+function PickHint() {
+  return (
+    <div class="preview-address preview-hint" role="status">
+      Click a part of the page. Esc leaves
+    </div>
   );
 }
 
@@ -300,6 +364,11 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   });
 
   const shown = () => preview.url() ?? target();
+  const canPoint = () => preview.url() !== null && !preview.loading() && !preview.failed() && !preview.blocked();
+  const openOutside = () => {
+    const url = shown();
+    if (url) void openUrl(url).catch(report);
+  };
   const act = (action: PreviewAction) => preview.act(action);
 
   return (
@@ -323,21 +392,39 @@ function SessionPreviewView(props: { place: SessionPlace }) {
             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
           </Tool>
         </Show>
-        <Show when={shown()} fallback={<div class="preview-address" />}>
-          {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
+        <Show when={!preview.picking()} fallback={<PickHint />}>
+          <Show when={shown()} fallback={<div class="preview-address" />}>
+            {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
+          </Show>
         </Show>
-        <ProblemsButton problems={preview.problems} />
-        <SizeMenu preview={preview} page={page()} />
-        <Tool label="DevTools" disabled={!preview.url()} onClick={() => act("devtools")}>
-          <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5 7 12.5" />
+        <Tool
+          label={preview.picking() ? "Stop picking" : "Pick a part of the page. Shift picks several"}
+          pressed={preview.picking()}
+          disabled={!canPoint() && !preview.picking()}
+          onClick={() => (preview.picking() ? preview.stopPick() : pick(props.place.sessionId, preview))}
+        >
+          <path d="M6.5 6.5l7 2.5-3 1.5-1.5 3zM2.5 5V3.5a1 1 0 0 1 1-1H5M8 2.5h1.5M2.5 8v1.5M11.5 2.5h1a1 1 0 0 1 1 1v1M5 13.5H3.5a1 1 0 0 1-1-1v-1" />
         </Tool>
-        <Show when={shown()}>
-          {(url) => (
-            <Tool label="Open in your browser" onClick={() => void openUrl(url()).catch(report)}>
-              <path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
-            </Tool>
-          )}
+        <Show when={!preview.picking()}>
+          <ProblemsButton problems={preview.problems} />
+          <SizeMenu preview={preview} page={page()} />
         </Show>
+        <MoreMenu
+          actions={[
+            {
+              label: "Open in your browser",
+              icon: <OutsideIcon />,
+              disabledReason: shown() ? undefined : NO_PAGE,
+              run: openOutside,
+            },
+            {
+              label: "DevTools",
+              icon: <CodeIcon />,
+              disabledReason: preview.url() ? undefined : NO_PAGE,
+              run: () => act("devtools"),
+            },
+          ]}
+        />
       </div>
       <div class="preview-host" ref={host}>
         <Show when={drivingHere()}>

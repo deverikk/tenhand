@@ -401,6 +401,7 @@ pub fn run() {
             preview::open_preview,
             preview::place_preview,
             preview::close_preview,
+            preview::focus_preview,
             preview::suspend_preview,
             preview::resume_preview,
             preview::snapshot_preview,
