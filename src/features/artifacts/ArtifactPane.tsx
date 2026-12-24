@@ -193,7 +193,8 @@ function Content(props: { cwd: string; file: ArtifactFile }) {
     async (): Promise<Loaded> => {
       setFailed(null);
       const bytes = await readArtifact(props.cwd, props.file.name);
-      if (info.kind === "markdown" || info.kind === "text") return { text: new TextDecoder().decode(bytes) };
+      if (info.kind === "markdown" || info.kind === "diagram" || info.kind === "text")
+        return { text: new TextDecoder().decode(bytes) };
       return { url: URL.createObjectURL(new Blob([bytes], { type: info.mime })) };
     },
   );
@@ -234,6 +235,11 @@ function Content(props: { cwd: string; file: ArtifactFile }) {
           <Match when={info.kind === "markdown"}>
             <div class="artifact-document">
               <Markdown text={text()} />
+            </div>
+          </Match>
+          <Match when={info.kind === "diagram"}>
+            <div class="artifact-document">
+              <Markdown text={`\`\`\`\`mermaid\n${text()}\n\`\`\`\``} />
             </div>
           </Match>
           <Match when={info.kind === "svg"}>

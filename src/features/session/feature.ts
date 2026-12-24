@@ -34,6 +34,7 @@ import {
   type TerminalLines,
 } from "./composerDraft";
 import { LinkCard } from "./LinkCard";
+import { DiagramViewer } from "./DiagramViewer";
 import { FileLinks } from "./FileLinks";
 import { FileIcon, FilePane } from "./FilePane";
 import { OutputPane, TerminalIcon } from "./OutputPane";
@@ -894,6 +895,7 @@ export const sessionFeature: Feature = {
     });
     ctx.registerOverlay({ id: "session.linkCard", component: LinkCard });
     ctx.registerOverlay({ id: "session.fileLinks", component: FileLinks });
+    ctx.registerOverlay({ id: "session.diagram", component: DiagramViewer });
     ctx.registerCommand({
       id: "session.showFile",
       title: "Show a file beside the chat",

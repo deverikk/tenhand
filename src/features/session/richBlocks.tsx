@@ -5,6 +5,8 @@ import { editorAction, openInEditor } from "../editor";
 import { extensionFor } from "./codeName";
 import { current } from "./current";
 import { fileTarget, type FileContext, type FileTarget } from "./fileChips";
+import { copyPicture, savePng, saveSvg } from "./diagramFiles";
+import { diagramViewer } from "./DiagramViewer";
 import { baseName } from "./paths";
 import { copyReply } from "./replyCopy";
 import type { MenuAction } from "./SessionMenu";
@@ -12,22 +14,26 @@ import type { ShownFile } from "./shownFile";
 import { toCsv } from "./tables";
 
 /** The parts of a message with tools of their own, such as a code block. */
-export const RICH_BLOCK = ".code-block, .table-block, .math-block";
+export const RICH_BLOCK = ".code-block, .table-block, .math-block, .diagram-block";
 
 /** Also what has a menu but is part of a line, so Tab passes it. */
 export const HAS_MENU = `${RICH_BLOCK}, .math`;
 
+const isDiagram = (block: HTMLElement) => block.classList.contains("diagram-block");
+/** Shown as its text, because it can't be drawn or isn't yet. */
+const isBroken = (block: HTMLElement) => !block.querySelector(".diagram-view img");
 const isTable = (block: HTMLElement) => block.classList.contains("table-block");
 
 const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICONS = {
+  enlarge: icon("M9.5 3H13v3.5M13 3 9 7M6.5 13H3V9.5M3 13l4-4"),
   wrap: icon("M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8.5M10 10.5 8.5 12l1.5 1.5M2.5 12h3"),
   copy: icon("M6 6h7v7H6zM3 10V3h7"),
   more: icon("M4 8h.01M8 8h.01M12 8h.01"),
   done: icon("M3.5 8.5l3 3 6-7"),
 };
 
-const LABELS = { wrap: "Wrap lines", copy: "Copy", more: "More" };
+const LABELS = { enlarge: "Enlarge", wrap: "Wrap lines", copy: "Copy", more: "More" };
 type Tool = keyof typeof LABELS;
 
 /** Reached with the block's own menu instead of Tab, so a block is a single stop. */
@@ -85,6 +91,8 @@ const sourceOf = (block: HTMLElement) => block.dataset.source ?? "";
 
 export function copyBlock(block: HTMLElement) {
   copyAs(block, () => {
+    if (isDiagram(block))
+      return isBroken(block) ? navigator.clipboard.writeText(sourceOf(block)) : copyPicture(sourceOf(block));
     if (isTable(block)) return copyReply(sourceOf(block));
     return navigator.clipboard.writeText(formulaIn(block) ?? codeOf(block));
   });
@@ -176,7 +184,37 @@ function tableActions(block: HTMLElement): MenuAction[] {
   ];
 }
 
+function diagramActions(block: HTMLElement): MenuAction[] {
+  const source = sourceOf(block);
+  const copyText = {
+    label: "Copy text",
+    run: () => copyAs(block, () => navigator.clipboard.writeText(source)),
+  };
+  if (isBroken(block)) return [copyText];
+  return [
+    { label: "Enlarge", run: () => enlarge(block) },
+    { label: "Copy as picture", separated: true, run: () => copyBlock(block) },
+    copyText,
+    {
+      label: "Save as PNG…",
+      separated: true,
+      run: () => attempt(block, "Couldn't save it", () => savePng(source)),
+    },
+    { label: "Save as SVG…", run: () => attempt(block, "Couldn't save it", () => saveSvg(source)) },
+  ];
+}
+
+export function enlarge(block: HTMLElement) {
+  if (!isDiagram(block) || isBroken(block)) return;
+  block.focus({ preventScroll: true });
+  diagramViewer.show(sourceOf(block));
+}
+
+export const askToFix = (block: HTMLElement) =>
+  attempt(block, "Couldn't ask Claude", () => executeCommand("session.draft", { text: block.dataset.ask ?? "" }));
+
 export const actionsOf = async (block: HTMLElement, files: FileContext | undefined): Promise<MenuAction[]> => {
+  if (isDiagram(block)) return diagramActions(block);
   if (isTable(block)) return tableActions(block);
   if (block.matches(".math, .math-block")) return [{ label: "Copy formula", run: () => copyBlock(block) }];
   return codeActions(block, await fileOf(block, files));
@@ -190,6 +228,10 @@ export function onBlockKey(e: KeyboardEvent): boolean {
   if (!block.matches?.(RICH_BLOCK)) return false;
   if (e.ctrlKey && e.key.toLowerCase() === "c" && getSelection()?.isCollapsed !== false) {
     copyBlock(block);
+    return true;
+  }
+  if (e.key === "Enter" && isDiagram(block) && !isBroken(block)) {
+    enlarge(block);
     return true;
   }
   if (e.ctrlKey || e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return false;

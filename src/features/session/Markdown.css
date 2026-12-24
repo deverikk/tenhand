@@ -396,7 +396,8 @@
 }
 
 .table-block:is(:hover, :focus-within) > .block-tools,
-.math-block:is(:hover, :focus-within) > .block-tools {
+.math-block:is(:hover, :focus-within) > .block-tools,
+.diagram-block:not(.broken):is(:hover, :focus-within) > .block-tools {
   opacity: 1;
 }
 
@@ -430,6 +431,87 @@
   width: max-content;
   min-width: 200px;
   max-width: calc(100vw - 16px);
+}
+
+.markdown .diagram-block {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.diagram-block[data-on="light"]:not(.broken) {
+  background: #ffffff;
+}
+
+.diagram-view {
+  display: flex;
+  max-height: calc(50vh + 32px);
+  padding: 16px;
+  overflow: auto;
+}
+
+.diagram-view img {
+  flex: none;
+  margin: auto;
+  cursor: zoom-in;
+}
+
+.diagram-view .diagram-wait {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 160px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.diagram-block.broken .diagram-view {
+  display: block;
+  padding: 0;
+}
+
+.diagram-note {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.diagram-note span {
+  flex: 1;
+}
+
+.diagram-ask {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.markdown .diagram-block pre {
+  background: none;
+  box-shadow: none;
+}
+
+.diagram-block pre code {
+  display: block;
+}
+
+.diagram-block pre .wrong {
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+  box-shadow: -3px 0 0 var(--bad);
 }
 
 .markdown img {

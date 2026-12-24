@@ -10,17 +10,19 @@ export const replyOf = (turn: Turn) =>
 
 export const replyHtml = (markdown: string) => md.render(markdown);
 
-/** `formulas` leaves out what is drawn instead of written when false. */
-export const inlineText = (token: Token, formulas = true) =>
+export const isDiagram = ({ type, info }: Token) => type === "fence" && /^\s*(?:mermaid|mmd)\b/i.test(info);
+
+/** Leaves out what is drawn instead of written, unless `drawn` is true. */
+export const inlineText = (token: Token, drawn = true) =>
   (token.children ?? [])
     .map((part) => {
-      if (part.type === "math_inline") return formulas ? formulaOf(part).raw : "";
+      if (part.type === "math_inline") return drawn ? formulaOf(part).raw : "";
       return part.type === "softbreak" || part.type === "hardbreak" ? "\n" : part.content;
     })
     .join("");
 
 /** Markdown without its marks, for places that show them as they are. */
-export function plainText(markdown: string, formulas = true): string {
+export function plainText(markdown: string, drawn = true): string {
   const lines: string[] = [];
   const lists: (number | null)[] = [];
   let bullet = "";
@@ -42,10 +44,10 @@ export function plainText(markdown: string, formulas = true): string {
       row = null;
     } else if (token.type === "table_close") lines.push("");
     else if (token.type === "fence" || token.type === "code_block") lines.push(token.content.replace(/\n$/, ""), "");
-    else if (token.type === "math_block" && !formulas) continue;
+    else if (!drawn && (token.type === "math_block" || isDiagram(token))) continue;
     else if (token.type === "math_block") lines.push(formulaOf(token).raw, "");
     else if (token.type === "inline") {
-      const text = inlineText(token, formulas);
+      const text = inlineText(token, drawn);
       if (row) row.push(text);
       else lines.push(bullet + text);
       bullet = "";
