@@ -399,6 +399,10 @@ impl Shadow {
         })
     }
 
+    pub(crate) fn blob(&self, checkpoint: &str, file: &str) -> Result<Vec<u8>, String> {
+        self.bytes(&["cat-file", "blob", &format!("{checkpoint}:{file}")])
+    }
+
     fn versions(
         &self,
         from: &str,
@@ -407,13 +411,12 @@ impl Shadow {
         file: &str,
         status: &str,
     ) -> Result<FileVersions, String> {
-        let kept = |checkpoint: &str, name: &str| {
-            self.bytes(&["cat-file", "blob", &format!("{checkpoint}:{name}")])
-        };
-        let before = (status != "A").then(|| kept(from, old_file)).transpose()?;
+        let before = (status != "A")
+            .then(|| self.blob(from, old_file))
+            .transpose()?;
         let after = (status != "D")
             .then(|| match to {
-                Some(to) => kept(to, file),
+                Some(to) => self.blob(to, file),
                 None => std::fs::read(self.work_tree.join(file))
                     .map_err(|error| format!("Couldn't read {file}: {error}")),
             })
@@ -622,6 +625,7 @@ mod tests {
         assert_eq!(then.after.as_deref(), Some("two\n"));
         let now = shadow.versions(&second, None, "c.ts", "c.ts", "A").unwrap();
         assert_eq!((now.before, now.after.as_deref()), (None, Some("later\n")));
+        assert_eq!(shadow.blob(&first, "a.ts").unwrap(), b"one\n");
         let changed = shadow.changed_since_start("s1").unwrap();
         assert!(changed.contains("a.ts") && !changed.contains(".gitignore"));
         assert!(shadow.changed_since_start("other").is_none());

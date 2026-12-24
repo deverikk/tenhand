@@ -1,0 +1,80 @@
+.picture-diff {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  height: 100%;
+  padding: 14px 16px;
+  overflow: auto;
+}
+
+.picture-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.picture {
+  max-width: 100%;
+  border-radius: 8px;
+  background: repeating-conic-gradient(var(--surface-sunk) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.picture-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.picture-sides figure {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0;
+}
+
+.picture-sides figcaption,
+.picture-range {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.picture-stack {
+  position: relative;
+  overflow: hidden;
+}
+
+.picture-stack > div {
+  position: absolute;
+  inset: 0;
+}
+
+.picture-stack img {
+  display: block;
+  height: auto;
+}
+
+.picture-line {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--focus);
+}
+
+.picture-range {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.picture-range input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--primary);
+}

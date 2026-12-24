@@ -1,3 +1,5 @@
+import { isPictureMode, type PictureMode } from "./comparePictures";
+
 export type FileStatus = "A" | "M" | "D" | "R";
 
 export interface ChangedFile {
@@ -46,7 +48,7 @@ const LOCK_FILES = new Set([
   "packages.lock.json",
 ]);
 const GENERATED = /\.(min\.(js|css)|map|snap)$/i;
-const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|avif|svgz)$/i;
+const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|avif|svgz|heic|heif|tiff?)$/i;
 
 export const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
@@ -141,12 +143,20 @@ export function diffHold(file: ChangedFile, versions: FileVersions): DiffHold | 
   return null;
 }
 
-export const parseReviewSettings = (raw: string | null): { layout: DiffLayout } => {
+export interface ReviewSettings {
+  layout: DiffLayout;
+  pictures: PictureMode;
+}
+
+export function parseReviewSettings(raw: string | null): ReviewSettings {
+  let value: { layout?: unknown; pictures?: unknown } = {};
   try {
-    const value: unknown = JSON.parse(raw ?? "{}");
-    const layout = (value as { layout?: unknown })?.layout;
-    return { layout: layout === "unified" ? "unified" : "split" };
+    value = { ...(JSON.parse(raw ?? "{}") as object) };
   } catch {
-    return { layout: "split" };
+    // Falls back to the defaults below.
   }
-};
+  return {
+    layout: value.layout === "unified" ? "unified" : "split",
+    pictures: isPictureMode(value.pictures) ? value.pictures : "side",
+  };
+}
