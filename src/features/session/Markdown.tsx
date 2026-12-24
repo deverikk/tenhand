@@ -1,6 +1,10 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import MarkdownIt from "markdown-it";
-import { createEffect } from "solid-js";
+import MarkdownIt, { type Token } from "markdown-it";
+import { createEffect, createSignal, Show } from "solid-js";
+import { languageOf, namedFile } from "./codeName";
+import { baseName } from "./paths";
+import { actionsOf, copyBlock, createWrapping, onBlockKey, RICH_BLOCK, toolHtml } from "./richBlocks";
+import { SessionMenu, type MenuAction } from "./SessionMenu";
 import { highlight } from "./highlight";
 import { hydrateFiles, type FileContext } from "./fileChips";
 import { fileRefs } from "./fileRefs";
@@ -11,37 +15,34 @@ import "./Markdown.css";
 const md = new MarkdownIt({ html: false, linkify: true }).use(githubChips).use(fileRefs);
 const { escapeHtml } = md.utils;
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** The words of the paragraph right above a block. */
+const above = (tokens: Token[], idx: number) =>
+  tokens[idx - 1]?.type === "paragraph_close" ? tokens[idx - 2].content : undefined;
+
 md.renderer.rules.fence = (tokens, idx) => {
   const { info, content } = tokens[idx];
-  const language = info.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  const language = languageOf(info);
+  const file = namedFile(info, content, above(tokens, idx));
+  const name = file ? baseName(file.path) : language;
   const body = highlight(content, language) ?? escapeHtml(content);
   return (
-    `<div class="code-block"><div class="code-header">` +
-    `<span class="code-lang">${escapeHtml(language)}</span>` +
-    `<button type="button" class="code-copy" aria-label="Copy code">Copy</button>` +
-    `</div><pre><code>${body}</code></pre></div>`
+    `<div class="code-block" tabindex="0" role="group" aria-label="${escapeHtml(["Code", name].filter(Boolean).join(", "))}"` +
+    ` data-language="${escapeHtml(language)}"${file ? ` data-path="${escapeHtml(file.path)}"` : ""}>` +
+    `<div class="code-header block-ui"><span class="code-lang"${file ? ` data-tip="${escapeHtml(file.path)}"` : ""}>` +
+    `${escapeHtml(name)}</span>${toolHtml("wrap")}${toolHtml("copy")}${toolHtml("more")}</div>` +
+    `<pre class="block-scroll"><code>${body}</code></pre></div>`
   );
 };
 
 const EXTERNAL = /^(https?:|mailto:)/i;
 
-const copyCode = async (button: HTMLButtonElement) => {
-  const code = button.closest(".code-block")?.querySelector("code")?.textContent ?? "";
-  try {
-    await navigator.clipboard.writeText(code.replace(/\n$/, ""));
-    button.textContent = "Copied";
-  } catch (error) {
-    console.error("[markdown] could not copy code", error);
-    button.textContent = "Copy failed";
-  }
-  setTimeout(() => (button.textContent = "Copy"), 1500);
-};
-
 export const onLinkClick = (e: MouseEvent) => {
   const target = e.target as Element;
-  const copy = target.closest<HTMLButtonElement>(".code-copy");
-  if (copy) return void copyCode(copy);
-
   const link = target.closest("a");
   if (!link) return;
   e.preventDefault();
@@ -70,10 +71,83 @@ export function Markdown(props: {
   block?: string;
 }) {
   let root!: HTMLDivElement;
+  const wrapping = createWrapping();
+  const [menu, setMenu] = createSignal<{ block: HTMLElement; at: Point; actions: MenuAction[] } | null>(null);
+  let asked = 0;
+
+  const openMenu = async (block: HTMLElement, at: Point, all: boolean) => {
+    const mine = ++asked;
+    const actions = await actionsOf(block, props.files);
+    if (mine !== asked || !block.isConnected) return;
+    const tools = [
+      { label: "Copy", run: () => copyBlock(block) },
+      { label: "Wrap lines", checked: wrapping.on(), run: wrapping.toggle },
+    ];
+    setMenu({
+      block,
+      at,
+      actions: all ? [...tools, { ...actions[0], separated: true }, ...actions.slice(1)] : actions,
+    });
+  };
+  const below = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    return { x: box.left, y: box.bottom + 4 };
+  };
+
+  const onClick = (e: MouseEvent) => {
+    const button = (e.target as Element).closest<HTMLElement>("[data-tool]");
+    const block = button?.closest<HTMLElement>(RICH_BLOCK);
+    if (!button || !block) return onLinkClick(e);
+    if (button.dataset.tool === "wrap") wrapping.toggle();
+    else if (button.dataset.tool === "copy") copyBlock(block);
+    else void openMenu(block, below(button), false);
+  };
+  const onMenu = (e: MouseEvent) => {
+    onChipMenu(e);
+    const block = (e.target as Element).closest<HTMLElement>(RICH_BLOCK);
+    // With text selected, the usual menu has what is needed.
+    if (e.defaultPrevented || !block || getSelection()?.isCollapsed === false) return;
+    e.preventDefault();
+    // The Menu key gives no place of its own.
+    const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : below(block.firstElementChild!);
+    void openMenu(block, at, true);
+  };
+
   createEffect(() => {
     root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips, files: !!props.files });
     hydrateChips(root);
     if (props.files) void hydrateFiles(root, props.text, props.files);
   });
-  return <div class="markdown" data-block={props.block} ref={root} onClick={onLinkClick} onContextMenu={onChipMenu} />;
+  createEffect(() => {
+    void props.text;
+    const on = wrapping.on();
+    root.classList.toggle("wrap-code", on);
+    for (const button of root.querySelectorAll('[data-tool="wrap"]')) button.setAttribute("aria-pressed", String(on));
+  });
+  return (
+    <>
+      <div
+        class="markdown"
+        data-block={props.block}
+        ref={root}
+        onClick={onClick}
+        onContextMenu={onMenu}
+        onKeyDown={(e) => onBlockKey(e) && e.preventDefault()}
+      />
+      <Show when={menu()}>
+        {(shown) => (
+          <SessionMenu
+            label="Code"
+            at={shown().at}
+            actions={shown().actions}
+            onClose={(refocus) => {
+              const { block } = shown();
+              setMenu(null);
+              if (refocus) block.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </Show>
+    </>
+  );
 }

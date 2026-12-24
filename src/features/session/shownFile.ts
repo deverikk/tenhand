@@ -9,6 +9,8 @@ export interface ShownFile {
   endLine: number | null;
   /** What the line said when the message was written. */
   remembered: string | null;
+  /** Code from a reply to compare the file with. */
+  code?: string;
 }
 
 /** The file open in the file pane, for each session. */

@@ -5,12 +5,25 @@ import { Decoration, EditorView, GutterMarker, gutterLineClass, keymap, lineNumb
 import { classHighlighter } from "@lezer/highlight";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { createEffect, createResource, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { events, executeCommand, workspace, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { chooseEditor, editorAction, openInEditor, type EditorProblem } from "../editor";
+import { placedIn } from "./codeName";
 import { composerFocus } from "./composerDraft";
 import { current } from "./current";
+import { MergeDiff } from "./MergeDiff";
 import { baseName } from "./paths";
 import { folderOf } from "./review";
 import { shownFiles, type ShownFile } from "./shownFile";
@@ -215,7 +228,30 @@ function File(props: { file: ShownFile; onClose(): void }) {
   };
   const name = () => baseName(props.file.path);
   const folder = () => (props.file.outside ? props.file.path.slice(0, -name().length - 1) : folderOf(props.file.shown));
+  const [comparing, setComparing] = createSignal(false);
+  createEffect(
+    on(
+      () => props.file,
+      (file) => void setComparing(!!file.code),
+    ),
+  );
+  const compared = createMemo(() => {
+    const found = shown();
+    const { code } = props.file;
+    if (!comparing() || !code || found?.kind !== "text") return null;
+    if (found.text.split("\n").length < found.totalLines) return { reason: "This file is too large to compare" };
+    const placed = placedIn(found.text, code);
+    if (placed === null) return { reason: "Nothing in this code matches the file" };
+    const before = found.text.replaceAll("\r\n", "\n");
+    return placed === before ? { reason: "The file already has this code" } : { before, after: placed };
+  });
+  const diff = () => {
+    const made = compared();
+    return made && made.after !== undefined ? { before: made.before, after: made.after } : null;
+  };
   const note = () => {
+    const made = compared();
+    if (made) return made.reason ?? "What the code leaves out before and after it stays as it is";
     const found = shown();
     if (found?.kind !== "text") return null;
     const { line } = props.file;
@@ -242,6 +278,16 @@ function File(props: { file: ShownFile; onClose(): void }) {
         <span class="file-folder" data-tip={props.file.path}>
           {folder()}
         </span>
+        <Show when={props.file.code}>
+          <button
+            type="button"
+            class="link-card-button quiet"
+            aria-pressed={comparing()}
+            onClick={() => setComparing(!comparing())}
+          >
+            {comparing() ? "Show the file" : "Compare"}
+          </button>
+        </Show>
         <Show when={!props.file.outside}>
           <button
             type="button"
@@ -319,6 +365,21 @@ function File(props: { file: ShownFile; onClose(): void }) {
               title="Couldn't read this file"
               body={String(view.error)}
             />
+          </Match>
+          <Match when={diff()} keyed>
+            {(made) => (
+              <MergeDiff
+                path={props.file.path}
+                before={made.before}
+                after={made.after}
+                layout="unified"
+                beforeLabel="The file"
+                afterLabel="Claude's code"
+                threads={[]}
+                showThread={() => null}
+                onComment={() => {}}
+              />
+            )}
           </Match>
           <Match when={shown()?.kind === "text"}>
             <Show when={props.file.path} keyed>

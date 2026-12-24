@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createFileMemory, messageKey, type Remembered } from "./fileMemory";
-import { parseFileRef, placeText, spokenRef, type FileRef } from "./fileRefs";
+import { likelyTarget, parseFileRef, placeText, spokenRef, type FileRef } from "./fileRefs";
 import { baseName } from "./paths";
 import "./FileLinks.css";
 
@@ -66,6 +66,12 @@ const read = (context: FileContext, refs: FileRef[]) =>
     project: context.project || null,
     refs: refs.map(({ path, line }) => ({ path, line })),
   });
+
+/** The one file a path means here, if that is clear. */
+export async function fileTarget(context: FileContext, path: string): Promise<FileTarget | null> {
+  const [targets] = await read(context, [{ path, line: null, endLine: null }]);
+  return likelyTarget(targets, context.touched());
+}
 
 export function isGone(link: FileLink): boolean {
   if (!link.targets.length) return true;

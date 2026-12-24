@@ -33,13 +33,43 @@ pub async fn save_picture(app: AppHandle, request: Request<'_>) -> Result<bool, 
             .unwrap_or_default()
             .to_string()
     };
-    let (bytes, name, extension) = (bytes.clone(), header("name"), header("extension"));
+    save_as(
+        app,
+        header("name"),
+        header("extension"),
+        "Picture",
+        bytes.clone(),
+    )
+    .await
+}
+
+/// Asks where to put text from a reply and writes it there. False when the user cancels.
+#[tauri::command]
+pub async fn save_text(
+    app: AppHandle,
+    name: String,
+    extension: String,
+    text: String,
+) -> Result<bool, String> {
+    let kind = format!("{} file", extension.to_uppercase());
+    save_as(app, name, extension, &kind, text.into_bytes()).await
+}
+
+async fn save_as(
+    app: AppHandle,
+    name: String,
+    extension: String,
+    kind: &str,
+    bytes: Vec<u8>,
+) -> Result<bool, String> {
+    let kind = kind.to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let picked = app
             .dialog()
             .file()
             .set_file_name(format!("{}.{extension}", file_name(&name)))
-            .add_filter("Picture", &[&extension])
+            .add_filter(kind, &[&extension])
+            .add_filter("All files", &["*"])
             .blocking_save_file();
         let Some(picked) = picked else {
             return Ok(false);
@@ -47,7 +77,7 @@ pub async fn save_picture(app: AppHandle, request: Request<'_>) -> Result<bool, 
         let path = picked.into_path().map_err(|error| error.to_string())?;
         fs::write(path, bytes)
             .map(|()| true)
-            .map_err(|error| format!("Couldn't save the picture: {error}"))
+            .map_err(|error| format!("Couldn't save it: {error}"))
     })
     .await
     .map_err(|error| error.to_string())?
