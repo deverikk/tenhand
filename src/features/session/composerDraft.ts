@@ -15,19 +15,39 @@ export interface TerminalLines {
   from?: "terminal" | "page";
 }
 
+function waitingFor<T extends { sessionId: string }>() {
+  return createRoot(() => {
+    const [waiting, setWaiting] = createSignal<T[]>([]);
+    return {
+      waiting,
+      add: (thing: T) => setWaiting((all) => [...all, thing]),
+      take(sessionId: string) {
+        const mine = waiting().filter((thing) => thing.sessionId === sessionId);
+        if (mine.length) setWaiting((all) => all.filter((thing) => thing.sessionId !== sessionId));
+        return mine;
+      },
+    };
+  });
+}
+
 /** Lines from a terminal on their way to its session's message box. */
-export const composerLines = createRoot(() => {
-  const [waiting, setWaiting] = createSignal<TerminalLines[]>([]);
-  return {
-    waiting,
-    add: (lines: TerminalLines) => setWaiting((all) => [...all, lines]),
-    take(sessionId: string) {
-      const mine = waiting().filter((lines) => lines.sessionId === sessionId);
-      if (mine.length) setWaiting((all) => all.filter((lines) => lines.sessionId !== sessionId));
-      return mine;
-    },
-  };
-});
+export const composerLines = waitingFor<TerminalLines>();
+
+/** A part of the previewed page the user points at, with a picture of it. */
+export interface PagePart {
+  name: string;
+  about: string;
+  text?: string;
+  picture?: Blob;
+}
+
+export interface PageParts {
+  sessionId: string;
+  parts: PagePart[];
+}
+
+/** Parts of a page on their way to its session's message box. */
+export const composerParts = waitingFor<PageParts>();
 
 /** Asks the message box to take the keyboard, such as when a pane beside the chat is done with it. */
 export const composerFocus = createRoot(() => {

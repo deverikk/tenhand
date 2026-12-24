@@ -4,13 +4,12 @@ import { activePage, executeCommand, workspace } from "../../core";
 import type { SessionPlace } from "../session/feature";
 import type { PreviewReply, PreviewRequest } from "../session/protocol";
 import { isLocal, resolveAddress } from "./address";
+import { cdp, evaluate, Refused } from "./page";
 import { previewFor, startDriving, stopDriving, tookBackFrom, want, type SessionPreview } from "./previews";
 
 const LOAD_MS = 20_000;
 const SETTLE_MS = 300;
 const TEXT_LIMIT = 20_000;
-
-class Refused extends Error {}
 
 const KEYS: Record<string, { code: string; keyCode: number; text?: string }> = {
   Enter: { code: "Enter", keyCode: 13, text: "\r" },
@@ -96,23 +95,6 @@ function waitFor(check: () => boolean, ms: number): Promise<boolean> {
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-async function cdp<T = Record<string, unknown>>(sessionId: string, method: string, params: object = {}) {
-  return invoke<T>("preview_cdp", { id: sessionId, method, params });
-}
-
-async function evaluate<T>(sessionId: string, expression: string): Promise<T> {
-  const answer = await cdp<{
-    result?: { value?: T };
-    exceptionDetails?: { exception?: { description?: string }; text?: string };
-  }>(sessionId, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (answer.exceptionDetails) {
-    throw new Refused(
-      answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text ?? "The script failed",
-    );
-  }
-  return answer.result?.value as T;
-}
 
 // Input Tenhand sends is marked, so the page doesn't mistake it for the user taking over.
 async function asTenhand(sessionId: string, send: () => Promise<unknown>) {
