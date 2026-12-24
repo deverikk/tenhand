@@ -1,0 +1,54 @@
+.draw-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px;
+}
+
+.draw-gap {
+  flex: 1;
+}
+
+.draw-sheet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  outline: none;
+  background: var(--ground);
+}
+
+/* It has the keyboard for Esc and Ctrl+Z, which is no place to point out. */
+.preview-pane .draw-sheet:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* The preview's other pictures are line icons. */
+.preview-pane .draw-sheet svg {
+  stroke: none;
+  stroke-width: 1;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.draw-text {
+  position: absolute;
+  width: 200px;
+  height: 28px;
+  padding: 0 6px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--radius-xs);
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px #e5342b;
+  color: #e5342b;
+  font:
+    600 16px "Segoe UI",
+    sans-serif;
+}
