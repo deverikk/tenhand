@@ -41,6 +41,13 @@
   background-image: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
 }
 
+@container chat (max-width: 440px) {
+  .session-header .launch-button {
+    gap: 0;
+    font-size: 0;
+  }
+}
+
 .launch-more,
 .launch-move {
   display: grid;
@@ -151,11 +158,7 @@
   transform: rotate(45deg);
 }
 
-/* Stays under the header, which is sticky too, while the chat scrolls. */
 .launch-notice {
-  position: sticky;
-  top: 46px;
-  z-index: 1;
   box-sizing: border-box;
   width: 100%;
   max-width: 752px;

@@ -1170,8 +1170,10 @@ function SessionPane(props: {
                 <DetailsIcon />
               </button>
             </SessionHeader>
-            <SyncNote sync={sync} />
-            <RunNotice place={place()} />
+            <div class="session-notes">
+              <SyncNote sync={sync} />
+              <RunNotice place={place()} />
+            </div>
           </Show>
           <div class="column">
             <Show when={run()?.setup}>
