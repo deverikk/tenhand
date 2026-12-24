@@ -4,7 +4,15 @@ import { homedir, tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { leftOut } from "./context.ts";
-import { budgetFirst, outsideFolder, Spending, startOptions, withSettings, withVariables } from "./options.ts";
+import {
+  budgetFirst,
+  outsideFolder,
+  Spending,
+  startOptions,
+  suggestOptions,
+  withSettings,
+  withVariables,
+} from "./options.ts";
 import type { SessionOptions } from "./protocol.ts";
 
 const options = (some: Partial<SessionOptions> = {}): SessionOptions => ({
@@ -13,6 +21,15 @@ const options = (some: Partial<SessionOptions> = {}): SessionOptions => ({
   fastMode: false,
   limit: null,
   ...some,
+});
+
+describe("suggestOptions", () => {
+  it("asks for suggestions only when wanted, and keeps the other settings", () => {
+    assert.deepEqual(suggestOptions(), {});
+    const both = withSettings({ settings: { fastMode: true } }, suggestOptions(true));
+    assert.equal(both.promptSuggestions, true);
+    assert.deepEqual(both.settings, { fastMode: true, promptSuggestionEnabled: true });
+  });
 });
 
 describe("startOptions", () => {

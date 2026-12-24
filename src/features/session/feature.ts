@@ -24,6 +24,7 @@ import type {
 } from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
+import { suggesting } from "./suggestion";
 import {
   composerDraft,
   composerFocus,
@@ -383,7 +384,9 @@ export const sessionFeature: Feature = {
       run: (args: StartSession) => {
         rememberStart(args);
         forgetClosed(args.sessionId);
-        return invoke("start_session", { request: args });
+        // Only where someone sees it, as each one uses tokens.
+        const suggest = suggesting.value().on && !args.fixing && current.id() === args.sessionId;
+        return invoke("start_session", { request: { ...args, suggest } });
       },
     });
     ctx.registerCommand({

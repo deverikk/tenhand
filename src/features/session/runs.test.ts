@@ -37,6 +37,23 @@ describe("session runs", () => {
     expect(run).toMatchObject({ workingIn: "C:\\code\\app", mode: "plan", model: "opus", hasHistory: true });
   });
 
+  it("keeps a suggestion until the next message, and only after a reply that went well", () => {
+    const runs = setup();
+    const suggest = () => runs.handle(message("a", { type: "prompt_suggestion", suggestion: " run the\n tests " }));
+    runs.begin("a", "Fix it", null);
+    suggest();
+    runs.handle(event("session.ended", { sessionId: "a", reason: "completed" }));
+    expect(runs.get("a")!.suggestion).toBe("run the tests");
+    runs.begin("a", "Something else", null);
+    expect(runs.get("a")!.suggestion).toBeNull();
+    suggest();
+    runs.handle(event("session.ended", { sessionId: "a", reason: "stopped" }));
+    expect(runs.get("a")!.suggestion).toBeNull();
+    suggest();
+    runs.dropSuggestion("a");
+    expect(runs.get("a")!.suggestion).toBeNull();
+  });
+
   it("follows how full a session is until it is read again, on screen or not", () => {
     const runs = setup();
     runs.begin("a", "Refactor the store", "C:\\code\\app");

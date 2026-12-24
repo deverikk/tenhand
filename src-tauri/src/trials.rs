@@ -72,6 +72,7 @@ pub fn start_trial(
             without_hooks: crate::project_hooks::hold(&app, folder.as_deref().unwrap_or(&cwd)),
             options: None,
             spent: None,
+            suggest: false,
             trial: Some(Trial {
                 without_user_settings: is_yours(&config, &skill),
             }),

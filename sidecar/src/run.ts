@@ -9,6 +9,8 @@ const NEWS_GRACE_MS = 2_000;
 // How long Claude Code itself waits for background tasks after the last turn of a one-shot run.
 const BACKGROUND_LIMIT_MS = 10 * 60_000;
 const HOLD_LIMIT_MS = 1_500;
+// A suggested next message that takes longer isn't worth waiting for.
+export const SUGGESTION_LIMIT_MS = 3_000;
 // Older versions of Claude Code don't say that a message has arrived.
 const ARRIVAL_LIMIT_MS = 1_000;
 
@@ -158,9 +160,9 @@ export class Run {
   }
 
   /** Keeps the run open a moment longer, for a question only this process can answer quickly. */
-  hold(answer: Promise<unknown>) {
+  hold(answer: Promise<unknown>, most = HOLD_LIMIT_MS) {
     this.#holds++;
-    void Promise.race([answer.catch(() => {}), delay(HOLD_LIMIT_MS, undefined, { ref: false })]).then(() => {
+    void Promise.race([answer.catch(() => {}), delay(most, undefined, { ref: false })]).then(() => {
       this.#holds--;
       this.#rest();
     });
