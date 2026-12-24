@@ -214,6 +214,8 @@ export type HistoryMessage = SessionMessage & {
   timestamp?: string;
   /** When the conversation was shortened, on the entry that marks it. */
   at?: number;
+  /** What Claude went on with from there. */
+  summary?: string;
 };
 
 export interface TaskOutput {

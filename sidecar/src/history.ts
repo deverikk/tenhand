@@ -18,7 +18,13 @@ interface Entry {
   isCompactSummary?: unknown;
   message?: { id?: unknown; content?: unknown };
   attachment?: { type?: unknown; prompt?: unknown; source_uuid?: unknown; commandMode?: unknown };
-  compactMetadata?: { trigger?: unknown; preTokens?: unknown; postTokens?: unknown; durationMs?: unknown };
+  compactMetadata?: {
+    trigger?: unknown;
+    preTokens?: unknown;
+    postTokens?: unknown;
+    durationMs?: unknown;
+    preservedSegment?: { anchorUuid?: unknown };
+  };
 }
 
 /**
@@ -105,7 +111,7 @@ export function withEarlier(sessionId: string, messages: SessionMessage[], entri
       kept.add(entry.uuid);
     }
     if (!kept.has(entry.uuid) || entry.isSidechain || entry.isMeta) continue;
-    const message = asMessage(sessionId, entry);
+    const message = asMessage(sessionId, entry, entries);
     if (message) earlier.push(message);
   }
 
@@ -114,7 +120,7 @@ export function withEarlier(sessionId: string, messages: SessionMessage[], entri
     if (seen.has(message.uuid)) return [];
     const entry = byId.get(message.uuid);
     if (message.type !== "system") return entry?.isCompactSummary ? [] : [message];
-    const boundary = entry && asMessage(sessionId, entry);
+    const boundary = entry && asMessage(sessionId, entry, entries);
     return boundary ? [boundary] : [];
   });
   return [...earlier, ...rest];
@@ -129,12 +135,23 @@ function beforeBoundary(boundary: Entry, byId: Map<unknown, Entry>, entries: Ent
     .findLast(({ type, isSidechain }) => !isSidechain && (type === "user" || type === "assistant"));
 }
 
+/** A summary made ahead of time doesn't follow its boundary, which then names it. */
+function summaryOf(boundary: Entry, entries: Entry[]): string | undefined {
+  const named = boundary.compactMetadata?.preservedSegment?.anchorUuid;
+  const isSummary = ({ isCompactSummary, uuid, parentUuid }: Entry) =>
+    isCompactSummary && (uuid === named || parentUuid === boundary.uuid);
+  const content = entries.find(isSummary)?.message?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return undefined;
+  return content.map((block: { text?: unknown } | null) => block?.text ?? "").join("\n") || undefined;
+}
+
 const isToolResult = ({ type, message }: Entry) =>
   type === "user" &&
   Array.isArray(message?.content) &&
   message.content.some((block: unknown) => (block as { type?: unknown } | null)?.type === "tool_result");
 
-function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
+function asMessage(sessionId: string, entry: Entry, entries: Entry[]): SessionMessage | null {
   const base = {
     uuid: entry.uuid as string,
     session_id: sessionId,
@@ -146,12 +163,14 @@ function asMessage(sessionId: string, entry: Entry): SessionMessage | null {
     if (entry.subtype !== "compact_boundary") return null;
     const { trigger, preTokens, postTokens, durationMs } = entry.compactMetadata ?? {};
     const compacted = { trigger, pre_tokens: preTokens, post_tokens: postTokens, duration_ms: durationMs };
+    const summary = summaryOf(entry, entries);
     return {
       ...base,
       type: "system",
       message: null,
       subtype: "compact_boundary",
       compact_metadata: compacted,
+      ...(summary && { summary }),
       ...(typeof entry.timestamp === "string" && { at: Date.parse(entry.timestamp) }),
     } as SessionMessage;
   }

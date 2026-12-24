@@ -31,3 +31,62 @@
   height: 1px;
   background: var(--line-strong);
 }
+
+.compacted-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 10px 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.compacted-line:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.compacted-line svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.compacted-line[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.summary {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.summary header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.summary-text {
+  max-height: 45vh;
+  padding: var(--space-3) 14px;
+  overflow: auto;
+}
+
+.summary-text .markdown {
+  font-size: var(--text-sm);
+}

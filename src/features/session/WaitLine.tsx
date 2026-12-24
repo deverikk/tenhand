@@ -1,6 +1,8 @@
 import { Match, Show, Switch } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
+import { CopyButton } from "./CopyButton";
+import { Markdown } from "./Markdown";
 import type { Compacted, TookOver } from "./messages";
 import { loadSavedModels } from "./models";
 import { formatTokens, modelName } from "./usage";
@@ -50,7 +52,7 @@ export function WaitLine(props: { wait: Wait | null }) {
   );
 }
 
-export function CompactedLine(props: { made: Compacted }) {
+export function CompactedLine(props: { made: Compacted; open: boolean; onToggle(): void }) {
   const tip = () => {
     const { before, after, ms } = props.made;
     const sizes = after === null ? "" : `${formatTokens(before)} tokens became ${formatTokens(after)}`;
@@ -58,9 +60,44 @@ export function CompactedLine(props: { made: Compacted }) {
     return `${sizes ? `${sizes}${took}. ` : ""}You can still read everything above. Claude now works from a summary of it.`;
   };
   return (
-    <div class="compacted" role="separator" aria-label={`Conversation shortened. ${tip()}`}>
-      <span data-tip={tip()}>Conversation shortened</span>
-    </div>
+    <Show
+      when={props.made.summary}
+      fallback={
+        <div class="compacted" role="separator" aria-label={`Conversation shortened. ${tip()}`}>
+          <span data-tip={tip()}>Conversation shortened</span>
+        </div>
+      }
+    >
+      {(summary) => (
+        <div class="shortened">
+          <div class="compacted">
+            <button
+              type="button"
+              class="compacted-line"
+              aria-expanded={props.open}
+              data-tip={tip()}
+              onClick={() => props.onToggle()}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M6 4l4 4-4 4" />
+              </svg>
+              Conversation shortened
+            </button>
+          </div>
+          <Show when={props.open}>
+            <section class="summary" aria-label="What Claude carries on with">
+              <header>
+                What Claude carries on with
+                <CopyButton copy={() => navigator.clipboard.writeText(summary())} />
+              </header>
+              <div class="summary-text" tabIndex={0}>
+                <Markdown text={summary()} />
+              </div>
+            </section>
+          </Show>
+        </div>
+      )}
+    </Show>
   );
 }
 
