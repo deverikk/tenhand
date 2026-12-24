@@ -18,7 +18,7 @@ export function QueueStrip() {
         ({ family, id }) =>
           !family ||
           queue.waits().some((wait) => wait.limit === id) ||
-          queue.line().some(({ card }) => queue.holdOn(card)?.id === id),
+          queue.line().some(({ card, project }) => queue.holdOn(card, project)?.id === id),
       );
   const when = ({ until }: Hold) =>
     until === null

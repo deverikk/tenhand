@@ -44,7 +44,7 @@ export interface CurrentSession {
   samePlace?: SamePlace;
 }
 
-type PageKind = "home" | "worktrees" | "running";
+type PageKind = "home" | "worktrees" | "running" | "settings";
 
 type Page = { kind: PageKind; path: string };
 
@@ -67,6 +67,7 @@ export const current = createRoot(() => {
     home: () => pagePath("home"),
     worktrees: () => pagePath("worktrees"),
     running: () => pagePath("running"),
+    settings: () => pagePath("settings"),
     onPage: () => page() !== null,
     startNew: (start?: SessionStart) =>
       show({ id: start?.id ?? (start ? undefined : begun()) ?? crypto.randomUUID(), saved: false, start }),
@@ -80,5 +81,6 @@ export const current = createRoot(() => {
     showHome: (path: string) => void setPage({ kind: "home", path }),
     showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),
     showRunning: (path: string) => void setPage({ kind: "running", path }),
+    showSettings: (path: string) => void setPage({ kind: "settings", path }),
   };
 });

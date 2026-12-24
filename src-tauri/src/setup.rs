@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -97,7 +98,9 @@ pub async fn run_setup(
 ) -> Result<End, String> {
     let limit = limit(minutes)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(command) = script_command(Path::new(&repo), Path::new(&worktree), port) else {
+        let variables = crate::project_settings::variables(&app, Path::new(&repo));
+        let command = script_command(Path::new(&repo), Path::new(&worktree), port, &variables);
+        let Some(command) = command else {
             return Ok(End::Exited { code: 0 });
         };
         app.state::<Commands>()
@@ -110,7 +113,12 @@ pub async fn run_setup(
     .map_err(|error| error.to_string())?
 }
 
-fn script_command(repo: &Path, worktree: &Path, port: Option<u16>) -> Option<Command> {
+fn script_command(
+    repo: &Path,
+    worktree: &Path,
+    port: Option<u16>,
+    variables: &BTreeMap<String, String>,
+) -> Option<Command> {
     let script = script_path(repo);
     if !script.is_file() {
         return None;
@@ -119,6 +127,7 @@ fn script_command(repo: &Path, worktree: &Path, port: Option<u16>) -> Option<Com
     command
         .args(["-File"])
         .arg(&script)
+        .envs(variables)
         .env("TENHAND_PROJECT", repo)
         .env("TENHAND_WORKTREE", worktree);
     if let Some(port) = port {
@@ -199,16 +208,19 @@ mod tests {
     fn runs_the_script_in_the_worktree_and_reports_its_exit_code() {
         let root = scratch("run");
         let (repo, wt) = (root.join("repo"), root.join("wt"));
-        assert!(script_command(&repo, &wt, None).is_none());
+        assert!(script_command(&repo, &wt, None, &BTreeMap::new()).is_none());
 
         std::fs::create_dir_all(repo.join(".tenhand")).unwrap();
         std::fs::write(
             script_path(&repo),
-            "Write-Output (Split-Path -Leaf (Get-Location))\nWrite-Output (Split-Path -Leaf $env:TENHAND_PROJECT)\nWrite-Output $env:PORT\nexit 3\n",
+            "Write-Output (Split-Path -Leaf (Get-Location))\nWrite-Output (Split-Path -Leaf $env:TENHAND_PROJECT)\nWrite-Output $env:PORT\nWrite-Output $env:API_URL\nexit 3\n",
         )
         .unwrap();
         let lines = Mutex::new(Vec::new());
-        let command = script_command(&repo, &wt, Some(5174)).unwrap();
+        let variables = [("API_URL", "http://x"), ("TENHAND_PROJECT", "other")]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .into();
+        let command = script_command(&repo, &wt, Some(5174), &variables).unwrap();
         let end = Commands::default()
             .run("setup", command, Some(Duration::from_secs(60)), |line| {
                 lines.lock().unwrap().push(line)
@@ -216,7 +228,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(end, End::Exited { code: 3 });
-        assert_eq!(*lines.lock().unwrap(), ["wt", "repo", "5174"]);
+        assert_eq!(*lines.lock().unwrap(), ["wt", "repo", "5174", "http://x"]);
         std::fs::remove_dir_all(&root).ok();
     }
 }

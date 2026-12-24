@@ -23,7 +23,16 @@ import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
-import { budgetFirst, flagSettings, outsideFolder, readCost, Spending, startOptions, withSettings } from "./options.ts";
+import {
+  budgetFirst,
+  flagSettings,
+  outsideFolder,
+  readCost,
+  Spending,
+  startOptions,
+  withSettings,
+  withVariables,
+} from "./options.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import { Run } from "./run.ts";
@@ -174,9 +183,8 @@ async function runSession(command: StartCommand) {
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
       env: {
-        ...process.env,
+        ...withVariables(process.env, command.keys),
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
-        ...command.keys,
         ...(command.port && { PORT: String(command.port) }),
         ...(command.fixing && fixingEnv(process.env)),
       },
@@ -220,7 +228,7 @@ function contextOf(command: Extract<Command, { type: "context.read" }>) {
     ...(command.resume && { resume: command.sessionId }),
     ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     ...leftOut(command.withoutConnectors),
-    ...(command.keys && { env: { ...process.env, ...command.keys } }),
+    ...(command.keys && { env: withVariables(process.env, command.keys) }),
   });
 }
 

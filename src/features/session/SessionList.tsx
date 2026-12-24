@@ -530,6 +530,11 @@ export function SessionList() {
       run: () => openHome(project.path ?? ""),
     },
     {
+      label: "Project settings",
+      icon: icon("M2 5h6M11 5h3M2 11h3M8 11h6M9.5 3.5v3M6.5 9.5v3"),
+      run: () => void executeCommand("project.showSettings", { path: project.path ?? "" }),
+    },
+    {
       label: "Remove from Tenhand",
       icon: icon("M4 4l8 8M12 4l-8 8"),
       danger: true,

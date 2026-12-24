@@ -90,6 +90,10 @@
   cursor: pointer;
 }
 
+.home-action + .home-action {
+  margin-left: calc(var(--space-2) - var(--space-4));
+}
+
 .home-action:hover {
   background: color-mix(in srgb, var(--surface-sunk) 70%, var(--track));
 }

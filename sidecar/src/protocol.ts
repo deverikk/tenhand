@@ -57,7 +57,7 @@ export type Command =
       port?: number;
       resumeAt?: string;
       withoutConnectors?: string[];
-      /** What the project's connectors need, by the name their file has for it. */
+      /** The project's variables and what its connectors need, by name. */
       keys?: Record<string, string>;
       /** Every hook, as Claude Code can't leave out only the project's. */
       withoutHooks?: boolean;
@@ -78,7 +78,7 @@ export type Command =
       resumeAt?: string;
       model?: string;
       withoutConnectors?: string[];
-      /** What the project's connectors need, by the name their file has for it. */
+      /** The project's variables and what its connectors need, by name. */
       keys?: Record<string, string>;
     }
   | { type: "session.stop"; sessionId: string }

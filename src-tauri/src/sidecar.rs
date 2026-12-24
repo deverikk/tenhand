@@ -236,7 +236,7 @@ pub enum PermissionDecision {
     Deny,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SessionMode {
     Default,
@@ -245,7 +245,7 @@ pub enum SessionMode {
     Auto,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EffortLevel {
     Low,
@@ -560,7 +560,7 @@ pub fn start_session(
     crate::checkpoints::take(&app, &session_id, &cwd, &label);
     let mut without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
     without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
-    let keys = crate::connectors::keys(Path::new(&cwd));
+    let keys = crate::project_settings::for_session(&app, Path::new(&cwd));
     let without_hooks = crate::project_hooks::hold(&app, Path::new(&cwd));
     let sent = sidecar.send(&Command::SessionStart {
         session_id: session_id.clone(),

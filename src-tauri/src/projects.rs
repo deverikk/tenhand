@@ -11,7 +11,7 @@ fn tidy(path: &str) -> String {
 }
 
 // Matches the frontend's comparablePath: Windows paths ignore case and either slash works.
-fn key(path: &str) -> String {
+pub fn key(path: &str) -> String {
     tidy(path).to_lowercase()
 }
 

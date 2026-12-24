@@ -93,7 +93,11 @@ import { PermissionPrompt, type PromptControls } from "./PermissionPrompt";
 import { PLAN_TOOL, sentBackPlan } from "./plan";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, type Question } from "./questions";
+import { followOptions, followProject } from "./projectChoices";
+import { projectFor } from "./projects";
 import { ProjectHome } from "./ProjectHome";
+import { projectSettings } from "./projectSettings";
+import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { rememberStart, resumeSession, sendTurn } from "./resume";
@@ -141,7 +145,15 @@ export function CurrentSession() {
           when={current.worktrees()}
           keyed
           fallback={
-            <Show when={current.running()} keyed fallback={<SessionView />}>
+            <Show
+              when={current.running()}
+              keyed
+              fallback={
+                <Show when={current.settings()} keyed fallback={<SessionView />}>
+                  {(path) => <ProjectSettingsPage path={path} />}
+                </Show>
+              }
+            >
               {(path) => <RunningPage path={path} />}
             </Show>
           }
@@ -271,6 +283,20 @@ function SessionPane(props: {
     (repo) => executeCommand<Branches>("project.listBranches", { repo }).catch(() => null),
   );
   const [where, setWhere] = createSignal<Where>("worktree");
+  const project = followProject(folder, () => !locked(), {
+    model: setModel,
+    effort: (level) => setEffort(level ?? DEFAULT_EFFORT),
+    permissionMode(next) {
+      setMode(next ?? "default");
+      setModeKnown(next !== null);
+    },
+    place: (next) => setWhere(next ?? "worktree"),
+  });
+  const canFollow = () => !locked() && !!folder();
+  const chooseWhere = (next: Where) => {
+    project.chose("place");
+    setWhere(next);
+  };
   const [typedBranch, setTypedBranch] = createSignal<string | null>(null);
   const [chosenBase, setChosenBase] = createSignal<string | null>(null);
   const branchName = () => typedBranch() ?? branchFromMessage(draft());
@@ -469,7 +495,7 @@ function SessionPane(props: {
     if (live) scroll.jumpToEnd();
     if (props.continueFrom) {
       folders.select(props.continueFrom.project);
-      setWhere("worktree");
+      chooseWhere("worktree");
       setChosenBase(props.continueFrom.branch);
       input?.focus();
     }
@@ -481,7 +507,7 @@ function SessionPane(props: {
     if (props.start) begin(props.start);
     if (props.onBranch) {
       folders.select(props.onBranch.project);
-      setWhere("worktree");
+      chooseWhere("worktree");
       setDraft(props.onBranch.draft);
       input?.focus();
     }
@@ -583,6 +609,7 @@ function SessionPane(props: {
   }
 
   const selectMode = async (next: SessionMode) => {
+    project.chose("permissionMode");
     followMode(next);
     if (!running()) return;
     try {
@@ -602,6 +629,7 @@ function SessionPane(props: {
     const used = context.started() ? (context.reading()?.used ?? 0) : 0;
     if (window && used > window) return void setTooLong(next);
     setTooLong(null);
+    project.chose("model");
     setModel(next);
     if (!running()) return;
     try {
@@ -612,6 +640,7 @@ function SessionPane(props: {
   };
 
   const selectEffort = async (next: EffortChoice) => {
+    project.chose("effort");
     setEffort(next);
     if (!running()) return;
     try {
@@ -812,6 +841,10 @@ function SessionPane(props: {
 
   const send = async (when: SendWhen = "step") => {
     if (loading() || sending()) return;
+    if (!locked() && !projectSettings.loaded(folder())) {
+      setSending(true);
+      await projectSettings.load(folder()).finally(() => setSending(false));
+    }
     if (tray.items().length) {
       setSending(true);
       const complete = await tray.settle().finally(() => setSending(false));
@@ -900,9 +933,18 @@ function SessionPane(props: {
   };
 
   function begin(start: SessionStart) {
-    if (start.mode) followMode(start.mode);
-    if (start.model) setModel(start.model);
-    if (start.effort) setEffort(start.effort);
+    if (start.mode) {
+      project.chose("permissionMode");
+      followMode(start.mode);
+    }
+    if (start.model) {
+      project.chose("model");
+      setModel(start.model);
+    }
+    if (start.effort) {
+      project.chose("effort");
+      setEffort(start.effort);
+    }
     setDraft(start.prompt);
     if (start.attachments) tray.restore(start.attachments);
     void send();
@@ -1702,7 +1744,19 @@ function SessionPane(props: {
                 dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
                 lead={
                   <>
-                    <PermissionMenu mode={mode()} onMode={selectMode} />
+                    <PermissionMenu
+                      mode={mode()}
+                      follow={
+                        canFollow()
+                          ? {
+                              on: project.follows("permissionMode"),
+                              mode: project.defaults().permissionMode ?? "default",
+                              onPick: () => project.follow("permissionMode"),
+                            }
+                          : undefined
+                      }
+                      onMode={selectMode}
+                    />
                     <Show when={settings().folders.length}>
                       <FoldersMenu
                         own={folder() ? sessionPath() : ""}
@@ -1746,7 +1800,7 @@ function SessionPane(props: {
                           branch={branchName()}
                           startFrom={startFrom()}
                           branches={found().all}
-                          onWhere={setWhere}
+                          onWhere={chooseWhere}
                           onBranch={setTypedBranch}
                           onStartFrom={setChosenBase}
                         />
@@ -1781,6 +1835,7 @@ function SessionPane(props: {
                       model={model() ?? "default"}
                       effort={effort()}
                       levels={models().length ? levels() : []}
+                      follow={canFollow() ? followOptions(project, projectFor(folder()).name) : undefined}
                       folder={
                         locked() && sessionPath()
                           ? { path: sessionPath(), onReveal: revealFolder, onCopy: copyFolder }

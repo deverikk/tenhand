@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { leftOut } from "./context.ts";
-import { budgetFirst, outsideFolder, Spending, startOptions, withSettings } from "./options.ts";
+import { budgetFirst, outsideFolder, Spending, startOptions, withSettings, withVariables } from "./options.ts";
 import type { SessionOptions } from "./protocol.ts";
 
 const options = (some: Partial<SessionOptions> = {}): SessionOptions => ({
@@ -127,4 +127,10 @@ it("tells whether a fix or the session runs out first", () => {
   assert.equal(budgetFirst(2, options, 4), false);
   assert.equal(budgetFirst(2, undefined, 40), true);
   assert.equal(budgetFirst(undefined, options), false);
+});
+
+it("puts the project's variables over the computer's, however they are written", () => {
+  const env = { Path: "C:\\bin", api_url: "old", HOME: "x" };
+  assert.deepEqual(withVariables(env, { API_URL: "new" }), { Path: "C:\\bin", HOME: "x", API_URL: "new" });
+  assert.deepEqual(withVariables(env), env);
 });

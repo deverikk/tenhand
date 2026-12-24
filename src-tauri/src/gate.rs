@@ -141,6 +141,10 @@ pub async fn run_check(
     tauri::async_runtime::spawn_blocking(move || {
         let mut shell = powershell(Path::new(&worktree));
         shell.args(["-Command", &command]);
+        shell.envs(crate::project_settings::variables(
+            &app,
+            Path::new(&worktree),
+        ));
         app.state::<Commands>().run(&id, shell, limit, |line| {
             let _ = on_output.send(line);
         })

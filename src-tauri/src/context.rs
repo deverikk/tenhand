@@ -100,7 +100,7 @@ pub fn read_context(
     };
     let folder = Path::new(&cwd);
     let held_back = crate::connectors::held_back(&app, folder);
-    let keys = crate::connectors::keys(folder);
+    let keys = crate::project_settings::for_session(&app, folder);
     let (mut without_connectors, resume_at) = {
         let connection = database.lock();
         let resume_at = sessions::saved(&connection, &session_id)

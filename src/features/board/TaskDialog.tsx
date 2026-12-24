@@ -8,7 +8,10 @@ import {
   DEFAULT_EFFORT,
   effortLevel,
   effortLevels,
+  modeLabel,
   MODE_OPTIONS,
+  projectFor,
+  projectSettings,
   SessionOptions,
   type SessionMode,
 } from "../session";
@@ -31,7 +34,8 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
   const [permissionMode, setPermissionMode] = createSignal(props.card?.permissionMode ?? null);
   const canChoose = () => !props.card?.sessionId || !!props.startsOver;
   const [more, setMore] = createSignal(canChoose() && permissionMode() !== null);
-  const levels = () => effortLevels(models(), model() ?? "default");
+  const project = () => projectSettings.of(board.project());
+  const levels = () => effortLevels(models(), model() ?? project().model ?? "default");
   const pickModel = (value: string | null) => {
     setModel(value);
     const level = effort();
@@ -39,7 +43,7 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
   };
   // Planning has its own switch.
   const permissions = (): SelectOption<SessionMode | "">[] => [
-    { value: "", label: "Same as the project" },
+    { value: "", label: "Same as the project", note: modeLabel(project().permissionMode ?? "default") },
     ...MODE_OPTIONS.filter((option) => option.mode !== "plan").map((option) => ({
       value: option.mode,
       label: option.label,
@@ -135,10 +139,15 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
               <Show when={canChoose()}>
                 <SessionOptions
                   models={models()}
-                  model={model() ?? "default"}
-                  effort={effort() ?? DEFAULT_EFFORT}
+                  model={model() ?? project().model ?? "default"}
+                  effort={effort() ?? project().effort ?? DEFAULT_EFFORT}
                   levels={models().length ? levels() : []}
-                  follow={{ on: model() === null, onPick: () => pickModel(null) }}
+                  boxed
+                  follow={{
+                    project: projectFor(board.project()).name,
+                    model: { on: model() === null, value: project().model, onPick: () => pickModel(null) },
+                    effort: { on: effort() === null, value: project().effort, onPick: () => setEffort(null) },
+                  }}
                   onModel={pickModel}
                   onEffort={(choice) => setEffort(effortLevel(choice))}
                 />

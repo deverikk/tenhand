@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { storedSettings } from "../../core";
-import { modelId, sessionIds, sessionLimit, sessionPhaseOf } from "../session";
+import { modelId, projectSettings, sessionIds, sessionLimit, sessionPhaseOf } from "../session";
 import { plan } from "../usage";
 import { board, type Card } from "./cards";
 import { now as clock } from "./clock";
@@ -30,13 +30,19 @@ export const queue = createRoot(() => {
     return new Set([...working, ...checking, ...launching().values()]).size;
   });
   const room = () => hasRoom(running(), settings.value().atOnce);
-  const holdOn = (card: Card) => holds().find((hold) => covers(hold, modelId(card.model))) ?? null;
+  const holdOn = (card: Card, project = board.project()) => {
+    const held = holds();
+    if (!held.length) return null;
+    const model = modelId(card.model ?? projectSettings.of(project).model);
+    return held.find((hold) => covers(hold, model)) ?? null;
+  };
 
   // Cards that were working when the limit was reached go before the line.
   const resuming = () => waits().some((wait) => wait.ended && !wait.held && wait.until <= now());
   const next = createMemo(() => {
     if (!settings.value().starting || !room() || resuming()) return null;
-    const free = ({ card }: QueuedCard) => !launching().has(card.id) && !skipped.has(card.id) && !holdOn(card);
+    const free = ({ card, project }: QueuedCard) =>
+      !launching().has(card.id) && !skipped.has(card.id) && !holdOn(card, project);
     return line().find(free) ?? null;
   });
 
