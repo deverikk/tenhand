@@ -14,6 +14,7 @@ import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
+import { fixingEnv, fixingOptions } from "./fixing.ts";
 import { readContext, readIdleContext, leftOut } from "./context.ts";
 import { answerConnectors } from "./connectors.ts";
 import { listCommands } from "./commands.ts";
@@ -152,7 +153,9 @@ async function runSession(command: StartCommand) {
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
         ...command.keys,
         ...(command.port && { PORT: String(command.port) }),
+        ...(command.fixing && fixingEnv(process.env)),
       },
+      ...(command.fixing && fixingOptions(command.fixing.budget)),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
       ...leftOut(command.withoutConnectors, command.withoutHooks),
     };

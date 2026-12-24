@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 24;
+const PROTOCOL_VERSION: u64 = 25;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -48,6 +48,12 @@ pub struct IndexTarget {
 #[serde(rename_all = "camelCase")]
 pub struct Trial {
     pub without_user_settings: bool,
+}
+
+/// A turn that fixes a pull request by itself: it may spend this much, and can't push or use GitHub.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Fixing {
+    budget: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +84,8 @@ pub enum Command {
         /// What the project's connectors need, by the name their file has for it.
         #[serde(skip_serializing_if = "BTreeMap::is_empty")]
         keys: BTreeMap<String, String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fixing: Option<Fixing>,
         /// Every hook, as Claude Code can't leave out only the project's.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         without_hooks: bool,
@@ -245,6 +253,7 @@ pub struct StartRequest {
     permission_mode: Option<SessionMode>,
     model: Option<String>,
     effort: Option<EffortLevel>,
+    fixing: Option<Fixing>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -475,6 +484,7 @@ pub fn start_session(
         permission_mode,
         model,
         effort,
+        fixing,
     } = request;
     let label = attachments::label(&prompt, &attachments);
     let folder = cwd.clone();
@@ -539,6 +549,7 @@ pub fn start_session(
         resume_at: resume_at.clone(),
         without_connectors,
         keys,
+        fixing,
         without_hooks,
         trial: None,
     });
@@ -1172,6 +1183,7 @@ mod tests {
             resume_at: None,
             without_connectors: Vec::new(),
             keys: BTreeMap::new(),
+            fixing: None,
             without_hooks: false,
             trial: None,
         };
@@ -1212,12 +1224,14 @@ mod tests {
             resume_at: Some("u7".into()),
             without_connectors: vec!["Linear".into()],
             keys: BTreeMap::new(),
+            fixing: Some(Fixing { budget: 2.5 }),
             without_hooks: true,
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
         assert_eq!(planned["withoutHooks"], json!(true));
+        assert_eq!(planned["fixing"], json!({ "budget": 2.5 }));
         assert_eq!(planned["attachmentsFolder"], json!("kept"));
         assert_eq!(
             planned["attachments"],

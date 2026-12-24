@@ -3,11 +3,12 @@ import { createEffect, createRoot, on } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
 import { currentProject } from "../session";
 import { AccountSection } from "./AccountSection";
+import { isHandled, stillNeedsYou } from "./autofix";
+import { autofix } from "./autofixStore";
 import { PersonIcon, PullIcon } from "./icons";
 import { GithubPage } from "./GithubPage";
 import { issueStore } from "./issueStore";
 import { pullStore } from "./pullStore";
-import { needsYou } from "./pulls";
 import { PullSidebar } from "./PullSidebar";
 import { takeReplies } from "./threadReplies";
 import type { GithubNotification, PullTarget } from "./githubEvents";
@@ -80,10 +81,18 @@ export const githubFeature: Feature = {
       createEffect(on(currentProject.folder, (folder) => void pullStore.open(folder)));
     });
     ctx.track(toDisposable(pullStore.keepChecking()));
+    ctx.track(toDisposable(autofix.run()));
+    ctx.registerCommand({
+      id: "github.speaksForSession",
+      title: "Whether a session fixes a pull request by itself",
+      category: "GitHub",
+      run: ({ sessionId }: { sessionId: string }) => autofix.speaksFor(sessionId),
+    });
     ctx.track(
       toDisposable(
         pullStore.onNotices((notices) => {
           for (const notice of notices) {
+            if (isHandled(autofix.of(notice.target.repo, notice.target.number), notice.kind)) continue;
             const viewing = shown() && pullStore.selected() === notice.target.number && document.hasFocus();
             if (viewing) pullStore.setBanner(notice);
             ctx.events.emit("github.notify", { ...notice, viewing });
@@ -100,7 +109,9 @@ export const githubFeature: Feature = {
       active: shown,
       badge: () => {
         const list = pullStore.list();
-        const count = list?.pulls.filter((pull) => needsYou(pull, list.viewer)).length ?? 0;
+        const count =
+          list?.pulls.filter((pull) => stillNeedsYou(autofix.of(pullStore.repo(), pull.number), pull, list.viewer))
+            .length ?? 0;
         return count ? `${count} need${count === 1 ? "s" : ""} you` : null;
       },
       run: toggle,

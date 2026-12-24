@@ -68,6 +68,7 @@ pub fn start_trial(
             resume_at: None,
             without_connectors: crate::connectors::held_back(&app, &cwd),
             keys: crate::connectors::keys(&cwd),
+            fixing: None,
             without_hooks: crate::project_hooks::hold(&app, folder.as_deref().unwrap_or(&cwd)),
             trial: Some(Trial {
                 without_user_settings: is_yours(&config, &skill),

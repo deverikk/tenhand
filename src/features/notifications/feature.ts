@@ -36,6 +36,8 @@ declare module "../../core/events" {
 // A board card's session is announced by the board, so it isn't announced twice.
 const ownedByCard = (sessionId: string) =>
   executeCommand<boolean>("board.ownsSession", { sessionId }).catch(() => false);
+const fixesPull = (sessionId: string) =>
+  executeCommand<boolean>("github.speaksForSession", { sessionId }).catch(() => false);
 
 export const notificationsFeature: Feature = {
   id: "notifications",
@@ -96,7 +98,7 @@ export const notificationsFeature: Feature = {
     }
 
     async function finished(sessionId: string, run: Run) {
-      if (await ownedByCard(sessionId)) return;
+      if ((await ownedByCard(sessionId)) || (await fixesPull(sessionId))) return;
       const [place, session] = await lookUp(sessionId);
       const text = finishedToast(session, run);
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
@@ -104,7 +106,7 @@ export const notificationsFeature: Feature = {
     }
 
     async function failed(sessionId: string, error?: string) {
-      if (sessionPaused(sessionId)) return;
+      if (sessionPaused(sessionId) || (await fixesPull(sessionId))) return;
       const [place, session] = await lookUp(sessionId);
       const text = failedToast(session, sessionFailure(sessionId) ?? error);
       await inbox.add({ sessionId, kind: "failed", title: text.title, body: text.body, read: place === "none" });

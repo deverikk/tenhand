@@ -19,10 +19,15 @@ export function rememberSettings(sessionId: string, changes: Pick<StartSession, 
   if (start) starts.set(sessionId, { ...start, ...changes });
 }
 
+let fixingOf: (sessionId: string) => StartSession["fixing"] = () => undefined;
+
+/** Asked when a stopped turn goes on, so one that fixes a pull request keeps its limits. */
+export const keepFixing = (find: typeof fixingOf) => void (fixingOf = find);
+
 /** Carries a stopped turn on from the same point, with the settings it last ran with. */
 export function resumeSession(sessionId: string, changes: Partial<StartSession> = {}) {
   runs.resume(sessionId);
-  return startAgain(sessionId, RESUME_PROMPT, changes);
+  return startAgain(sessionId, RESUME_PROMPT, { fixing: fixingOf(sessionId), ...changes });
 }
 
 /** Sends a message to a session that isn't running, with the settings it last ran with. */

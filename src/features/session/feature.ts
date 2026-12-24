@@ -99,6 +99,8 @@ export interface StartSession {
   permissionMode?: SessionMode;
   model?: string;
   effort?: EffortLevel;
+  /** A turn that fixes a pull request by itself: it may spend this much, and can't push or use GitHub. */
+  fixing?: { budget: number };
 }
 
 export interface SaveWorktreeSession {

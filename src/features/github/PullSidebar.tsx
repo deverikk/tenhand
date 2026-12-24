@@ -2,6 +2,9 @@ import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "s
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
+import { fixLine, stillNeedsYou } from "./autofix";
+import { autofix } from "./autofixStore";
+import { isReady } from "./githubEvents";
 import { FailedIcon, IssueIcon, PassedIcon, PullIcon, DraftIcon, MergedIcon, RefreshIcon, SearchIcon } from "./icons";
 import { pullStore } from "./pullStore";
 import { issueStore } from "./issueStore";
@@ -99,7 +102,11 @@ export function PullSidebar() {
   const project = () => projectFor(currentProject.folder());
   const groups = createMemo(() => {
     const list = store.list();
-    return list ? groupPulls(list, store.filter(), store.query(), now()) : [];
+    return list
+      ? groupPulls(list, store.filter(), store.query(), now(), (pull, viewer) =>
+          stillNeedsYou(autofix.of(store.repo(), pull.number), pull, viewer),
+        )
+      : [];
   });
   const filtered = () => store.filter() !== "all" || store.query().trim() !== "";
   const also = createMemo(() => {
@@ -136,6 +143,7 @@ export function PullSidebar() {
   // Rows are kept by number, so a refresh updates them in place and never takes the focus away.
   function Row(row: { number: number }) {
     const pull = createMemo<Pull>((before) => byNumber().get(row.number) ?? before!);
+    const fix = () => autofix.of(store.repo(), row.number);
     return (
       <button
         type="button"
@@ -146,12 +154,19 @@ export function PullSidebar() {
         <StateIcon pull={pull()} />
         <span class="pr-title">{pull().title}</span>
         <span class="pr-badge">
-          <Badge pull={pull()} />
+          <Show when={fix()?.trying} fallback={<Badge pull={pull()} />}>
+            <span aria-label="Claude is fixing it">
+              <Spinner />
+            </span>
+          </Show>
         </span>
         <span class="pr-meta">
           <span class="pr-mono">#{row.number}</span>
           <span class="pr-dot" />
-          <span>{statusLine(pull(), store.list()?.viewer ?? "", now())}</span>
+          <Show when={fix()?.on && fix()?.stopped}>
+            <span class="pr-needs-dot" />
+          </Show>
+          <span>{fixLine(fix(), isReady(pull())) ?? statusLine(pull(), store.list()?.viewer ?? "", now())}</span>
         </span>
       </button>
     );

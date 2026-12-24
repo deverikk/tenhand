@@ -158,6 +158,7 @@ describe("mergeLine", () => {
     author: "me",
     head: "feat/a",
     base: "main",
+    sameRepo: true,
     headSha: "h",
     mergeBase: "b",
     additions: 0,
