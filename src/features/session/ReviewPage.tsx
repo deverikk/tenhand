@@ -22,6 +22,8 @@ import { diffFocus, matchFocus } from "./diffFocus";
 import { Spinner } from "../../ui/Spinner";
 import { askConfirm } from "../../ui/confirm";
 import { discardAllConfirm, discardedText, isUncommitted, pathsOf, type Discarded, type Lines } from "./discard";
+import { commentStops, createDiffNav, type DiffNav } from "./diffNav";
+import { DiffKeys, DiffPosition } from "./DiffPosition";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
 import { commitRestText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
@@ -221,7 +223,8 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     (sessionId) => executeCommand<ReviewComment[]>("review.listComments", { sessionId }),
   );
   const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
-  const commentCounts = () => countByFile((comments.latest ?? []).filter((c) => c.status !== "addressed"));
+  const openComments = () => (comments.latest ?? []).filter((c) => c.status !== "addressed");
+  const commentCounts = () => countByFile(openComments());
   const unsent = () => (comments.latest ?? []).filter((c) => c.status === "pending");
   const withAgent = () => (comments.latest ?? []).filter((c) => c.status === "sent");
   const replying = () => runs.running(props.sessionId);
@@ -531,6 +534,15 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     if (!list.some((file) => file.path === selected())) setSelected(list[0].path);
   });
 
+  const nav = createDiffNav({
+    files: order,
+    selected,
+    select: setSelected,
+    isViewed,
+    markViewed,
+    comments: createMemo(() => commentStops(order(), (path) => threadsFor(openComments(), path, null))),
+  });
+
   let list!: HTMLDivElement;
   const onListKeyDown = (e: KeyboardEvent) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -836,6 +848,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                   afterLabel={changes.latest!.branch ?? "This folder"}
                   viewed={isViewed(file)}
                   onViewed={(on) => markViewed(file, on)}
+                  nav={nav}
                   threads={threadsFor(comments.latest ?? [], file.path, draft())}
                   showThread={showThread}
                   onComment={(target) => setDraft({ ...target, file: file.path })}
@@ -866,6 +879,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
           </Busy>
         </Match>
       </Switch>
+      <DiffKeys root={() => root} nav={nav} />
       <Show when={moreMenu()}>
         {(shown) => (
           <SessionMenu
@@ -961,6 +975,7 @@ export function FileDiffPane(props: {
   threads: Thread[];
   showThread(thread: Thread): JSX.Element;
   onComment(target: CommentTarget): void;
+  nav?: DiffNav;
   discard?: {
     offReason?: string;
     waits?: string;
@@ -984,6 +999,7 @@ export function FileDiffPane(props: {
     () => wanted() && !isBinary(props.file) && props.file,
     (file) => props.load(file),
   );
+  createEffect(() => props.nav?.setLoading(versions.loading));
   const [showHeld, setShowHeld] = createSignal(false);
   const text = () => {
     const shown = versions();
@@ -1008,6 +1024,7 @@ export function FileDiffPane(props: {
           <Counts file={props.file} />
         </span>
         <span class="review-gap" />
+        <Show when={props.nav}>{(nav) => <DiffPosition nav={nav()} />}</Show>
         <label class="review-viewed-label">
           <ViewedBox on={props.viewed} label="Viewed" onChange={(on) => props.onViewed(on)} />
           <span aria-hidden="true">Viewed</span>
@@ -1107,6 +1124,7 @@ export function FileDiffPane(props: {
                     threads={props.threads}
                     showThread={props.showThread}
                     onComment={props.onComment}
+                    nav={props.nav}
                     discard={
                       uncommitted.latest?.length
                         ? {

@@ -1,4 +1,4 @@
-import { getChunks, getOriginalDoc, MergeView, unifiedMergeView } from "@codemirror/merge";
+import { getChunks, getOriginalDoc, MergeView, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import {
@@ -29,12 +29,15 @@ import {
   type Thread,
 } from "./comments";
 import { meets, newLines, type Lines } from "./discard";
+import type { DiffHandle, DiffNav } from "./diffNav";
 import type { DiffLayout } from "./review";
 import "./MergeDiff.css";
 
 const COLLAPSE = { margin: 3, minSize: 6 };
 const BAR_HEIGHT = 34;
 const SAME_PLACE_MS = 5000;
+/** How long a jump keeps correcting itself while the lines around it get their real heights. */
+const SETTLE_MS = 400;
 
 /** Where the last diff was scrolled to, so reading a file again after a change doesn't jump to its top. */
 let leftAt = { path: "", top: 0, at: 0 };
@@ -236,6 +239,7 @@ export function MergeDiff(props: {
   showThread(thread: Thread): JSX.Element;
   onComment(target: CommentTarget): void;
   discard?: DiscardLines;
+  nav?: DiffNav;
 }) {
   let host!: HTMLDivElement;
   let barEl: HTMLDivElement | undefined;
@@ -260,6 +264,7 @@ export function MergeDiff(props: {
     threads,
     EditorView.updateListener.of((update) => {
       if (update.heightChanged) remeasure();
+      if (update.geometryChanged) settle();
       if (update.selectionSet && update.view.hasFocus) showBarAtCursor(update.view, side);
     }),
   ];
@@ -289,7 +294,7 @@ export function MergeDiff(props: {
   };
 
   const showBarAtCursor = (view: EditorView, side: CommentSide) => {
-    if (!props.discard) return;
+    if (!props.discard && !props.nav) return;
     const line = view.state.doc.lineAt(view.state.selection.main.head).number;
     const chunks = allChunks();
     const index = chunks.findIndex((chunk) =>
@@ -299,6 +304,10 @@ export function MergeDiff(props: {
     const box = at && index >= 0 && edges(view, at.side, chunks[index]);
     if (box) showBar(chunks, index, box.bottom);
     else setBar(null);
+    if (box) {
+      props.nav?.moved(index);
+      frameChange(index);
+    }
   };
 
   const showBarUnder = (event: MouseEvent) => {
@@ -332,6 +341,91 @@ export function MergeDiff(props: {
     }
     const [from, to] = side === "old" ? [chunk.fromA, chunk.toA] : [chunk.fromB, chunk.toB];
     props.onComment(targetFrom(state, side, from, to));
+  };
+
+  let scroller: Element | null = null;
+  let frame: { index: number; dom: HTMLElement } | null = null;
+  let landing: { until: number; top(): number | null } | null = null;
+
+  const place = (chunk: Chunk) => {
+    const boxes = views.flatMap(({ view, side }) => edges(view, side, chunk) ?? []);
+    if (!boxes.length || !scroller) return null;
+    const top = Math.min(...boxes.map((box) => box.top)) + scroller.scrollTop;
+    return { top, bottom: Math.max(...boxes.map((box) => box.bottom)) + scroller.scrollTop };
+  };
+
+  /** Puts the frame and a jump that just happened where the lines are by now. */
+  const settle = () => {
+    if (!scroller || gone) return;
+    const chunk = frame && allChunks()[frame.index];
+    const box = chunk && place(chunk);
+    if (frame && box) {
+      frame.dom.style.top = `${box.top}px`;
+      frame.dom.style.height = `${box.bottom - box.top}px`;
+    }
+    const top = landing && Date.now() < landing.until ? landing.top() : null;
+    if (top !== null) scroller.scrollTop = top - scroller.clientHeight / 3;
+  };
+
+  const land = (top: () => number | null) => {
+    landing = { until: Date.now() + SETTLE_MS, top };
+    settle();
+    requestAnimationFrame(settle);
+  };
+
+  const frameChange = (index: number) => {
+    if (!frame) {
+      const dom = document.createElement("div");
+      dom.className = "merge-frame";
+      dom.setAttribute("aria-hidden", "true");
+      scroller?.append(dom);
+      frame = { index, dom };
+    }
+    frame.index = index;
+    settle();
+  };
+
+  /** Opens the folded lines a comment sits in, on both sides. */
+  const unfold = (line: number, on: CommentSide) => {
+    const chunks = allChunks();
+    const gap = chunks.filter((chunk) => (on === "old" ? chunk.toA : chunk.toB) < line).length;
+    const before = chunks[gap - 1];
+    for (const { view, side } of views) {
+      const end = before && (side === "old" ? before.toA : before.toB);
+      const from = end === undefined ? 1 : end + 1 + COLLAPSE.margin;
+      if (from > view.state.doc.lines) continue;
+      view.dispatch({ effects: uncollapseUnchanged.of(view.state.doc.line(from).from) });
+    }
+  };
+
+  const handle: DiffHandle = {
+    count: () => allChunks().length,
+    go(index) {
+      setBar(null);
+      frameChange(index);
+      land(() => {
+        const chunk = allChunks()[index];
+        return (chunk && place(chunk)?.top) ?? null;
+      });
+    },
+    comment(index) {
+      const chunk = allChunks()[index];
+      if (chunk) commentOn(chunk);
+    },
+    toThread(key) {
+      const thread = props.threads.find((one) => threadKey(one) === key);
+      const side = thread && threadSide(thread);
+      const at = views.find((one) => one.side === "unified" || one.side === side);
+      if (!thread || !side || !at) return;
+      const line =
+        at.side === "unified" && side === "old" ? newLineFor(threadLine(thread), allChunks()) : threadLine(thread);
+      unfold(line, at.side === "old" ? "old" : "new");
+      land(() => {
+        const doc = at.view.state.doc;
+        const block = at.view.lineBlockAt(doc.line(clampLine(line, doc.lines)).from);
+        return at.view.documentTop - host.getBoundingClientRect().top + block.top + scroller!.scrollTop;
+      });
+    },
   };
 
   const placeThreads = () => {
@@ -394,12 +488,14 @@ export function MergeDiff(props: {
       destroy = () => view.destroy();
     }
 
-    const scroller = props.layout === "split" ? host.querySelector(".cm-mergeView") : views[0].view.scrollDOM;
+    scroller = props.layout === "split" ? host.querySelector(".cm-mergeView") : views[0].view.scrollDOM;
     if (leftAt.path === props.path && Date.now() - leftAt.at < SAME_PLACE_MS) {
       const { top } = leftAt;
       requestAnimationFrame(() => scroller?.scrollTo({ top }));
     }
     scroller?.addEventListener("scroll", () => setBar(null), { passive: true });
+    for (const type of ["wheel", "pointerdown"])
+      scroller?.addEventListener(type, () => (landing = null), { passive: true });
     onCleanup(() => {
       leftAt = { path: props.path, top: scroller?.scrollTop ?? 0, at: Date.now() };
     });
@@ -414,6 +510,11 @@ export function MergeDiff(props: {
   createEffect(() => {
     void props.threads;
     placeThreads();
+  });
+
+  onMount(() => {
+    props.nav?.attach(handle);
+    onCleanup(() => props.nav?.detach(handle));
   });
 
   createEffect(() => {

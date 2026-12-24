@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { CommentTarget, Thread } from "../session/comments";
 import { CommentCard, CommentComposer, type CommentActions } from "../session/ReviewComments";
+import { commentStops, createDiffNav } from "../session/diffNav";
+import { DiffKeys } from "../session/DiffPosition";
 import { CommentIcon, Counts, createDiffLayout, FileDiffPane, ViewedBox } from "../session/ReviewPage";
 import {
   fileKey,
@@ -136,6 +138,19 @@ export function PullFiles(props: {
       .map((comment): Thread => ({ kind: "comment", comment: asReviewComment(comment) })),
     ...(draft()?.file === path ? [{ kind: "draft", target: draft()! } satisfies Thread] : []),
   ];
+  const openThreadsFor = (path: string) => {
+    const resolved = new Set(allThreads().flatMap((thread) => (thread.resolved ? thread.id : [])));
+    return threadsFor(path).filter((thread) => thread.kind !== "external" || !resolved.has(thread.key));
+  };
+  const order = () => [...groups().flatMap((group) => group.files), ...generated()];
+  const nav = createDiffNav({
+    files: order,
+    selected,
+    select: setSelected,
+    isViewed,
+    markViewed,
+    comments: createMemo(() => commentStops(order(), openThreadsFor)),
+  });
   const showThread = (thread: Thread) => {
     if (thread.kind === "comment") return <CommentCard comment={thread.comment} actions={pendingActions} />;
     if (thread.kind === "draft")
@@ -218,6 +233,7 @@ export function PullFiles(props: {
             afterLabel={props.pull.head}
             viewed={isViewed(file)}
             onViewed={(on) => markViewed(file, on)}
+            nav={nav}
             threads={threadsFor(file.path)}
             showThread={showThread}
             onComment={(target) => {
@@ -226,6 +242,7 @@ export function PullFiles(props: {
           />
         )}
       </Show>
+      <DiffKeys root={() => root} nav={nav} />
     </div>
   );
 }

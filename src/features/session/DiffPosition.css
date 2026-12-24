@@ -1,0 +1,93 @@
+.diff-position,
+.diff-comments {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.diff-arrows {
+  display: inline-flex;
+  margin-inline-end: 6px;
+}
+
+.diff-arrows button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.diff-arrows button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.diff-arrows button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.diff-arrows svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.diff-keys {
+  position: fixed;
+  width: 280px;
+  padding: 8px;
+}
+
+.diff-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.diff-keys-keys {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 48px;
+}
+
+.diff-keys kbd {
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: 500 11px var(--font-mono);
+  text-align: center;
+}
+
+@container review-diff (width < 620px) {
+  .diff-position span:not(.diff-arrows, .diff-notice) {
+    display: none;
+  }
+}
+
+@container review-diff (width < 420px) {
+  .diff-comments,
+  .diff-position:has(.diff-notice) .diff-arrows {
+    display: none;
+  }
+}
