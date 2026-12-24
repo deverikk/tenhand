@@ -15,6 +15,8 @@ export interface MergeState {
   id: string;
   state: "OPEN" | "CLOSED" | "MERGED";
   draft: boolean;
+  /** Whether you may change it: its author, or someone who can write to the repository. */
+  canEdit: boolean;
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   status: string;
   reviewDecision: string | null;
@@ -50,6 +52,7 @@ export type Primary =
   | "resolve"
   | "reviewResolution"
   | "push"
+  | "ready"
   | "none";
 
 export interface Row {
@@ -181,7 +184,7 @@ export function boxOf(
   });
   const failed = rows.find((row) => row.mark === "bad" && row.detail);
   const running = rows.some((row) => row.mark === "run" && row.text.includes("checks done"));
-  if (state.draft) return box("wait", "Still a draft");
+  if (state.draft) return box("wait", "Reviewers aren't told yet", state.canEdit ? "ready" : "none");
   if (state.mergeable === "CONFLICTING")
     return box("bad", `Conflicts with ${state.base}`, conflicts?.length ? "resolve" : "none");
   if (failed) return box("bad", canMerge ? failed.text : "Can't merge yet", "fix");

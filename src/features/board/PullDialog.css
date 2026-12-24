@@ -16,6 +16,40 @@
   min-height: 180px;
 }
 
+.pull-template {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pull-template .menu {
+  right: 0;
+  left: auto;
+  z-index: 11;
+}
+
+.pull-dialog .draft-offer-text {
+  max-height: 150px;
+}
+
+.pull-dialog .draft-offer-text :is(p, h2) {
+  margin: 0 0 8px;
+  padding: 0;
+  color: inherit;
+}
+
+.pull-dialog .pull-fill {
+  display: block;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
 .pull-row {
   display: flex;
   align-items: center;

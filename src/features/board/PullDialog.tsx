@@ -1,22 +1,31 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createEffect, createResource, createSignal, on, onMount, Show } from "solid-js";
+import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { SelectMenu } from "../../ui/SelectMenu";
 import "../../ui/Confirm.css";
 import { board, type Card } from "./cards";
+import { DraftOffer } from "./DraftOffer";
 import { BranchIcon } from "./icons";
 import { withFixes } from "./issue";
 import {
   draftPullDescription,
+  FILL_IN,
+  fillHint,
   fromCard,
+  nextToFill,
   openingPull,
+  partsToFill,
   pushHint,
   setOpeningPull,
   type OpenedPull,
   type PullPlan,
   type PullRequest,
+  type Template,
 } from "./pull";
 import "./TaskDialog.css";
 import "./PullDialog.css";
+
+const NO_TEMPLATE = "";
 
 export const openPullFor = (card: Card) =>
   setOpeningPull(fromCard(card, (repo, number) => board.savePull(card.id, repo, number)));
@@ -29,6 +38,7 @@ export function PullOverlay() {
 
 function PullDialog(props: { work: PullRequest; onClose(): void }) {
   let titleInput!: HTMLInputElement;
+  let bodyInput!: HTMLTextAreaElement;
   const returnTo = document.activeElement as HTMLElement | null;
   const base = props.work.base;
   const [title, setTitle] = createSignal(props.work.title);
@@ -40,13 +50,48 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
   const [error, setError] = createSignal("");
   const [plan] = createResource(() => invoke<PullPlan>("pull_plan", { path: props.work.path, base }));
 
+  const [templates, setTemplates] = createSignal<Template[]>([]);
+  const [chosen, setChosen] = createSignal(NO_TEMPLATE);
+  const [offer, setOffer] = createSignal<string>();
+  let draftNumber = 0;
+  onCleanup(() => draftNumber++);
+
+  const writeDraft = async () => {
+    const mine = ++draftNumber;
+    const template = templates().find((one) => one.name === chosen());
+    setDrafting(true);
+    setError("");
+    setOffer(undefined);
+    try {
+      const text = await draftPullDescription(props.work, plan()?.repo ?? null, title(), template?.body);
+      if (mine !== draftNumber) return;
+      const whole = withFixes(text, props.work.issue);
+      if (typed() && body().trim()) setOffer(whole);
+      else setBody(whole);
+    } catch (reason) {
+      if (mine !== draftNumber) return;
+      setError(reason instanceof Error ? reason.message : String(reason));
+      if (template && !typed()) setBody(withFixes(template.body, props.work.issue));
+    } finally {
+      if (mine === draftNumber) setDrafting(false);
+    }
+  };
+
   createEffect(
-    on(plan, (found) => {
+    on(plan, async (found) => {
       if (!found) return;
-      draftPullDescription(props.work, found.repo, title())
-        .then((text) => !typed() && setBody(withFixes(text, props.work.issue)))
-        .catch((reason: Error) => setError(reason.message ?? String(reason)))
-        .finally(() => setDrafting(false));
+      const listed = await invoke<Template[]>("pull_templates", {
+        path: props.work.path,
+        base,
+        repo: found.repo,
+      }).catch((reason) => {
+        console.error("[board] could not read the pull request templates", reason);
+        return [];
+      });
+      if (draftNumber) return;
+      setTemplates(listed);
+      setChosen(listed[0]?.name ?? NO_TEMPLATE);
+      void writeDraft();
     }),
   );
   createEffect(() => plan.error && setError(String(plan.error)));
@@ -81,6 +126,14 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
     }
   };
 
+  const showNextToFill = () => {
+    const at = nextToFill(body(), bodyInput.selectionEnd);
+    bodyInput.focus();
+    bodyInput.setSelectionRange(at, at + FILL_IN.length);
+    const line = body().slice(0, at).split("\n").length;
+    bodyInput.scrollTop = (bodyInput.scrollHeight * (line - 2)) / body().split("\n").length;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") close();
     else if (e.key === "Enter" && e.ctrlKey) void open();
@@ -112,11 +165,31 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
                 onInput={(e) => setTitle(e.currentTarget.value)}
               />
             </label>
+            <Show when={templates().length}>
+              <div class="pull-template">
+                <span class="task-label">Template</span>
+                <SelectMenu
+                  below
+                  label="Template"
+                  value={chosen()}
+                  text={chosen() || "None"}
+                  options={[
+                    ...templates().map((one) => ({ value: one.name, label: one.name })),
+                    { value: NO_TEMPLATE, label: "None" },
+                  ]}
+                  onSelect={(name) => {
+                    setChosen(name);
+                    void writeDraft();
+                  }}
+                />
+              </div>
+            </Show>
             <label class="task-field">
               <span class="task-label pull-label">
                 Description<span class="muted">{drafting() ? "Claude is drafting it…" : "Drafted by Claude"}</span>
               </span>
               <textarea
+                ref={bodyInput}
                 class="task-input area pull-body"
                 rows={9}
                 value={body()}
@@ -129,6 +202,19 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
                 }}
               />
             </label>
+            <Show when={offer()}>
+              {(text) => (
+                <DraftOffer
+                  text={text()}
+                  onUse={() => {
+                    setBody(text());
+                    setTyped(false);
+                    setOffer(undefined);
+                  }}
+                  onKeep={() => setOffer(undefined)}
+                />
+              )}
+            </Show>
             <div class="pull-row">
               <span class="pull-chip mono">
                 <BranchIcon />
@@ -151,7 +237,14 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
             )}
           </Show>
           <div class="confirm-foot">
-            <span class="pull-hint muted">{plan() ? pushHint(plan()!) : ""}</span>
+            <span class="pull-hint muted">
+              <Show when={partsToFill(body())}>
+                <button type="button" class="pull-fill" data-tip="Show the next one" onClick={showNextToFill}>
+                  {fillHint(body())}
+                </button>
+              </Show>
+              {plan() ? pushHint(plan()!) : ""}
+            </span>
             <button type="button" class="confirm-cancel" onClick={close}>
               Cancel
             </button>

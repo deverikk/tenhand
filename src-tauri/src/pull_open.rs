@@ -10,9 +10,10 @@ use crate::review::root_of;
 use crate::sidecar::{Command, Sidecar};
 use crate::worktree::git;
 
-const MAX_DIFF: usize = 40_000;
+pub const MAX_DIFF: usize = 40_000;
+const MAX_TEMPLATE: usize = 20_000;
 const EXAMPLES: usize = 3;
-const MAX_EXAMPLE: usize = 3_000;
+pub const MAX_EXAMPLE: usize = 3_000;
 
 /// What opening a pull request from a worktree would do.
 #[derive(Debug, Serialize)]
@@ -62,6 +63,7 @@ pub fn draft_pull_description(
     repo: Option<String>,
     title: String,
     task: String,
+    template: Option<String>,
     request_id: String,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
@@ -97,8 +99,105 @@ pub fn draft_pull_description(
         task,
         log,
         diff: cap(diff, MAX_DIFF),
-        examples: repo.as_deref().map(merged_examples).unwrap_or_default(),
+        examples: repo
+            .as_deref()
+            .filter(|_| template.is_none())
+            .map(merged_examples)
+            .unwrap_or_default(),
+        template,
+        current: None,
     })
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Template {
+    name: String,
+    body: String,
+}
+
+/// The repository's pull request templates on the base branch, from the places GitHub looks in. When it has
+/// none, GitHub is asked, which also knows the ones an organization shares.
+#[tauri::command(async)]
+pub fn pull_templates(
+    path: String,
+    base: String,
+    repo: Option<String>,
+) -> Result<Vec<Template>, String> {
+    let root = root_of(Path::new(&path))?;
+    let own = own_templates(&root, &base);
+    if !own.is_empty() {
+        return Ok(own);
+    }
+    Ok(repo.as_deref().map(shared_templates).unwrap_or_default())
+}
+
+/// 0 for the template GitHub fills in by itself, 1 for one of several to choose from.
+fn template_rank(path: &str) -> Option<u8> {
+    let path = path.to_lowercase();
+    let inside = ["", ".github/", "docs/"].iter().find_map(|place| {
+        path.strip_prefix(place)
+            .filter(|rest| rest.starts_with("pull_request_template"))
+    })?;
+    match inside.strip_prefix("pull_request_template")? {
+        "" | ".md" | ".txt" => Some(0),
+        rest => {
+            let file = rest.strip_prefix('/')?;
+            (!file.contains('/') && (file.ends_with(".md") || file.ends_with(".txt"))).then_some(1)
+        }
+    }
+}
+
+fn own_templates(root: &Path, base: &str) -> Vec<Template> {
+    let remote = format!("refs/remotes/origin/{base}");
+    let Some((tree, listed)) = [remote.as_str(), base].iter().find_map(|tree| {
+        git(root, &["ls-tree", "-r", "-z", "--name-only", tree])
+            .ok()
+            .map(|listed| (tree.to_string(), listed))
+    }) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(u8, &str)> = listed
+        .split('\0')
+        .filter_map(|path| template_rank(path).map(|rank| (rank, path)))
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .filter_map(|(_, path)| {
+            let body = git(root, &["show", &format!("{tree}:{path}")]).ok()?;
+            template(path, body)
+        })
+        .collect()
+}
+
+fn template(path: &str, body: String) -> Option<Template> {
+    (!body.trim().is_empty()).then(|| Template {
+        name: path.rsplit('/').next().unwrap_or(path).into(),
+        body: cap(body.replace("\r\n", "\n"), MAX_TEMPLATE),
+    })
+}
+
+fn shared_templates(repo: &str) -> Vec<Template> {
+    let Some((owner, name)) = repo.split_once('/') else {
+        return Vec::new();
+    };
+    let reply = github_api::graphql(
+        "query($owner: String!, $name: String!) {
+           repository(owner: $owner, name: $name) { pullRequestTemplates { filename body } } }",
+        json!({ "owner": owner, "name": name }),
+    )
+    .unwrap_or(Value::Null);
+    reply["data"]["repository"]["pullRequestTemplates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|one| {
+            template(
+                one["filename"].as_str().unwrap_or("Template"),
+                one["body"].as_str()?.to_string(),
+            )
+        })
+        .collect()
 }
 
 fn merged_examples(repo: &str) -> Vec<String> {
@@ -189,6 +288,60 @@ mod tests {
             examples_from(&pulls),
             ["## What\nA", "## What\nB", "## What\nC"]
         );
+    }
+
+    #[test]
+    fn finds_templates_where_github_does() {
+        for path in [
+            "pull_request_template.md",
+            ".github/PULL_REQUEST_TEMPLATE.md",
+            "docs/pull_request_template.txt",
+        ] {
+            assert_eq!(template_rank(path), Some(0), "{path}");
+        }
+        assert_eq!(
+            template_rank(".github/PULL_REQUEST_TEMPLATE/feature.md"),
+            Some(1)
+        );
+        for path in [
+            "src/pull_request_template.md",
+            ".github/PULL_REQUEST_TEMPLATE/old/feature.md",
+            ".github/PULL_REQUEST_TEMPLATE/logo.png",
+            "pull_request_template_notes.md",
+            "README.md",
+        ] {
+            assert_eq!(template_rank(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn reads_templates_from_the_base_branch() {
+        let root = std::env::temp_dir().join(format!("tenhand-templates-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".github/PULL_REQUEST_TEMPLATE")).unwrap();
+        let write = |path: &str, text: &str| std::fs::write(root.join(path), text).unwrap();
+        write(".github/PULL_REQUEST_TEMPLATE/feature.md", "## What\r\n");
+        write(".github/PULL_REQUEST_TEMPLATE/bug.md", "## Bug\n");
+        write(".github/PULL_REQUEST_TEMPLATE/empty.md", "\n");
+        write(".github/pull_request_template.md", "## Usual\n");
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &["config", "user.email", "a@example.com"],
+            &["config", "user.name", "a"],
+            &["config", "core.autocrlf", "false"],
+            &["add", "."],
+            &["commit", "-q", "-m", "templates"],
+            &["checkout", "-q", "-b", "feat"],
+            &["rm", "-rq", ".github"],
+            &["commit", "-q", "-m", "none here"],
+        ] {
+            git(&root, args).unwrap();
+        }
+        let found = own_templates(&root, "main");
+        let names: Vec<_> = found.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!(names, ["pull_request_template.md", "bug.md", "feature.md"]);
+        assert_eq!(found[2].body.trim_end(), "## What");
+        assert!(own_templates(&root, "nowhere").is_empty());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

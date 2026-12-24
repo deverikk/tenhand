@@ -9,7 +9,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed
     deleteBranchOnMerge viewerDefaultMergeMethod
     pullRequest(number: $number) {
-      id state isDraft mergeable mergeStateStatus reviewDecision
+      id state isDraft viewerCanUpdate mergeable mergeStateStatus reviewDecision
       headRefName headRefOid baseRefName isCrossRepository
       headRepositoryOwner { login }
       autoMergeRequest { mergeMethod }
@@ -55,6 +55,7 @@ pub struct MergeState {
     pub id: String,
     pub state: String,
     pub draft: bool,
+    pub can_edit: bool,
     /// MERGEABLE, CONFLICTING, or UNKNOWN while GitHub works it out.
     pub mergeable: String,
     /// GitHub's mergeStateStatus: CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT or UNKNOWN.
@@ -108,6 +109,7 @@ fn state_of(repo: &Value) -> MergeState {
         id: text(&pull["id"]),
         state: text(&pull["state"]),
         draft: pull["isDraft"] == true,
+        can_edit: pull["viewerCanUpdate"] == true,
         mergeable: text(&pull["mergeable"]),
         status: text(&pull["mergeStateStatus"]),
         review_decision: pull["reviewDecision"].as_str().map(str::to_string),

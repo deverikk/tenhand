@@ -209,12 +209,23 @@ pub fn send(method: &str, path: &str, body: Option<Value>) -> Result<Value, ApiE
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "Tenhand")
             .send_json(body.unwrap_or(Value::Null)),
-        "DELETE" => agent
-            .delete(&url)
+        "PATCH" => agent
+            .patch(&url)
             .header("Authorization", &bearer)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "Tenhand")
-            .call(),
+            .send_json(body.unwrap_or(Value::Null)),
+        "DELETE" => {
+            let request = agent
+                .delete(&url)
+                .header("Authorization", &bearer)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Tenhand");
+            match body {
+                Some(body) => request.force_send_body().send_json(body),
+                None => request.call(),
+            }
+        }
         _ => agent
             .post(&url)
             .header("Authorization", &bearer)

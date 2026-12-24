@@ -27,6 +27,7 @@ const state = (changes: Partial<MergeState> = {}): MergeState => ({
   id: "PR_1",
   state: "OPEN",
   draft: false,
+  canEdit: true,
   mergeable: "MERGEABLE",
   status: "CLEAN",
   reviewDecision: null,
@@ -106,7 +107,7 @@ describe("the merge box", () => {
       canMerge: false,
     });
     expect(boxOf(state({ draft: true, status: "DRAFT" }), undefined)).toMatchObject({
-      title: "Still a draft",
+      title: "Reviewers aren't told yet",
       canMerge: false,
     });
   });

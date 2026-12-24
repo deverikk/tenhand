@@ -275,6 +275,13 @@ export function MergeBox(props: {
       await refetch();
     });
 
+  const ready = () =>
+    void act("Saving on GitHub…", async () => {
+      await invoke("github_set_draft", { id: shown()!.id, draft: false });
+      await refetch();
+      props.onUpdated();
+    });
+
   const askClaude = () => {
     const failed = firstFailed(props.checks);
     if (!failed) return;
@@ -326,7 +333,12 @@ export function MergeBox(props: {
             {(current) => (
               <div class={`mg-box ${current().tone}`}>
                 <div class="mg-title">
-                  <TitleMark tone={current().tone} moving={isSettling(current())} />
+                  <Show
+                    when={shown()?.draft}
+                    fallback={<TitleMark tone={current().tone} moving={isSettling(current())} />}
+                  >
+                    <span class="pr-spill draft">Draft</span>
+                  </Show>
                   {current().title}
                 </div>
                 <For each={current().rows}>
@@ -426,6 +438,11 @@ export function MergeBox(props: {
                         Review resolution
                       </button>
                     </Match>
+                    <Match when={current().primary === "ready"}>
+                      <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={ready}>
+                        {busy() ?? "Ready for review"}
+                      </button>
+                    </Match>
                     <Match when={current().primary === "fix"}>
                       <button type="button" class="pr-button primary small" disabled={!!busy()} onClick={askClaude}>
                         {busy() ?? "Ask Claude to fix"}
@@ -468,7 +485,13 @@ export function MergeBox(props: {
                   </Switch>
                   <Show when={current().primary !== "update" && canUpdate(shown()!)}>{updateButton(false)}</Show>
                 </div>
-                <Show when={current().primary !== "cancelAutoMerge" && allowedMethods(shown()!.methods).length}>
+                <Show
+                  when={
+                    !shown()?.draft &&
+                    current().primary !== "cancelAutoMerge" &&
+                    allowedMethods(shown()!.methods).length
+                  }
+                >
                   <div class="mg-actions">
                     <span class={`mg-split ${current().primary === "merge" ? "primary" : ""}`}>
                       <button

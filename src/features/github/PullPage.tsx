@@ -22,6 +22,13 @@ import type { ReviewThread, Threads } from "./threads";
 import { AutoFixPanel, AutoFixSwitch } from "./AutoFixPanel";
 import { fixKey, type Answered } from "./autofix";
 import { autofix } from "./autofixStore";
+import { editKey, isUnsaved, pullEdits, whyNot, type People } from "./pullEdit";
+import { PullEditor, PullTitleField } from "./PullEditor";
+import { PullMenu, type PullWork } from "./PullMenu";
+import { PullReviewers } from "./PullReviewers";
+import { askConfirm } from "../../ui/confirm";
+import { Spinner } from "../../ui/Spinner";
+import { Strip } from "../../ui/Strip";
 import { draftReply, setDraftReply } from "./threadReplies";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
@@ -64,6 +71,16 @@ export function PullPage() {
     },
     async (key) => ({ number: key.number, threads: await invoke<Threads>("github_review_threads", key) }),
   );
+  const [people, { refetch: refetchPeople }] = createResource(
+    () => {
+      const repo = pullStore.repo();
+      const number = pullStore.selected();
+      return repo && number ? { repo, number } : null;
+    },
+    async (key) => ({ number: key.number, people: await invoke<People>("github_pull_people", key) }),
+  );
+  const shownPeople = () =>
+    !people.error && people.latest?.number === pullStore.selected() ? people.latest.people : undefined;
   const shownThreads = () => (threads.latest?.number === pullStore.selected() ? threads.latest.threads : undefined);
   const openThreads = () => shownThreads()?.threads.filter((thread) => !thread.resolved).length ?? 0;
   const replyTo = async (thread: ReviewThread, body: string) => {
@@ -145,6 +162,8 @@ export function PullPage() {
     setFocusFile(null);
     setReviewing(false);
     setEditing(null);
+    setStarted(false);
+    setWork(undefined);
   });
   createEffect(() => {
     const wanted = pullStore.wanted();
@@ -165,10 +184,49 @@ export function PullPage() {
   const afterReview = async () => {
     setReviewing(false);
     setReviewed((count) => count + 1);
-    await Promise.all([refetchThreads(), pullStore.refresh()]);
+    await Promise.all([refetchThreads(), refetchPeople(), pullStore.refresh()]);
   };
   const afterMerge = async () => {
-    await Promise.all([refetch(), pullStore.refresh()]);
+    await Promise.all([refetch(), refetchPeople(), pullStore.refresh()]);
+  };
+
+  const [started, setStarted] = createSignal(false);
+  const key = () => editKey(pullStore.repo() ?? "", pullStore.selected() ?? 0);
+  const writing = () => started() && pullEdits.of(key()) !== undefined;
+  const unsaved = () => {
+    const edit = pullEdits.of(key());
+    return !writing() && edit !== undefined && isUnsaved(edit);
+  };
+  const startWriting = () => {
+    const full = shown();
+    if (!full) return;
+    pullEdits.start(key(), full);
+    setTab("conversation");
+    setStarted(true);
+  };
+  const discard = async () => {
+    const dropped = key();
+    const sure = await askConfirm({
+      title: "Throw away your changes?",
+      body: "What you wrote isn't saved on GitHub.",
+      action: "Throw away",
+      danger: true,
+    });
+    if (sure) pullEdits.drop(dropped);
+  };
+  const [work, setWork] = createSignal<{ of: PullWork; error?: string }>();
+  const startWork = async (of: PullWork) => {
+    const number = pullStore.selected();
+    const here = () => pullStore.selected() === number;
+    setWork({ of });
+    try {
+      await of.run();
+      if (here()) setReviewed((count) => count + 1);
+      await afterMerge();
+      if (here()) setWork(undefined);
+    } catch (error) {
+      if (here()) setWork({ of, error: whyNot(error) });
+    }
   };
 
   const fix = () => {
@@ -324,10 +382,36 @@ export function PullPage() {
                   <ExternalIcon />
                   Open on GitHub
                 </button>
+                <Show when={shownPeople()?.canEdit && shown()}>
+                  {(full) => (
+                    <>
+                      <Show when={!writing()}>
+                        <button type="button" class="pr-button sunk" onClick={startWriting}>
+                          Edit
+                        </button>
+                      </Show>
+                      <Show when={!full().merged && !full().closed}>
+                        <PullMenu
+                          repo={pullStore.repo()!}
+                          pull={full()}
+                          id={shownPeople()!.id}
+                          onWork={(next) => void startWork(next)}
+                        />
+                      </Show>
+                    </>
+                  )}
+                </Show>
               </div>
-              <h1>
-                {pull().title} <span class="pr-num">#{pull().number}</span>
-              </h1>
+              <Show
+                when={writing()}
+                fallback={
+                  <h1>
+                    {pull().title} <span class="pr-num">#{pull().number}</span>
+                  </h1>
+                }
+              >
+                <PullTitleField repo={pullStore.repo()!} number={pull().number} />
+              </Show>
               <div class="pr-head-sub">
                 <Show when={shown()} fallback={<span class="pr-mono">{pull().head}</span>}>
                   {(full) => (
@@ -344,6 +428,37 @@ export function PullPage() {
                   )}
                 </Show>
               </div>
+              <Show when={work()}>
+                {(current) => (
+                  <div class="pe-notice">
+                    <Show when={current().error} fallback={<Strip title="Saving on GitHub" icon={<Spinner />} />}>
+                      {(error) => (
+                        <Strip failed title={current().of.failed} body={error()} onDismiss={() => setWork(undefined)}>
+                          <button type="button" class="strip-button" onClick={() => void startWork(current().of)}>
+                            Try again
+                          </button>
+                        </Strip>
+                      )}
+                    </Show>
+                  </div>
+                )}
+              </Show>
+              <Show when={unsaved()}>
+                <div class="pe-notice">
+                  <Strip
+                    failed
+                    title="Not saved on GitHub"
+                    body="Your changes to the title and description are kept here"
+                  >
+                    <button type="button" class="strip-button quiet" onClick={() => void discard()}>
+                      Throw away
+                    </button>
+                    <button type="button" class="strip-button" disabled={!shown()} onClick={startWriting}>
+                      Go on
+                    </button>
+                  </Strip>
+                </div>
+              </Show>
               <Show when={news()}>
                 {(banner) => (
                   <div class="pr-banner" role="status">
@@ -489,21 +604,39 @@ export function PullPage() {
                       fallback={
                         <div class="pr-split">
                           <div class="pr-conversation">
-                            <article class="pr-desc">
-                              <header class="pr-desc-head">
-                                <b>{full().author ?? "Someone"}</b> wrote
-                              </header>
-                              <Show when={full().body.trim()} fallback={<p class="pr-desc-empty">No description.</p>}>
-                                <div class="pr-desc-body">
-                                  <Markdown text={full().body} repo={pullStore.repo()} chips />
-                                </div>
-                              </Show>
-                            </article>
+                            <Show
+                              when={writing()}
+                              fallback={
+                                <article class="pr-desc">
+                                  <header class="pr-desc-head">
+                                    <Show when={shownPeople() && !shownPeople()!.canEdit}>
+                                      <span class="pe-locked">Only the author and maintainers can edit this</span>
+                                    </Show>
+                                    <b>{full().author ?? "Someone"}</b> wrote
+                                  </header>
+                                  <Show
+                                    when={full().body.trim()}
+                                    fallback={<p class="pr-desc-empty">No description.</p>}
+                                  >
+                                    <div class="pr-desc-body">
+                                      <Markdown text={full().body} repo={pullStore.repo()} chips />
+                                    </div>
+                                  </Show>
+                                </article>
+                              }
+                            >
+                              <PullEditor
+                                repo={pullStore.repo()!}
+                                project={currentProject.folder()}
+                                pull={full()}
+                                onSaved={afterMerge}
+                              />
+                            </Show>
                           </div>
                           <Show
                             when={(!full().merged && !full().closed) || justMerged(pullStore.repo(), full().number)}
                           >
-                            <aside class="pr-side" aria-label="Merging">
+                            <aside class="pr-side" aria-label="Merging and reviewers">
                               <MergeBox
                                 repo={pullStore.repo()!}
                                 project={currentProject.folder()}
@@ -539,6 +672,19 @@ export function PullPage() {
                                   void refetchResolution();
                                 }}
                               />
+                              <Show when={!full().merged && !full().closed}>
+                                <PullReviewers
+                                  repo={pullStore.repo()!}
+                                  number={full().number}
+                                  files={full().files}
+                                  people={shownPeople()}
+                                  error={people.error ? "Couldn't read who reviews this." : undefined}
+                                  onChanged={async () => {
+                                    setReviewed((count) => count + 1);
+                                    await Promise.all([refetchPeople(), pullStore.refresh()]);
+                                  }}
+                                />
+                              </Show>
                             </aside>
                           </Show>
                         </div>

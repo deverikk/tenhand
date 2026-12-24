@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -124,6 +124,10 @@ export type Command =
       log: string;
       diff: string;
       examples: string[];
+      /** The repository's own template, to fill in instead of following the examples. */
+      template?: string;
+      /** The description it has now, to bring up to date. */
+      current?: string;
     }
   | {
       type: "permission.respond";
@@ -485,6 +489,11 @@ export function parseCommand(line: string): Command {
       }
       if (!Array.isArray(command.examples) || !command.examples.every((body) => typeof body === "string")) {
         throw new Error("examples must be a list of descriptions");
+      }
+      for (const field of ["template", "current"] as const) {
+        if (command[field] !== undefined && typeof command[field] !== "string") {
+          throw new Error(`${field} must be a string`);
+        }
       }
       return command;
     case "sessions.list":
