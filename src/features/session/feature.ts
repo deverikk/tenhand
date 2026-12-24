@@ -655,6 +655,25 @@ export const sessionFeature: Feature = {
       run: (args: { path: string; checkpoint: string }) => invoke<GoingBack[]>("checkpoint_changes", args),
     });
     ctx.registerCommand({
+      id: "session.compareCheckpoints",
+      title: "List the files that changed between two checkpoints",
+      category: "Session",
+      run: (args: { path: string; from: string; to?: string }) => invoke<Changes>("compare_checkpoints", args),
+    });
+    ctx.registerCommand({
+      id: "session.checkpointVersions",
+      title: "Read a file at two checkpoints",
+      category: "Session",
+      run: (args: {
+        path: string;
+        from: string;
+        to?: string;
+        file: string;
+        oldFile: string | null;
+        status: FileStatus;
+      }) => invoke<FileVersions>("checkpoint_versions", args),
+    });
+    ctx.registerCommand({
       id: "session.rewindCode",
       title: "Put a session's files back to a checkpoint",
       category: "Session",

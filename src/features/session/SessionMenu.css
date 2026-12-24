@@ -90,3 +90,11 @@
 .session-menu .menu-item.danger:not([aria-disabled="true"]) .menu-icon {
   color: var(--danger);
 }
+
+.session-menu .menu-note {
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
