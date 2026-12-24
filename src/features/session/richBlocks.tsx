@@ -12,7 +12,10 @@ import type { ShownFile } from "./shownFile";
 import { toCsv } from "./tables";
 
 /** The parts of a message with tools of their own, such as a code block. */
-export const RICH_BLOCK = ".code-block, .table-block";
+export const RICH_BLOCK = ".code-block, .table-block, .math-block";
+
+/** Also what has a menu but is part of a line, so Tab passes it. */
+export const HAS_MENU = `${RICH_BLOCK}, .math`;
 
 const isTable = (block: HTMLElement) => block.classList.contains("table-block");
 
@@ -25,7 +28,7 @@ const ICONS = {
 };
 
 const LABELS = { wrap: "Wrap lines", copy: "Copy", more: "More" };
-export type Tool = keyof typeof LABELS;
+type Tool = keyof typeof LABELS;
 
 /** Reached with the block's own menu instead of Tab, so a block is a single stop. */
 export const toolHtml = (tool: Tool) =>
@@ -74,10 +77,17 @@ const attempt = (block: HTMLElement, what: string, action: () => Promise<unknown
 
 const codeOf = (block: HTMLElement) => (block.querySelector("code")?.textContent ?? "").replace(/\n$/, "");
 
+/** The LaTeX of a formula. */
+const formulaIn = (block: HTMLElement) =>
+  (block.matches(".math") ? block : block.querySelector<HTMLElement>(".math"))?.dataset.tex ?? null;
+
 const sourceOf = (block: HTMLElement) => block.dataset.source ?? "";
 
 export function copyBlock(block: HTMLElement) {
-  copyAs(block, () => (isTable(block) ? copyReply(sourceOf(block)) : navigator.clipboard.writeText(codeOf(block))));
+  copyAs(block, () => {
+    if (isTable(block)) return copyReply(sourceOf(block));
+    return navigator.clipboard.writeText(formulaIn(block) ?? codeOf(block));
+  });
 }
 
 function copyAs(block: HTMLElement, copy: () => Promise<void>) {
@@ -166,8 +176,11 @@ function tableActions(block: HTMLElement): MenuAction[] {
   ];
 }
 
-export const actionsOf = async (block: HTMLElement, files: FileContext | undefined): Promise<MenuAction[]> =>
-  isTable(block) ? tableActions(block) : codeActions(block, await fileOf(block, files));
+export const actionsOf = async (block: HTMLElement, files: FileContext | undefined): Promise<MenuAction[]> => {
+  if (isTable(block)) return tableActions(block);
+  if (block.matches(".math, .math-block")) return [{ label: "Copy formula", run: () => copyBlock(block) }];
+  return codeActions(block, await fileOf(block, files));
+};
 
 const STEP = 48;
 

@@ -382,7 +382,7 @@
   color: var(--text);
 }
 
-.table-tools {
+.block-tools {
   position: absolute;
   top: 3px;
   right: 3px;
@@ -395,8 +395,41 @@
   opacity: 0;
 }
 
-.table-block:is(:hover, :focus-within) .table-tools {
+.table-block:is(:hover, :focus-within) > .block-tools,
+.math-block:is(:hover, :focus-within) > .block-tools {
   opacity: 1;
+}
+
+.markdown .math-block {
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.math-block .math {
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.math:not(.drawn) {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}
+
+.markdown .katex {
+  font-size: 1.1em;
+}
+
+.markdown .katex-display {
+  margin: 0;
+}
+
+.session-menu.block-menu {
+  width: max-content;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
 }
 
 .markdown img {
