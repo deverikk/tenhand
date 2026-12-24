@@ -125,6 +125,30 @@ describe("parseCommand", () => {
     );
   });
 
+  it("accepts a folder to give only with allow", () => {
+    const answer = { type: "permission.respond", sessionId: "s1", requestId: "t1", decision: "allow", folder: "C:\\a" };
+    assert.deepEqual(parseCommand(JSON.stringify(answer)), answer);
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, decision: "deny" })), /folder/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, folder: "" })), /folder/);
+  });
+
+  it("accepts what a session may use and spend, at its start and later", () => {
+    const options = { folders: ["C:\\b"], fallbackModel: "haiku", fastMode: true, limit: 5 };
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", options, spent: 1.2 };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    const change = { type: "session.setOptions", sessionId: "s1", options };
+    assert.deepEqual(parseCommand(JSON.stringify(change)), change);
+    for (const wrong of [
+      { ...options, folders: [""] },
+      { ...options, fallbackModel: 3 },
+      { ...options, fastMode: "yes" },
+      { ...options, limit: 0 },
+      undefined,
+    ]) {
+      assert.throws(() => parseCommand(JSON.stringify({ ...change, options: wrong })));
+    }
+  });
+
   it("accepts always only with a plain allow", () => {
     const answer = { type: "permission.respond", sessionId: "s1", requestId: "t1", decision: "allow", always: true };
     assert.deepEqual(parseCommand(JSON.stringify(answer)), answer);

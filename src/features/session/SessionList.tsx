@@ -202,7 +202,9 @@ export function SessionList() {
     searchButton?.focus();
   };
   const running = (session: SessionSummary) => runs.running(session.id);
-  const needsYou = (session: SessionSummary) => runs.needsYou(session.id);
+  const atLimit = (session: SessionSummary) =>
+    !running(session) && (session.limitReached || !!runs.get(session.id)?.limited);
+  const needsYou = (session: SessionSummary) => runs.needsYou(session.id) || atLimit(session);
   const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
 
   // A folded session answers for its subsessions too.
@@ -709,7 +711,7 @@ export function SessionList() {
                 <span class="session-draft">Draft</span>
               </Show>
               <Show when={needsYou(session())}>
-                <span class="session-needs">Needs you</span>
+                <span class="session-needs">{atLimit(session()) ? "Limit reached" : "Needs you"}</span>
               </Show>
               <Show when={!needsYou(session()) && waitNote(runs.get(session().id)?.wait)}>
                 {(note) => <span class="session-wait">{note()}</span>}
@@ -993,8 +995,14 @@ export function SessionList() {
             <span class="session-elsewhere-text">
               <b>{sessionTitle(session)}</b>
               <span>
-                {needsYou(session) ? "Needs you" : isPaused(runs.get(session.id)) ? "Waiting" : "Running"} in{" "}
-                {sessionPlace(session)}
+                {atLimit(session)
+                  ? "Limit reached"
+                  : needsYou(session)
+                    ? "Needs you"
+                    : isPaused(runs.get(session.id))
+                      ? "Waiting"
+                      : "Running"}{" "}
+                in {sessionPlace(session)}
               </span>
             </span>
             <Show when={projectOf(session)}>{(project) => <ProjectTile project={project()} />}</Show>

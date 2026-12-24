@@ -17,7 +17,7 @@ import { isTaskTool } from "./taskList";
 import { Thinking } from "./Thinking";
 import { ToolCard, type ToolCall } from "./ToolCard";
 import { opensItself } from "./toolFacts";
-import { CompactedLine } from "./WaitLine";
+import { CompactedLine, TookOverLine } from "./WaitLine";
 
 function Prompt(props: { text: string; repo: string | null }) {
   let root!: HTMLParagraphElement;
@@ -70,6 +70,7 @@ export function TurnItems(props: TurnItemsProps) {
   const step = (item: TurnItem) => {
     const block = props.depth ? undefined : untrack(() => blockOf(item, props.items.indexOf(item)));
     if (item.kind === "compacted") return <CompactedLine made={item} />;
+    if (item.kind === "tookOver") return <TookOverLine took={item} />;
     if (item.kind === "prompt") {
       return (
         <div class="mid-turn">

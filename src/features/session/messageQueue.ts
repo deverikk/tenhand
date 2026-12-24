@@ -5,6 +5,7 @@ import type { StopSession } from "./feature";
 import { createQueues, type SavedMessage } from "./queue";
 import { sendTurn } from "./resume";
 import { isPaused, runs } from "./runs";
+import { sessionSettings } from "./sessionSettings";
 
 const report = (error: unknown) => console.error("[queue]", error);
 
@@ -14,7 +15,7 @@ let saving: Promise<unknown> = Promise.resolve();
 export const queues = createRoot(() =>
   createQueues({
     running: runs.running,
-    paused: (id) => isPaused(runs.get(id)),
+    paused: (id) => isPaused(runs.get(id)) || !!runs.get(id)?.limited || sessionSettings.atLimit(id),
     save(sessionId, messages) {
       saving = saving.then(() => invoke("save_queue", { sessionId, messages })).catch(report);
     },

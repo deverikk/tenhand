@@ -1,5 +1,5 @@
 import type { PermissionRequest, PermissionUpdate } from "./protocol";
-import { relativePath } from "./paths";
+import { baseName, relativePath } from "./paths";
 import { planSteps, stepCount } from "./plan";
 import { toolLabel } from "./tools";
 
@@ -56,6 +56,12 @@ export function permissionNote(request: PermissionRequest, title: string): strin
   }
   const note = request.description || request.decisionReason;
   return note && !title.includes(note) ? note : undefined;
+}
+
+/** What Claude wants in a folder the session doesn't have, and what giving it means. */
+export function folderAsk({ toolName, input }: PermissionRequest): string {
+  const what = toolName === "Read" ? `read ${baseName(text(input.file_path))}` : "look for files there";
+  return `Claude wants to ${what}. Adding the folder lets it read and change files there for the rest of this session.`;
 }
 
 export function permissionPreview(request: PermissionRequest): PermissionPreview | null {

@@ -4,7 +4,14 @@ import { applyToTasks, endTasks, type BackgroundTask } from "./backgroundTasks";
 import type { Notice } from "./Banner";
 import type { ChannelEvent } from "./feature";
 import { finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
-import type { Attachment, PermissionMode, PermissionRequest, SDKMessage } from "./protocol";
+import type {
+  Attachment,
+  FastModeDisabledReason,
+  FastModeState,
+  PermissionMode,
+  PermissionRequest,
+  SDKMessage,
+} from "./protocol";
 import type { WorktreeSetup } from "./setup";
 import { applyToTurns, commandOf, endSubagents, subagentsIn } from "./subagents";
 import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
@@ -42,6 +49,12 @@ export interface SessionRun {
   retries: { count: number; since: number } | null;
   refused: UsageWait | null;
   hitLimit: boolean;
+  /** Its spending limit cut the last reply off. */
+  limited: boolean;
+  /** What it has cost since its first message, in US dollars. */
+  spent: number;
+  /** Whether fast replies work, as Claude Code last said. */
+  fast: { state: FastModeState; reason?: FastModeDisabledReason } | null;
   /** Tokens in the context window after Claude's latest message, until the session is read again. */
   filled: number | null;
 }
@@ -66,6 +79,9 @@ const emptyRun = (): SessionRun => ({
   retries: null,
   refused: null,
   hitLimit: false,
+  limited: false,
+  spent: 0,
+  fast: null,
   filled: null,
 });
 
@@ -90,6 +106,7 @@ export function createRuns() {
     run.failure = null;
     run.retries = null;
     run.hitLimit = false;
+    run.limited = false;
   };
 
   const follow = (run: SessionRun, message: SDKMessage) => {
@@ -126,7 +143,7 @@ export function createRuns() {
   };
 
   const needsYou = (run: SessionRun | undefined) =>
-    !!run && (run.permissions.length > 0 || run.setup?.status === "failed");
+    !!run && (run.permissions.length > 0 || run.limited || run.setup?.status === "failed");
 
   const isRunning = (id: string) => all[id]?.turns.at(-1)?.status === "running";
 
@@ -169,6 +186,9 @@ export function createRuns() {
         if (message.type === "result") run.replied = true;
         else if (message.type === "assistant" || message.type === "stream_event") run.replied = false;
         follow(run, message);
+        if ("fast_mode_state" in message && message.fast_mode_state) {
+          run.fast = { state: message.fast_mode_state, reason: message.fast_mode_disabled_reason };
+        }
         if (message.type === "assistant" && isApiError(message)) return;
         if (message.type === "assistant") run.filled = tokensAfter(message) ?? run.filled;
         if (message.type === "system" && message.subtype === "init") {
@@ -178,10 +198,16 @@ export function createRuns() {
         } else if (message.type === "system" && message.subtype === "status") {
           if (message.permissionMode) run.mode = message.permissionMode;
         } else {
-          if (message.type === "result") run.usage = nextUsage(run.usage, message);
+          if (message.type === "result") {
+            run.usage = nextUsage(run.usage, message);
+            run.spent = Math.max(run.spent, message.total_cost_usd);
+          }
           applyToTurns(run.turns, message, run.workingIn);
         }
       });
+    } else if (event.type === "session.spent") {
+      const { sessionId, usd } = event.payload;
+      change(sessionId, (run) => (run.spent = Math.max(run.spent, usd)));
     } else if (event.type === "session.context") {
       change(event.payload.sessionId, (run) => (run.filled = null));
     } else if (event.type === "session.messagesRead") {
@@ -215,7 +241,10 @@ export function createRuns() {
           run.stopping = false;
           return;
         }
-        if (reason === "stopped") finish(run, "stopped", run.stopNote ?? "Stopped");
+        if (reason === "limit") {
+          finish(run, "stopped", "Stopped at its spending limit");
+          run.limited = true;
+        } else if (reason === "stopped") finish(run, "stopped", run.stopNote ?? "Stopped");
         else finish(run, reason === "failed" ? "failed" : "done", error);
         if (reason === "failed" && !run.failure) run.notice = failure(error ?? "Claude Code stopped with an error.");
       });
@@ -269,6 +298,7 @@ export function createRuns() {
       change(id, (run) => {
         run.turns.splice(keep);
         run.failure = null;
+        run.limited = false;
       });
     },
     fail(id: string, message: string) {
@@ -281,6 +311,20 @@ export function createRuns() {
     editSetup(id: string, edit: (setup: WorktreeSetup) => void) {
       change(id, (run) => run.setup && edit(run.setup));
     },
+    /** What a session that is opened again had cost, and whether its limit cut it off. */
+    setSpent: (id: string, spent: number, limited: boolean) =>
+      change(id, (run) => {
+        run.spent = Math.max(run.spent, spent);
+        if (!isRunning(id)) run.limited ||= limited;
+      }),
+    /** The model was changed while Claude works, which it only repeats with its next turn. */
+    setModel: (id: string, model: string) => all[id] && change(id, (run) => (run.model = model)),
+    /** Once for each turn: Claude tries its own model again with the next one. */
+    noteBackup: (id: string, from: string, by: string) =>
+      change(id, (run) => {
+        const items = run.turns.at(-1)?.items;
+        if (items && !items.some(({ kind }) => kind === "tookOver")) items.push({ kind: "tookOver", from, by });
+      }),
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
     setStopping: (id: string, stopping: boolean, note?: string) =>
       change(id, (run) => Object.assign(run, { stopping, stopNote: note })),

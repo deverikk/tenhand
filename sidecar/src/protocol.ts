@@ -1,5 +1,7 @@
 import type {
   EffortLevel,
+  FastModeDisabledReason,
+  FastModeState,
   ModelInfo,
   PermissionMode,
   PermissionUpdate,
@@ -8,9 +10,17 @@ import type {
   SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
+export type {
+  EffortLevel,
+  FastModeDisabledReason,
+  FastModeState,
+  PermissionMode,
+  PermissionUpdate,
+  SDKMessage,
+  SessionMessage,
+};
 
-export const PROTOCOL_VERSION = 25;
+export const PROTOCOL_VERSION = 26;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -18,6 +28,17 @@ export type SessionMode = (typeof SESSION_MODES)[number];
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly EffortLevel[];
 
 export type PermissionDecision = "allow" | "deny";
+
+/** What a session may use and spend, besides its model, effort and mode. */
+export interface SessionOptions {
+  /** Folders Claude may use besides the session's own. */
+  folders: string[];
+  /** Takes over while the session's model is overloaded. */
+  fallbackModel: string | null;
+  fastMode: boolean;
+  /** In US dollars, for everything the session has cost since its first message. */
+  limit: number | null;
+}
 
 export type Command =
   | {
@@ -42,6 +63,9 @@ export type Command =
       withoutHooks?: boolean;
       /** A turn that fixes a pull request by itself: it may spend this much, and can't push or use GitHub. */
       fixing?: { budget: number };
+      options?: SessionOptions;
+      /** What the session has cost before this run, in US dollars. */
+      spent?: number;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }
@@ -75,6 +99,7 @@ export type Command =
   | { type: "session.setMode"; sessionId: string; mode: SessionMode }
   | { type: "session.setModel"; sessionId: string; model: string }
   | { type: "session.setEffort"; sessionId: string; effort: EffortLevel | null }
+  | { type: "session.setOptions"; sessionId: string; options: SessionOptions }
   | { type: "sessions.list" }
   | { type: "sessions.index"; sessions: { sessionId: string; cwd: string }[] }
   | { type: "models.list" }
@@ -107,6 +132,8 @@ export type Command =
       decision: PermissionDecision;
       input?: Record<string, unknown>;
       always?: boolean;
+      /** A folder to give the session along with the answer. */
+      folder?: string;
       reason?: string;
     }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
@@ -249,6 +276,8 @@ export interface PermissionRequest {
   // left out when it couldn't be read or is too large to show.
   fileContent?: string | null;
   alwaysAllow?: PermissionUpdate[];
+  /** The folder it wants to read in, when the session hasn't been given that one. */
+  outsideFolder?: string;
 }
 
 export type FoundSession = Pick<
@@ -265,6 +294,7 @@ export type ModelOption = Pick<
   | "supportsAutoMode"
   | "supportsEffort"
   | "supportedEffortLevels"
+  | "supportsFastMode"
 > & { defaultEffort?: EffortLevel; contextWindow?: number };
 
 export interface ContextReading {
@@ -295,6 +325,9 @@ export interface PlanUsage {
   limits: PlanLimit[];
 }
 
+/** `limit` is the session's spending limit. */
+export type EndReason = "completed" | "stopped" | "failed" | "limit";
+
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
   "session.started": { sessionId: string };
@@ -302,7 +335,9 @@ export interface EventPayloads {
   "session.message": { sessionId: string; message: SDKMessage };
   "session.history": { sessionId: string; messages: HistoryMessage[]; subagents: SavedSubagent[] };
   "session.context": { sessionId: string; reading: ContextReading };
-  "session.ended": { sessionId: string; reason: "completed" | "stopped" | "failed"; error?: string };
+  /** What the session has cost so far, while it works under a limit. */
+  "session.spent": { sessionId: string; usd: number };
+  "session.ended": { sessionId: string; reason: EndReason; error?: string };
   "task.output": { sessionId: string; taskId: string; most: number; output: TaskOutput };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
@@ -388,6 +423,7 @@ export function parseCommand(line: string): Command {
       if (command.fixing !== undefined && !(isObject(command.fixing) && Number(command.fixing.budget) > 0)) {
         throw new Error("fixing must have a budget above 0");
       }
+      if (command.options !== undefined) requireOptions(command.options);
       if (command.trial !== undefined && !isObject(command.trial)) throw new Error("trial must be an object");
       return command;
     case "context.read":
@@ -408,6 +444,10 @@ export function parseCommand(line: string): Command {
     case "session.setEffort":
       requireString(command, "sessionId");
       if (command.effort !== null) requireEffort(command.effort);
+      return command;
+    case "session.setOptions":
+      requireString(command, "sessionId");
+      requireOptions(command.options);
       return command;
     case "sessions.index":
       if (
@@ -463,6 +503,9 @@ export function parseCommand(line: string): Command {
       if (command.always !== undefined && (command.always !== true || command.decision !== "allow" || command.input)) {
         throw new Error("always only comes as true with allow and no edited input");
       }
+      if (command.folder !== undefined && (command.decision !== "allow" || !isText(command.folder))) {
+        throw new Error("folder must be a path, and only comes with allow");
+      }
       if (command.reason !== undefined && (command.decision !== "deny" || typeof command.reason !== "string")) {
         throw new Error("reason must be text, and only comes with deny");
       }
@@ -512,6 +555,15 @@ function requireEffort(effort: unknown) {
   if (!EFFORT_LEVELS.includes(effort as EffortLevel)) {
     throw new Error(`effort must be one of ${EFFORT_LEVELS.join(", ")}`);
   }
+}
+
+function requireOptions(options: unknown) {
+  if (!isObject(options)) throw new Error("options must be an object");
+  const { folders, fallbackModel, fastMode, limit } = options as SessionOptions;
+  if (!Array.isArray(folders) || !folders.every(isText)) throw new Error("folders must be a list of paths");
+  if (fallbackModel !== null && !isText(fallbackModel)) throw new Error("fallbackModel must be a model or null");
+  if (typeof fastMode !== "boolean") throw new Error("fastMode must be true or false");
+  if (limit !== null && !(typeof limit === "number" && limit > 0)) throw new Error("limit must be above 0 or null");
 }
 
 const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);

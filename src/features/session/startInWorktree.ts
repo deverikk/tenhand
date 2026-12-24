@@ -4,6 +4,7 @@ import type { EffortLevel, SessionMode } from "./protocol";
 import { prepareWorktree } from "./prepareWorktree";
 import { runs } from "./runs";
 import { samePath } from "./paths";
+import { sessionSettings } from "./sessionSettings";
 import type { Worktree } from "./worktrees";
 
 export interface StartInWorktree {
@@ -36,6 +37,7 @@ export async function startInWorktree(start: StartInWorktree) {
           startFrom: start.startFrom,
         });
     await start.onWorktree?.(made);
+    await sessionSettings.begin(sessionId);
     // The branch can be checked out in the project's own folder, which needs no setting up.
     const own = start.checkout && samePath(made.path, repo);
     const port = own

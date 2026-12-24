@@ -10,6 +10,8 @@ export interface SessionSummary {
   parent: string | null;
   port: number | null;
   outcome: Outcome | null;
+  /** It has cost as much as it may, so it waits for a higher limit. */
+  limitReached: boolean;
   pinned: boolean;
   /** It finished while you were elsewhere. */
   unread: boolean;

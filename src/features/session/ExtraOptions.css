@@ -1,0 +1,144 @@
+.bolt {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  fill: currentColor;
+  vertical-align: -1px;
+}
+
+.extra-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+}
+
+.extra-row fieldset {
+  display: contents;
+}
+
+.extra-text,
+.options-name.two-lines {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.extra-text small,
+.options-name.two-lines small {
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.extra-row.off .extra-text > span {
+  color: var(--text-2);
+}
+
+.extra-row.off .switch {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.options-item.extra-choice {
+  padding: 6px 10px;
+}
+
+.spent-row {
+  display: grid;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+}
+
+.spent-row > span:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.spent-row b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.spent-meter {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.spent-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+}
+
+.spent-meter.near span {
+  background: var(--focus);
+}
+
+.limit-panel {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  font-size: var(--text-sm);
+}
+
+.limit-panel label {
+  font-weight: 500;
+}
+
+.limit-panel p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.limit-panel p.wrong {
+  color: var(--bad);
+}
+
+.limit-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.limit-field:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.limit-field span {
+  color: var(--text-2);
+}
+
+.limit-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.limit-presets {
+  display: flex;
+  gap: 6px;
+}
+
+.limit-presets .strip-button {
+  flex: 1;
+}

@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join, parse } from "node:path";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { leftOut } from "./context.ts";
+import { budgetFirst, outsideFolder, Spending, startOptions, withSettings } from "./options.ts";
+import type { SessionOptions } from "./protocol.ts";
+
+const options = (some: Partial<SessionOptions> = {}): SessionOptions => ({
+  folders: [],
+  fallbackModel: null,
+  fastMode: false,
+  limit: null,
+  ...some,
+});
+
+describe("startOptions", () => {
+  it("adds nothing to a session without options", () => {
+    assert.deepEqual(startOptions(undefined), {});
+    assert.deepEqual(startOptions(options()), {});
+  });
+
+  it("passes folders, the backup model and fast replies as settings", () => {
+    const { settings } = startOptions(options({ folders: ["D:\\lib"], fallbackModel: "sonnet", fastMode: true }));
+    assert.deepEqual(settings, {
+      permissions: { additionalDirectories: ["D:\\lib"] },
+      fallbackModel: ["sonnet"],
+      fastMode: true,
+    });
+  });
+
+  it("gives a run only what is left of the limit", () => {
+    assert.equal(startOptions(options({ limit: 5 }), 1.5).maxBudgetUsd, 3.5);
+    assert.ok(startOptions(options({ limit: 5 }), 9).maxBudgetUsd! > 0);
+  });
+
+  it("keeps the settings that leave connectors out", () => {
+    const both = withSettings(startOptions(options({ fastMode: true })), leftOut(["Linear"], true));
+    assert.deepEqual(both.settings, {
+      fastMode: true,
+      deniedMcpServers: [{ serverName: "Linear" }],
+      disableAllHooks: true,
+    });
+    assert.deepEqual(withSettings(startOptions(options({ fastMode: true })), leftOut()).settings, { fastMode: true });
+  });
+});
+
+describe("Spending", () => {
+  const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"], now: 100_000 }));
+  afterEach(() => mock.timers.reset());
+
+  function follow(limit: number | null) {
+    const seen = { cost: 1, reads: 0, spent: [] as number[], reached: 0 };
+    const spending = new Spending(
+      limit,
+      async () => {
+        seen.reads++;
+        return seen.cost;
+      },
+      (usd) => seen.spent.push(usd),
+      () => seen.reached++,
+    );
+    return { spending, seen };
+  }
+
+  it("asks nothing without a limit", async () => {
+    const { spending, seen } = follow(null);
+    spending.note();
+    await settled();
+    assert.equal(seen.reads, 0);
+  });
+
+  it("shares one reading between steps that follow each other", async () => {
+    const { spending, seen } = follow(5);
+    spending.note();
+    await settled();
+    spending.note();
+    spending.note();
+    assert.equal(seen.reads, 1);
+    mock.timers.tick(15_000);
+    await settled();
+    assert.equal(seen.reads, 2);
+  });
+
+  it("says once that the limit is reached", async () => {
+    const { spending, seen } = follow(5);
+    seen.cost = 5.02;
+    spending.note();
+    await settled();
+    spending.note();
+    mock.timers.tick(60_000);
+    await settled();
+    assert.deepEqual(seen, { cost: 5.02, reads: 1, spent: [5.02], reached: 1 });
+  });
+
+  it("looks at once when the limit changes", async () => {
+    const { spending, seen } = follow(null);
+    spending.change(0.5);
+    await settled();
+    assert.equal(seen.reached, 1);
+  });
+});
+
+describe("outsideFolder", () => {
+  it("names the folder of a file the session hasn't been given", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tenhand-outside-"));
+    const file = join(root, "a.txt");
+    await writeFile(file, "a");
+    assert.equal(await outsideFolder("Read", { file_path: file }, ["C:\\work"]), root);
+    assert.equal(await outsideFolder("Grep", { path: root }, ["C:\\work"]), root);
+    assert.equal(await outsideFolder("Read", { file_path: file }, [root]), undefined);
+    assert.equal(await outsideFolder("Bash", { command: `cat ${file}` }, []), undefined);
+  });
+
+  it("never offers a whole drive or the user's own folder", async () => {
+    const { root } = parse(homedir());
+    assert.equal(await outsideFolder("Read", { file_path: join(root, "a.txt") }, []), undefined);
+    assert.equal(await outsideFolder("Read", { file_path: join(homedir(), "a.txt") }, []), undefined);
+  });
+});
+
+it("tells whether a fix or the session runs out first", () => {
+  const options: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: 5 };
+  assert.equal(budgetFirst(2, options, 1), true);
+  assert.equal(budgetFirst(2, options, 4), false);
+  assert.equal(budgetFirst(2, undefined, 40), true);
+  assert.equal(budgetFirst(undefined, options), false);
+});

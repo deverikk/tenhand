@@ -1,0 +1,91 @@
+.folders-trigger {
+  flex: none;
+}
+
+.session-options .folders-panel {
+  left: 0;
+  width: 330px;
+  transform-origin: bottom left;
+}
+
+.session-options .folders-panel.below {
+  transform-origin: top left;
+}
+
+.folders-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folders-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px 4px 10px;
+}
+
+.folders-row svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-2);
+}
+
+.folders-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.folders-text b {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folders-text small {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.folders-row.gone small {
+  color: var(--bad);
+}
+
+.folders-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  cursor: pointer;
+}
+
+.folders-remove:hover {
+  background: var(--hover);
+}
+
+.folders-remove:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+@container composer (max-width: 400px) {
+  .folders-trigger span {
+    display: none;
+  }
+}

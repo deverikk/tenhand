@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { current } from "./current";
 import type { ChannelEvent } from "./feature";
+import { sessionPhase } from "./phase";
 import { createRuns, isPaused } from "./runs";
 import { cutOffFailure } from "./waits";
 
@@ -253,5 +254,39 @@ describe("session runs", () => {
     runs.handle(ended);
     expect(isPaused(runs.get("a"))).toBe(false);
     expect(runs.get("a")!.turns[0].status).toBe("failed");
+  });
+});
+
+describe("a session's spending", () => {
+  const spent = (usd: number) => event("session.spent", { sessionId: "a", usd });
+  const atLimit = event("session.ended", { sessionId: "a", reason: "limit" });
+
+  it("follows what Claude reports and never goes down", () => {
+    const runs = setup();
+    runs.begin("a", "Fix it", "C:/app");
+    runs.handle(spent(1.2));
+    runs.handle(spent(0.4));
+    expect(runs.get("a")?.spent).toBe(1.2);
+  });
+
+  it("pauses the session at the limit until it goes on", () => {
+    const runs = setup();
+    runs.begin("a", "Fix it", "C:/app");
+    runs.handle(atLimit);
+    expect(runs.running("a")).toBe(false);
+    expect(runs.needsYou("a")).toBe(true);
+    expect(sessionPhase(runs.get("a"))).toEqual({ kind: "limit" });
+    expect(runs.get("a")?.turns[0].status).toBe("stopped");
+    runs.resume("a");
+    expect(runs.needsYou("a")).toBe(false);
+    expect(runs.running("a")).toBe(true);
+  });
+
+  it("notes once for each turn that the backup model took over", () => {
+    const runs = setup();
+    runs.begin("a", "Fix it", "C:/app");
+    runs.noteBackup("a", "opus", "sonnet");
+    runs.noteBackup("a", "opus", "sonnet");
+    expect(runs.get("a")?.turns[0].items).toEqual([{ kind: "tookOver", from: "opus", by: "sonnet" }]);
   });
 });

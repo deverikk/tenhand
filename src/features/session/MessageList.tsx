@@ -7,6 +7,7 @@ import { foldsAround, PROMPT_BLOCK } from "./findInChat";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
+import { loadSavedModels } from "./models";
 import { perFrame } from "./perFrame";
 import { picturesIn } from "./pictures";
 import { plansIn } from "./plan";
@@ -21,6 +22,7 @@ import type { ToolCall } from "./ToolCard";
 import { cardLabel } from "./toolFacts";
 import { PictureViewer } from "./ToolPictures";
 import { TurnItems, UserMessage } from "./TurnItems";
+import { modelName } from "./usage";
 import { WaitLine } from "./WaitLine";
 import type { Wait } from "./waits";
 import "./MessageList.css";
@@ -38,6 +40,13 @@ const showsProgress = (turn: Turn) => {
   const last = turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)).at(-1);
   return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
 };
+
+/** Who wrote the reply, when the backup model finished it. */
+function writers(turn: Turn) {
+  const took = turn.items.find((item) => item.kind === "tookOver");
+  const name = (model: string) => modelName(loadSavedModels(), model);
+  return took && `${name(took.from)}, then ${name(took.by)}`;
+}
 
 interface TurnViewProps {
   turn: Turn;
@@ -128,7 +137,7 @@ function TurnView(props: TurnViewProps) {
           fallback={
             <Show when={props.turn.status !== "running" && props.turn.detail}>
               <p class="meta" classList={{ error: props.turn.status === "failed" }}>
-                {props.turn.detail}
+                {[props.turn.detail, writers(props.turn)].filter(Boolean).join(" · ")}
               </p>
             </Show>
           }

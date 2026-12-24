@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { promptBlocks } from "./attachments.ts";
-import type { Attachment, MessagesRead, WaitingMessage } from "./protocol.ts";
+import type { Attachment, EndReason, MessagesRead, WaitingMessage } from "./protocol.ts";
 
 // A finished background task starts a turn of its own a moment later, unless nobody asked for the news.
 const NEWS_GRACE_MS = 2_000;
@@ -13,7 +13,7 @@ const HOLD_LIMIT_MS = 1_500;
 const ARRIVAL_LIMIT_MS = 1_000;
 
 export interface Ending {
-  reason: "completed" | "stopped" | "failed";
+  reason: EndReason;
   error?: string;
 }
 
@@ -104,6 +104,7 @@ export class Run {
   #tasks = 0;
   #holds = 0;
   #failure: string | null = null;
+  #overLimit = false;
   #timer?: NodeJS.Timeout;
   #wanted: WaitingMessage[] = [];
   #handed: Handed[] = [];
@@ -163,6 +164,13 @@ export class Run {
       this.#holds--;
       this.#rest();
     });
+  }
+
+  /** Stops because the session has cost as much as it may. */
+  stopAtLimit(turnDown = () => {}) {
+    if (this.#stopping) return;
+    this.#overLimit = true;
+    this.stop(turnDown);
   }
 
   /** `turnDown` answers what Claude is asking, which would otherwise hold the interrupt up. */
@@ -264,6 +272,7 @@ export class Run {
   }
 
   #ending(error?: unknown): Ending {
+    if (this.#overLimit) return { reason: "limit" };
     if (this.#stopping || this.#abort.signal.aborted) return { reason: "stopped" };
     if (this.#failure !== null) return { reason: "failed", error: this.#failure };
     if (error === undefined) return { reason: "completed" };
@@ -275,6 +284,7 @@ export class Run {
     if (message.type === "result") {
       this.#answered = true;
       this.#failure = failureText(message);
+      if (message.subtype === "error_max_budget_usd") this.#overLimit = true;
       const { user_message_uuids: read = [] } = message as { user_message_uuids?: string[] };
       for (const handed of this.#handed.filter(({ uuid }) => read.includes(uuid))) this.#started(handed);
       this.#turnOver = true;

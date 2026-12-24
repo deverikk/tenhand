@@ -7,6 +7,7 @@ import { Markdown } from "./Markdown";
 import { applyEditorText, editorText, inputEditor } from "./inputEditor";
 import {
   alwaysAllowLabels,
+  folderAsk,
   permissionKind,
   permissionNote,
   permissionPreview,
@@ -79,13 +80,14 @@ export function PermissionPrompt(props: {
   const input = () => edited() ?? props.request.input;
   const shown = () => ({ ...props.request, input: input() });
   const editor = createMemo(() => inputEditor(props.request.toolName, props.request.input));
-  const title = () => permissionTitle(props.request, props.cwd);
-  const note = () => permissionNote(props.request, title());
+  const outside = () => props.request.outsideFolder;
+  const title = () => (outside() ? "Let Claude use another folder?" : permissionTitle(props.request, props.cwd));
+  const note = () => (outside() ? undefined : permissionNote(props.request, title()));
   const diff = createMemo(() => fileDiff(shown()));
   const preview = () => permissionPreview(shown());
   const plan = () => planText(shown());
   const rules = () => alwaysAllowLabels(props.request.alwaysAllow ?? [], props.cwd);
-  const offerAlways = () => rules().length > 0 && !edited() && draft() === null && reason() === null;
+  const offerAlways = () => !outside() && rules().length > 0 && !edited() && draft() === null && reason() === null;
   const steps = () => planSteps(plan());
   const changes = createMemo(() => (props.previousPlan ? planChanges(planSteps(props.previousPlan), steps()) : null));
 
@@ -112,6 +114,7 @@ export function PermissionPrompt(props: {
     if (current) props.onAnswer({ decision: "allow", input: current });
     else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
   };
+  const addFolder = () => props.onAnswer({ decision: "allow", folder: outside() });
   const openReason = () => {
     setReason("");
     queueMicrotask(() => reasonField?.focus());
@@ -133,7 +136,11 @@ export function PermissionPrompt(props: {
     reasonField?.setSelectionRange(reasonField.value.length, reasonField.value.length);
   };
   const denyHint = () => ["Esc", shortcutOf("session.current.deny")].filter(Boolean).join(" or ");
-  const controls: PromptControls = { allow, deny, editing: () => draft() !== null || reason() !== null };
+  const controls: PromptControls = {
+    allow: () => (outside() ? addFolder() : allow()),
+    deny,
+    editing: () => draft() !== null || reason() !== null,
+  };
   props.onReady?.(controls);
   onCleanup(() => {
     props.onGone?.(controls);
@@ -264,7 +271,17 @@ export function PermissionPrompt(props: {
           </div>
         )}
       </Show>
-      <Show when={draft() === null && !diff() && preview()}>
+      <Show when={reason() === null && outside()}>
+        {(folder) => (
+          <>
+            <pre class="permission-preview">
+              <code>{folder()}</code>
+            </pre>
+            <p class="permission-note">{folderAsk(props.request)}</p>
+          </>
+        )}
+      </Show>
+      <Show when={!outside() && draft() === null && !diff() && preview()}>
         {(current) => (
           <pre class="permission-preview">
             <Show when={previewHtml()} fallback={<code>{current().text}</code>}>
@@ -343,9 +360,11 @@ export function PermissionPrompt(props: {
           }
         >
           <div class="permission-tools">
-            <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
-              Edit
-            </button>
+            <Show when={!outside()}>
+              <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
+                Edit
+              </button>
+            </Show>
             <Show when={edited()}>
               <button type="button" class="permission-link" disabled={props.answering} onClick={() => setEdited(null)}>
                 Undo edit
@@ -360,14 +379,19 @@ export function PermissionPrompt(props: {
           <button type="button" class="permission-deny" data-tip={denyHint()} disabled={props.answering} onClick={deny}>
             {plan() ? "Keep planning" : "Deny"}
           </button>
+          <Show when={outside()}>
+            <button type="button" class="permission-deny" disabled={props.answering} onClick={allow}>
+              {props.request.toolName === "Read" ? "Just this file" : "Just this once"}
+            </button>
+          </Show>
           <button
             type="button"
             class="permission-allow"
             data-tip={shortcutOf("session.current.approve")}
             disabled={props.answering}
-            onClick={allow}
+            onClick={() => (outside() ? addFolder() : allow())}
           >
-            {plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
+            {outside() ? "Add folder" : plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
           </button>
         </Show>
       </div>

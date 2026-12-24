@@ -127,6 +127,8 @@ pub struct Summary {
     pub parent: Option<String>,
     pub port: Option<u16>,
     pub outcome: Option<String>,
+    /// It has cost as much as it may, so it waits for a higher limit.
+    pub limit_reached: bool,
     pub pinned: bool,
     pub unread: bool,
     pub archived_at: Option<i64>,
@@ -144,8 +146,9 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
     connection
         .prepare(
             "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
-                    archived_at, picked_up_at, updated_at
-             FROM sessions
+                    archived_at, picked_up_at, updated_at,
+                    coalesce(cost_usd >= spend_limit, 0)
+             FROM sessions LEFT JOIN session_options ON session_id = id
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
         )?
@@ -163,6 +166,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 archived_at: row.get(9)?,
                 picked_up_at: row.get(10)?,
                 updated_at: row.get(11)?,
+                limit_reached: row.get(12)?,
             })
         })?
         .collect()
@@ -375,6 +379,11 @@ pub enum Update<'a> {
         id: &'a str,
         result: &'a Value,
     },
+    /// A reading while it works, before the result that comes with its tokens.
+    Cost {
+        id: &'a str,
+        usd: f64,
+    },
     Ended {
         id: &'a str,
         outcome: Option<&'a str>,
@@ -388,9 +397,16 @@ pub fn update_for<'a>(kind: &str, payload: &'a Value) -> Option<Update<'a>> {
             id,
             result: &payload["message"],
         }),
+        "session.spent" => Some(Update::Cost {
+            id,
+            usd: payload["usd"].as_f64()?,
+        }),
+        // A session at its limit is known by its cost, so the run itself was only stopped.
         "session.ended" => Some(Update::Ended {
             id,
-            outcome: payload["reason"].as_str(),
+            outcome: payload["reason"]
+                .as_str()
+                .map(|reason| if reason == "limit" { "stopped" } else { reason }),
         }),
         _ => None,
     }
@@ -403,6 +419,12 @@ pub fn apply(connection: &Connection, update: &Update, now: i64) -> rusqlite::Re
             spent(connection, id, result)?;
             Ok(false)
         }
+        Update::Cost { id, usd } => connection
+            .execute(
+                "UPDATE sessions SET cost_usd = max(cost_usd, ?2) WHERE id = ?1",
+                params![id, usd],
+            )
+            .map(|_| false),
         Update::Ended { id, outcome } => ended(connection, id, outcome, now),
     }
 }
@@ -552,6 +574,36 @@ mod tests {
                 |row| Ok((row.get(0)?, [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?])),
             )
             .unwrap()
+    }
+
+    #[test]
+    fn lists_a_session_at_its_limit_until_the_limit_is_raised() {
+        let connection = db::in_memory();
+        started(&connection, "s1", None, "hi", &Settings::default(), 1).unwrap();
+        let limit = |usd: f64| {
+            connection
+                .execute(
+                    "INSERT INTO session_options (session_id, spend_limit) VALUES ('s1', ?1)
+                     ON CONFLICT (session_id) DO UPDATE SET spend_limit = excluded.spend_limit",
+                    [usd],
+                )
+                .unwrap();
+        };
+        limit(5.0);
+        let at_limit = || list(&connection).unwrap()[0].limit_reached;
+        let spend = |usd: f64| {
+            let payload = json!({ "sessionId": "s1", "usd": usd });
+            record(&connection, "session.spent", &payload, 2).unwrap();
+        };
+        spend(4.0);
+        assert!(!at_limit());
+        spend(5.02);
+        let ended = json!({ "sessionId": "s1", "reason": "limit" });
+        record(&connection, "session.ended", &ended, 3).unwrap();
+        assert!(at_limit());
+        assert_eq!(row(&connection, "s1").outcome.as_deref(), Some("stopped"));
+        limit(10.0);
+        assert!(!at_limit());
     }
 
     fn result(cost: f64, input: i64) -> Value {
@@ -851,6 +903,7 @@ mod tests {
                     parent: None,
                     port: None,
                     outcome: Some("failed".into()),
+                    limit_reached: false,
                     pinned: false,
                     unread: false,
                     archived_at: None,
@@ -865,6 +918,7 @@ mod tests {
                     parent: None,
                     port: None,
                     outcome: None,
+                    limit_reached: false,
                     pinned: false,
                     unread: false,
                     archived_at: None,
@@ -879,6 +933,7 @@ mod tests {
                     parent: None,
                     port: None,
                     outcome: None,
+                    limit_reached: false,
                     pinned: false,
                     unread: false,
                     archived_at: None,

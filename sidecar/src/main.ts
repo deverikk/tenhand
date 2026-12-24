@@ -23,6 +23,7 @@ import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
 import { listModels } from "./models.ts";
+import { budgetFirst, flagSettings, outsideFolder, readCost, Spending, startOptions, withSettings } from "./options.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import { Run } from "./run.ts";
@@ -45,6 +46,8 @@ interface Session {
   abortController: AbortController;
   run: Run;
   query?: Query;
+  folders: string[];
+  spending: Spending;
   permissions: Map<string, (reply: PermissionReply | null) => void>;
 }
 
@@ -58,9 +61,13 @@ function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
 }
 
-function askPermission(sessionId: string, permissions: Session["permissions"]): CanUseTool {
+function askPermission(sessionId: string, session: Session): CanUseTool {
+  const { permissions } = session;
   return async (toolName, input, options) => {
-    const fileContent = await currentContent(toolName, input);
+    const [fileContent, folder] = await Promise.all([
+      currentContent(toolName, input),
+      outsideFolder(toolName, input, session.folders),
+    ]);
     const alwaysAllow = alwaysAllowRules(options.suggestions, options.suppressAlwaysAllowRule);
     return new Promise<PermissionResult>((resolve) => {
       const requestId = options.toolUseID;
@@ -75,10 +82,14 @@ function askPermission(sessionId: string, permissions: Session["permissions"]): 
           return resolve({ behavior: "deny", message, decisionClassification: "user_reject" });
         }
         const always = reply.always && alwaysAllow.length > 0;
+        if (reply.folder) session.folders.push(reply.folder);
         resolve({
           behavior: "allow",
           updatedInput: reply.input ?? input,
           ...(always && { updatedPermissions: alwaysAllow }),
+          ...(reply.folder && {
+            updatedPermissions: [{ type: "addDirectories", directories: [reply.folder], destination: "session" }],
+          }),
           decisionClassification: always ? "user_permanent" : "user_temporary",
         });
       };
@@ -99,6 +110,7 @@ function askPermission(sessionId: string, permissions: Session["permissions"]): 
         defaultToNo: options.defaultToNo,
         fileContent,
         ...(alwaysAllow.length > 0 && { alwaysAllow }),
+        ...(folder && { outsideFolder: folder }),
       });
     });
   };
@@ -129,8 +141,21 @@ async function runSession(command: StartCommand) {
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
+  const budget = command.fixing?.budget;
+  const ownBudget = budgetFirst(budget, command.options, command.spent);
+  let limitReached = false;
   const session: Session = {
     abortController,
+    folders: [command.cwd, ...(command.options?.folders ?? [])],
+    spending: new Spending(
+      command.options?.limit ?? null,
+      async () => session.query && readCost(session.query),
+      (usd) => emit("session.spent", { sessionId, usd }),
+      () => {
+        limitReached = true;
+        session.run.stopAtLimit(() => denyAll(session));
+      },
+    ),
     run: new Run(abortController, (read) => emit("session.messagesRead", { sessionId, ...read })),
     permissions: new Map(),
   };
@@ -143,7 +168,7 @@ async function runSession(command: StartCommand) {
       abortController,
       includePartialMessages: true,
       forwardSubagentText: true,
-      canUseTool: askPermission(sessionId, session.permissions),
+      canUseTool: askPermission(sessionId, session),
       ...(command.trial ? trialOptions(command.trial) : keptOptions(command)),
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
@@ -157,7 +182,11 @@ async function runSession(command: StartCommand) {
       },
       ...(command.fixing && fixingOptions(command.fixing.budget)),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
-      ...leftOut(command.withoutConnectors, command.withoutHooks),
+      ...withSettings(
+        startOptions(command.options, command.spent),
+        leftOut(command.withoutConnectors, command.withoutHooks),
+      ),
+      ...(ownBudget && { maxBudgetUsd: budget }),
     };
     session.run.inbox.send(command.prompt, command.attachments);
     session.query = query({ prompt: session.run.inbox, options });
@@ -165,13 +194,18 @@ async function runSession(command: StartCommand) {
     const ending = await session.run.follow(live, (message) => {
       taskOutputs.note(message);
       emit("session.message", { sessionId, message });
+      if (message.type === "assistant") session.spending.note();
       if (message.type !== "result") return;
       session.run.hold(readContext(live).then((reading) => emit("session.context", { sessionId, reading })));
     });
-    emit("session.ended", { sessionId, ...ending });
+    // Only the session's own limit is a pause that goes on once it is raised.
+    if (ending.reason === "limit" && ownBudget && !limitReached) {
+      emit("session.ended", { sessionId, reason: "failed", error: "This fix has used up its budget." });
+    } else emit("session.ended", { sessionId, ...ending });
   } catch (error) {
     emit("session.ended", { sessionId, reason: "failed", error: errorMessage(error) });
   } finally {
+    session.spending.close();
     denyAll(session);
     cancelPreview(sessionId);
     sessions.delete(sessionId);
@@ -239,6 +273,17 @@ function handle(command: Command) {
       const session = sessions.get(command.sessionId);
       return void session?.query
         ?.applyFlagSettings({ effortLevel: command.effort })
+        .catch((error) => emit("error", { message: errorMessage(error), command }));
+    }
+    case "session.setOptions": {
+      const session = sessions.get(command.sessionId);
+      if (!session) return;
+      const { options } = command;
+      // A folder taken back stays open to Claude Code until this run ends.
+      session.folders.push(...options.folders);
+      if (options.limit !== session.spending.limit) session.spending.change(options.limit);
+      return void session.query
+        ?.applyFlagSettings(flagSettings(options))
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.history": {
@@ -336,6 +381,7 @@ function handle(command: Command) {
         decision: command.decision,
         input: command.input,
         always: command.always,
+        folder: command.folder,
         reason: command.reason,
       });
     }

@@ -61,6 +61,7 @@ mod readiness;
 mod review;
 mod run_commands;
 mod search;
+mod session_options;
 mod session_pulls;
 mod sessions;
 mod setup;
@@ -278,6 +279,8 @@ pub fn run() {
             sidecar::read_task_output,
             sidecar::set_model,
             sidecar::set_effort,
+            session_options::save_session_options,
+            session_options::usual_cost,
             session_pulls::session_pulls,
             session_pulls::link_session_pull,
             session_pulls::refresh_session_pulls,

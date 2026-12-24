@@ -58,7 +58,14 @@ import { AttachmentViewer } from "./AttachmentViewer";
 import { PictureIcon } from "./AttachmentTiles";
 import { labelOf, quotedPath } from "./attachments";
 import { createTray, relocate } from "./attachmentTray";
+import { BoltIcon, fastBlocked, type Extras } from "./ExtraOptions";
+import { firstFolderNote, folderProblem, usedElsewhere, type FolderProblem } from "./extraFolders";
 import { FolderMenu } from "./FolderMenu";
+import { hasFolder, without } from "./folders";
+import { FoldersMenu } from "./FoldersMenu";
+import { sessionSettings } from "./sessionSettings";
+import { reached } from "./spending";
+import { SpendingStrips } from "./SpendingStrips";
 import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
@@ -104,6 +111,7 @@ import type {
   PermissionReply,
   PermissionRequest,
   SessionMode,
+  SessionOptions as SessionOptionValues,
   Attachment,
 } from "./protocol";
 import { createFollowScroll } from "./scroll";
@@ -239,6 +247,10 @@ function SessionPane(props: {
     const shown = prompt();
     return !!shown && !answering() && !shown.editing();
   };
+  const settings = () => sessionSettings.of(sessionId);
+  const spent = () => run()?.spent ?? 0;
+  let openLimit = () => {};
+  const [folderNote, setFolderNote] = createSignal<(FolderProblem & { again?: boolean }) | null>(null);
   const [reopened, setReopened] = createSignal<{ id: string; questions: Question[] } | null>(null);
   const canAnswerLate = () => !running() && !readOnly() && !opened()?.worktreeGone;
   const usage = () => run()?.usage ?? null;
@@ -420,6 +432,11 @@ function SessionPane(props: {
       setSavedCwd(session.cwd);
       setModel(session.model);
       setEffort(session.effort ?? DEFAULT_EFFORT);
+      runs.setSpent(
+        sessionId,
+        session.costUsd,
+        session.outcome === "stopped" && reached(session.options.limit, session.costUsd),
+      );
       if (live) return;
       await executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory);
     } catch (error) {
@@ -448,6 +465,7 @@ function SessionPane(props: {
     homeDir().then(setHome, () => {});
     listModels();
     if (saved) void openSaved();
+    else sessionSettings.prepare(sessionId);
     if (live) scroll.jumpToEnd();
     if (props.continueFrom) {
       folders.select(props.continueFrom.project);
@@ -574,6 +592,9 @@ function SessionPane(props: {
     }
   };
 
+  const [fastNoted, setFastNoted] = createSignal(false);
+  const fastPaused = () => settings().fastMode && run()?.fast?.state === "cooldown" && !fastNoted();
+
   const [tooLong, setTooLong] = createSignal<string | null>(null);
 
   const selectModel = async (next: string) => {
@@ -601,6 +622,73 @@ function SessionPane(props: {
     } catch (error) {
       sessionFailed(`Couldn't switch to ${effortLabel(next)}: ${String(error)}`);
     }
+  };
+
+  /** Goes on where the limit stopped it, or with the messages that waited for a higher one. */
+  const goOnAfterLimit = () => {
+    if (running() || sessionSettings.atLimit(sessionId)) return;
+    rememberStart(startSettings());
+    if (run()?.limited) void resumeSession(sessionId);
+    else queues.settle(sessionId);
+  };
+
+  const changeSettings = async (changes: Partial<SessionOptionValues>) => {
+    const held = sessionSettings.atLimit(sessionId);
+    try {
+      await sessionSettings.change(sessionId, changes, inSession());
+      if (held) goOnAfterLimit();
+    } catch (error) {
+      sessionFailed(String(error));
+    }
+  };
+
+  const addFolders = (paths: string[]) => {
+    const given = settings().folders;
+    const first = !given.length;
+    void changeSettings({ folders: [...given, ...paths.filter((path) => !hasFolder(given, path))] });
+    setFolderNote(
+      first ? { title: "Claude can use another folder", body: firstFolderNote(!!worktree() || inWorktree()) } : null,
+    );
+  };
+
+  const addFolder = async () => {
+    setFolderNote(null);
+    const path = await executeCommand<string | null>("session.chooseFolder", {
+      title: "Choose another folder Claude can use",
+    });
+    input?.focus();
+    if (!path) return;
+    const problem = folderProblem(path, sessionPath(), settings().folders, home());
+    if (problem) return setFolderNote({ ...problem, again: true });
+    addFolders([path]);
+  };
+
+  const busyElsewhere = (path: string) =>
+    usedElsewhere(
+      path,
+      sessionId,
+      runs.ids().map((id) => ({
+        id,
+        running: runs.running(id),
+        places: [runs.get(id)?.workingIn || null, runs.get(id)?.folder ?? null],
+      })),
+    );
+
+  const extras = (): Extras => {
+    const chosen = model() ?? "default";
+    const option = models().find(({ value }) => value === chosen);
+    const usage = plan.usage();
+    return {
+      options: settings(),
+      spent: spent(),
+      plan: usage ? usage.plan : undefined,
+      fastBlocked: fastBlocked(
+        option ? { name: modelLabel(models(), chosen), fast: option.supportsFastMode } : null,
+        run()?.fast?.reason,
+      ),
+      usualCost: () => executeCommand("session.usualCost", { folder: folder() || null, sessionId }),
+      onChange: (changes) => void changeSettings(changes),
+    };
   };
 
   const revealFolder = () => void executeCommand("session.revealFolder", { path: sessionPath() });
@@ -732,7 +820,7 @@ function SessionPane(props: {
     const prompt = draft().trim();
     if (!prompt && !tray.ready().length) return;
     let attachments = tray.release();
-    if (running()) {
+    if (running() || (hasHistory() && sessionSettings.atLimit(sessionId))) {
       setDraft(recall.sent());
       return sendLater(prompt, attachments, when);
     }
@@ -762,6 +850,7 @@ function SessionPane(props: {
 
     const current = mode();
     try {
+      if (!resume) await sessionSettings.begin(sessionId);
       const made =
         newWorktree &&
         (await executeCommand<Worktree>(
@@ -827,11 +916,13 @@ function SessionPane(props: {
     if (answering()) return;
     runs.setAnswering(sessionId, true);
     try {
+      if (reply.folder) addFolders([reply.folder]);
       for (const { requestId } of [request, ...others]) {
         await executeCommand("session.respondPermission", {
           sessionId,
           requestId,
           ...reply,
+          folder: requestId === request.requestId ? reply.folder : undefined,
         } satisfies RespondPermission);
       }
     } catch (error) {
@@ -1081,6 +1172,25 @@ function SessionPane(props: {
       run: selectEffort,
     },
     {
+      id: "session.current.addFolder",
+      title: "Add a folder",
+      description: "Let Claude use another folder in this session",
+      category: "Session",
+      palette: true,
+      icon: FolderIcon,
+      enabled: () => !readOnly() && !opened()?.worktreeGone && !firstLaunch(),
+      run: addFolder,
+    },
+    {
+      id: "session.current.limit",
+      title: "Set a spending limit",
+      category: "Session",
+      palette: true,
+      icon: EffortIcon,
+      enabled: () => !readOnly() && !opened()?.worktreeGone && !firstLaunch(),
+      run: () => openLimit(),
+    },
+    {
       id: "session.current.context",
       title: "How full is this?",
       description: "What fills the conversation, and how to make room",
@@ -1317,7 +1427,13 @@ function SessionPane(props: {
                 }
                 ending={(turn) => {
                   const ended =
-                    running() || readOnly() || edited() || run()?.failure || usageWait() || opened()?.worktreeGone
+                    running() ||
+                    readOnly() ||
+                    edited() ||
+                    run()?.failure ||
+                    run()?.limited ||
+                    usageWait() ||
+                    opened()?.worktreeGone
                       ? null
                       : goOnAfter(turn, hasHistory());
                   return ended ? (
@@ -1368,6 +1484,39 @@ function SessionPane(props: {
               onRetry={() => resume()}
               onNewSession={startOver}
             />
+            <Show when={!readOnly() && !opened()?.worktreeGone}>
+              <SpendingStrips
+                sessionId={sessionId}
+                spent={spent()}
+                running={running()}
+                onLimit={(limit) => void changeSettings({ limit })}
+                onChange={() => openLimit()}
+              />
+              <Show when={fastPaused()}>
+                <Strip
+                  icon={<BoltIcon />}
+                  title="Fast replies are off for now"
+                  body="You've used up the fast allowance. Claude goes on at normal speed until it's back."
+                  onDismiss={() => setFastNoted(true)}
+                />
+              </Show>
+              <Show when={folderNote()}>
+                {(note) => (
+                  <Strip
+                    icon={<FolderIcon />}
+                    title={note().title}
+                    body={note().body}
+                    onDismiss={() => setFolderNote(null)}
+                  >
+                    <Show when={note().again}>
+                      <button type="button" class="strip-button" onClick={() => void addFolder()}>
+                        Choose again
+                      </button>
+                    </Show>
+                  </Strip>
+                )}
+              </Show>
+            </Show>
             <Show when={!readOnly() && nearlyFull() && !run()?.failure}>
               <Strip
                 icon={<FullIcon />}
@@ -1501,6 +1650,7 @@ function SessionPane(props: {
                 running={running()}
                 asking={permissions().length > 0}
                 paused={isPaused(run())}
+                atLimit={!running() && sessionSettings.atLimit(sessionId)}
                 canStop={canInterrupt()}
                 onSendNow={sendNow}
                 onSendUnsent={sendUnsent}
@@ -1536,6 +1686,7 @@ function SessionPane(props: {
                 tray={tray}
                 sending={sending()}
                 onAttach={() => void attachFiles()}
+                onAddFolder={() => void addFolder()}
                 busy={running()}
                 stopping={stopping() || settingUp()}
                 paused={isPaused(run())}
@@ -1552,6 +1703,19 @@ function SessionPane(props: {
                 lead={
                   <>
                     <PermissionMenu mode={mode()} onMode={selectMode} />
+                    <Show when={settings().folders.length}>
+                      <FoldersMenu
+                        own={folder() ? sessionPath() : ""}
+                        folders={settings().folders}
+                        home={home()}
+                        running={running()}
+                        checkFolders={checkFolders}
+                        busyElsewhere={busyElsewhere}
+                        onAdd={() => void addFolder()}
+                        onRemove={(path) => void changeSettings({ folders: without(settings().folders, path) })}
+                        onLeave={() => input?.focus()}
+                      />
+                    </Show>
                     <Show when={!locked() && !props.samePlace}>
                       <FolderMenu
                         folder={folder()}
@@ -1623,6 +1787,8 @@ function SessionPane(props: {
                           : undefined
                       }
                       usage={usage()}
+                      extras={extras()}
+                      onReady={(open) => (openLimit = open)}
                       modelNote={(other) => {
                         const reading = context.started() && context.reading();
                         return reading ? modelNote(reading.used, reading.max, windowOf(other)) : null;

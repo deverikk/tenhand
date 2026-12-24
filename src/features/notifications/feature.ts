@@ -105,6 +105,13 @@ export const notificationsFeature: Feature = {
       await toast(place, sessionId, "finished", text);
     }
 
+    async function limited(sessionId: string, run: Run) {
+      const [place, session] = await lookUp(sessionId);
+      const text = { ...finishedToast(session, run), body: "Stopped at its spending limit. Raise it to go on." };
+      await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
+      await toast(place, sessionId, "finished", text);
+    }
+
     async function failed(sessionId: string, error?: string) {
       if (sessionPaused(sessionId) || (await fixesPull(sessionId))) return;
       const [place, session] = await lookUp(sessionId);
@@ -311,6 +318,8 @@ export const notificationsFeature: Feature = {
             if (!run) break;
             // Not done yet when it goes on with a message that was waiting.
             if (reason === "completed" && !sessionStatus(sessionId)) report(finished(sessionId, run));
+            // It goes on by itself when the limit was raised meanwhile.
+            else if (reason === "limit" && sessionStatus(sessionId) !== "running") report(limited(sessionId, run));
             else if (reason === "failed") report(failed(sessionId, error));
             break;
           }

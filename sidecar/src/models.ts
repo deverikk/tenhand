@@ -51,7 +51,7 @@ async function addDetails(idle: Query, models: ModelOption[]) {
 
 function modelOptions(models: ModelInfo[]): ModelOption[] {
   return models.map(
-    ({ value, resolvedModel, displayName, description, supportsAutoMode, supportsEffort, supportedEffortLevels }) => ({
+    ({
       value,
       resolvedModel,
       displayName,
@@ -59,6 +59,16 @@ function modelOptions(models: ModelInfo[]): ModelOption[] {
       supportsAutoMode,
       supportsEffort,
       supportedEffortLevels,
+      supportsFastMode,
+    }) => ({
+      value,
+      resolvedModel,
+      displayName,
+      description,
+      supportsAutoMode,
+      supportsEffort,
+      supportedEffortLevels,
+      supportsFastMode,
     }),
   );
 }

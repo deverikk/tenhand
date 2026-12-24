@@ -331,3 +331,20 @@ describe("messages with attachments", () => {
     expect(seen.saved[0]).toMatchObject({ text: "never mind", attachments: [] });
   });
 });
+
+describe("messages for a session at its spending limit", () => {
+  it("wait until the limit is raised", () => {
+    const { queues, seen, end, texts, unsent } = app;
+    queues.handle(started);
+    queues.add("a", "one");
+    seen.paused = true;
+    end("limit");
+    queues.add("a", "two");
+    expect(seen.sent).toEqual([]);
+    expect(texts()).toEqual(["one", "two"]);
+    expect(unsent()).toEqual([]);
+    seen.paused = false;
+    queues.settle("a");
+    expect(seen.sent).toEqual(["one"]);
+  });
+});

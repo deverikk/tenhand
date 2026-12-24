@@ -408,3 +408,24 @@ test("hands a message over again when its attachments change", async () => {
   await claude.read();
   assert.deepEqual(reads, [{ messageIds: ["1"], text: "Look", attachments, ownTurn: false }]);
 });
+
+test("tells a run that used up its budget from one that failed", async () => {
+  const { claude, ending } = start();
+  await claude.say(
+    message({ type: "result", subtype: "error_max_budget_usd", is_error: true, errors: ["Reached maximum budget"] }),
+  );
+  claude.failOnExit = new Error("Reached maximum budget");
+  claude.exit();
+  assert.deepEqual(await ending, { reason: "limit" });
+});
+
+test("stops at a limit that was reached while Claude works", async () => {
+  const { run, claude, ending } = start();
+  await claude.say(init, working);
+  run.stopAtLimit();
+  await claude.say(done);
+  await settled();
+  claude.exit();
+  assert.equal(claude.interrupts > 0, true);
+  assert.deepEqual(await ending, { reason: "limit" });
+});
