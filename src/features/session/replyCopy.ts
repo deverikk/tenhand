@@ -1,7 +1,8 @@
 import MarkdownIt, { type Token } from "markdown-it";
+import { formulaOf, math } from "./math";
 import type { Turn } from "./messages";
 
-const md = new MarkdownIt({ html: false, linkify: true });
+const md = new MarkdownIt({ html: false, linkify: true }).use(math);
 
 /** What Claude answered in a turn, as Markdown, without its steps and thinking. */
 export const replyOf = (turn: Turn) =>
@@ -9,13 +10,17 @@ export const replyOf = (turn: Turn) =>
 
 export const replyHtml = (markdown: string) => md.render(markdown);
 
-export const inlineText = (token: Token) =>
+/** `formulas` leaves out what is drawn instead of written when false. */
+export const inlineText = (token: Token, formulas = true) =>
   (token.children ?? [])
-    .map((part) => (part.type === "softbreak" || part.type === "hardbreak" ? "\n" : part.content))
+    .map((part) => {
+      if (part.type === "math_inline") return formulas ? formulaOf(part).raw : "";
+      return part.type === "softbreak" || part.type === "hardbreak" ? "\n" : part.content;
+    })
     .join("");
 
 /** Markdown without its marks, for places that show them as they are. */
-export function plainText(markdown: string): string {
+export function plainText(markdown: string, formulas = true): string {
   const lines: string[] = [];
   const lists: (number | null)[] = [];
   let bullet = "";
@@ -37,8 +42,10 @@ export function plainText(markdown: string): string {
       row = null;
     } else if (token.type === "table_close") lines.push("");
     else if (token.type === "fence" || token.type === "code_block") lines.push(token.content.replace(/\n$/, ""), "");
+    else if (token.type === "math_block" && !formulas) continue;
+    else if (token.type === "math_block") lines.push(formulaOf(token).raw, "");
     else if (token.type === "inline") {
-      const text = inlineText(token);
+      const text = inlineText(token, formulas);
       if (row) row.push(text);
       else lines.push(bullet + text);
       bullet = "";

@@ -2,8 +2,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import MarkdownIt, { type Token } from "markdown-it";
 import { createEffect, createSignal, Show } from "solid-js";
 import { languageOf, namedFile } from "./codeName";
+import { hydrateFormulas } from "./formulas";
+import { formulaOf, math, type Formula } from "./math";
 import { baseName } from "./paths";
-import { actionsOf, copyBlock, createWrapping, onBlockKey, RICH_BLOCK, toolHtml } from "./richBlocks";
+import { actionsOf, copyBlock, createWrapping, HAS_MENU, onBlockKey, RICH_BLOCK, toolHtml } from "./richBlocks";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import { FOLD_AFTER, tables } from "./tables";
 import { highlight } from "./highlight";
@@ -13,7 +15,7 @@ import { copyLink, githubChips, hydrateChips } from "./linkChips";
 import "./Markdown.css";
 
 // Raw HTML off: replies are untrusted.
-const md = new MarkdownIt({ html: false, linkify: true }).use(tables).use(githubChips).use(fileRefs);
+const md = new MarkdownIt({ html: false, linkify: true }).use(math).use(tables).use(githubChips).use(fileRefs);
 const { escapeHtml } = md.utils;
 
 interface Point {
@@ -27,11 +29,19 @@ md.renderer.rules.table_open = (tokens, idx) => {
     rows > FOLD_AFTER ? `<button type="button" class="table-unfold block-ui">Show all ${rows} rows</button>` : "";
   return (
     `<div class="table-block" tabindex="0" role="group" aria-label="Table" data-source="${escapeHtml(source)}">` +
-    `<div class="table-tools block-ui">${toolHtml("copy")}${toolHtml("more")}</div>${unfold}` +
+    `<div class="block-tools block-ui">${toolHtml("copy")}${toolHtml("more")}</div>${unfold}` +
     `<div class="block-scroll"><table>`
   );
 };
 md.renderer.rules.table_close = () => "</table></div></div>";
+
+const mathHtml = ({ tex, raw, display }: Formula, tag: "span" | "div", name: string) =>
+  `<${tag} class="${name}" data-tex="${escapeHtml(tex)}" data-display="${display}">${escapeHtml(raw)}</${tag}>`;
+const mathBlock = (formula: Formula) =>
+  `<div class="math-block" tabindex="0" role="group" aria-label="Formula">` +
+  `<div class="block-tools block-ui">${toolHtml("copy")}</div>${mathHtml(formula, "div", "math block-scroll")}</div>`;
+md.renderer.rules.math_inline = (tokens, idx) => mathHtml(formulaOf(tokens[idx]), "span", "math");
+md.renderer.rules.math_block = (tokens, idx) => mathBlock(formulaOf(tokens[idx]));
 
 /** The words of the paragraph right above a block. */
 const above = (tokens: Token[], idx: number) =>
@@ -40,6 +50,7 @@ const above = (tokens: Token[], idx: number) =>
 md.renderer.rules.fence = (tokens, idx) => {
   const { info, content } = tokens[idx];
   const language = languageOf(info);
+  if (language === "math") return mathBlock({ tex: content.trim(), raw: content, display: true });
   const file = namedFile(info, content, above(tokens, idx));
   const name = file ? baseName(file.path) : language;
   const body = highlight(content, language) ?? escapeHtml(content);
@@ -126,7 +137,7 @@ export function Markdown(props: {
   };
   const onMenu = (e: MouseEvent) => {
     onChipMenu(e);
-    const block = (e.target as Element).closest<HTMLElement>(RICH_BLOCK);
+    const block = (e.target as Element).closest<HTMLElement>(HAS_MENU);
     // With text selected, the usual menu has what is needed.
     if (e.defaultPrevented || !block || getSelection()?.isCollapsed === false) return;
     e.preventDefault();
@@ -137,6 +148,7 @@ export function Markdown(props: {
 
   createEffect(() => {
     root.innerHTML = md.render(props.text, { repo: props.repo ?? null, chips: props.chips, files: !!props.files });
+    hydrateFormulas(root);
     hydrateChips(root);
     if (props.files) void hydrateFiles(root, props.text, props.files);
   });
@@ -160,7 +172,7 @@ export function Markdown(props: {
         {(shown) => (
           <SessionMenu
             label={shown().block.getAttribute("aria-label") ?? "More"}
-            wide
+            class="block-menu"
             at={shown().at}
             actions={shown().actions}
             onClose={(refocus) => {

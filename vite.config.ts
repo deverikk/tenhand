@@ -17,6 +17,10 @@ export default defineConfig(() => ({
       ignored: ["**/src-tauri/**"],
     },
   },
+  build: {
+    // The app's policy blocks fonts inside the CSS, which is where Vite puts small ones.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
+  },
   test: {
     // The sidecar runs its own tests with node:test.
     include: ["src/**/*.test.ts"],

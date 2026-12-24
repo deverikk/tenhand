@@ -47,7 +47,7 @@ export function createSearch() {
   const read = new Map<string, string>();
   const plain = (markdown: string) => {
     let text = read.get(markdown);
-    if (text === undefined) read.set(markdown, (text = plainText(markdown)));
+    if (text === undefined) read.set(markdown, (text = plainText(markdown, false)));
     return text;
   };
   return (turns: readonly Turn[], query: string, steps: boolean): Match[] => {

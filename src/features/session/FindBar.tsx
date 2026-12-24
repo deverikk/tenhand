@@ -21,7 +21,7 @@ function rangesIn(block: Element, query: string): Range[] {
   const nodes: { node: Text; from: number }[] = [];
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, (node) =>
     // Buttons and names around a block are not part of what was said.
-    node.parentElement?.closest(".block-ui") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    node.parentElement?.closest(".block-ui, .math") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
   let text = "";
   while (walker.nextNode()) {
