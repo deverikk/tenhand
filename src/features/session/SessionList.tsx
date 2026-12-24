@@ -436,6 +436,12 @@ export function SessionList() {
     run: () => void remove(session),
   });
 
+  const exportAction = (session: SessionSummary): MenuAction => ({
+    label: "Export…",
+    icon: icon("M8 9.5v-7M5.5 5 8 2.5 10.5 5M3 9.5v4h10v-4"),
+    run: () => void executeCommand("session.export", { sessionId: session.id, title: sessionTitle(session) }),
+  });
+
   const archivedActions = (session: SessionSummary): MenuAction[] => [
     {
       label: "Bring back",
@@ -443,6 +449,7 @@ export function SessionList() {
       run: () => void move("session.unarchive", [session.id]),
     },
     renameAction(session),
+    exportAction(session),
     deleteAction(session),
   ];
 
@@ -459,6 +466,7 @@ export function SessionList() {
       run: () => void toggleUnread(session),
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
+    exportAction(session),
     {
       label: "Archive",
       icon: icon(ARCHIVE_PATH),

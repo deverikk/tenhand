@@ -24,6 +24,8 @@ import type {
 } from "./protocol";
 import { current, type OnBranch } from "./current";
 import { diffFocus } from "./diffFocus";
+import { ExportDialog } from "./ExportDialog";
+import { setExporting, type Exporting } from "./exporting";
 import { suggesting } from "./suggestion";
 import {
   composerDraft,
@@ -896,6 +898,24 @@ export const sessionFeature: Feature = {
     ctx.registerOverlay({ id: "session.linkCard", component: LinkCard });
     ctx.registerOverlay({ id: "session.fileLinks", component: FileLinks });
     ctx.registerOverlay({ id: "session.diagram", component: DiagramViewer });
+    ctx.registerOverlay({ id: "session.export", component: ExportDialog });
+    ctx.registerCommand({
+      id: "session.export",
+      title: "Export this session",
+      description: "As a web page or Markdown",
+      category: "Session",
+      palette: true,
+      async run(of?: Exporting) {
+        const sessionId = of?.sessionId ?? viewing();
+        if (!sessionId) return;
+        const named = async () => {
+          const sessions = await executeCommand<SessionSummary[]>("session.list").catch(() => []);
+          const session = sessions.find(({ id }) => id === sessionId);
+          return session ? sessionTitle(session) : "Session";
+        };
+        setExporting({ sessionId, title: of?.title ?? (await named()) });
+      },
+    });
     ctx.registerCommand({
       id: "session.showFile",
       title: "Show a file beside the chat",

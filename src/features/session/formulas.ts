@@ -26,6 +26,18 @@ function draw(el: HTMLElement, { renderToString }: Katex) {
   }
 }
 
+/** Draws formulas as MathML, which browsers show without the fonts Tenhand uses. */
+export async function formulaDrawer() {
+  const { renderToString } = await load();
+  return (tex: string, displayMode: boolean): string | null => {
+    try {
+      return renderToString(tex, { ...OPTIONS, displayMode, output: "mathml" });
+    } catch {
+      return null;
+    }
+  };
+}
+
 /** Draws the formulas in a message. The first ones wait for the code that draws them. */
 export function hydrateFormulas(root: HTMLElement) {
   const waiting = root.querySelectorAll<HTMLElement>(".math");

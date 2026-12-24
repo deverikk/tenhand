@@ -63,6 +63,7 @@ import { firstFolderNote, folderProblem, usedElsewhere, type FolderProblem } fro
 import { FolderMenu } from "./FolderMenu";
 import { hasFolder, without } from "./folders";
 import { FoldersMenu } from "./FoldersMenu";
+import { ChatMenu } from "./ChatMenu";
 import { suggesting } from "./suggestion";
 import { sessionSettings } from "./sessionSettings";
 import { reached } from "./spending";
@@ -1324,6 +1325,7 @@ function SessionPane(props: {
               <RunControls place={place()} />
               <SubagentsChip sessionId={sessionId} />
               <SyncControls sync={sync} showBranch={!worktree()} />
+              <ChatMenu sessionId={sessionId} canExport={turns().length > 0} onFind={find} />
               <button
                 type="button"
                 class="header-button"
