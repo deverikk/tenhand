@@ -231,6 +231,8 @@ pub fn run() {
             merge::undo_merge,
             checkpoints::list_checkpoints,
             checkpoints::checkpoint_changes,
+            checkpoints::compare_checkpoints,
+            checkpoints::checkpoint_versions,
             checkpoints::rewind_code,
             sidecar::rewind_conversation,
             review::file_versions,

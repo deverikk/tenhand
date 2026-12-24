@@ -9,6 +9,8 @@ export interface MenuAction {
   label: string;
   icon?: JSX.Element;
   shortcut?: string;
+  /** Quiet text at the end, such as a count. */
+  note?: string;
   danger?: boolean;
   disabledReason?: string;
   /** Starts a new group with a line above it. */
@@ -118,6 +120,9 @@ export function SessionMenu(props: {
                   {action.icon}
                 </span>
                 <span class="menu-text">{action.label}</span>
+                <Show when={action.note}>
+                  <span class="menu-note">{action.note}</span>
+                </Show>
                 <Show when={action.shortcut}>
                   <kbd class="menu-kbd">{action.shortcut}</kbd>
                 </Show>

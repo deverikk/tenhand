@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::commit::nul_separated;
 use crate::discard::remove;
-use crate::worktree::{git, git_fed, git_output};
+use crate::review::{Changes, FileVersions, parse_name_status, parse_numstat, versions_of};
+use crate::worktree::{git, git_bytes, git_fed, git_output};
 
 const IDENTITY: &[&str] = &[
     "-c",
@@ -77,6 +78,31 @@ pub fn checkpoint_changes(
     app: AppHandle,
 ) -> Result<Vec<GoingBack>, String> {
     open_required(&app, &path)?.going_back(&checkpoint)
+}
+
+/// The files that differ between two checkpoints, or between one and the files as they are now.
+#[tauri::command(async)]
+pub fn compare_checkpoints(
+    path: String,
+    from: String,
+    to: Option<String>,
+    app: AppHandle,
+) -> Result<Changes, String> {
+    open_required(&app, &path)?.compare(&from, to.as_deref())
+}
+
+#[tauri::command(async)]
+pub fn checkpoint_versions(
+    path: String,
+    from: String,
+    to: Option<String>,
+    file: String,
+    old_file: Option<String>,
+    status: String,
+    app: AppHandle,
+) -> Result<FileVersions, String> {
+    let old = old_file.as_deref().unwrap_or(&file);
+    open_required(&app, &path)?.versions(&from, to.as_deref(), old, &file, &status)
 }
 
 /// Saves where the files are now as a checkpoint of its own, then puts them back as they were.
@@ -340,6 +366,61 @@ impl Shadow {
         Ok(parse_going_back(&status, &counts))
     }
 
+    fn bytes(&self, extra: &[&str]) -> Result<Vec<u8>, String> {
+        let git_dir = self.git_dir.to_string_lossy();
+        let work_tree = self.work_tree.to_string_lossy();
+        let mut args = self.args(&git_dir, &work_tree);
+        args.extend_from_slice(extra);
+        git_bytes(&self.work_tree, &args)
+    }
+
+    fn compare(&self, from: &str, to: Option<&str>) -> Result<Changes, String> {
+        let commit = format!("{from}^{{commit}}");
+        self.run(&["rev-parse", "--verify", "--quiet", &commit])
+            .map_err(|_| "That checkpoint isn't there anymore.".to_string())?;
+        if to.is_none() {
+            self.run(&["add", "-A", "--", "."])?;
+        }
+        let other = to.unwrap_or("--cached");
+        let diff = |format: &str| self.bytes(&["diff", "-M", format, "-z", from, other, "--"]);
+        let mut files = parse_name_status(&String::from_utf8_lossy(&diff("--name-status")?));
+        let counts = parse_numstat(&String::from_utf8_lossy(&diff("--numstat")?));
+        for file in &mut files {
+            if let Some(&(added, removed)) = counts.get(&file.path) {
+                (file.added, file.removed) = (added, removed);
+            }
+        }
+        let branch = git(&self.work_tree, &["branch", "--show-current"])?;
+        Ok(Changes {
+            base: None,
+            commit: from.to_string(),
+            branch: (!branch.is_empty()).then_some(branch),
+            files,
+        })
+    }
+
+    fn versions(
+        &self,
+        from: &str,
+        to: Option<&str>,
+        old_file: &str,
+        file: &str,
+        status: &str,
+    ) -> Result<FileVersions, String> {
+        let kept = |checkpoint: &str, name: &str| {
+            self.bytes(&["cat-file", "blob", &format!("{checkpoint}:{name}")])
+        };
+        let before = (status != "A").then(|| kept(from, old_file)).transpose()?;
+        let after = (status != "D")
+            .then(|| match to {
+                Some(to) => kept(to, file),
+                None => std::fs::read(self.work_tree.join(file))
+                    .map_err(|error| format!("Couldn't read {file}: {error}")),
+            })
+            .transpose()?;
+        Ok(versions_of(before, after))
+    }
+
     fn changed_since_start(&self, session_id: &str) -> Option<HashSet<String>> {
         let head = self.head(session_id)?;
         let first = self
@@ -520,6 +601,27 @@ mod tests {
                 ("D".to_string(), "c.ts".to_string()),
             ]
         );
+        let summary = |changes: Changes| -> Vec<(String, String, Option<u32>)> {
+            let files = changes.files.into_iter();
+            files.map(|f| (f.status, f.path, f.added)).collect()
+        };
+        let row = |status: &str, path: &str| (status.to_string(), path.to_string(), Some(1));
+        assert_eq!(
+            summary(shadow.compare(&first, Some(&second)).unwrap()),
+            [row("M", "a.ts"), row("A", "b.ts")]
+        );
+        assert_eq!(
+            summary(shadow.compare(&second, None).unwrap()),
+            [row("A", "c.ts")]
+        );
+        assert!(shadow.compare("0123456789", None).is_err());
+        let then = shadow
+            .versions(&first, Some(&second), "a.ts", "a.ts", "M")
+            .unwrap();
+        assert_eq!(then.before.as_deref(), Some("one\n"));
+        assert_eq!(then.after.as_deref(), Some("two\n"));
+        let now = shadow.versions(&second, None, "c.ts", "c.ts", "A").unwrap();
+        assert_eq!((now.before, now.after.as_deref()), (None, Some("later\n")));
         let changed = shadow.changed_since_start("s1").unwrap();
         assert!(changed.contains("a.ts") && !changed.contains(".gitignore"));
         assert!(shadow.changed_since_start("other").is_none());

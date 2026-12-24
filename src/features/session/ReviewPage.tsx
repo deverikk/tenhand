@@ -5,6 +5,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -26,6 +27,19 @@ import { commentStops, createDiffNav, type DiffNav } from "./diffNav";
 import { DiffKeys, DiffPosition } from "./DiffPosition";
 import { MergeDiff } from "./MergeDiff";
 import { CommitDialog } from "./CommitDialog";
+import { clockTime, type Checkpoints } from "./checkpoints";
+import { ComparePicker } from "./ComparePicker";
+import {
+  canDiscardIn,
+  emptyText,
+  endsNow,
+  partText,
+  scopeText,
+  turnFiles,
+  turnStart,
+  type Scope,
+  type ScopedChanges,
+} from "./compare";
 import { commitRestText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
 import { firstChoice, neverIncluded } from "./commitFiles";
 import { isWithin } from "./paths";
@@ -189,9 +203,42 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     return session && !session.worktreeGone ? placeOf(session) : null;
   });
   const gone = () => opened()?.worktreeGone ?? false;
-  const [changes, { refetch }] = createResource(place, (where) =>
-    executeCommand<Changes>("project.changedFiles", where),
+  const [sendError, setSendError] = createSignal("");
+  const [scope, setScope] = createSignal<Scope>({ kind: "all" });
+  createEffect(
+    on(
+      () => props.sessionId,
+      () => setScope({ kind: "all" }),
+      { defer: true },
+    ),
   );
+  const checkpoints = (path: string) =>
+    executeCommand<Checkpoints>("session.checkpoints", { sessionId: props.sessionId, path });
+  const compare = async (where: Place, scope: Scope): Promise<ScopedChanges> => {
+    if (scope.kind === "all") return { ...(await executeCommand<Changes>("project.changedFiles", where)), scope };
+    if (scope.kind === "uncommitted")
+      return { ...(await executeCommand<Changes>("project.changedFiles", { ...where, base: null })), scope };
+    const from = scope.kind === "turn" ? turnStart((await checkpoints(where.path)).checkpoints) : scope.from;
+    if (!from) throw "There's no checkpoint of the last turn.";
+    const between = { from: from.id, to: scope.kind === "checkpoints" ? scope.to?.id : undefined };
+    const found = await executeCommand<Changes>("session.compareCheckpoints", { path: where.path, ...between });
+    return { ...found, scope, between };
+  };
+  const [changes, { refetch }] = createResource(
+    () => {
+      const where = place();
+      return where && { where, scope: scope() };
+    },
+    ({ where, scope }) =>
+      compare(where, scope).catch((error: unknown) => {
+        if (scope.kind === "all") throw error;
+        setSendError(`Couldn't compare only a part: ${String(error)}`);
+        setScope({ kind: "all" });
+        return compare(where, { kind: "all" });
+      }),
+  );
+  const shownScope = () => changes.latest?.scope ?? scope();
+  const partial = () => shownScope().kind !== "all";
 
   const [pending] = createResource(
     () => {
@@ -223,14 +270,19 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     (sessionId) => executeCommand<ReviewComment[]>("review.listComments", { sessionId }),
   );
   const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
-  const openComments = () => (comments.latest ?? []).filter((c) => c.status !== "addressed");
+  /** Comments on removed lines count from the start of the branch, so they fit nowhere else. */
+  const placedComments = () => {
+    const all = comments.latest ?? [];
+    if (!partial()) return all;
+    return endsNow(shownScope()) ? all.filter((c) => c.side === "new") : [];
+  };
+  const openComments = () => placedComments().filter((c) => c.status !== "addressed");
   const commentCounts = () => countByFile(openComments());
   const unsent = () => (comments.latest ?? []).filter((c) => c.status === "pending");
   const withAgent = () => (comments.latest ?? []).filter((c) => c.status === "sent");
   const replying = () => runs.running(props.sessionId);
   const stopping = () => runs.get(props.sessionId)?.stopping ?? false;
   const [sending, setSending] = createSignal(false);
-  const [sendError, setSendError] = createSignal("");
   const commentsSub = events.on("review.commentsChanged", ({ payload }) => {
     if (payload.sessionId === props.sessionId) void refetchComments();
   });
@@ -350,10 +402,17 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
 
   const files = () => changes.latest?.files ?? [];
   const counted = () => files().filter((file) => !isGenerated(file));
-  createEffect(() => props.onFileCount?.(changes.latest ? counted().length : null));
+  createEffect(() => {
+    if (!changes.latest) props.onFileCount?.(null);
+    else if (!partial()) props.onFileCount?.(counted().length);
+  });
   const generated = () => files().filter(isGenerated);
   const sum = () => totals(counted());
-  const placeKey = () => place()?.path ?? "";
+  const placeKey = () => {
+    const path = place()?.path ?? "";
+    const between = changes.latest?.between;
+    return partial() ? [path, shownScope().kind, between?.from, between?.to].join("|") : path;
+  };
   const viewed = createMemo(() => {
     viewedTick();
     return viewedFiles(placeKey(), files());
@@ -373,12 +432,8 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     viewed: ReadonlySet<string>;
     all: number;
   }>();
-  const viewedPaths = () =>
-    new Set(
-      files()
-        .filter(isViewed)
-        .map((file) => file.path),
-    );
+  /** Seeing a part of a file's changes isn't having read the file. */
+  const viewedPaths = () => new Set((partial() ? [] : files()).filter(isViewed).map((file) => file.path));
   const workingHere = () => {
     const path = place()?.path;
     return !!path && runs.ids().some((id) => runs.running(id) && isWithin(runs.get(id)?.workingIn ?? "", path));
@@ -514,6 +569,86 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     }
   };
 
+  const loadVersions = (file: ChangedFile) => {
+    const { between, commit } = changes.latest!;
+    const asked = { path: place()!.path, file: file.path, oldFile: file.oldPath, status: file.status };
+    return between
+      ? executeCommand<FileVersions>("session.checkpointVersions", { ...asked, ...between })
+      : executeCommand<FileVersions>("project.fileVersions", { ...asked, commit });
+  };
+  const beforeLabel = () => {
+    const shown = shownScope();
+    if (shown.kind === "turn") return "Before the last turn";
+    if (shown.kind === "checkpoints") return clockTime(shown.from.at);
+    return changes.latest?.base ?? "Last commit";
+  };
+  const afterLabel = () => {
+    const shown = shownScope();
+    if (shown.kind === "checkpoints" && shown.to) return clockTime(shown.to.at);
+    return changes.latest?.branch ?? "This folder";
+  };
+  const startComment = (target: CommentTarget, file: string) => {
+    if (partial() && (target.side === "old" || !endsNow(shownScope())))
+      return setSendError(
+        target.side === "old"
+          ? "Show everything to comment on a removed line."
+          : "These lines are from an earlier point. Compare with now to comment on them.",
+      );
+    setDraft({ ...target, file });
+  };
+
+  const [compareMenu, setCompareMenu] = createSignal<{
+    at: { x: number; y: number };
+    trigger: HTMLElement;
+    saved: Checkpoints;
+  }>();
+  const [picking, setPicking] = createSignal<{ at: { x: number; y: number }; saved: Checkpoints }>();
+  const openCompare = async (trigger: HTMLElement) => {
+    const path = place()?.path;
+    if (compareMenu()) return setCompareMenu(undefined);
+    if (!path) return;
+    const saved = await checkpoints(path).catch(() => ({ checkpoints: [], nowFiles: 0 }));
+    const box = trigger.getBoundingClientRect();
+    setCompareMenu({ trigger, saved, at: { x: box.left - 8, y: box.bottom + 4 } });
+  };
+  const compareActions = ({ at, saved }: { at: { x: number; y: number }; saved: Checkpoints }) => {
+    const icon = (kind: Scope["kind"]) => (scope().kind === kind ? <Tick /> : undefined);
+    const inTurn = turnFiles(saved);
+    const base = opened()?.worktree ? opened()?.worktreeBase : null;
+    return [
+      ...(base
+        ? [
+            {
+              label: "Everything on this branch",
+              note: `with ${base}`,
+              icon: icon("all"),
+              run: () => setScope({ kind: "all" }),
+            },
+          ]
+        : []),
+      {
+        label: "Only the last turn",
+        note: inTurn === null ? undefined : filesText(inTurn),
+        icon: icon("turn"),
+        disabledReason: turnStart(saved.checkpoints) ? undefined : "No message was sent in this session yet",
+        run: () => setScope({ kind: "turn" }),
+      },
+      {
+        label: "Not committed yet",
+        note: filesText(pending.latest?.length ?? 0),
+        icon: icon(base ? "uncommitted" : "all"),
+        run: () => setScope({ kind: base ? "uncommitted" : "all" }),
+      },
+      {
+        label: "Two checkpoints…",
+        separated: true,
+        icon: icon("checkpoints"),
+        disabledReason: saved.checkpoints.length ? undefined : "This session has no checkpoints yet",
+        run: () => setPicking({ at, saved }),
+      },
+    ];
+  };
+
   const shownGroups = () => groupByFolder(counted().filter((file) => matchesFilter(file, filter())));
   const shownGenerated = () => generated().filter((file) => matchesFilter(file, filter()));
   const order = () => [...shownGroups().flatMap((group) => group.files), ...shownGenerated()];
@@ -522,6 +657,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   createEffect(() => {
     const wanted = diffFocus.path();
     const file = wanted ? matchFocus(files(), wanted) : undefined;
+    if (wanted && !file && partial()) setScope({ kind: "all" });
     if (!file) return;
     diffFocus.clear();
     setFilter("");
@@ -617,7 +753,19 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                       <span class="review-added">+{sum().added}</span>{" "}
                       <span class="review-removed">−{sum().removed}</span>
                     </span>
-                    <span>{comparedText(shown())}</span>
+                    <button
+                      type="button"
+                      class="menu-trigger review-compare"
+                      aria-haspopup="menu"
+                      aria-expanded={!!compareMenu()}
+                      aria-label={`What to compare: ${partial() ? scopeText(shownScope()) : comparedText(shown())}`}
+                      onClick={(event) => void openCompare(event.currentTarget)}
+                    >
+                      <span>{partial() ? scopeText(shownScope()) : comparedText(shown())}</span>
+                      <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4 6l4 4 4-4" />
+                      </svg>
+                    </button>
                   </>
                 )}
               </Show>
@@ -751,6 +899,17 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
             </div>
           )}
         </Show>
+        <Show when={partial() && changes.latest}>
+          {(shown) => (
+            <div class="review-banner" role="status">
+              <span>{partText(shown())}</span>
+              <span class="review-gap" />
+              <button type="button" class="review-button quiet" onClick={() => setScope({ kind: "all" })}>
+                Show everything
+              </button>
+            </div>
+          )}
+        </Show>
         <Show when={sendError()}>
           <div class="review-banner error" role="alert">
             <span>{sendError()}</span>
@@ -777,8 +936,12 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
           <EmptyState
             class="review-empty"
             icon={<CheckIcon />}
-            title="No changes yet"
-            body={`Nothing in this folder differs ${changes.latest?.base ? `from ${changes.latest.base}` : "from the last commit"}.`}
+            title={partial() ? "No changes" : "No changes yet"}
+            body={
+              partial()
+                ? emptyText(shownScope())
+                : `Nothing in this folder differs ${changes.latest?.base ? `from ${changes.latest.base}` : "from the last commit"}.`
+            }
           />
         </Match>
         <Match when={changes.latest}>
@@ -834,35 +997,31 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               {(file) => (
                 <FileDiffPane
                   file={file}
-                  load={(shown) =>
-                    executeCommand<FileVersions>("project.fileVersions", {
-                      path: place()!.path,
-                      commit: changes.latest!.commit,
-                      file: shown.path,
-                      oldFile: shown.oldPath,
-                      status: shown.status,
-                    })
-                  }
+                  load={loadVersions}
                   layout={layout()}
-                  beforeLabel={changes.latest!.base ?? "Last commit"}
-                  afterLabel={changes.latest!.branch ?? "This folder"}
+                  beforeLabel={beforeLabel()}
+                  afterLabel={afterLabel()}
                   viewed={isViewed(file)}
                   onViewed={(on) => markViewed(file, on)}
                   nav={nav}
-                  threads={threadsFor(comments.latest ?? [], file.path, draft())}
+                  threads={threadsFor(placedComments(), file.path, draft())}
                   showThread={showThread}
-                  onComment={(target) => setDraft({ ...target, file: file.path })}
-                  discard={{
-                    offReason: discardOff(file),
-                    waits: discardWaits(),
-                    file: () => void discardFile(file),
-                    lines: (lines, shown) => void discardLines(file, lines, shown),
-                    find: () =>
-                      executeCommand<Lines[]>("project.uncommittedLines", {
-                        path: place()!.path,
-                        file: file.path,
-                      }).catch(() => []),
-                  }}
+                  onComment={(target) => startComment(target, file.path)}
+                  discard={
+                    canDiscardIn(shownScope())
+                      ? {
+                          offReason: discardOff(file),
+                          waits: discardWaits(),
+                          file: () => void discardFile(file),
+                          lines: (lines, shown) => void discardLines(file, lines, shown),
+                          find: () =>
+                            executeCommand<Lines[]>("project.uncommittedLines", {
+                              path: place()!.path,
+                              file: file.path,
+                            }).catch(() => []),
+                        }
+                      : undefined
+                  }
                 />
               )}
             </Show>
@@ -880,6 +1039,34 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
         </Match>
       </Switch>
       <DiffKeys root={() => root} nav={nav} />
+      <Show when={compareMenu()} keyed>
+        {(shown) => (
+          <SessionMenu
+            label="Compare"
+            heading
+            at={shown.at}
+            trigger={shown.trigger}
+            actions={compareActions(shown)}
+            onClose={(refocus) => {
+              setCompareMenu(undefined);
+              if (refocus) shown.trigger.focus();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={picking()}>
+        {(shown) => (
+          <ComparePicker
+            checkpoints={shown().saved}
+            at={shown().at}
+            onClose={() => setPicking(undefined)}
+            onCompare={(picked) => {
+              setPicking(undefined);
+              setScope({ kind: "checkpoints", ...picked });
+            }}
+          />
+        )}
+      </Show>
       <Show when={moreMenu()}>
         {(shown) => (
           <SessionMenu
