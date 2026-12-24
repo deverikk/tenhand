@@ -236,6 +236,7 @@ pub fn run() {
             checkpoints::rewind_code,
             sidecar::rewind_conversation,
             review::file_versions,
+            review::read_compared_picture,
             sessions::list_sessions,
             sessions::take_crashed_sessions,
             sessions::mark_session_unread,

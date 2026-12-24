@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::checkpoints::Shadow;
 use crate::worktree::{compared_to, git, git_bytes};
 
 pub const MAX_TEXT: usize = 1024 * 1024;
+const MAX_PICTURE: usize = 25 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +70,35 @@ pub async fn file_versions(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// The bytes of a picture at a commit of the project, at a checkpoint, or as it is on disk now.
+#[tauri::command(async)]
+pub fn read_compared_picture(
+    path: String,
+    file: String,
+    commit: Option<String>,
+    checkpoint: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match checkpoint {
+        Some(checkpoint) => Shadow::required(&app, &path)?.blob(&checkpoint, &file)?,
+        None => picture(Path::new(&path), &file, commit.as_deref())?,
+    };
+    if bytes.len() > MAX_PICTURE {
+        return Err("This picture is too big to show here.".into());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+fn picture(path: &Path, file: &str, commit: Option<&str>) -> Result<Vec<u8>, String> {
+    let root = root_of(path)?;
+    match commit {
+        Some(commit) => git_bytes(&root, &["cat-file", "blob", &format!("{commit}:{file}")]),
+        None => {
+            std::fs::read(root.join(file)).map_err(|error| format!("Couldn't read {file}: {error}"))
+        }
+    }
 }
 
 pub(crate) fn root_of(path: &Path) -> Result<PathBuf, String> {

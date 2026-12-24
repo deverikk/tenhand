@@ -625,6 +625,13 @@ export const sessionFeature: Feature = {
         invoke<FileVersions>("file_versions", args),
     });
     ctx.registerCommand({
+      id: "project.comparedPicture",
+      title: "Read a picture at a commit, a checkpoint or as it is now",
+      category: "Project",
+      run: (args: { path: string; file: string; commit?: string; checkpoint?: string }) =>
+        invoke<ArrayBuffer>("read_compared_picture", args),
+    });
+    ctx.registerCommand({
       id: "review.listComments",
       title: "List a session's review comments",
       category: "Session",

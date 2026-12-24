@@ -92,9 +92,12 @@ describe("review", () => {
   });
 
   it("remembers the diff layout and falls back to split", () => {
-    expect(parseReviewSettings('{"layout":"unified"}')).toEqual({ layout: "unified" });
-    expect(parseReviewSettings('{"layout":"sideways"}')).toEqual({ layout: "split" });
-    expect(parseReviewSettings("not json")).toEqual({ layout: "split" });
-    expect(parseReviewSettings(null)).toEqual({ layout: "split" });
+    expect(parseReviewSettings('{"layout":"unified","pictures":"overlay"}')).toEqual({
+      layout: "unified",
+      pictures: "overlay",
+    });
+    expect(parseReviewSettings('{"layout":"sideways"}')).toEqual({ layout: "split", pictures: "side" });
+    expect(parseReviewSettings("not json")).toEqual({ layout: "split", pictures: "side" });
+    expect(parseReviewSettings(null)).toEqual({ layout: "split", pictures: "side" });
   });
 });

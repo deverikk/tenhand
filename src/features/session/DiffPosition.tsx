@@ -71,7 +71,7 @@ export function DiffPosition(props: { nav: DiffNav }) {
   );
 }
 
-const FIELD = "input, textarea, select, [contenteditable=true]";
+const FIELD = "input:not([type=range]), textarea, select, [contenteditable=true]";
 const OVERLAY = "[role=dialog], [role=alertdialog], [role=menu], [role=listbox], dialog[open]";
 
 /** The diff itself is a read-only editor, so typing there isn't writing. */

@@ -26,6 +26,8 @@ import { discardAllConfirm, discardedText, isUncommitted, pathsOf, type Discarde
 import { commentStops, createDiffNav, type DiffNav } from "./diffNav";
 import { DiffKeys, DiffPosition } from "./DiffPosition";
 import { MergeDiff } from "./MergeDiff";
+import { PictureDiff, type PictureSide } from "./PictureDiff";
+import { isDrawnFromText, pictureType } from "./comparePictures";
 import { CommitDialog } from "./CommitDialog";
 import { clockTime, type Checkpoints } from "./checkpoints";
 import { ComparePicker } from "./ComparePicker";
@@ -576,6 +578,12 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
       ? executeCommand<FileVersions>("session.checkpointVersions", { ...asked, ...between })
       : executeCommand<FileVersions>("project.fileVersions", { ...asked, commit });
   };
+  const readPicture = (file: ChangedFile, side: PictureSide) => {
+    const { between, commit } = changes.latest!;
+    const name = side === "before" ? (file.oldPath ?? file.path) : file.path;
+    const at = side === "before" ? (between ? { checkpoint: between.from } : { commit }) : { checkpoint: between?.to };
+    return executeCommand<ArrayBuffer>("project.comparedPicture", { path: place()!.path, file: name, ...at });
+  };
   const beforeLabel = () => {
     const shown = shownScope();
     if (shown.kind === "turn") return "Before the last turn";
@@ -998,6 +1006,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                 <FileDiffPane
                   file={file}
                   load={loadVersions}
+                  picture={(side) => readPicture(file, side)}
                   layout={layout()}
                   beforeLabel={beforeLabel()}
                   afterLabel={afterLabel()}
@@ -1154,6 +1163,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
 export function FileDiffPane(props: {
   file: ChangedFile;
   load(file: ChangedFile): Promise<FileVersions>;
+  picture?(side: PictureSide): Promise<ArrayBuffer>;
   layout: DiffLayout;
   beforeLabel: string;
   afterLabel: string;
@@ -1197,6 +1207,23 @@ export function FileDiffPane(props: {
     return shown && !showHeld() ? diffHold(props.file, shown) : null;
   };
   const folder = () => folderOf(props.file.path);
+  const [asCode, setAsCode] = createSignal(false);
+  const fromText = () => isDrawnFromText(props.file.path);
+  const picture = () => {
+    const shown = pictureType(props.file.path) && (isBinary(props.file) || (fromText() && !asCode()));
+    return shown ? props.picture : undefined;
+  };
+  const PictureOrCode = () => (
+    <Segmented
+      label="Show as"
+      value={asCode() ? "code" : "picture"}
+      onChange={(next) => setAsCode(next === "code")}
+      options={[
+        { value: "picture", label: "Picture" },
+        { value: "code", label: "Code" },
+      ]}
+    />
+  );
 
   return (
     <section class="review-diff" aria-label={`Diff of ${props.file.path}`}>
@@ -1211,6 +1238,9 @@ export function FileDiffPane(props: {
           <Counts file={props.file} />
         </span>
         <span class="review-gap" />
+        <Show when={props.picture && fromText() && asCode()}>
+          <PictureOrCode />
+        </Show>
         <Show when={props.nav}>{(nav) => <DiffPosition nav={nav()} />}</Show>
         <label class="review-viewed-label">
           <ViewedBox on={props.viewed} label="Viewed" onChange={(on) => props.onViewed(on)} />
@@ -1260,9 +1290,25 @@ export function FileDiffPane(props: {
               </button>
             </div>
           </Match>
+          <Match when={picture()}>
+            {(read) => (
+              <PictureDiff
+                path={props.file.path}
+                status={props.file.status}
+                read={read()}
+                mode={settings.value().pictures}
+                onMode={(pictures) => settings.update({ pictures })}
+                extra={fromText() && !isBinary(props.file) ? <PictureOrCode /> : undefined}
+              />
+            )}
+          </Match>
           <Match when={isBinary(props.file) || versions()?.binary}>
             <div class="review-hold">
-              <span>This is a {binaryLabel(props.file)} file, so there are no lines to compare.</span>
+              <span>
+                {binaryLabel(props.file) === "image" && !pictureType(props.file.path)
+                  ? "Pictures like this one can't be shown here."
+                  : `This is ${binaryLabel(props.file) === "image" ? "a picture" : "a binary file"}, so there are no lines to compare.`}
+              </span>
             </div>
           </Match>
           <Match when={versions()?.tooBig}>
