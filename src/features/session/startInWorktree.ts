@@ -1,6 +1,7 @@
 import { executeCommand } from "../../core";
 import type { SaveWorktreeSession, StartSession } from "./feature";
 import type { EffortLevel, SessionMode } from "./protocol";
+import { projectSettings } from "./projectSettings";
 import { prepareWorktree } from "./prepareWorktree";
 import { runs } from "./runs";
 import { samePath } from "./paths";
@@ -26,9 +27,15 @@ export interface StartInWorktree {
 
 /** Starts a session in a new worktree without opening it, for work begun away from the session pane. */
 export async function startInWorktree(start: StartInWorktree) {
-  const { sessionId, repo, prompt, model, effort } = start;
+  const { sessionId, repo, prompt } = start;
   runs.begin(sessionId, prompt, repo);
   try {
+    await projectSettings.load(repo);
+    const defaults = projectSettings.of(repo);
+    const model = start.model ?? defaults.model ?? undefined;
+    const effort = start.effort ?? defaults.effort ?? undefined;
+    // A plan nobody is there to approve would leave a fix undone.
+    const projectMode = start.fixing && defaults.permissionMode === "plan" ? null : defaults.permissionMode;
     const made = start.checkout
       ? await executeCommand<Worktree>("project.checkoutWorktree", { repo, branch: start.branch })
       : await executeCommand<Worktree>("project.createWorktree", {
@@ -71,7 +78,7 @@ export async function startInWorktree(start: StartInWorktree) {
       }),
       prompt,
       resume: false,
-      permissionMode: start.permissionMode,
+      permissionMode: start.permissionMode ?? projectMode ?? undefined,
       model,
       effort,
       ...(start.fixing && { fixing: start.fixing }),

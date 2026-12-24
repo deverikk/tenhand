@@ -537,7 +537,7 @@ pub fn ask_connectors(
     })
 }
 
-fn is_secret(name: &str, value: &str) -> bool {
+pub fn is_secret(name: &str, value: &str) -> bool {
     const WORDS: [&str; 7] = [
         "KEY",
         "TOKEN",

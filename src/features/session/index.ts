@@ -8,6 +8,9 @@ export { currentProject } from "./folderState";
 export { projectFor, projectTone } from "./projects";
 export { ProjectTile } from "./ProjectSwitcher";
 export { SessionMenu, type MenuAction } from "./SessionMenu";
+export { projectSettings } from "./projectSettings";
+export { modeLabel } from "./modes";
+export { modelLabel } from "./models";
 export type { StartInWorktree } from "./startInWorktree";
 export { branchFromMessage, type Branches, type Worktree } from "./worktrees";
 export {

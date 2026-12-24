@@ -134,3 +134,10 @@ export async function outsideFolder(
 }
 
 const canBeGiven = (folder: string) => parse(folder).root !== folder && !inside(folder, homedir());
+
+/** Windows takes `Path` and `PATH` for the same name, and Node would keep whichever sorts first. */
+export function withVariables(env: NodeJS.ProcessEnv, own: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const names = new Set(Object.keys(own).map((name) => name.toUpperCase()));
+  const others = Object.entries(env).filter(([name]) => !names.has(name.toUpperCase()));
+  return { ...Object.fromEntries(others), ...own };
+}

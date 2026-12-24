@@ -332,6 +332,17 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM session_options WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE project_settings (
+        project TEXT PRIMARY KEY,
+        defaults TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE project_variables (
+        project TEXT NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE,
+        PRIMARY KEY (project, name)
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";

@@ -17,6 +17,7 @@ const [sessions, setSessions] = createSignal<Record<string, Running>>({});
 const [usage, setUsage] = createSignal<PlanUsage | null>(null);
 const [settings, setSettings] = createSignal<QueueSettings>({ atOnce: 2, starting: true });
 const [time, setTime] = createSignal(NOW);
+const [projectModel, setProjectModel] = createSignal<string | null>(null);
 let line: number[] = [];
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -27,6 +28,7 @@ vi.mock("../session", () => ({
   sessionIds: () => Object.keys(sessions()),
   sessionPhaseOf: (id: string) => sessions()[id].phase,
   sessionLimit: (id: string) => sessions()[id].limit ?? null,
+  projectSettings: { of: () => ({ model: projectModel() }) },
   modelId: (chosen: string | null) => chosen ?? "claude-opus-4-8",
 }));
 vi.mock("../usage", () => ({ plan: { usage, now: time } }));
@@ -105,6 +107,9 @@ describe("queue", () => {
     setUsage(limitAt("seven_day_opus"));
     expect(queue.holdOn({ id: 1, model: null } as Card)).not.toBeNull();
     expect(queue.holdOn({ id: 1, model: "claude-haiku-5-5" } as Card)).toBeNull();
+    setProjectModel("claude-haiku-5-5");
+    expect(queue.holdOn({ id: 1, model: null } as Card)).toBeNull();
+    setProjectModel(null);
   });
 
   it("isn't held by a limit for another model, or one you pay to go past", () => {

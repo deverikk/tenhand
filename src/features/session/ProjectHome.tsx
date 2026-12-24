@@ -17,6 +17,7 @@ import { shortPath } from "./folders";
 import { sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { createModelList } from "./modelList";
 import { baseName } from "./paths";
+import { followOptions, followProject } from "./projectChoices";
 import { branchLabel, changesLabel, projectInitials, projectKey, projectTone } from "./projects";
 import type { SessionMode } from "./protocol";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
@@ -35,6 +36,15 @@ export function ProjectHome(props: { path: string }) {
   const models = createModelList();
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
+  const project = followProject(
+    () => props.path,
+    () => true,
+    {
+      model: setModel,
+      effort: (level) => setEffort(level ?? DEFAULT_EFFORT),
+      permissionMode: (next) => setMode(next ?? "default"),
+    },
+  );
   const [now, setNow] = createSignal(Date.now());
 
   const levels = () => effortLevels(models(), model() ?? "default");
@@ -119,9 +129,9 @@ export function ProjectHome(props: { path: string }) {
       id: sessionId,
       prompt: text,
       attachments,
-      mode: mode() === "default" ? undefined : mode(),
-      model: model() ?? undefined,
-      effort: effort() === DEFAULT_EFFORT ? undefined : effort(),
+      mode: project.follows("permissionMode") ? undefined : mode(),
+      model: project.follows("model") ? undefined : (model() ?? undefined),
+      effort: project.follows("effort") ? undefined : effort(),
     });
   };
 
@@ -158,6 +168,17 @@ export function ProjectHome(props: { path: string }) {
                 <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />
               </svg>
               Running now
+            </button>
+            <button
+              type="button"
+              class="home-action"
+              aria-label="Project settings"
+              onClick={() => void executeCommand("project.showSettings", { path: props.path })}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2 5h6M11 5h3M2 11h3M8 11h6M9.5 3.5v3M6.5 9.5v3" />
+              </svg>
+              Settings
             </button>
             <Show when={git()}>
               <button
@@ -214,7 +235,20 @@ export function ProjectHome(props: { path: string }) {
             onInput={setPrompt}
             onSend={() => void start()}
             onStop={() => {}}
-            lead={<PermissionMenu mode={mode()} onMode={setMode} />}
+            lead={
+              <PermissionMenu
+                mode={mode()}
+                follow={{
+                  on: project.follows("permissionMode"),
+                  mode: project.defaults().permissionMode ?? "default",
+                  onPick: () => project.follow("permissionMode"),
+                }}
+                onMode={(next) => {
+                  project.chose("permissionMode");
+                  setMode(next);
+                }}
+              />
+            }
             tools={
               <div class="composer-tools">
                 <SessionOptions
@@ -222,8 +256,15 @@ export function ProjectHome(props: { path: string }) {
                   model={model() ?? "default"}
                   effort={effort()}
                   levels={models().length ? levels() : []}
-                  onModel={setModel}
-                  onEffort={setEffort}
+                  follow={followOptions(project, name)}
+                  onModel={(next) => {
+                    project.chose("model");
+                    setModel(next);
+                  }}
+                  onEffort={(next) => {
+                    project.chose("effort");
+                    setEffort(next);
+                  }}
                 />
               </div>
             }

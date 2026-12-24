@@ -54,6 +54,7 @@ mod plugins;
 mod ports;
 mod preview;
 mod project_hooks;
+mod project_settings;
 mod projects;
 mod pull_conflicts;
 mod pull_open;
@@ -289,6 +290,12 @@ pub fn run() {
             sidecar::read_task_output,
             sidecar::set_model,
             sidecar::set_effort,
+            project_settings::project_defaults,
+            project_settings::save_project_defaults,
+            project_settings::project_variables,
+            project_settings::project_variable,
+            project_settings::save_project_variables,
+            project_settings::remove_project_variable,
             session_options::save_session_options,
             session_options::usual_cost,
             session_pulls::session_pulls,

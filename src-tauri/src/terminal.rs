@@ -140,6 +140,9 @@ fn run_command(
         Run::Setup => {
             let project = project_of(worktree);
             let mut command = shells::script(&setup::script_path(&project), &folder);
+            for (name, value) in crate::project_settings::variables(app, &project) {
+                command.env(name, value);
+            }
             command.env("TENHAND_PROJECT", project);
             command.env("TENHAND_WORKTREE", worktree);
             command

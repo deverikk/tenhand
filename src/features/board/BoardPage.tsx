@@ -6,6 +6,7 @@ import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import {
   currentProject,
   projectFor,
+  projectSettings,
   ProjectTile,
   SessionMenu,
   formatCost,
@@ -776,7 +777,11 @@ function BoardCard(props: {
   const atLimit = () => !!props.card.sessionId && !!sessionLimit(props.card.sessionId);
   const figures = () => `${formatRunTime(runTime(props.card, now()))} · ${formatCost(props.card.costUsd)}`;
   const model = createMemo(() =>
-    unusualModel(loadSavedModels(), props.card.model, props.card.sessionId && sessionModel(props.card.sessionId)),
+    unusualModel(
+      loadSavedModels(),
+      props.card.model ?? projectSettings.of(board.project()).model,
+      props.card.sessionId && sessionModel(props.card.sessionId),
+    ),
   );
   let more!: HTMLButtonElement;
 

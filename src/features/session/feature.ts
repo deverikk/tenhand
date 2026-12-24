@@ -637,6 +637,21 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "project.showSettings",
+      title: "Project settings",
+      description: "What new sessions and cards start with, and variables",
+      category: "Project",
+      palette: true,
+      enabled: () => !!currentProject.folder(),
+      run: (args?: { path?: string }) => {
+        const path = args?.path || currentProject.folder();
+        if (!path) return;
+        current.showSettings(path);
+        currentProject.set(path);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
       id: "project.changedFiles",
       title: "List the files a worktree changed",
       category: "Project",

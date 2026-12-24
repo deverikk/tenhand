@@ -21,6 +21,13 @@ const SHORT_EFFORT: Record<EffortLevel, string> = {
   max: "Max",
 };
 
+/** Offers to follow the project's choices, for work that starts later. */
+export interface Follow {
+  project: string;
+  model: { on: boolean; value: string | null; onPick(): void };
+  effort: { on: boolean; value: EffortLevel | null; onPick(): void };
+}
+
 type Flyout = "models" | "backup" | "limit";
 
 const FLYOUT_WIDTH: Record<Flyout, number> = { models: 220, backup: 220, limit: 268 };
@@ -132,7 +139,21 @@ const Shield = () => (
   </svg>
 );
 
-export function PermissionMenu(props: { mode: PermissionMode; onMode(mode: SessionMode): void }) {
+const SameAsProject = (props: { on: boolean; value: string; onPick(): void }) => (
+  <button type="button" class="options-item" aria-pressed={props.on} onClick={() => props.onPick()}>
+    <Show when={props.on} fallback={<span class="options-check" />}>
+      <Check />
+    </Show>
+    <span class="options-name">Same as the project</span>
+    <span class="options-tag">{props.value}</span>
+  </button>
+);
+
+export function PermissionMenu(props: {
+  mode: PermissionMode;
+  follow?: { on: boolean; mode: SessionMode; onPick(): void };
+  onMode(mode: SessionMode): void;
+}) {
   const popover = createPopover();
   const changed = () => props.mode !== "default";
 
@@ -154,18 +175,30 @@ export function PermissionMenu(props: { mode: PermissionMode; onMode(mode: Sessi
       </button>
       <popover.Panel class="permission-panel" label="Permissions">
         <p class="menu-label">Permissions for this session</p>
+        <Show when={props.follow}>
+          {(follow) => (
+            <SameAsProject
+              on={follow().on}
+              value={modeLabel(follow().mode)}
+              onPick={() => {
+                follow().onPick();
+                popover.close(true);
+              }}
+            />
+          )}
+        </Show>
         <For each={MODE_OPTIONS}>
           {(option) => (
             <button
               type="button"
               class="options-item"
-              aria-pressed={option.mode === props.mode}
+              aria-pressed={!props.follow?.on && option.mode === props.mode}
               onClick={() => {
                 props.onMode(option.mode);
                 popover.close(true);
               }}
             >
-              <Show when={option.mode === props.mode} fallback={<span class="options-check" />}>
+              <Show when={!props.follow?.on && option.mode === props.mode} fallback={<span class="options-check" />}>
                 <Check />
               </Show>
               <span class="options-stack">
@@ -185,8 +218,9 @@ export function SessionOptions(props: {
   model: string;
   effort: EffortChoice;
   levels: EffortLevel[];
-  /** Offers to follow the project's model, for work that starts later. */
-  follow?: { on: boolean; onPick(): void };
+  follow?: Follow;
+  /** Looks like the choices of a form. */
+  boxed?: boolean;
   folder?: { path: string; onReveal(): void; onCopy(): Promise<void> };
   usage?: SessionUsage | null;
   extras?: Extras;
@@ -216,13 +250,28 @@ export function SessionOptions(props: {
   const fallbackEffort = () => defaultEffort(props.models, props.model);
   const efforts = () => (props.levels.length ? effortMenuOptions(props.levels, fallbackEffort()) : []);
   const pickedModel = (option: ModelMenuOption) =>
-    !props.follow?.on && (option.value === props.model || option.alias === props.model);
+    !props.follow?.model.on && (option.value === props.model || option.alias === props.model);
   // Beside "Same as the project", the default model is a choice of its own.
   const valueOf = (option: ModelMenuOption) => (props.follow && option.alias) || option.value;
   const pickedEffort = () => efforts().find((option) => option.value === props.effort || option.level === props.effort);
   const label = () => {
     const name = props.models.length ? modelLabel(props.models, props.model) : "Options";
     return props.effort === "default" ? name : `${name} · ${SHORT_EFFORT[props.effort]}`;
+  };
+
+  const projectEffort = () => {
+    const value = props.follow?.effort.value;
+    return value ? efforts().find((option) => option.level === value) : efforts().find((option) => option.isDefault);
+  };
+  /** Says when what the button shows is the project's own choice. */
+  const ownChoice = () => {
+    const { project, model, effort } = props.follow ?? {};
+    const own = [
+      model?.on && model.value && modelLabel(props.models, model.value),
+      effort?.on && effort.value && `${SHORT_EFFORT[effort.value]} effort`,
+    ].filter(Boolean);
+    if (!own.length) return;
+    return `${own.join(" and ")} ${own.length > 1 ? "are" : "is"} ${project}'s own setting${own.length > 1 ? "s" : ""}`;
   };
 
   const pickedExtra = () => extraModels().find(pickedModel);
@@ -392,18 +441,19 @@ export function SessionOptions(props: {
       <button
         type="button"
         class="options-trigger"
-        classList={{ chosen: props.follow && (!props.follow.on || props.effort !== "default") }}
+        classList={{ chosen: props.boxed && props.follow && !(props.follow.model.on && props.follow.effort.on) }}
         ref={popover.trigger}
         aria-haspopup="dialog"
         aria-expanded={popover.open()}
         aria-label={`Model and effort: ${label()}`}
+        data-tip={popover.open() ? undefined : ownChoice()}
         onClick={() => (popover.open() ? popover.close() : show())}
       >
         <Show when={props.extras?.options.fastMode && !props.extras.fastBlocked}>
           <BoltIcon />
         </Show>
         <span class="options-label">{label()}</span>
-        <Show when={props.follow}>
+        <Show when={props.boxed}>
           <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
             <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
           </svg>
@@ -415,13 +465,11 @@ export function SessionOptions(props: {
             <p class="menu-label">Model</p>
             <Show when={props.follow}>
               {(follow) => (
-                <button type="button" class="options-item" aria-pressed={follow().on} onClick={() => follow().onPick()}>
-                  <Show when={follow().on} fallback={<span class="options-check" />}>
-                    <Check />
-                  </Show>
-                  <span class="options-name">Same as the project</span>
-                  <span class="options-tag">{modelLabel(props.models, "default")}</span>
-                </button>
+                <SameAsProject
+                  on={follow().model.on}
+                  value={modelLabel(props.models, follow().model.value ?? "default")}
+                  onPick={() => follow().model.onPick()}
+                />
               )}
             </Show>
             <For each={mainModels()}>{(option) => <ModelRow option={option} />}</For>
@@ -449,14 +497,23 @@ export function SessionOptions(props: {
               Effort
               <Show when={pickedEffort()}>{(picked) => <span>{SHORT_EFFORT[picked().level]}</span>}</Show>
             </p>
+            <Show when={props.follow}>
+              {(follow) => (
+                <SameAsProject
+                  on={follow().effort.on}
+                  value={projectEffort() ? SHORT_EFFORT[projectEffort()!.level] : ""}
+                  onPick={() => follow().effort.onPick()}
+                />
+              )}
+            </Show>
             <div class="options-segments">
               <For each={efforts()}>
                 {(option) => (
                   <button
                     type="button"
-                    aria-pressed={option.level === pickedEffort()?.level}
+                    aria-pressed={!props.follow?.effort.on && option.level === pickedEffort()?.level}
                     data-tip={option.isDefault ? `${option.detail} · Default` : option.detail}
-                    onClick={() => props.onEffort(option.value)}
+                    onClick={() => props.onEffort(props.follow ? option.level : option.value)}
                   >
                     {SHORT_EFFORT[option.level]}
                   </button>
