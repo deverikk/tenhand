@@ -779,7 +779,7 @@ function SessionPane(props: {
     untrack(() => {
       const taken = composerLines.take(sessionId);
       if (!canAttach()) return sessionFailed("This session can't take a message, so the lines weren't added.");
-      for (const { terminal, text } of taken) tray.addLines(terminal, text);
+      for (const { terminal, text, from } of taken) tray.addLines(terminal, text, from);
       queueMicrotask(() => input?.focus());
     });
   });

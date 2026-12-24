@@ -4,6 +4,8 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::page_problems::Problem;
+
 const PROFILE: &str = "preview-profile";
 
 #[derive(Clone, Serialize)]
@@ -30,6 +32,9 @@ pub enum PreviewEvent {
     },
     /// The user clicked or typed in the page themselves.
     User,
+    Problem {
+        problem: Problem,
+    },
 }
 
 /// What Claude may do to a preview over the DevTools protocol: look, read, click and type.
@@ -219,7 +224,11 @@ pub fn preview_emulate(app: AppHandle, id: String, zoom: f64, phone: bool) -> Re
 
 #[cfg(windows)]
 mod native {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use super::PreviewEvent;
+    use crate::page_problems::{EVENTS, Watcher};
     use tauri::ipc::Channel;
     use tauri::webview::PlatformWebview;
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -310,7 +319,10 @@ mod native {
         } {
             let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&user, &mut token) };
         }
-        call(&webview, "Runtime.enable", serde_json::json!({}));
+        tell_problems(&webview, &events);
+        for domain in ["Runtime", "Log", "Network"] {
+            call(&webview, &format!("{domain}.enable"), serde_json::json!({}));
+        }
         call(
             &webview,
             "Runtime.addBinding",
@@ -359,6 +371,33 @@ mod native {
                 })),
                 &mut token,
             );
+        }
+    }
+
+    fn tell_problems(webview: &ICoreWebView2, events: &Channel<PreviewEvent>) {
+        let watcher = Rc::new(RefCell::new(Watcher::new()));
+        for name in EVENTS {
+            let (events, watcher) = (events.clone(), watcher.clone());
+            let told =
+                move |_, args: Option<ICoreWebView2DevToolsProtocolEventReceivedEventArgs>| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut json = PWSTR::null();
+                    unsafe { args.ParameterObjectAsJson(&mut json)? };
+                    let params = serde_json::from_str(&take_pwstr(json)).unwrap_or_default();
+                    if let Some(problem) = watcher.borrow_mut().read(name, &params) {
+                        let _ = events.send(PreviewEvent::Problem { problem });
+                    }
+                    Ok(())
+                };
+            let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(told));
+            let mut token = Default::default();
+            let _ = unsafe {
+                webview
+                    .GetDevToolsProtocolEventReceiver(&HSTRING::from(name))
+                    .and_then(|receiver| {
+                        receiver.add_DevToolsProtocolEventReceived(&handler, &mut token)
+                    })
+            };
         }
     }
 

@@ -8,7 +8,8 @@ export interface Cover {
 
 export const MOST_LINES = 200;
 const DOTS = "••••••••";
-const FROM = "from the terminal";
+const FROM = { terminal: "from the terminal", page: "from the page" };
+export type LinesFrom = keyof typeof FROM;
 
 const BY_NAME =
   /((?:token|secret|passw(?:or)?d|pwd|passphrase|(?:api|access|private|secret)[_-]?key|authorization)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:(?:bearer|basic)\s+)?[^\s,;&"']+)/gi;
@@ -88,14 +89,19 @@ export function cutMiddle(text: string, most = MOST_LINES): string {
   ].join("\n");
 }
 
-export const isFromTerminal = (about: string | undefined) => !!about?.endsWith(FROM);
+export const linesFrom = (about: string | undefined): LinesFrom | undefined =>
+  (Object.keys(FROM) as LinesFrom[]).find((from) => about?.endsWith(FROM[from]));
 
 /** What the tile says: the terminal's name with how many lines, and whether something is covered. */
-export function terminalTile(tile: string, text: string): { name: string; about: string } {
+export function terminalTile(
+  tile: string,
+  text: string,
+  from: LinesFrom = "terminal",
+): { name: string; about: string } {
   const count = lineCount(text);
   const covered = text.split(DOTS).length - 1;
   return {
     name: `${tile.replace(/, \d+ lines?$/, "")}, ${count} ${count === 1 ? "line" : "lines"}`,
-    about: covered ? `${covered} covered, ${FROM}` : FROM,
+    about: covered ? `${covered} covered, ${FROM[from]}` : FROM[from],
   };
 }

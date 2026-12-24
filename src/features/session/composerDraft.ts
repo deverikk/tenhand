@@ -11,6 +11,8 @@ export interface TerminalLines {
   /** The terminal's name. */
   terminal: string;
   text: string;
+  /** A page's errors come the same way. */
+  from?: "terminal" | "page";
 }
 
 /** Lines from a terminal on their way to its session's message box. */
