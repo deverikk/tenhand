@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, cutMiddle, isFromTerminal, takeLines, terminalTile, uncover } from "./terminalLines";
+import { cover, cutMiddle, linesFrom, takeLines, terminalTile, uncover } from "./terminalLines";
 
 const DOTS = "••••••••";
 
@@ -84,8 +84,9 @@ describe("terminalTile", () => {
     expect(terminalTile("Tests", "a\nb")).toEqual({ name: "Tests, 2 lines", about: "from the terminal" });
     const again = terminalTile("Tests, 2 lines", `TOKEN=${DOTS}`);
     expect(again).toEqual({ name: "Tests, 1 line", about: "1 covered, from the terminal" });
-    expect(isFromTerminal(again.about)).toBe(true);
-    expect(isFromTerminal("3 lines")).toBe(false);
-    expect(isFromTerminal(undefined)).toBe(false);
+    expect(linesFrom(again.about)).toBe("terminal");
+    expect(linesFrom(terminalTile("Page errors", "a", "page").about)).toBe("page");
+    expect(linesFrom("3 lines")).toBeUndefined();
+    expect(linesFrom(undefined)).toBeUndefined();
   });
 });

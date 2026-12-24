@@ -1,9 +1,10 @@
 import { createEffect, createRoot, on, onCleanup } from "solid-js";
 import { activePage, executeCommand, workspace, type Feature } from "../../core";
 import type { SessionPlace } from "../session/feature";
+import { EDIT_TOOLS } from "../session/turnFiles";
 import { PreviewIcon, PreviewPane } from "./PreviewPane";
 import { answerRequest } from "./agent";
-import { closeAllPreviews, handBack, want } from "./previews";
+import { closeAllPreviews, handBack, problemsOf, want } from "./previews";
 
 const CLOSE_GRACE_MS = 1000;
 
@@ -36,7 +37,16 @@ export const previewFeature: Feature = {
       ctx.events.on("sidecar.event", ({ payload: event }) => {
         if (event.type === "preview.requested") void answerRequest(event.payload);
         // The user's next message hands the preview back to Claude.
-        else if (event.type === "session.started") handBack(event.payload.sessionId);
+        else if (event.type === "session.started") {
+          handBack(event.payload.sessionId);
+          problemsOf(event.payload.sessionId)?.turnStarted();
+        } else if (event.type === "session.ended") problemsOf(event.payload.sessionId)?.turnEnded();
+        else if (event.type === "session.message") {
+          const { sessionId, message } = event.payload;
+          if (message.type !== "assistant") return;
+          const edits = message.message.content.some((part) => part.type === "tool_use" && EDIT_TOOLS.has(part.name));
+          if (edits) problemsOf(sessionId)?.edited();
+        }
       }),
     );
 

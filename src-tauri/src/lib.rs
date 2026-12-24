@@ -48,6 +48,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod page_problems;
 mod permissions;
 mod pictures;
 mod plugins;

@@ -1,0 +1,145 @@
+.preview-problems {
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.preview-problems.quiet {
+  color: var(--text-2);
+}
+
+.preview-problems:hover,
+.preview-problems[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.preview-problems:focus-visible,
+.problem-send:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.preview-under {
+  min-width: 0;
+}
+
+.problems {
+  border-top: 1px solid var(--line);
+}
+
+.problems-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 5px 6px 8px;
+}
+
+.problems-gap {
+  flex: 1;
+}
+
+.problems-list {
+  max-height: min(240px, 34vh);
+  overflow-y: auto;
+}
+
+.problems-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problems-page,
+.problems-none {
+  margin: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.problem-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 1.5px;
+  corner-shape: round;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.problem-warning {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.problem-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.problem-message,
+.problem-about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem-message {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.problem-about {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.problem-send {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.problem-send.quiet {
+  background: none;
+  color: var(--text-2);
+}
+
+.problem-send:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.problems-news {
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}

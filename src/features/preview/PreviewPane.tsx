@@ -18,6 +18,7 @@ import {
   type PreviewAction,
   type SessionPreview,
 } from "./previews";
+import { NewProblems, ProblemsButton, ProblemsPanel } from "./ProblemsPanel";
 import "./PreviewPane.css";
 
 export function PreviewIcon() {
@@ -325,6 +326,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
         <Show when={shown()} fallback={<div class="preview-address" />}>
           {(url) => <AddressBar preview={preview} url={url()} onOpen={go} />}
         </Show>
+        <ProblemsButton problems={preview.problems} />
         <SizeMenu preview={preview} page={page()} />
         <Tool label="DevTools" disabled={!preview.url()} onClick={() => act("devtools")}>
           <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5 7 12.5" />
@@ -415,6 +417,12 @@ function SessionPreviewView(props: { place: SessionPlace }) {
             />
           </Match>
         </Switch>
+      </div>
+      <div class="preview-under">
+        <NewProblems sessionId={props.place.sessionId} problems={preview.problems} />
+        <Show when={preview.problems.open()}>
+          <ProblemsPanel sessionId={props.place.sessionId} problems={preview.problems} />
+        </Show>
       </div>
     </div>
   );

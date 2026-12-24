@@ -8,7 +8,7 @@ import { viewer } from "./AttachmentViewer";
 import { pictureUrl } from "./preparePicture";
 import type { Attachment } from "./protocol";
 import type { ShownFile } from "./shownFile";
-import { isFromTerminal } from "./terminalLines";
+import { linesFrom } from "./terminalLines";
 import "./AttachmentTiles.css";
 
 const GAP = 7;
@@ -32,7 +32,7 @@ export const PictureIcon = () => icon(PICTURE);
 type Tile = Attachment & Partial<Pick<TrayItem, "state" | "note">>;
 
 const kindIcon = ({ kind, about }: Attachment) =>
-  icon(kind === "image" ? PICTURE : kind !== "text" ? FILE : isFromTerminal(about) ? TERMINAL : TEXT);
+  icon(kind === "image" ? PICTURE : kind !== "text" ? FILE : linesFrom(about) === "terminal" ? TERMINAL : TEXT);
 
 function Thumbnail(props: { tile: Tile; onGone(): void }) {
   const [url] = createResource(

@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { aboutFile, aboutText, MOST_PICTURES, problemWith, TOO_MANY, type Added } from "./attachments";
 import { preparePicture } from "./preparePicture";
 import type { Attachment } from "./protocol";
-import { isFromTerminal, takeLines, terminalTile, uncover, type Cover } from "./terminalLines";
+import { linesFrom, takeLines, terminalTile, uncover, type Cover, type LinesFrom } from "./terminalLines";
 
 const SHOWN_AFTER_MS = 500;
 const PASTED = "Pasted text";
@@ -152,7 +152,8 @@ export function createTray(options: {
 
   const described = (id: string, text: string): Partial<TrayItem> => {
     const item = get(id);
-    return item && isFromTerminal(item.about) ? terminalTile(item.name, text) : { about: aboutText(text) };
+    const from = linesFrom(item?.about);
+    return item && from ? terminalTile(item.name, text, from) : { about: aboutText(text) };
   };
 
   const addText = (text: string): string => {
@@ -164,9 +165,9 @@ export function createTray(options: {
     return items().at(-1)!.id;
   };
 
-  const addLines = (terminal: string, lines: string) => {
+  const addLines = (terminal: string, lines: string, from?: LinesFrom) => {
     const { text, covers } = takeLines(lines);
-    const tile = terminalTile(terminal, text);
+    const tile = terminalTile(terminal, text, from);
     start(tile.name, "text", async (id) => {
       change(id, { ...tile, text, covers, hidden: false });
       await storeText(id, text);

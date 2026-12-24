@@ -1,6 +1,7 @@
 .preview-pane {
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+  grid-template-rows: 38px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   background: var(--surface);
 }
@@ -146,6 +147,10 @@
 .preview-size {
   flex: none;
   max-width: 40%;
+}
+
+.preview-problems + .preview-size {
+  max-width: 25%;
 }
 
 .preview-size .menu-trigger {

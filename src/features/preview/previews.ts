@@ -2,11 +2,13 @@ import { createRoot, createSignal, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEVICES, type Device } from "./address";
+import { createProblems, type PageProblems, type Problem } from "./problems";
 
 type PreviewEvent =
   | { kind: "loading" | "loaded" | "blocked" | "failed"; url: string }
   | { kind: "history"; url: string; back: boolean; forward: boolean }
-  | { kind: "user" };
+  | { kind: "user" }
+  | { kind: "problem"; problem: Problem };
 
 export type PreviewAction = "back" | "forward" | "reload" | "stop" | "devtools";
 
@@ -44,6 +46,7 @@ export interface SessionPreview {
   /** True while a sleeping preview is being woken to show again. */
   waking: Accessor<boolean>;
   snapshot: Accessor<string | null>;
+  problems: PageProblems;
 }
 
 const previews = new Map<string, SessionPreview>();
@@ -72,6 +75,7 @@ function create(id: string): SessionPreview {
   const [zoom, setZoom] = createSignal(1);
   const [waking, setWaking] = createSignal(false);
   const [snapshot, setSnapshot] = createSignal<string | null>(null);
+  const problems = createProblems();
   let asleep = false;
   let wakingUp = false;
   let latest: Bounds | null = null;
@@ -114,6 +118,10 @@ function create(id: string): SessionPreview {
         setBlocked(null);
         setUrl(event.url);
         setLoading(true);
+        problems.started(event.url);
+        return;
+      case "problem":
+        problems.add(event.problem);
         return;
       case "user":
         if (driving()?.sessionId === id) takeBack(id);
@@ -164,6 +172,7 @@ function create(id: string): SessionPreview {
     loading,
     waking,
     snapshot,
+    problems,
     blocked,
     failed,
     canGoBack,
@@ -217,6 +226,9 @@ export function previewFor(sessionId: string) {
   if (!preview) previews.set(sessionId, (preview = create(sessionId)));
   return preview;
 }
+
+/** The problems of a preview that was opened, without opening one. */
+export const problemsOf = (sessionId: string) => previews.get(sessionId)?.problems;
 
 /** Asks the session's preview to load `url` the next time it is on screen. */
 export function want(sessionId: string, url: string) {
