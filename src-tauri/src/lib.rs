@@ -36,6 +36,7 @@ mod github_issues;
 mod github_merge;
 mod github_pages;
 mod github_pull_detail;
+mod github_pull_edit;
 mod github_pulls;
 mod github_threads;
 mod hook_test;
@@ -129,6 +130,15 @@ pub fn run() {
             github_pulls::github_pulls_changed,
             github_pull_detail::github_pull_detail,
             github_pull_detail::github_file_versions,
+            github_pull_edit::github_pull_people,
+            github_pull_edit::github_reviewer_choices,
+            github_pull_edit::github_change_reviewers,
+            github_pull_edit::github_save_pull,
+            github_pull_edit::github_set_draft,
+            github_pull_edit::github_close_pull,
+            github_pull_edit::github_change_base,
+            github_pull_edit::github_branch_names,
+            github_pull_edit::redraft_pull_description,
             github_autofix::github_writers,
             github_autofix::github_branch_failures,
             github_autofix::fix_place,
@@ -370,6 +380,7 @@ pub fn run() {
             cards::card_for_session,
             cards::save_card_pull,
             pull_open::pull_plan,
+            pull_open::pull_templates,
             pull_open::draft_pull_description,
             pull_open::open_pull_request,
             readiness::check_readiness,

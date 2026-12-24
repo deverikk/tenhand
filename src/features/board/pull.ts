@@ -52,8 +52,27 @@ export function pushHint(plan: PullPlan): string {
     : push;
 }
 
-/** The draft comes back as a sidecar event, matched to this request by its id. */
-export function draftPullDescription(work: PullRequest, repo: string | null, title: string): Promise<string> {
+/** One of the repository's own pull request templates. */
+export interface Template {
+  name: string;
+  body: string;
+}
+
+/** What Claude writes where only you know the answer, the same words as in the sidecar's prompt. */
+export const FILL_IN = "[Fill this in]";
+
+export const partsToFill = (body: string) => body.split(FILL_IN).length - 1;
+
+export const fillHint = (body: string) => `${plural(partsToFill(body), "part")} to fill in`;
+
+/** Where the next part to fill in starts, looking on from the cursor and then from the top. */
+export function nextToFill(body: string, from: number): number {
+  const next = body.indexOf(FILL_IN, from);
+  return next < 0 ? body.indexOf(FILL_IN) : next;
+}
+
+/** A draft comes back as a sidecar event, matched to its request by id. */
+export function whenDrafted(ask: (requestId: string) => Promise<unknown>): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -66,16 +85,27 @@ export function draftPullDescription(work: PullRequest, repo: string | null, tit
         reject(new Error("The connection to Claude Code was lost."));
       }
     });
+    ask(requestId).catch((error) => {
+      sub.dispose();
+      reject(error);
+    });
+  });
+}
+
+export const draftPullDescription = (
+  work: PullRequest,
+  repo: string | null,
+  title: string,
+  template?: string,
+): Promise<string> =>
+  whenDrafted((requestId) =>
     invoke("draft_pull_description", {
       path: work.path,
       base: work.base,
       repo,
       title,
       task: work.task,
+      template: template ?? null,
       requestId,
-    }).catch((error) => {
-      sub.dispose();
-      reject(error);
-    });
-  });
-}
+    }),
+  );

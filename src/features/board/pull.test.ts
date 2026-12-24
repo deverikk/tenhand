@@ -3,7 +3,7 @@ import type { Card } from "./cards";
 
 vi.mock("../../core", () => ({ events: { on: vi.fn() } }));
 
-const { canOpenPull, fromCard, pushHint } = await import("./pull");
+const { canOpenPull, FILL_IN, fillHint, fromCard, nextToFill, partsToFill, pushHint } = await import("./pull");
 
 const card = (fields: Partial<Card>) => ({ worktree: "C:/wt", pullNumber: null, base: "main", ...fields }) as Card;
 
@@ -23,5 +23,22 @@ describe("opening a pull request from a card", () => {
     expect(pushHint({ ...plan, unpushed: 1, uncommitted: 1 })).toBe(
       "Pushes 1 commit first. 1 uncommitted file stays out; commit first to include them.",
     );
+  });
+});
+
+describe("parts only you can fill in", () => {
+  const body = `## Tested\n${FILL_IN}\n## Notes\n${FILL_IN}`;
+
+  it("are counted", () => {
+    expect(partsToFill("## What")).toBe(0);
+    expect(fillHint(body)).toBe("2 parts to fill in");
+    expect(fillHint(FILL_IN)).toBe("1 part to fill in");
+  });
+
+  it("are found one after the other, then from the top again", () => {
+    const first = nextToFill(body, 0);
+    const second = nextToFill(body, first + FILL_IN.length);
+    expect(second).toBeGreaterThan(first);
+    expect(nextToFill(body, second + FILL_IN.length)).toBe(first);
   });
 });

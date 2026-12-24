@@ -368,8 +368,8 @@ function handle(command: Command) {
       );
     }
     case "pull.draft": {
-      const { requestId, cwd, title, task, log, diff, examples } = command;
-      return void draftPullDescription(cwd, { title, task, log, diff, examples }).then(
+      const { requestId, cwd, title, task, log, diff, examples, template, current } = command;
+      return void draftPullDescription(cwd, { title, task, log, diff, examples, template, current }).then(
         (body) => emit("pull.drafted", { requestId, body }),
         (error: unknown) => emit("pull.drafted", { requestId, error: errorMessage(error) }),
       );

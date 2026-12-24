@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 26;
+const PROTOCOL_VERSION: u64 = 27;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -196,6 +196,12 @@ pub enum Command {
         log: String,
         diff: String,
         examples: Vec<String>,
+        /// The repository's own template, to fill in instead of following the examples.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        template: Option<String>,
+        /// The description it has now, to bring up to date.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        current: Option<String>,
     },
     #[serde(rename = "permission.respond", rename_all = "camelCase")]
     PermissionRespond {
