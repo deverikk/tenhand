@@ -5,6 +5,7 @@ import { languageOf, namedFile } from "./codeName";
 import { baseName } from "./paths";
 import { actionsOf, copyBlock, createWrapping, onBlockKey, RICH_BLOCK, toolHtml } from "./richBlocks";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { FOLD_AFTER, tables } from "./tables";
 import { highlight } from "./highlight";
 import { hydrateFiles, type FileContext } from "./fileChips";
 import { fileRefs } from "./fileRefs";
@@ -12,13 +13,25 @@ import { copyLink, githubChips, hydrateChips } from "./linkChips";
 import "./Markdown.css";
 
 // Raw HTML off: replies are untrusted.
-const md = new MarkdownIt({ html: false, linkify: true }).use(githubChips).use(fileRefs);
+const md = new MarkdownIt({ html: false, linkify: true }).use(tables).use(githubChips).use(fileRefs);
 const { escapeHtml } = md.utils;
 
 interface Point {
   x: number;
   y: number;
 }
+
+md.renderer.rules.table_open = (tokens, idx) => {
+  const { source, rows } = tokens[idx].meta as { source: string; rows: number };
+  const unfold =
+    rows > FOLD_AFTER ? `<button type="button" class="table-unfold block-ui">Show all ${rows} rows</button>` : "";
+  return (
+    `<div class="table-block" tabindex="0" role="group" aria-label="Table" data-source="${escapeHtml(source)}">` +
+    `<div class="table-tools block-ui">${toolHtml("copy")}${toolHtml("more")}</div>${unfold}` +
+    `<div class="block-scroll"><table>`
+  );
+};
+md.renderer.rules.table_close = () => "</table></div></div>";
 
 /** The words of the paragraph right above a block. */
 const above = (tokens: Token[], idx: number) =>
@@ -86,7 +99,10 @@ export function Markdown(props: {
     setMenu({
       block,
       at,
-      actions: all ? [...tools, { ...actions[0], separated: true }, ...actions.slice(1)] : actions,
+      actions:
+        all && block.matches(".code-block")
+          ? [...tools, { ...actions[0], separated: true }, ...actions.slice(1)]
+          : actions,
     });
   };
   const below = (el: Element) => {
@@ -95,6 +111,12 @@ export function Markdown(props: {
   };
 
   const onClick = (e: MouseEvent) => {
+    const unfold = (e.target as Element).closest(".table-unfold");
+    if (unfold) {
+      const block = unfold.closest<HTMLElement>(".table-block");
+      block?.classList.add("whole");
+      return block?.focus({ preventScroll: true });
+    }
     const button = (e.target as Element).closest<HTMLElement>("[data-tool]");
     const block = button?.closest<HTMLElement>(RICH_BLOCK);
     if (!button || !block) return onLinkClick(e);
@@ -137,7 +159,8 @@ export function Markdown(props: {
       <Show when={menu()}>
         {(shown) => (
           <SessionMenu
-            label="Code"
+            label={shown().block.getAttribute("aria-label") ?? "More"}
+            wide
             at={shown().at}
             actions={shown().actions}
             onClose={(refocus) => {
