@@ -1,3 +1,4 @@
+import { timeOfDay } from "../../core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -46,7 +47,7 @@ function problemOf(reason: unknown): string {
     case "offline":
       return "GitHub can't be reached.";
     case "rateLimited": {
-      const time = new Date(error.until!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const time = timeOfDay(new Date(error.until!).getTime());
       return `GitHub asks to wait until ${time}. Signing in to GitHub raises the limit.`;
     }
     default:

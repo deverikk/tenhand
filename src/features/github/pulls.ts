@@ -1,3 +1,4 @@
+import { timeOfDay } from "../../core/clock";
 import { timeAgo } from "../session/history";
 import type { ChangedFile } from "../session/review";
 import { addRows, mergeHead, type Page } from "./paging";
@@ -228,8 +229,6 @@ export function freshness(checkedAt: number, now: number) {
   return updatedAgo(checkedAt, now);
 }
 
-const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 export function footerText(
   checkedAt: number | undefined,
   loading: boolean,
@@ -238,9 +237,9 @@ export function footerText(
   limitedUntil: number | null = null,
 ) {
   if (limitedUntil !== null && limitedUntil > now)
-    return `GitHub asked us to slow down. Next check ${clock(limitedUntil)}.`;
+    return `GitHub asked us to slow down. Next check ${timeOfDay(limitedUntil)}.`;
   if (checkedAt === undefined) return loading ? "Checking GitHub…" : "";
-  if (offline) return `Offline · showing what we saw at ${clock(checkedAt)}`;
+  if (offline) return `Offline · showing what we saw at ${timeOfDay(checkedAt)}`;
   return freshness(checkedAt, now);
 }
 
@@ -248,7 +247,7 @@ export function explain(error: unknown) {
   const known = error as ListError | undefined;
   if (known?.kind === "failed") return known.message;
   if (known?.kind === "offline") return "Couldn't reach GitHub.";
-  if (known?.kind === "rateLimited") return `GitHub asked us to slow down. Try again after ${clock(known.until)}.`;
+  if (known?.kind === "rateLimited") return `GitHub asked us to slow down. Try again after ${timeOfDay(known.until)}.`;
   if (known?.kind === "noAccess") return "Your account can't see this pull request.";
   if (known?.kind === "signedOut") return "Sign in to GitHub in Settings › Account.";
   return String(error);

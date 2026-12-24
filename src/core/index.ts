@@ -1,3 +1,4 @@
+export * from "./clock";
 export * from "./disposable";
 export * from "./registry";
 export * from "./events";

@@ -4,7 +4,7 @@ import "./captureErrors";
 import "@fontsource-variable/public-sans";
 import { render } from "solid-js/web";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { activateFeature, events, installKeybindings } from "./core";
+import { activateFeature, events, followSystemClock, installKeybindings } from "./core";
 import { builtinFeatures } from "./features";
 import { trackScrolling } from "./ui/scrollbars";
 import { installTooltips } from "./ui/tooltips";
@@ -12,6 +12,7 @@ import App from "./App";
 
 trackScrolling();
 installTooltips();
+void followSystemClock();
 
 for (const feature of builtinFeatures) activateFeature(feature);
 events.emit("app.ready", { features: builtinFeatures.map((f) => f.id) });

@@ -10,6 +10,7 @@ mod awake;
 mod cards;
 mod checkpoints;
 mod claude_settings;
+mod clock;
 mod closing;
 mod comments;
 mod commit;
@@ -117,6 +118,7 @@ pub fn run() {
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
+            clock::clock_24h,
             folders::folders_exist,
             git::git_status,
             github::github_link,

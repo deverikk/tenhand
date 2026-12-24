@@ -1,3 +1,5 @@
+import { timeOfDay } from "../../core/clock";
+
 export interface Checkpoint {
   id: string;
   prompt: string;
@@ -67,7 +69,7 @@ export function conversationCut(
 
 export function clockTime(at: number, now = Date.now()): string {
   const date = new Date(at);
-  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = timeOfDay(at);
   if (date.toDateString() === new Date(now).toDateString()) return time;
   return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
 }

@@ -1,5 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createTicking } from "../../ui/ticking";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import type { ChatReach } from "./FindBar";
@@ -7,6 +8,7 @@ import { foldsAround, PROMPT_BLOCK } from "./findInChat";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
 import type { Turn } from "./messages";
+import { dayMark } from "./messageTimes";
 import { loadSavedModels } from "./models";
 import { perFrame } from "./perFrame";
 import { picturesIn } from "./pictures";
@@ -145,7 +147,7 @@ function TurnView(props: TurnViewProps) {
           {ending()}
         </Show>
         <Show when={props.turn.status !== "running" && replyOf(props.turn)}>
-          {(reply) => <CopyReply reply={reply()} prompt={props.turn.prompt} />}
+          {(reply) => <CopyReply reply={reply()} prompt={props.turn.prompt} at={props.turn.repliedAt} />}
         </Show>
       </div>
     </div>
@@ -189,6 +191,7 @@ export function MessageList(props: MessageListProps) {
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
 
+  const now = createTicking(60_000);
   const [enlarged, setEnlarged] = createSignal<string | null>(null);
 
   const [repo] = createResource(() => props.cwd || false, githubRepo);
@@ -268,6 +271,9 @@ export function MessageList(props: MessageListProps) {
                     ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
                     style={{ transform: `translateY(${row.start}px)` }}
                   >
+                    <Show when={dayMark(turn, props.turns[row.index - 1], now())}>
+                      {(name) => <div class="day-mark">{name()}</div>}
+                    </Show>
                     {props.before?.(turn)}
                     <TurnView
                       turn={turn}

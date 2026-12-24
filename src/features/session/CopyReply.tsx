@@ -1,13 +1,13 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 import { AllowIcon } from "../../ui/commandIcons";
 import { copyReply, plainText } from "./replyCopy";
-import { CopyIcon } from "./Resend";
+import { CopyIcon, MessageTime } from "./Resend";
 import { SessionMenu } from "./SessionMenu";
 
 const SHOWN_FOR = 2000;
 
 /** Under a reply: a click copies it with its formatting, a right-click offers other ways. */
-export function CopyReply(props: { reply: string; prompt: string }) {
+export function CopyReply(props: { reply: string; prompt: string; at?: number }) {
   let button!: HTMLButtonElement;
   const [menu, setMenu] = createSignal<{ x: number; y: number } | null>(null);
   const [said, setSaid] = createSignal("");
@@ -45,6 +45,7 @@ export function CopyReply(props: { reply: string; prompt: string }) {
           <AllowIcon />
         </Show>
       </button>
+      <Show when={props.at}>{(at) => <MessageTime at={at()} />}</Show>
       <span class="visually-hidden" role="status">
         {said()}
       </span>
