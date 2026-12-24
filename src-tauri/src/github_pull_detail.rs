@@ -21,6 +21,7 @@ pub struct PullDetail {
     pub head: String,
     pub base: String,
     pub head_sha: String,
+    pub same_repo: bool,
     /// What the files are compared against, as GitHub does: where the branch left its base.
     pub merge_base: String,
     pub additions: u32,
@@ -70,6 +71,8 @@ fn detail_of(pull: &Value, merge_base: String, files: Vec<ChangedFile>) -> PullD
         head: text(&pull["head"]["ref"]),
         base: text(&pull["base"]["ref"]),
         head_sha: text(&pull["head"]["sha"]),
+        same_repo: pull["head"]["repo"]["full_name"].is_string()
+            && pull["head"]["repo"]["full_name"] == pull["base"]["repo"]["full_name"],
         merge_base,
         additions: count(&pull["additions"]),
         deletions: count(&pull["deletions"]),

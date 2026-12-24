@@ -30,6 +30,7 @@ mod git;
 mod github;
 mod github_api;
 mod github_auth;
+mod github_autofix;
 mod github_checks;
 mod github_issues;
 mod github_merge;
@@ -127,6 +128,12 @@ pub fn run() {
             github_pulls::github_pulls_changed,
             github_pull_detail::github_pull_detail,
             github_pull_detail::github_file_versions,
+            github_autofix::github_writers,
+            github_autofix::github_branch_failures,
+            github_autofix::fix_place,
+            github_autofix::fix_outcome,
+            github_autofix::fix_push,
+            github_autofix::session_cost,
             github_checks::github_pull_checks,
             github_checks::github_job,
             github_checks::github_job_log,

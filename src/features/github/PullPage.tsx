@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { createEffect, createResource, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createResource, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js";
 import { EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { currentProject } from "../session";
@@ -19,6 +19,10 @@ import { ReviewDialog } from "./ReviewDialog";
 import { away, AWAY_EVERY, RUNNING_EVERY } from "./polling";
 import { sendThreads } from "./fixWithClaude";
 import type { ReviewThread, Threads } from "./threads";
+import { AutoFixPanel, AutoFixSwitch } from "./AutoFixPanel";
+import { fixKey, type Answered } from "./autofix";
+import { autofix } from "./autofixStore";
+import { draftReply, setDraftReply } from "./threadReplies";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
 
@@ -167,6 +171,39 @@ export function PullPage() {
     await Promise.all([refetch(), pullStore.refresh()]);
   };
 
+  const fix = () => {
+    const found = autofix.of(pullStore.repo(), pullStore.selected() ?? 0);
+    return found?.on ? found : undefined;
+  };
+  /** Only your own pull request, from a branch of this repository, can be pushed to without asking anyone. */
+  const fixable = () => {
+    const full = shown();
+    const project = currentProject.folder();
+    if (!full || !project || full.merged || full.closed || !full.sameRepo) return null;
+    if (full.author !== pullStore.list()?.viewer) return null;
+    const { number, title, url, head, base, headSha } = full;
+    return { repo: pullStore.repo()!, number, title, url, head, base, headSha, project };
+  };
+  const postReply = async (thread: Answered) => {
+    const repo = pullStore.repo()!;
+    const number = pullStore.selected()!;
+    const body = draftReply(repo, number, thread.id);
+    if (!body) throw new Error("There's no reply to post. Write one under Files.");
+    await invoke("github_reply_thread", { repo, number, commentId: thread.first, body });
+    setDraftReply(repo, number, thread.id, null);
+    autofix.putAway(fixKey(repo, number), thread.id);
+    await refetchThreads();
+  };
+  createEffect(
+    on(
+      () => [pullStore.selected(), fix()?.pushedAt] as const,
+      ([number, pushedAt], before) => {
+        if (before && before[0] === number && pushedAt && pushedAt !== before[1])
+          void Promise.all([afterMerge(), refetchChecks()]);
+      },
+    ),
+  );
+
   const [resolution, { refetch: refetchResolution }] = createResource(
     () => {
       const pull = listed();
@@ -276,6 +313,7 @@ export function PullPage() {
                     </span>
                   )}
                 </Show>
+                <Show when={fixable()}>{(pull) => <AutoFixSwitch pull={pull()} />}</Show>
                 <button
                   type="button"
                   class="pr-button quiet"
@@ -337,6 +375,11 @@ export function PullPage() {
                       </svg>
                     </button>
                   </div>
+                )}
+              </Show>
+              <Show when={fix()}>
+                {(current) => (
+                  <AutoFixPanel fix={current()} onShowThreads={() => setTab("files")} onPostReply={postReply} />
                 )}
               </Show>
             </header>

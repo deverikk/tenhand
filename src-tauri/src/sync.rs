@@ -129,7 +129,7 @@ fn branch_of(root: &Path) -> Result<String, String> {
     Ok(branch)
 }
 
-fn remote_of(root: &Path, branch: &str) -> Option<String> {
+pub(crate) fn remote_of(root: &Path, branch: &str) -> Option<String> {
     let listed = git(root, &["remote"]).ok()?;
     let has = |name: &str| listed.lines().any(|line| line == name);
     let own = git(root, &["config", &format!("branch.{branch}.remote")]).unwrap_or_default();
@@ -241,7 +241,7 @@ fn push(root: &Path) -> Result<(), SyncError> {
     .map_err(refused)
 }
 
-fn refused(text: String) -> SyncError {
+pub(crate) fn refused(text: String) -> SyncError {
     let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
     if has(&["protected branch", "GH006", "GH013"]) {
         SyncError::Protected { text }

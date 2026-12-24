@@ -253,6 +253,10 @@
   margin-top: 1px;
 }
 
+.pr-badge > span:not(.pr-threads) {
+  display: grid;
+}
+
 .pr-threads {
   display: inline-flex;
   align-items: center;
@@ -282,6 +286,15 @@
 .pr-meta .pr-mono {
   color: var(--text-3);
   font-size: 10.5px;
+}
+
+.pr-needs-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--accent-text);
 }
 
 .pr-dot {

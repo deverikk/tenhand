@@ -39,7 +39,7 @@ export { DEFAULT_EFFORT, effortLevel, effortLevels } from "./effort";
 export { MODE_OPTIONS } from "./modes";
 export type { EffortLevel, SessionMode } from "./protocol";
 export { SessionOptions } from "./SessionOptions";
-export { holdResumes } from "./resume";
+export { holdResumes, keepFixing } from "./resume";
 /** The message a session works on, until it does something with it. */
 export const sessionReading = (id: string) => {
   const last = runs.get(id)?.turns.at(-1);

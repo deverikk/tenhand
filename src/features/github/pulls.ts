@@ -43,6 +43,7 @@ export interface PullDetail {
   head: string;
   base: string;
   headSha: string;
+  sameRepo: boolean;
   mergeBase: string;
   additions: number;
   deletions: number;
@@ -160,7 +161,13 @@ function matches(pull: Pull, query: string) {
 }
 
 /** You first, then what's waiting on others, then what merged in the last week. */
-export function groupPulls(list: PullList, filter: Filter, query: string, now: number): Group[] {
+export function groupPulls(
+  list: PullList,
+  filter: Filter,
+  query: string,
+  now: number,
+  needs: (pull: Pull, viewer: string) => boolean = needsYou,
+): Group[] {
   const groups: Group[] = [
     { id: "needs", title: "Needs you", pulls: [] },
     { id: "waiting", title: "Waiting", pulls: [] },
@@ -171,7 +178,7 @@ export function groupPulls(list: PullList, filter: Filter, query: string, now: n
     if (pull.merged) {
       if (now - time(pull.mergedAt) <= WEEK) groups[2].pulls.push(pull);
     } else {
-      groups[needsYou(pull, list.viewer) ? 0 : 1].pulls.push(pull);
+      groups[needs(pull, list.viewer) ? 0 : 1].pulls.push(pull);
     }
   }
   return groups.filter((group) => group.pulls.length > 0);

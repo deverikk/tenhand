@@ -10,7 +10,7 @@ import type {
 
 export type { EffortLevel, PermissionMode, PermissionUpdate, SDKMessage, SessionMessage };
 
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -40,6 +40,8 @@ export type Command =
       keys?: Record<string, string>;
       /** Every hook, as Claude Code can't leave out only the project's. */
       withoutHooks?: boolean;
+      /** A turn that fixes a pull request by itself: it may spend this much, and can't push or use GitHub. */
+      fixing?: { budget: number };
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }
@@ -383,6 +385,9 @@ export function parseCommand(line: string): Command {
       if (command.port !== undefined) requirePort(command.port);
       if (command.resumeAt !== undefined) requireString(command, "resumeAt");
       requireNames(command, "withoutConnectors");
+      if (command.fixing !== undefined && !(isObject(command.fixing) && Number(command.fixing.budget) > 0)) {
+        throw new Error("fixing must have a budget above 0");
+      }
       if (command.trial !== undefined && !isObject(command.trial)) throw new Error("trial must be an object");
       return command;
     case "context.read":
