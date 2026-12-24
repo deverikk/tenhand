@@ -330,7 +330,7 @@ export function startedTogether(items: readonly TurnItem[]): Map<string, ToolCal
   };
   for (const item of items) {
     if (isSubagent(item)) group.push(item);
-    else close();
+    else if (item.kind !== "hook") close();
   }
   close();
   return groups;

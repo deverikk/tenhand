@@ -1,0 +1,59 @@
+.memories {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.memory-list {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.memory {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 4px var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.memory + .memory {
+  border-top: 1px solid var(--line);
+}
+
+button.memory {
+  cursor: pointer;
+}
+
+button.memory:hover {
+  background: var(--hover);
+}
+
+.memory svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.memory-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-whose {
+  color: var(--text-2);
+}

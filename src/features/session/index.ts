@@ -54,6 +54,7 @@ export { commentsMessage, type ReviewComment } from "./comments";
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;
 export const sessionCost = (id: string) => runs.get(id)?.usage?.costUSD ?? null;
+export { CHAT_KEYWORDS, ChatRows } from "./ChatRows";
 export { MESSAGE_BOX_KEYWORDS, MessageBoxRows } from "./MessageBoxRows";
 export { ARCHIVE_KEYWORDS, ArchiveRows } from "./ArchiveRows";
 export { formatCost } from "./usage";

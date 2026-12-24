@@ -39,7 +39,9 @@ function looks(item: TurnItem): item is ToolCall {
 
 /** Shown nowhere or only along the way, so it doesn't end a run of steps. */
 const passes = (item: TurnItem) =>
-  (item.kind === "thinking" && !item.live) || (item.kind === "tool" && isTaskTool(item.name));
+  (item.kind === "thinking" && !item.live) ||
+  (item.kind === "hook" && item.result === "quiet") ||
+  (item.kind === "tool" && isTaskTool(item.name));
 
 /** Two or more steps in a row that only look around, by the id of the first. */
 export function lookingRuns(items: readonly TurnItem[]): Map<string, TurnItem[]> {

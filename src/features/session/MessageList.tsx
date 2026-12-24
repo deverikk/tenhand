@@ -5,8 +5,10 @@ import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import type { ChatReach } from "./FindBar";
 import { foldsAround, PROMPT_BLOCK } from "./findInChat";
+import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
+import { MemoriesLine } from "./MemoriesLine";
 import type { Turn } from "./messages";
 import { dayMark } from "./messageTimes";
 import { loadSavedModels } from "./models";
@@ -39,7 +41,7 @@ const waitsForSubagent = (turn: Turn) =>
 
 const showsProgress = (turn: Turn) => {
   if (waitsForSubagent(turn)) return true;
-  const last = turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)).at(-1);
+  const last = lastStep(turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)));
   return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
 };
 
@@ -104,6 +106,15 @@ function TurnView(props: TurnViewProps) {
         </Show>
       </div>
       <div class="message assistant">
+        <MemoriesLine
+          turn={props.turn}
+          cwd={props.cwd}
+          open={props.expanded.get(`${props.turn.id}/memories`) ?? false}
+          onToggle={() => {
+            const id = `${props.turn.id}/memories`;
+            props.onToggle(id, !props.expanded.get(id));
+          }}
+        />
         <TurnItems
           items={props.turn.items}
           files={files()}

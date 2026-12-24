@@ -4,7 +4,7 @@ import { SelectMenu } from "../../ui/SelectMenu";
 import { matchesQuery, SettingRow } from "../../ui/SettingRow";
 import { AwakeRows } from "../awake";
 import { EditorRow } from "../editor";
-import { ArchiveRows, MessageBoxRows } from "../session";
+import { ArchiveRows, ChatRows, MessageBoxRows } from "../session";
 import { ON_CLOSE, ON_CLOSE_LABELS } from "./closing";
 import { closingSettings } from "./settings";
 import "./GeneralSection.css";
@@ -33,6 +33,7 @@ export function GeneralSection(props: SettingsSectionProps) {
       </SettingRow>
       <AwakeRows query={props.query} />
       <MessageBoxRows query={props.query} />
+      <ChatRows query={props.query} />
       <ArchiveRows query={props.query} />
       <EditorRow query={props.query} />
     </>

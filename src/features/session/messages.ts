@@ -1,5 +1,7 @@
 import type { Outcome } from "./history";
-import type { Attachment, HistoryMessage, SDKMessage, SessionMessage } from "./protocol";
+import { hookRun, lastStep, type HookRun } from "./hookRuns";
+import { recalled, type Memory } from "./memories";
+import type { Attachment, HistoryMessage, HookResponse, MemoryRecall, SDKMessage, SessionMessage } from "./protocol";
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import type { Picture } from "./pictures";
@@ -37,7 +39,8 @@ export interface TookOver {
   by: string;
 }
 
-export type TurnItem = { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted | TookOver;
+export type TurnItem =
+  { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted | TookOver | HookRun;
 
 export interface Turn {
   id: string;
@@ -45,6 +48,8 @@ export interface Turn {
   prompt: string;
   attachments: Attachment[];
   items: TurnItem[];
+  /** The memories Claude Code gave Claude for this message. */
+  memories?: Memory[];
   streaming: string;
   status: TurnStatus;
   detail: string;
@@ -111,7 +116,7 @@ const findTool = (turn: Turn, id: string) =>
   turn.items.find((item): item is ToolCall => item.kind === "tool" && item.id === id);
 
 const liveThinking = (turn: Turn) => {
-  const last = turn.items.at(-1);
+  const last = lastStep(turn.items);
   return last?.kind === "thinking" && last.live ? last : undefined;
 };
 
@@ -169,7 +174,7 @@ function applyAssistant(turn: Turn, message: AssistantMessage, cwd: string) {
     } else if (block.type === "tool_use") {
       upsertTool(turn, block, cwd);
     } else if (block.type === "thinking") {
-      const last = turn.items.at(-1);
+      const last = lastStep(turn.items);
       if (last?.kind === "thinking") {
         if (last.live) endThinking(last);
         if (block.thinking) last.text = block.thinking;
@@ -200,6 +205,7 @@ const INTERRUPTED = /^\[Request interrupted/;
 /** The marker follows the results of the steps the interrupt cut off. */
 function markStopped(turn: Turn) {
   for (const item of [...turn.items].reverse()) {
+    if (item.kind === "hook") continue;
     if (item.kind !== "tool" || item.status !== "failed") return;
     item.status = "stopped";
   }
@@ -255,9 +261,19 @@ const compacted = ({ compact_metadata: made, uuid }: CompactBoundary, at: number
   at,
 });
 
+const isEvent = (message: object): message is HookResponse | MemoryRecall =>
+  "subtype" in message && (message.subtype === "hook_response" || message.subtype === "memory_recall");
+
+function applyEvent(turn: Turn, event: HookResponse | MemoryRecall) {
+  if (event.subtype === "hook_response") return void turn.items.push(hookRun(event));
+  const known = new Set(turn.memories?.map(({ path }) => path));
+  const found = event.memories.flatMap(({ path, scope }) => (known.has(path) ? [] : recalled(path, scope)));
+  if (found.length) turn.memories = [...(turn.memories ?? []), ...found];
+}
+
 /** The message right after the conversation was shortened holds the summary. */
 function keepSummary(turn: Turn, { message, isSynthetic }: UserMessage) {
-  const last = turn.items.at(-1);
+  const last = lastStep(turn.items);
   if (last?.kind !== "compacted" || last.summary || !isSynthetic) return;
   const { content } = message;
   const text = typeof content === "string" ? content : content.map((b) => (b.type === "text" ? b.text : "")).join("\n");
@@ -279,6 +295,8 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
     timeTools(turn);
   } else if (message.type === "system" && message.subtype === "compact_boundary") {
     turn.items.push(compacted(message, Date.now()));
+  } else if (message.type === "system" && isEvent(message)) {
+    applyEvent(turn, message);
   } else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }
@@ -326,6 +344,11 @@ export function turnsFromHistory(
   const turns: Turn[] = [];
   for (const [index, entry] of history.entries()) {
     if (entry.parent_tool_use_id) continue;
+    if (entry.type === "system" && isEvent(entry)) {
+      const latest = turns.at(-1);
+      if (latest) applyEvent(latest, entry);
+      continue;
+    }
     const resumes = turns.length > 0 && promptOf(entry) === RESUME_PROMPT;
     // The error that stopped the turn before it was resumed is no longer news.
     const next = history[index + 1];

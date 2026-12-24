@@ -39,6 +39,7 @@ import { alwaysAllowRules } from "./rules.ts";
 import { Run, SUGGESTION_LIMIT_MS } from "./run.ts";
 import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
+import { HookReports } from "./hooks.ts";
 import { inspectSessions } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
@@ -177,6 +178,7 @@ async function runSession(command: StartCommand) {
       ...baseOptions(command.cwd),
       abortController,
       includePartialMessages: true,
+      includeHookEvents: true,
       forwardSubagentText: true,
       canUseTool: askPermission(sessionId, session),
       ...(command.trial ? trialOptions(command.trial) : keptOptions(command)),
@@ -201,9 +203,11 @@ async function runSession(command: StartCommand) {
     session.query = query({ prompt: session.run.inbox, options });
     const live = session.query;
     let suggested = () => {};
+    const hooks = new HookReports();
     const ending = await session.run.follow(live, (message) => {
       taskOutputs.note(message);
-      emit("session.message", { sessionId, message });
+      const passed = hooks.pass(message);
+      if (passed) emit("session.message", { sessionId, message: passed });
       if (message.type === "assistant") session.spending.note();
       if (message.type === "prompt_suggestion") suggested();
       if (message.type !== "result") return;

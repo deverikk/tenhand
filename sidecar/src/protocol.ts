@@ -218,6 +218,9 @@ export type HistoryMessage = SessionMessage & {
   summary?: string;
 };
 
+export type HookResponse = Extract<SDKMessage, { subtype: "hook_response" }> & { ms?: number };
+export type MemoryRecall = Extract<SDKMessage, { subtype: "memory_recall" }>;
+
 export interface TaskOutput {
   text: string;
   /** Of all its output, in bytes. */

@@ -1,3 +1,4 @@
+import { lastStep } from "./hookRuns";
 import { permissionPreview, permissionTitle } from "./permissions";
 import { isQuestion, questionsOf } from "./questions";
 import type { SessionRun } from "./runs";
@@ -41,7 +42,7 @@ export function activity(run: SessionRun): { verb: string; detail: string } {
   if (!turn) return { verb: "Starting", detail: "" };
   if (run.wait) return { verb: waitNote(run.wait)!, detail: "" };
   if (turn.streaming) return { verb: "Writing a reply", detail: "" };
-  const item = turn.items.at(-1);
+  const item = lastStep(turn.items);
   if (item?.kind === "tool" && item.status === "running") {
     return { verb: VERBS[item.name] ?? `Using ${toolLabel(item.name)}`, detail: item.summary };
   }
