@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
+import { batch, createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -12,7 +12,7 @@ import { busy } from "./busy";
 import { MOST_LINES } from "../session";
 import { isReply, lineCount, terminalKey, tidyLines } from "./keys";
 import { shells, terminalSettings } from "./settings";
-import { isWsl, shellName } from "./shells";
+import { isWsl, POWERSHELL, shellName } from "./shells";
 import { commandName, MAX_TABS, programName, type TerminalTab } from "./tabs";
 import { terminalTabs } from "./tabStore";
 import { terminalTheme } from "./theme";
@@ -21,6 +21,9 @@ import "@xterm/xterm/css/xterm.css";
 const SCROLLBACK = 10_000;
 
 type TerminalEvent = { kind: "output"; data: string } | { kind: "exit"; code: number | null };
+
+/** What a tab runs instead of a shell to type in. */
+export type TabRun = { kind: "command"; command: string; folder: string } | { kind: "setup" };
 
 type SpawnError = { kind: "missing"; program: string } | { kind: "failed"; message: string };
 
@@ -36,13 +39,21 @@ export interface SessionTerminal {
   readonly element: HTMLDivElement;
   readonly term: Terminal;
   readonly search: SearchAddon;
+  /** Set for a tab that runs one command and ends. */
+  readonly run: TabRun | null;
   state: Accessor<ShellState>;
+  /** The first local address a command of its own printed. */
+  address: Accessor<string | null>;
   /** What Find starts with, or null while it's closed. */
   finding: Accessor<string | null>;
   setFinding(text: string | null): void;
   copySelection(): void;
   /** Puts lines in the message box: what is selected, or the end of the output. */
   sendToClaude(): void;
+  /** Starts it without showing it. */
+  begin(): void;
+  /** The end of the output, once all of it arrived. */
+  lastOutput(): Promise<string>;
   /** Puts the terminal on screen inside `host`, starting its shell the first time. */
   show(host: HTMLElement): void;
   fit(): void;
@@ -57,7 +68,7 @@ const open = new Map<string, SessionTerminal>();
 
 const report = (what: string) => (error: unknown) => console.error(`[terminal] ${what}`, error);
 
-function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
+function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null): SessionTerminal {
   const element = document.createElement("div");
   element.className = "terminal-screen";
   const term = new Terminal({
@@ -76,6 +87,7 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
 
   const [state, setState] = createSignal<ShellState>({ kind: "idle" });
   const [finding, setFinding] = createSignal<string | null>(null);
+  const [address, setAddress] = createSignal<string | null>(null);
   const { id } = tab;
   const { sessionId } = place;
   const shell = () => terminalTabs.of(sessionId).tabs.find((other) => other.id === id)?.shell ?? tab.shell;
@@ -88,6 +100,7 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     port: place.port,
     open: (url) => void executeCommand("terminal.openPreview", { url }).catch(report("could not open the preview")),
     found(url) {
+      if (run) return void setAddress((first) => first ?? url);
       const onScreen = element.isConnected && element.offsetParent !== null;
       if (!onScreen) events.emit("terminal.address", { sessionId, url, branch: place.branch });
     },
@@ -104,14 +117,15 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     };
     used = false;
     prompt = undefined;
+    setAddress(null);
     setState({ kind: "running" });
     invoke("spawn_terminal", {
-      request: { id, shell: shell(), cwd: tab.cwd, port: place.port, cols: term.cols, rows: term.rows },
+      request: { id, shell: shell(), cwd: tab.cwd, port: place.port, cols: term.cols, rows: term.rows, run },
       onEvent: events,
     })
       .then(() => {
         // wsl.exe always has a helper process, so it would look busy forever.
-        if (state().kind === "running" && !isWsl(shell())) busy.watch(id, named);
+        if (state().kind === "running" && !run && !isWsl(shell())) busy.watch(id, named);
       })
       .catch((error: SpawnError | string) => {
         if (typeof error === "object" && error.kind === "missing") return setState(error);
@@ -130,7 +144,7 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
       prompt = undefined;
       return;
     }
-    if (busy.program(id)) return;
+    if (run || busy.program(id)) return;
     const buffer = term.buffer.active;
     if (buffer.type !== "normal") return;
     if (!prompt) {
@@ -216,11 +230,17 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     element,
     term,
     search,
+    run,
     state,
+    address,
     finding,
     setFinding,
     copySelection,
     sendToClaude,
+    begin() {
+      if (state().kind === "idle") start();
+    },
+    lastOutput: () => new Promise((resolve) => term.write("", () => resolve(tidyLines(lastLines(term, MOST_LINES))))),
     show(host) {
       if (element.parentElement !== host) host.append(element);
       if (!opened) {
@@ -245,7 +265,7 @@ function create(place: SessionPlace, tab: TerminalTab): SessionTerminal {
     },
     clear() {
       // An idle shell redraws its own prompt, so its idea of the screen stays right.
-      if (state().kind === "running" && !busy.program(id) && shell() !== "cmd") {
+      if (state().kind === "running" && !run && !busy.program(id) && shell() !== "cmd") {
         invoke("write_terminal", { id, data: "\f" }).catch(report("write failed"));
         term.write("\x1b[3J");
       } else term.clear();
@@ -303,6 +323,35 @@ export function openTab(place: SessionPlace, shell = shells.preferred()) {
   return terminalTabs.add(place.sessionId, { shell, cwd: place.cwd });
 }
 
+/** Runs a command in a tab of its own, without opening the terminal pane. Null when no more tabs fit. */
+export function openRun(place: SessionPlace, name: string, run: TabRun): SessionTerminal | null {
+  const { sessionId, cwd } = place;
+  if (terminalTabs.of(sessionId).tabs.length >= MAX_TABS) return null;
+  return batch(() => {
+    const command = run.kind === "command" ? commandName(run.command) : null;
+    const tab = terminalTabs.add(sessionId, { shell: POWERSHELL, cwd, name, command });
+    const terminal = create(place, tab, run);
+    open.set(tab.id, terminal);
+    terminal.begin();
+    return terminal;
+  });
+}
+
+export const tabRun = (id: string) => open.get(id)?.run ?? null;
+
+export const tabIsOpen = (sessionId: string, id: string) =>
+  terminalTabs.of(sessionId).tabs.some((tab) => tab.id === id);
+
+export const showTab = (sessionId: string, id: string) => terminalTabs.show(sessionId, id);
+
+/** Ends and closes a tab without asking. */
+export function dropTab(sessionId: string, id: string) {
+  const onScreen = open.get(id)?.element.isConnected;
+  end(id);
+  terminalTabs.close(sessionId, id);
+  if (onScreen && !terminalTabs.of(sessionId).tabs.length) workspace.close("terminal");
+}
+
 export function retheme() {
   const theme = terminalTheme();
   for (const terminal of open.values()) terminal.term.options.theme = theme;
@@ -353,9 +402,7 @@ export async function closeTab(sessionId: string, tab: TerminalTab) {
     const sure = await askConfirm({ title: `Close “${tabName(tab)}”?`, body: running, action: "Stop and close" });
     if (!sure) return;
   }
-  end(tab.id);
-  terminalTabs.close(sessionId, tab.id);
-  if (!terminalTabs.of(sessionId).tabs.length) workspace.close("terminal");
+  dropTab(sessionId, tab.id);
 }
 
 export function closeSession(sessionId: string) {

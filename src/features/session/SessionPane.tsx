@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { commands, events, executeCommand, workspace, type Command } from "../../core";
+import { RunControls, RunNotice } from "../runCommands";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { createHeldConnectors, createHeldHooks } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
@@ -41,6 +42,7 @@ import type {
   RespondPermission,
   SetEffort,
   SetMode,
+  SessionPlace,
   SetModel,
   StartSession,
   StopSession,
@@ -263,6 +265,12 @@ function SessionPane(props: {
   const startFrom = () => chosenBase() ?? branches()?.current ?? branches()?.all[0] ?? "HEAD";
   const inWorktree = () => !locked() && !props.samePlace && !!branches() && where() === "worktree";
   const [madeWorktree, setMadeWorktree] = createSignal<WorktreePlace | null>(null);
+  const place = (): SessionPlace => ({
+    sessionId,
+    cwd: sessionPath() || null,
+    branch: worktree()?.branch ?? null,
+    port: worktree()?.port ?? null,
+  });
   const worktree = (): WorktreePlace | null => {
     const saved = opened();
     if (madeWorktree() || !saved?.worktree) return madeWorktree();
@@ -1146,6 +1154,7 @@ function SessionPane(props: {
               onError={sessionFailed}
               onContinue={details.onContinue}
             >
+              <RunControls place={place()} />
               <SubagentsChip sessionId={sessionId} />
               <SyncControls sync={sync} showBranch={!worktree()} />
               <button
@@ -1162,6 +1171,7 @@ function SessionPane(props: {
               </button>
             </SessionHeader>
             <SyncNote sync={sync} />
+            <RunNotice place={place()} />
           </Show>
           <div class="column">
             <Show when={run()?.setup}>

@@ -2,6 +2,7 @@ import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } fro
 import { events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
+import { commandActions, lookAt } from "../runCommands";
 import type { SessionPlace } from "../session/feature";
 import { TerminalIcon } from "./icons";
 import { terminalSettings } from "./settings";
@@ -53,6 +54,7 @@ export function TerminalPane(_props: PaneProps) {
 function SessionTerminalView(props: { place: SessionPlace }) {
   const state = () => terminalTabs.of(props.place.sessionId);
   if (!state().tabs.length) openTab(props.place);
+  lookAt(() => props.place.cwd);
   const activeId = createMemo(() => state().active);
   const active = () => state().tabs.find((tab) => tab.id === activeId());
   const where = () => props.place.branch ?? folderName(props.place.cwd);
@@ -60,7 +62,7 @@ function SessionTerminalView(props: { place: SessionPlace }) {
 
   return (
     <div class="terminal-pane">
-      <TabStrip place={props.place}>
+      <TabStrip place={props.place} commands={commandActions(props.place, true)}>
         <Show when={chip()}>
           <span class="terminal-chip">{chip()}</span>
         </Show>

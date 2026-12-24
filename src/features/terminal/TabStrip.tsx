@@ -9,7 +9,7 @@ import { shells } from "./settings";
 import { createTabDrag } from "./tabDrag";
 import { MAX_TABS, type TerminalTab } from "./tabs";
 import { terminalTabs } from "./tabStore";
-import { closeTab, openTab, tabName, terminalFor, terminalState } from "./terminals";
+import { closeTab, openTab, tabName, tabRun, terminalFor, terminalState } from "./terminals";
 import "./TabStrip.css";
 
 const FULL = `${MAX_TABS} terminals is the most. Close one first`;
@@ -19,9 +19,11 @@ function TabMark(props: { id: string }) {
     const state = terminalState(props.id);
     return state.kind === "missing" || (state.kind === "exited" && state.code !== 0);
   };
+  const running = () =>
+    tabRun(props.id) ? terminalState(props.id).kind === "running" : busy.program(props.id) !== undefined;
   return (
     <Show when={!failed()} fallback={<span class="terminal-tab-failed" role="img" aria-label="Failed" />}>
-      <Show when={busy.program(props.id)} fallback={<ShellIcon />}>
+      <Show when={running()} fallback={<ShellIcon />}>
         <Spinner />
       </Show>
     </Show>
@@ -60,7 +62,12 @@ function NameInput(props: { name: string; onDone(name: string | null): void }) {
   );
 }
 
-export function TabStrip(props: { place: SessionPlace; children?: JSX.Element }) {
+export function TabStrip(props: {
+  place: SessionPlace;
+  /** The project's own, for the menu of new terminals. */
+  commands?: MenuAction[];
+  children?: JSX.Element;
+}) {
   let strip!: HTMLDivElement;
   let more!: HTMLButtonElement;
   const sessionId = props.place.sessionId;
@@ -127,6 +134,7 @@ export function TabStrip(props: { place: SessionPlace; children?: JSX.Element })
       disabledReason: full() ? FULL : undefined,
       run: () => add(shell.id),
     })),
+    ...(props.commands ?? []),
     {
       label: "Change the default…",
       icon: <SettingsIcon />,
@@ -226,6 +234,7 @@ export function TabStrip(props: { place: SessionPlace; children?: JSX.Element })
         {(shown) => (
           <SessionMenu
             label={shown.tab ? tabName(shown.tab) : "New terminal"}
+            class={!shown.tab && props.commands?.length ? "launch-menu" : undefined}
             at={shown.at}
             trigger={shown.tab ? undefined : more}
             actions={shown.tab ? tabActions(shown.tab) : shellActions()}

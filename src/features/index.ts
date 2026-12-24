@@ -1,6 +1,7 @@
 import type { Feature } from "../core";
 import { notificationsFeature } from "./notifications";
 import { paletteFeature } from "./palette";
+import { runCommandsFeature } from "./runCommands";
 import { sessionFeature } from "./session";
 import { settingsFeature } from "./settings";
 import { artifactsFeature } from "./artifacts";
@@ -19,6 +20,7 @@ export const builtinFeatures: Feature[] = [
   sessionFeature,
   boardFeature,
   terminalFeature,
+  runCommandsFeature,
   previewFeature,
   artifactsFeature,
   githubFeature,
