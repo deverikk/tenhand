@@ -50,9 +50,6 @@
 }
 
 .sync-note {
-  position: sticky;
-  top: 46px;
-  z-index: 1;
   padding: 8px 16px 0;
 }
 
@@ -72,6 +69,20 @@
 
 @container chat (max-width: 480px) {
   .sync-branch {
+    display: none;
+  }
+}
+
+@container chat (max-width: 440px) {
+  .sync-text.doing {
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+/* The menu next to it has the same steps. */
+@container chat (max-width: 400px) {
+  .sync-button {
     display: none;
   }
 }

@@ -114,6 +114,12 @@
   stroke-linejoin: round;
 }
 
+.session-notes {
+  position: sticky;
+  top: 46px;
+  z-index: 1;
+}
+
 /* Session details has both. */
 @container chat (max-width: 480px) {
   .header-chip {
