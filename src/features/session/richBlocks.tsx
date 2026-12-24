@@ -6,11 +6,15 @@ import { extensionFor } from "./codeName";
 import { current } from "./current";
 import { fileTarget, type FileContext, type FileTarget } from "./fileChips";
 import { baseName } from "./paths";
+import { copyReply } from "./replyCopy";
 import type { MenuAction } from "./SessionMenu";
 import type { ShownFile } from "./shownFile";
+import { toCsv } from "./tables";
 
 /** The parts of a message with tools of their own, such as a code block. */
-export const RICH_BLOCK = ".code-block";
+export const RICH_BLOCK = ".code-block, .table-block";
+
+const isTable = (block: HTMLElement) => block.classList.contains("table-block");
 
 const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICONS = {
@@ -70,9 +74,15 @@ const attempt = (block: HTMLElement, what: string, action: () => Promise<unknown
 
 const codeOf = (block: HTMLElement) => (block.querySelector("code")?.textContent ?? "").replace(/\n$/, "");
 
+const sourceOf = (block: HTMLElement) => block.dataset.source ?? "";
+
 export function copyBlock(block: HTMLElement) {
+  copyAs(block, () => (isTable(block) ? copyReply(sourceOf(block)) : navigator.clipboard.writeText(codeOf(block))));
+}
+
+function copyAs(block: HTMLElement, copy: () => Promise<void>) {
   attempt(block, "Couldn't copy it", async () => {
-    await navigator.clipboard.writeText(codeOf(block));
+    await copy();
     const button = block.querySelector<HTMLElement>('[data-tool="copy"]');
     if (!button) return;
     button.innerHTML = ICONS.done;
@@ -138,8 +148,26 @@ function codeActions(block: HTMLElement, target: FileTarget | null): MenuAction[
   ];
 }
 
+/** Without the mark at the start, Excel reads letters such as é wrong. */
+const BOM = "\uFEFF";
+
+function tableActions(block: HTMLElement): MenuAction[] {
+  const source = sourceOf(block);
+  const copyText = (text: string) => () => copyAs(block, () => navigator.clipboard.writeText(text));
+  return [
+    { label: "Copy as table", note: "For Word, Excel and mail", run: () => copyBlock(block) },
+    { label: "Copy as CSV", run: copyText(toCsv(source)) },
+    { label: "Copy as Markdown", run: copyText(source) },
+    {
+      label: "Save as CSV…",
+      separated: true,
+      run: () => attempt(block, "Couldn't save it", () => saveText("table", "csv", BOM + toCsv(source))),
+    },
+  ];
+}
+
 export const actionsOf = async (block: HTMLElement, files: FileContext | undefined): Promise<MenuAction[]> =>
-  codeActions(block, await fileOf(block, files));
+  isTable(block) ? tableActions(block) : codeActions(block, await fileOf(block, files));
 
 const STEP = 48;
 

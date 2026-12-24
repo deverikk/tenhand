@@ -1,4 +1,4 @@
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Token } from "markdown-it";
 import type { Turn } from "./messages";
 
 const md = new MarkdownIt({ html: false, linkify: true });
@@ -8,6 +8,11 @@ export const replyOf = (turn: Turn) =>
   turn.items.flatMap((item) => (item.kind === "text" && item.text.trim() ? [item.text.trim()] : [])).join("\n\n");
 
 export const replyHtml = (markdown: string) => md.render(markdown);
+
+export const inlineText = (token: Token) =>
+  (token.children ?? [])
+    .map((part) => (part.type === "softbreak" || part.type === "hardbreak" ? "\n" : part.content))
+    .join("");
 
 /** Markdown without its marks, for places that show them as they are. */
 export function plainText(markdown: string): string {
@@ -33,9 +38,7 @@ export function plainText(markdown: string): string {
     } else if (token.type === "table_close") lines.push("");
     else if (token.type === "fence" || token.type === "code_block") lines.push(token.content.replace(/\n$/, ""), "");
     else if (token.type === "inline") {
-      const text = (token.children ?? [])
-        .map((part) => (part.type === "softbreak" || part.type === "hardbreak" ? "\n" : part.content))
-        .join("");
+      const text = inlineText(token);
       if (row) row.push(text);
       else lines.push(bullet + text);
       bullet = "";

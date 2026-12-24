@@ -111,6 +111,7 @@ export function FindBar(props: {
     const block = blockOf(match);
     const place = rangeOf(match)?.startContainer.parentElement ?? block;
     if (!place) return false;
+    if (place.closest(".table-rest")) place.closest(".table-block")?.classList.add("whole");
     place.scrollIntoView({ block: "center" });
     return true;
   };
