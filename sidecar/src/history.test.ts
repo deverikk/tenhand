@@ -47,7 +47,19 @@ test("puts the messages from before a compaction back", () => {
     type: "system",
     subtype: "compact_boundary",
     compact_metadata: { pre_tokens: 168000, post_tokens: 32000, duration_ms: 41000 },
+    summary: "This session is being continued",
   });
+});
+
+test("finds a summary that was made before the compaction", () => {
+  const made = { preservedSegment: { anchorUuid: "s1" } };
+  const entries = [
+    user("u1", null, "Build it"),
+    user("s1", "u1", [{ type: "text", text: "Made early" }], { isCompactSummary: true }),
+    { ...boundary("b1", "u1"), compactMetadata: made },
+    user("s2", "elsewhere", "Another one", { isCompactSummary: true }),
+  ];
+  assert.partialDeepStrictEqual(withEarlier("s", [sdk("system", "b1")], entries)?.at(-1), { summary: "Made early" });
 });
 
 test("follows several compactions and doesn't repeat messages that were kept", () => {

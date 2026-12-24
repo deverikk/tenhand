@@ -35,6 +35,7 @@ const reading = (fields: Partial<ContextReading> = {}): ContextReading => ({
 
 const shortenedAt = (at: number | null, after: number | null = 58_000): Compacted => ({
   kind: "compacted",
+  id: "b1",
   before: 341_000,
   after,
   ms: null,

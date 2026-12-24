@@ -291,12 +291,33 @@ describe("a session that was shortened or resumed", () => {
     const history = [
       said("u1", "Build it"),
       answered("a1", "Half done"),
-      entry("system", "b1", { subtype: "compact_boundary", compact_metadata }),
+      entry("system", "b1", { subtype: "compact_boundary", compact_metadata, summary: "Summary:\nAdd tax" }),
       answered("a2", "Done"),
     ];
     const [turn] = turnsFromHistory(history, "", null);
     expect(turn.items.map((item) => item.kind)).toEqual(["text", "compacted", "text"]);
-    expect(turn.items[1]).toEqual({ kind: "compacted", before: 168000, after: 32000, ms: 41000, at: null });
+    expect(turn.items[1]).toEqual({
+      kind: "compacted",
+      id: "b1",
+      before: 168000,
+      after: 32000,
+      ms: 41000,
+      at: null,
+      summary: "Add tax",
+    });
+  });
+
+  it("keeps the summary that follows a conversation shortened live", () => {
+    const turn = newTurn("Build it");
+    const user = (content: string, isSynthetic: boolean) => ({ type: "user", isSynthetic, message: { content } });
+    const live = [
+      { type: "system", subtype: "compact_boundary", uuid: "b1", compact_metadata: { pre_tokens: 9 } },
+      user("<local-command-stdout>Compacted</local-command-stdout>", false),
+      user("Summary:\nAdd tax", true),
+      user("Something else", true),
+    ];
+    for (const message of live) applyMessage(turn, message as unknown as SDKMessage, "");
+    expect(turn.items).toEqual([expect.objectContaining({ kind: "compacted", summary: "Add tax" })]);
   });
 
   it("joins a turn that was taken up again after an error", () => {

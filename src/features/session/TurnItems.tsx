@@ -70,7 +70,10 @@ export function TurnItems(props: TurnItemsProps) {
 
   const step = (item: TurnItem) => {
     const block = props.depth ? undefined : untrack(() => blockOf(item, props.items.indexOf(item)));
-    if (item.kind === "compacted") return <CompactedLine made={item} />;
+    if (item.kind === "compacted") {
+      const open = () => props.expanded.get(item.id) ?? false;
+      return <CompactedLine made={item} open={open()} onToggle={() => props.onToggle(item.id, !open())} />;
+    }
     if (item.kind === "tookOver") return <TookOverLine took={item} />;
     if (item.kind === "prompt") {
       return (

@@ -3,6 +3,7 @@ import type { Attachment, HistoryMessage, SDKMessage, SessionMessage } from "./p
 import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import type { Picture } from "./pictures";
+import { readableSummary } from "./summary";
 import { patchHunks } from "./toolFacts";
 import { isSubagentTool, toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
@@ -12,10 +13,13 @@ export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
 export interface Compacted {
   kind: "compacted";
+  id: string;
   before: number;
   after: number | null;
   ms: number | null;
   at: number | null;
+  /** What Claude works from since then, in Markdown. */
+  summary?: string;
 }
 
 /** A message Claude read while it worked, at the point where it read it. */
@@ -242,13 +246,23 @@ export function readMidTurn(turn: Turn, text: string, attachments?: Attachment[]
   turn.items.push({ kind: "prompt", text, ...(at !== null && { at }), ...(attachments?.length && { attachments }) });
 }
 
-const compacted = ({ compact_metadata: made }: CompactBoundary, at: number | null): Compacted => ({
+const compacted = ({ compact_metadata: made, uuid }: CompactBoundary, at: number | null): Compacted => ({
   kind: "compacted",
+  id: uuid,
   before: made.pre_tokens,
   after: made.post_tokens ?? null,
   ms: made.duration_ms ?? null,
   at,
 });
+
+/** The message right after the conversation was shortened holds the summary. */
+function keepSummary(turn: Turn, { message, isSynthetic }: UserMessage) {
+  const last = turn.items.at(-1);
+  if (last?.kind !== "compacted" || last.summary || !isSynthetic) return;
+  const { content } = message;
+  const text = typeof content === "string" ? content : content.map((b) => (b.type === "text" ? b.text : "")).join("\n");
+  last.summary = readableSummary(text);
+}
 
 export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
   if ((message.type === "assistant" || message.type === "user") && !message.parent_tool_use_id && message.uuid) {
@@ -260,6 +274,7 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
     if (!message.parent_tool_use_id) turn.repliedAt = Date.now();
     timeTools(turn);
   } else if (message.type === "user") {
+    keepSummary(turn, message);
     applyToolResults(turn, message);
     timeTools(turn);
   } else if (message.type === "system" && message.subtype === "compact_boundary") {
@@ -329,8 +344,9 @@ export function turnsFromHistory(
     turn.lastUuid = entry.uuid;
     if (entry.type === "assistant") turn.repliedAt = timeOf(entry) ?? undefined;
     if (entry.type === "system") {
-      const { at } = entry as HistoryMessage;
-      turn.items.push(compacted(entry as unknown as CompactBoundary, at ?? null));
+      const { at, summary } = entry as HistoryMessage;
+      const made = compacted(entry as unknown as CompactBoundary, at ?? null);
+      turn.items.push(summary ? { ...made, summary: readableSummary(summary) } : made);
     } else if (prompt === null) applySaved(turn, entry, cwd);
     if (entry.uuid === until) {
       outcome = null;
