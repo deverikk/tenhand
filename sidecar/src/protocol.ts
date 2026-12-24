@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -66,6 +66,8 @@ export type Command =
       options?: SessionOptions;
       /** What the session has cost before this run, in US dollars. */
       spent?: number;
+      /** Ask for a suggested next message after each reply, which uses tokens. */
+      suggest?: boolean;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }

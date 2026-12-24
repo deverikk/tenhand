@@ -30,12 +30,13 @@ import {
   readCost,
   Spending,
   startOptions,
+  suggestOptions,
   withSettings,
   withVariables,
 } from "./options.ts";
 import { readPlanUsage } from "./plan.ts";
 import { alwaysAllowRules } from "./rules.ts";
-import { Run } from "./run.ts";
+import { Run, SUGGESTION_LIMIT_MS } from "./run.ts";
 import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { inspectSessions } from "./inspect.ts";
@@ -191,7 +192,7 @@ async function runSession(command: StartCommand) {
       ...(command.fixing && fixingOptions(command.fixing.budget)),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
       ...withSettings(
-        startOptions(command.options, command.spent),
+        withSettings(startOptions(command.options, command.spent), suggestOptions(command.suggest)),
         leftOut(command.withoutConnectors, command.withoutHooks),
       ),
       ...(ownBudget && { maxBudgetUsd: budget }),
@@ -199,11 +200,17 @@ async function runSession(command: StartCommand) {
     session.run.inbox.send(command.prompt, command.attachments);
     session.query = query({ prompt: session.run.inbox, options });
     const live = session.query;
+    let suggested = () => {};
     const ending = await session.run.follow(live, (message) => {
       taskOutputs.note(message);
       emit("session.message", { sessionId, message });
       if (message.type === "assistant") session.spending.note();
+      if (message.type === "prompt_suggestion") suggested();
       if (message.type !== "result") return;
+      // Claude Code never suggests anything after the first reply.
+      if (command.suggest && command.resume && !message.is_error) {
+        session.run.hold(new Promise<void>((resolve) => (suggested = resolve)), SUGGESTION_LIMIT_MS);
+      }
       session.run.hold(readContext(live).then((reading) => emit("session.context", { sessionId, reading })));
     });
     // Only the session's own limit is a pause that goes on once it is raised.

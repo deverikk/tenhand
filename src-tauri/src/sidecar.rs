@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 27;
+const PROTOCOL_VERSION: u64 = 28;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -94,6 +94,9 @@ pub enum Command {
         /// What the session has cost before this run, in US dollars.
         #[serde(skip_serializing_if = "Option::is_none")]
         spent: Option<f64>,
+        /// Ask for a suggested next message after each reply, which uses tokens.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        suggest: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
@@ -272,6 +275,8 @@ pub struct StartRequest {
     model: Option<String>,
     effort: Option<EffortLevel>,
     fixing: Option<Fixing>,
+    #[serde(default)]
+    suggest: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -503,6 +508,7 @@ pub fn start_session(
         model,
         effort,
         fixing,
+        suggest,
     } = request;
     let label = attachments::label(&prompt, &attachments);
     let folder = cwd.clone();
@@ -580,6 +586,7 @@ pub fn start_session(
         without_hooks,
         spent: options.limit.map(|_| spent),
         options: Some(options),
+        suggest,
         trial: None,
     });
     if sent.is_ok() && resume_at.is_some() {
@@ -1231,6 +1238,7 @@ mod tests {
             without_hooks: false,
             options: None,
             spent: None,
+            suggest: false,
             trial: None,
         };
         assert_eq!(
@@ -1278,11 +1286,13 @@ mod tests {
                 ..Default::default()
             }),
             spent: Some(1.5),
+            suggest: true,
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
         assert_eq!(planned["withoutHooks"], json!(true));
+        assert_eq!(planned["suggest"], json!(true));
         assert_eq!(planned["fixing"], json!({ "budget": 2.5 }));
         assert_eq!(
             planned["options"],

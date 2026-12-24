@@ -34,6 +34,10 @@ export function startOptions(options: SessionOptions = NONE, spent = 0): Partial
   };
 }
 
+/** On because the user asked for it here, whatever Claude Code's own setting says. */
+export const suggestOptions = (suggest = false): Partial<Options> =>
+  suggest ? { promptSuggestions: true, settings: { promptSuggestionEnabled: true } } : {};
+
 /** Whether a turn that fixes a pull request runs out of its own budget before the session reaches its limit. */
 export const budgetFirst = (budget: number | undefined, options: SessionOptions = NONE, spent = 0): budget is number =>
   budget !== undefined && (options.limit === null || budget < options.limit - spent);

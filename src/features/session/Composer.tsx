@@ -57,6 +57,9 @@ interface ComposerProps {
   onUp?(): boolean;
   /** Earlier messages, with the arrow keys. */
   recall?: Recall;
+  /** What to say next, in grey while the box is empty. */
+  suggestion?: string;
+  onSuggestionGone?(): void;
   lead?: JSX.Element;
   tools?: JSX.Element;
   textareaRef?(el: HTMLTextAreaElement): void;
@@ -214,6 +217,20 @@ export function Composer(props: ComposerProps) {
     return !value;
   };
 
+  const suggestionKey = (e: KeyboardEvent): boolean => {
+    const { suggestion } = props;
+    if (!suggestion || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return false;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      props.onSuggestionGone?.();
+      return true;
+    }
+    if (e.key !== "Tab" && e.key !== "ArrowRight") return false;
+    insert(suggestion);
+    props.onSuggestionGone?.();
+    return true;
+  };
+
   const matchScroll = () => {
     behind.style.width = `${textarea.clientWidth}px`;
     behind.scrollTop = textarea.scrollTop;
@@ -351,7 +368,7 @@ export function Composer(props: ComposerProps) {
             onPick={mention.pick}
           />
         </Show>
-        <div class="composer-text">
+        <div class="composer-text" classList={{ suggesting: !!props.suggestion }}>
           <div class="composer-behind" ref={behind} aria-hidden="true">
             <Show when={marks().length}>
               <For each={marks()}>
@@ -372,6 +389,7 @@ export function Composer(props: ComposerProps) {
             rows={1}
             aria-label="Message Claude"
             placeholder={
+              props.suggestion ??
               props.placeholder ??
               (props.busy ? "Add something for Claude" : "Message Claude, / for commands, @ to mention")
             }
@@ -391,13 +409,14 @@ export function Composer(props: ComposerProps) {
             value={props.value}
             onInput={() => {
               props.recall?.edited();
+              if (props.suggestion) props.onSuggestionGone?.();
               changed();
               matchScroll();
             }}
             onPaste={(e) => void onPaste(e)}
             onKeyDown={(e) => {
               if (e.isComposing) return;
-              if (menuKey(e) || mentionKey(e)) return e.preventDefault();
+              if (menuKey(e) || mentionKey(e) || suggestionKey(e)) return e.preventDefault();
               if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z" && undoPaste()) return e.preventDefault();
               const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
               if (e.key === "ArrowUp" && plain && !props.value && props.onUp?.()) return e.preventDefault();
@@ -407,6 +426,20 @@ export function Composer(props: ComposerProps) {
               send(e.ctrlKey ? "now" : e.altKey ? "held" : "step");
             }}
           />
+          <Show when={props.suggestion}>
+            <button
+              type="button"
+              class="composer-suggestion"
+              tabIndex={-1}
+              data-tip="Use this suggestion, to change or send"
+              onClick={() => {
+                insert(props.suggestion!);
+                props.onSuggestionGone?.();
+              }}
+            >
+              Tab
+            </button>
+          </Show>
         </div>
         <div class="composer-bar">
           <div class="composer-lead">
@@ -565,6 +598,9 @@ export function Composer(props: ComposerProps) {
       </Show>
       <span class="queue-spoken" role="status">
         {props.tray.spoken()}
+      </span>
+      <span class="queue-spoken" role="status">
+        {props.suggestion && `Suggestion: ${props.suggestion}. Tab to use it`}
       </span>
     </>
   );

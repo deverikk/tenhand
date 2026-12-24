@@ -139,6 +139,14 @@ test("stays open for an answer it is waiting on", async () => {
   assert.deepEqual(await ending, { reason: "completed" });
 });
 
+test("stops waiting for an answer that takes longer than it may", async () => {
+  const { run, claude, ending } = start();
+  run.hold(new Promise(() => {}), 20);
+  await claude.say(state("running"), done, state("idle"));
+  assert.equal(run.inbox.closed, false);
+  assert.deepEqual(await ending, { reason: "completed" });
+});
+
 test("ends at the result when Claude Code doesn't report its state", async () => {
   const { claude, ending } = start();
   await claude.say(init, done);

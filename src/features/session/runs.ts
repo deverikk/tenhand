@@ -57,6 +57,8 @@ export interface SessionRun {
   fast: { state: FastModeState; reason?: FastModeDisabledReason } | null;
   /** Tokens in the context window after Claude's latest message, until the session is read again. */
   filled: number | null;
+  /** What the user may want to say next, as Claude Code guesses after a reply. */
+  suggestion: string | null;
 }
 
 const emptyRun = (): SessionRun => ({
@@ -83,6 +85,7 @@ const emptyRun = (): SessionRun => ({
   spent: 0,
   fast: null,
   filled: null,
+  suggestion: null,
 });
 
 /** Paused at a plan limit: nothing runs until it resets, but the turn isn't over. */
@@ -107,10 +110,13 @@ export function createRuns() {
     run.retries = null;
     run.hitLimit = false;
     run.limited = false;
+    run.suggestion = null;
   };
 
   const follow = (run: SessionRun, message: SDKMessage) => {
-    if (message.type === "rate_limit_event") {
+    if (message.type === "prompt_suggestion") {
+      run.suggestion = message.suggestion.trim().replace(/\s+/g, " ") || null;
+    } else if (message.type === "rate_limit_event") {
       run.refused = refusedBy(message.rate_limit_info);
     } else if (message.type === "system" && message.subtype === "api_retry") {
       const now = Date.now();
@@ -129,6 +135,7 @@ export function createRuns() {
 
   const finish = (run: SessionRun, status: Exclude<TurnStatus, "running">, detail?: string) => {
     if (status !== "failed") run.failure = null;
+    if (status !== "done") run.suggestion = null;
     run.wait = null;
     run.stopping = false;
     run.permissions = [];
@@ -325,6 +332,7 @@ export function createRuns() {
         const items = run.turns.at(-1)?.items;
         if (items && !items.some(({ kind }) => kind === "tookOver")) items.push({ kind: "tookOver", from, by });
       }),
+    dropSuggestion: (id: string) => all[id]?.suggestion && change(id, (run) => (run.suggestion = null)),
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),
     setStopping: (id: string, stopping: boolean, note?: string) =>
       change(id, (run) => Object.assign(run, { stopping, stopNote: note })),

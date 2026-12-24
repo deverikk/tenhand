@@ -200,6 +200,28 @@
   opacity: 1;
 }
 
+.composer-text.suggesting textarea {
+  padding-right: 52px;
+}
+
+.composer-suggestion {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font: 500 11px var(--font-sans);
+  cursor: pointer;
+}
+
+.composer-suggestion:hover {
+  color: var(--text);
+}
+
 .send {
   flex: none;
   display: grid;

@@ -63,6 +63,7 @@ import { firstFolderNote, folderProblem, usedElsewhere, type FolderProblem } fro
 import { FolderMenu } from "./FolderMenu";
 import { hasFolder, without } from "./folders";
 import { FoldersMenu } from "./FoldersMenu";
+import { suggesting } from "./suggestion";
 import { sessionSettings } from "./sessionSettings";
 import { reached } from "./spending";
 import { SpendingStrips } from "./SpendingStrips";
@@ -792,6 +793,11 @@ function SessionPane(props: {
       queueMicrotask(() => input?.focus());
     });
   });
+  const suggestion = () => {
+    const free = !running() && !draft() && !tray.items().length && !recall.active();
+    const waits = plan.blocking() || sessionSettings.atLimit(sessionId) || queues.messages(sessionId).length;
+    return suggesting.value().on && free && !waits ? (run()?.suggestion ?? undefined) : undefined;
+  };
   const attachFiles = async () => {
     const picked = await executeCommand<string[] | null>("session.chooseFiles", { defaultPath: folder() || undefined });
     if (picked) tray.addPaths(picked);
@@ -1748,6 +1754,8 @@ function SessionPane(props: {
                 canInterrupt={canInterrupt()}
                 onUp={() => focusLastWaiting()}
                 recall={recall}
+                suggestion={suggestion()}
+                onSuggestionGone={() => runs.dropSuggestion(sessionId)}
                 textareaRef={(el) => (input = el)}
                 formRef={(el) => (composer = el)}
                 dropHint={dropFolder() && `Work in ${baseName(dropFolder())}`}
