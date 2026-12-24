@@ -22,6 +22,8 @@ import {
 import { startDrawing, sendDrawing } from "./draw";
 import { DrawBar, DrawSheet } from "./DrawSheet";
 import { pick } from "./pick";
+import { previewSettings } from "./reload";
+import { RELOAD_LABELS, RELOADS } from "./reloading";
 import { NewProblems, ProblemsButton, ProblemsPanel } from "./ProblemsPanel";
 import "./PreviewPane.css";
 
@@ -439,6 +441,12 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                     disabledReason: preview.url() ? undefined : NO_PAGE,
                     run: () => act("devtools"),
                   },
+                  ...RELOADS.map((reload, index) => ({
+                    label: RELOAD_LABELS[reload],
+                    heading: index === 0 ? "Reload after an edit, if the page doesn't itself" : undefined,
+                    checked: previewSettings.value().reload === reload,
+                    run: () => previewSettings.update({ reload }),
+                  })),
                 ]}
               />
             </>

@@ -48,6 +48,7 @@ export interface SessionPreview {
   /** Loads `url`, creating the webview the first time. */
   open(url: string, bounds: Bounds): void;
   place(bounds: Bounds | null): void;
+  onScreen(): boolean;
   act(action: PreviewAction): void;
   /** Sets the webview's zoom and phone emulation, sending only what changed. */
   emulate(zoom: number, phone: boolean): void;
@@ -237,6 +238,7 @@ function create(id: string): SessionPreview {
         .catch(report("could not open"));
     },
     place,
+    onScreen: () => latest !== null && created && !asleep && !wakingUp,
     hide() {
       stopPick();
       if (!created || asleep) return place(null);
@@ -264,6 +266,9 @@ export function previewFor(sessionId: string) {
   if (!preview) previews.set(sessionId, (preview = create(sessionId)));
   return preview;
 }
+
+/** Only when it was opened before. */
+export const openedPreview = (sessionId: string) => previews.get(sessionId);
 
 /** The problems of a preview that was opened, without opening one. */
 export const problemsOf = (sessionId: string) => previews.get(sessionId)?.problems;

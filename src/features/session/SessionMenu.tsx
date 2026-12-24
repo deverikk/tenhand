@@ -1,5 +1,6 @@
 import { For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
+import { AllowIcon } from "../../ui/commandIcons";
 import { exitOnClose } from "../../ui/motion";
 import "../../ui/Menu.css";
 import "./SessionMenu.css";
@@ -15,6 +16,10 @@ export interface MenuAction {
   disabledReason?: string;
   /** Starts a new group with a line above it. */
   separated?: boolean;
+  /** Starts a new group with these words above it. */
+  heading?: string;
+  /** One of several to choose from: whether it is the one now. */
+  checked?: boolean;
   run(): void;
 }
 
@@ -34,7 +39,7 @@ export function SessionMenu(props: {
   onClose(refocus: boolean): void;
 }) {
   let menu!: HTMLDivElement;
-  const items = () => [...menu.querySelectorAll<HTMLElement>("[role=menuitem]:not([aria-disabled=true])")];
+  const items = () => [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")];
 
   const onOutside = (e: Event) => {
     const target = e.target as Node;
@@ -104,12 +109,19 @@ export function SessionMenu(props: {
         <For each={props.actions}>
           {(action) => (
             <>
-              <Show when={action.danger || action.separated}>
+              <Show when={action.danger || action.separated || action.heading}>
                 <div class="menu-sep" role="separator" />
+              </Show>
+              <Show when={action.heading}>
+                <div class="menu-heading" aria-hidden="true">
+                  {action.heading}
+                </div>
               </Show>
               <button
                 type="button"
-                role="menuitem"
+                role={action.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={action.checked}
+                aria-label={action.heading && `${action.heading}: ${action.label}`}
                 class="menu-item"
                 classList={{ danger: action.danger }}
                 aria-disabled={action.disabledReason ? "true" : undefined}
@@ -117,7 +129,7 @@ export function SessionMenu(props: {
                 onClick={() => pick(action)}
               >
                 <span class="menu-icon" aria-hidden="true">
-                  {action.icon}
+                  {action.checked ? <AllowIcon /> : action.icon}
                 </span>
                 <span class="menu-text">{action.label}</span>
                 <Show when={action.note}>

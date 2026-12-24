@@ -1,10 +1,9 @@
-import { createEffect, createRoot } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { activePage, executeCommand, workspace } from "../../core";
 import type { SessionPlace } from "../session/feature";
 import type { PreviewReply, PreviewRequest } from "../session/protocol";
 import { isLocal, resolveAddress } from "./address";
-import { cdp, evaluate, Refused } from "./page";
+import { cdp, evaluate, Refused, waitFor } from "./page";
 import { previewFor, startDriving, stopDriving, tookBackFrom, want, type SessionPreview } from "./previews";
 
 const LOAD_MS = 20_000;
@@ -79,20 +78,6 @@ const READ_SCRIPT = `(() => {
     });
   return { url: location.href, title: document.title, text: (document.body ? document.body.innerText : ""), controls };
 })()`;
-
-function waitFor(check: () => boolean, ms: number): Promise<boolean> {
-  return new Promise((resolve) =>
-    createRoot((dispose) => {
-      const finish = (ok: boolean) => {
-        clearTimeout(timer);
-        queueMicrotask(dispose);
-        resolve(ok);
-      };
-      const timer = setTimeout(() => finish(false), ms);
-      createEffect(() => check() && finish(true));
-    }),
-  );
-}
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

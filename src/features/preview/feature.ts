@@ -4,6 +4,7 @@ import type { SessionPlace } from "../session/feature";
 import { EDIT_TOOLS } from "../session/turnFiles";
 import { PreviewIcon, PreviewPane } from "./PreviewPane";
 import { answerRequest } from "./agent";
+import { reloadAfter } from "./reload";
 import { closeAllPreviews, handBack, problemsOf, want } from "./previews";
 
 const CLOSE_GRACE_MS = 1000;
@@ -40,9 +41,12 @@ export const previewFeature: Feature = {
         else if (event.type === "session.started") {
           handBack(event.payload.sessionId);
           problemsOf(event.payload.sessionId)?.turnStarted();
-        } else if (event.type === "session.ended") problemsOf(event.payload.sessionId)?.turnEnded();
-        else if (event.type === "session.message") {
+        } else if (event.type === "session.ended") {
+          problemsOf(event.payload.sessionId)?.turnEnded();
+          reloadAfter.ended(event.payload.sessionId);
+        } else if (event.type === "session.message") {
           const { sessionId, message } = event.payload;
+          reloadAfter.message(sessionId, message);
           if (message.type !== "assistant") return;
           const edits = message.message.content.some((part) => part.type === "tool_use" && EDIT_TOOLS.has(part.name));
           if (edits) problemsOf(sessionId)?.edited();
