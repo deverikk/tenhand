@@ -6,6 +6,7 @@ import { AWAKE_KEYWORDS } from "../awake";
 import { checkingCards } from "../board";
 import {
   ARCHIVE_KEYWORDS,
+  CHAT_KEYWORDS,
   MESSAGE_BOX_KEYWORDS,
   sessionIds,
   sessionPhaseOf,
@@ -102,6 +103,7 @@ export const closingFeature: Feature = {
         "background",
         ...AWAKE_KEYWORDS,
         ...MESSAGE_BOX_KEYWORDS,
+        ...CHAT_KEYWORDS,
         ...ARCHIVE_KEYWORDS,
         ...EDITOR_KEYWORDS,
       ],

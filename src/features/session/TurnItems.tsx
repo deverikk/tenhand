@@ -4,6 +4,7 @@ import type { FileContext } from "./fileChips";
 import { blockOf } from "./findInChat";
 import { MessageTime } from "./Resend";
 import { hydrateChips, promptHtml } from "./linkChips";
+import { HookLine } from "./HookLine";
 import { lookingLabel, lookingRuns } from "./looking";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
@@ -73,6 +74,10 @@ export function TurnItems(props: TurnItemsProps) {
     if (item.kind === "compacted") {
       const open = () => props.expanded.get(item.id) ?? false;
       return <CompactedLine made={item} open={open()} onToggle={() => props.onToggle(item.id, !open())} />;
+    }
+    if (item.kind === "hook") {
+      const open = () => props.expanded.get(item.id) ?? item.result === "stopped";
+      return <HookLine hook={item} open={open()} onToggle={() => props.onToggle(item.id, !open())} />;
     }
     if (item.kind === "tookOver") return <TookOverLine took={item} />;
     if (item.kind === "prompt") {

@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { getSessionMessages, type SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { withAttachments } from "./attachments.ts";
+import { withEvents } from "./hooks.ts";
 import { transcriptPath } from "./inspect.ts";
 import { asTyped } from "./prompts.ts";
 import type { HistoryMessage } from "./protocol.ts";
@@ -46,10 +47,11 @@ async function conversationOf(sessionId: string, cwd: string): Promise<HistoryMe
   const messages = await savedMessages(sessionId, cwd);
   const conversation = messages.filter((message) => message.type !== "system");
   const compacted = conversation.length < messages.length;
-  if (!compacted && !mayHoldMidTurn(conversation)) return conversation;
-  const path = await transcriptPath(sessionId);
-  const entries = path ? await readEntries(path).catch(() => []) : [];
-  return markMidTurn((compacted && withEarlier(sessionId, messages, entries)) || conversation, entries);
+  const path = conversation.length ? await transcriptPath(sessionId) : null;
+  const every = compacted || mayHoldMidTurn(conversation);
+  const entries = path ? await readEntries(path, every).catch(() => []) : [];
+  const all = (compacted && withEarlier(sessionId, messages, entries)) || conversation;
+  return withEvents(every ? markMidTurn(all, entries) : all, entries.filter(isAttached));
 }
 
 const hasToolResult = (message: SessionMessage) =>
@@ -72,10 +74,15 @@ export function markMidTurn(messages: SessionMessage[], entries: Entry[]): Histo
   return messages.map((message) => (read.has(message.uuid) ? { ...message, midTurn: true } : message));
 }
 
-async function readEntries(path: string): Promise<Entry[]> {
+const ATTACHED = '"type":"attachment"';
+const isAttached = ({ type }: Entry) => type === "attachment";
+
+/** Reading only what is attached to messages is much quicker in a long transcript. */
+async function readEntries(path: string, every: boolean): Promise<Entry[]> {
   const entries: Entry[] = [];
   const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
   for await (const line of lines) {
+    if (!every && !line.includes(ATTACHED)) continue;
     try {
       const entry = JSON.parse(line) as Entry | null;
       if (typeof entry?.uuid === "string") entries.push(entry);

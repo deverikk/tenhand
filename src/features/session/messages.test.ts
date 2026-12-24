@@ -320,6 +320,21 @@ describe("a session that was shortened or resumed", () => {
     expect(turn.items).toEqual([expect.objectContaining({ kind: "compacted", summary: "Add tax" })]);
   });
 
+  it("keeps hooks and memories with the message they ran for", () => {
+    const hook = { hook_event: "Stop", hook_name: "Stop", stdout: "", stderr: "", exit_code: 0, outcome: "success" };
+    const memories = [{ path: "C:\\m\\tax.md", scope: "personal" }];
+    const history = [
+      said("u1", "Build it"),
+      entry("system", "m1", { subtype: "memory_recall", memories }),
+      answered("a1", "Done"),
+      entry("system", "h1", { subtype: "hook_response", ...hook }),
+    ];
+    const [turn] = turnsFromHistory(history, "", null);
+    expect(turn.items.map((item) => item.kind)).toEqual(["text", "hook"]);
+    expect(turn.memories).toEqual([{ path: "C:\\m\\tax.md", title: "Tax", whose: "Yours" }]);
+    expect(turn.lastUuid).toBe("a1");
+  });
+
   it("joins a turn that was taken up again after an error", () => {
     const history = [
       said("u1", "Build it"),
