@@ -1,0 +1,157 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createRoot, createSignal } from "solid-js";
+import { executeCommand } from "../../core";
+import { editorAction, openInEditor } from "../editor";
+import { extensionFor } from "./codeName";
+import { current } from "./current";
+import { fileTarget, type FileContext, type FileTarget } from "./fileChips";
+import { baseName } from "./paths";
+import type { MenuAction } from "./SessionMenu";
+import type { ShownFile } from "./shownFile";
+
+/** The parts of a message with tools of their own, such as a code block. */
+export const RICH_BLOCK = ".code-block";
+
+const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICONS = {
+  wrap: icon("M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8.5M10 10.5 8.5 12l1.5 1.5M2.5 12h3"),
+  copy: icon("M6 6h7v7H6zM3 10V3h7"),
+  more: icon("M4 8h.01M8 8h.01M12 8h.01"),
+  done: icon("M3.5 8.5l3 3 6-7"),
+};
+
+const LABELS = { wrap: "Wrap lines", copy: "Copy", more: "More" };
+export type Tool = keyof typeof LABELS;
+
+/** Reached with the block's own menu instead of Tab, so a block is a single stop. */
+export const toolHtml = (tool: Tool) =>
+  `<button type="button" class="block-tool" tabindex="-1" data-tool="${tool}" ` +
+  `aria-label="${LABELS[tool]}" data-tip="${LABELS[tool]}">${ICONS[tool]}</button>`;
+
+const wrapped = createRoot(() => {
+  const [sessions, setSessions] = createSignal<ReadonlySet<string>>(new Set());
+  return {
+    has: (id: string) => sessions().has(id),
+    toggle: (id: string) =>
+      setSessions((all) => {
+        const next = new Set(all);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+  };
+});
+
+/** Long lines of code wrap or scroll, for a whole session. */
+export const createWrapping = () => {
+  const id = current.id();
+  return { on: () => wrapped.has(id), toggle: () => wrapped.toggle(id) };
+};
+export type Wrapping = ReturnType<typeof createWrapping>;
+
+const NOTE_MS = 6000;
+const SHOWN_MS = 2000;
+
+/** Says under a block what went wrong with it. */
+function note(block: HTMLElement, text: string) {
+  block.querySelector(".block-note")?.remove();
+  const line = document.createElement("p");
+  line.className = "block-note block-ui";
+  line.setAttribute("role", "alert");
+  line.textContent = text;
+  block.append(line);
+  setTimeout(() => line.remove(), NOTE_MS);
+}
+
+const attempt = (block: HTMLElement, what: string, action: () => Promise<unknown>) =>
+  void action().catch((error) => {
+    console.error(`[session] ${what}`, error);
+    note(block, `${what}. ${error instanceof Error ? error.message : String(error)}`);
+  });
+
+const codeOf = (block: HTMLElement) => (block.querySelector("code")?.textContent ?? "").replace(/\n$/, "");
+
+export function copyBlock(block: HTMLElement) {
+  attempt(block, "Couldn't copy it", async () => {
+    await navigator.clipboard.writeText(codeOf(block));
+    const button = block.querySelector<HTMLElement>('[data-tool="copy"]');
+    if (!button) return;
+    button.innerHTML = ICONS.done;
+    button.dataset.tip = "Copied";
+    setTimeout(() => {
+      button.innerHTML = ICONS.copy;
+      button.dataset.tip = LABELS.copy;
+    }, SHOWN_MS);
+  });
+}
+
+const saveText = (name: string, extension: string, text: string) => invoke("save_text", { name, extension, text });
+
+/** The project's file a block names, when there is one it can only mean. */
+async function fileOf(block: HTMLElement, files: FileContext | undefined): Promise<FileTarget | null> {
+  const { path } = block.dataset;
+  if (!path || !files) return null;
+  try {
+    const target = await fileTarget(files, path);
+    return target && !target.folder && !target.outside && !target.program ? target : null;
+  } catch (error) {
+    console.error("[session] could not look up a code block's file", error);
+    return null;
+  }
+}
+
+function codeActions(block: HTMLElement, target: FileTarget | null): MenuAction[] {
+  const code = codeOf(block);
+  const { path, language = "" } = block.dataset;
+  const file: ShownFile | null = target && {
+    path: target.path,
+    shown: target.shown,
+    outside: false,
+    line: null,
+    endLine: null,
+    remembered: null,
+    code,
+  };
+  const save = () => {
+    const name = path ? baseName(path) : "code";
+    const dot = name.lastIndexOf(".");
+    const parts = dot > 0 ? [name.slice(0, dot), name.slice(dot + 1)] : [name, extensionFor(language)];
+    return saveText(parts[0], parts[1], `${code}\n`);
+  };
+  return [
+    ...(file
+      ? [
+          {
+            label: "Compare with the file",
+            run: () => attempt(block, "Couldn't compare it", () => executeCommand("session.showFile", file)),
+          },
+          {
+            label: editorAction(),
+            run: () =>
+              attempt(block, "Couldn't open it", async () => {
+                const problem = await openInEditor({ path: file.path });
+                if (problem) throw new Error(`${problem.title} ${problem.body}`);
+              }),
+          },
+        ]
+      : []),
+    { label: "Save as…", run: () => attempt(block, "Couldn't save it", save) },
+  ];
+}
+
+export const actionsOf = async (block: HTMLElement, files: FileContext | undefined): Promise<MenuAction[]> =>
+  codeActions(block, await fileOf(block, files));
+
+const STEP = 48;
+
+/** Keys for the block that has focus. True when the key was for it. */
+export function onBlockKey(e: KeyboardEvent): boolean {
+  const block = e.target as HTMLElement;
+  if (!block.matches?.(RICH_BLOCK)) return false;
+  if (e.ctrlKey && e.key.toLowerCase() === "c" && getSelection()?.isCollapsed !== false) {
+    copyBlock(block);
+    return true;
+  }
+  if (e.ctrlKey || e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return false;
+  block.querySelector(".block-scroll")?.scrollBy({ left: e.key === "ArrowLeft" ? -STEP : STEP });
+  return true;
+}

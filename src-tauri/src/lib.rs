@@ -202,6 +202,7 @@ pub fn run() {
             file_links::view_file,
             file_links::read_picture,
             pictures::save_picture,
+            pictures::save_text,
             file_links::renamed_file,
             file_links::open_folder,
             review::changed_files,
