@@ -25,7 +25,7 @@ import type {
   SessionOptions,
   SidecarEvent,
 } from "./protocol";
-import { changeView, current, type OnBranch, type Side } from "./current";
+import { ALL_PROJECTS, changeView, current, type OnBranch, type Side } from "./current";
 import { loadSplit, saveSplit } from "./savedSplit";
 import { focusNextPane } from "../../ui/nextPane";
 import { diffFocus } from "./diffFocus";
@@ -699,14 +699,16 @@ export const sessionFeature: Feature = {
     ctx.registerCommand({
       id: "project.showRunning",
       title: "Show what's running now",
+      description: "In this project, or in all of them when all projects show",
       category: "Project",
       palette: true,
-      enabled: () => !!currentProject.folder(),
+      enabled: () => !!currentProject.folder() || currentProject.all(),
       run: (args?: { path?: string }) => {
         const path = args?.path || currentProject.folder();
-        if (!path) return;
-        current.showRunning(path);
-        currentProject.set(path);
+        if (args?.path) currentProject.setAll(false);
+        if (path) currentProject.set(path);
+        else if (!currentProject.all()) return;
+        current.showRunning(path || ALL_PROJECTS);
         showPane();
       },
     });
