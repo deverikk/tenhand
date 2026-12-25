@@ -94,6 +94,11 @@
   background: var(--hover);
 }
 
+.session-row[data-beside] {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .session-row[aria-current="true"] {
   background: var(--sel);
   color: var(--text);

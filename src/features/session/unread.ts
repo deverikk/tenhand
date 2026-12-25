@@ -1,8 +1,8 @@
 import type { ChannelEvent } from "./feature";
 
 export interface UnreadHost {
-  /** The session whose chat is showing. */
-  onScreen(): string | null;
+  /** The sessions whose chat is showing. */
+  onScreen(): string[];
   /** Whether Tenhand is the window in use. */
   focused(): boolean;
   /** Whether it goes on, such as with a waiting message or once a plan limit resets. */
@@ -19,7 +19,7 @@ export function createUnread(host: UnreadHost) {
   const finished = (sessionId: string) => {
     started.delete(sessionId);
     if (host.working(sessionId)) return;
-    if (!host.focused() || host.onScreen() !== sessionId) void host.save(sessionId, true);
+    if (!host.focused() || !host.onScreen().includes(sessionId)) void host.save(sessionId, true);
   };
 
   return {
@@ -33,12 +33,13 @@ export function createUnread(host: UnreadHost) {
       }
     },
     look() {
-      const sessionId = host.onScreen();
-      if (kept !== sessionId) kept = null;
-      if (sessionId && !kept && host.focused()) void host.save(sessionId, false);
+      const shown = host.onScreen();
+      if (kept && !shown.includes(kept)) kept = null;
+      if (!host.focused()) return;
+      for (const sessionId of shown) if (sessionId !== kept) void host.save(sessionId, false);
     },
     mark(sessionId: string, unread: boolean) {
-      if (unread && host.onScreen() === sessionId) kept = sessionId;
+      if (unread && host.onScreen().includes(sessionId)) kept = sessionId;
       else if (kept === sessionId) kept = null;
       return host.save(sessionId, unread);
     },

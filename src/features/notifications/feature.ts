@@ -60,12 +60,12 @@ export const notificationsFeature: Feature = {
       done.catch((error) => console.error("[notifications] could not record or show a notification", error));
 
     async function lookUp(sessionId: string): Promise<[ToastPlace, Session]> {
-      const [viewing, sessions] = await Promise.all([
-        executeCommand<string | null>("session.viewing"),
+      const [visible, sessions] = await Promise.all([
+        executeCommand<boolean>("session.isVisible", { sessionId }),
         executeCommand<SessionSummary[]>("session.list"),
       ]);
       const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
-      return [toastPlace(sessionId, document.hasFocus(), viewing), session];
+      return [toastPlace(sessionId, document.hasFocus(), visible ? sessionId : null), session];
     }
 
     async function toast(

@@ -1,6 +1,71 @@
 import { describe, expect, it } from "vitest";
 import { current } from "./current";
 
+describe("two sessions side by side", () => {
+  const ids = () => current.sides().map(({ id }) => id);
+  const only = (id: string) => {
+    while (current.split()) current.closeSide(current.id());
+    current.open(id);
+  };
+
+  it("puts the second one on the right and types there", () => {
+    only("a");
+    const left = current.session();
+    current.openBeside("b");
+    expect(ids()).toEqual(["a", "b"]);
+    expect(current.id()).toBe("b");
+    expect(current.sides()[0]).toBe(left);
+    expect(current.visible()).toEqual(["a", "b"]);
+  });
+
+  it("replaces only the side in use, and never shows a session twice", () => {
+    only("a");
+    current.openBeside("b");
+    current.activate(0);
+    current.open("c");
+    expect(ids()).toEqual(["c", "b"]);
+    current.open("b");
+    expect(ids()).toEqual(["c", "b"]);
+    expect(current.id()).toBe("b");
+    current.openBeside("d");
+    expect(ids()).toEqual(["c", "d"]);
+  });
+
+  it("lands where it is dropped, and changes places when it is open already", () => {
+    only("a");
+    current.openBeside("b", "left");
+    expect(ids()).toEqual(["b", "a"]);
+    expect(current.id()).toBe("b");
+    current.openBeside("b", "right");
+    expect(ids()).toEqual(["a", "b"]);
+    expect(current.id()).toBe("b");
+    current.openBeside("c", "left");
+    expect(ids()).toEqual(["c", "b"]);
+  });
+
+  it("goes back to one when a side is closed, but not further", () => {
+    only("a");
+    current.openBeside("b");
+    current.closeSide("a");
+    expect(ids()).toEqual(["b"]);
+    current.closeSide("b");
+    expect(ids()).toEqual(["b"]);
+  });
+
+  it("sees only the tab in front when there is no room for two, and neither under a page", () => {
+    only("a");
+    current.openBeside("b");
+    current.setNarrow(true);
+    expect(current.visible()).toEqual(["b"]);
+    current.setNarrow(false);
+    current.showHome("C:\\code\\Tenhand");
+    expect(current.visible()).toEqual([]);
+    current.open("a");
+    expect(ids()).toEqual(["a", "b"]);
+    only("a");
+  });
+});
+
 describe("current view", () => {
   it("shows a project's home in place of the session", () => {
     const id = current.id();

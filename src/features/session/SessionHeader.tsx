@@ -29,6 +29,8 @@ export function SessionHeader(props: {
   worktree: WorktreePlace | null;
   onError(message: string): void;
   onContinue(from: { title: string; branch: string }): void;
+  /** Before the title. */
+  lead?: JSX.Element;
   /** At the end of the row. */
   children?: JSX.Element;
 }) {
@@ -89,6 +91,7 @@ export function SessionHeader(props: {
 
   return (
     <header class="session-header">
+      {props.lead}
       <h2 class="session-header-title" data-tip-cut data-tip={title() ?? props.fallbackTitle}>
         {title() ?? props.fallbackTitle}
       </h2>
