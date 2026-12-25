@@ -1634,6 +1634,67 @@
   font-size: 12.5px;
 }
 
+.config-add.lines {
+  width: min(600px, 100%);
+}
+
+.config-suggest {
+  align-self: start;
+  margin: 6px 0 0 4px;
+}
+
+.config-rule-list li.config-said {
+  align-items: start;
+  padding-block: 7px;
+}
+
+.config-said > input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 6px 0 0;
+  accent-color: var(--primary);
+}
+
+.config-said > .config-hint {
+  flex: none;
+  line-height: 27px;
+}
+
+.config-said-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.config-said-text textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.config-said-text textarea:hover {
+  background: var(--hover);
+}
+
+.config-said-text textarea:focus {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.config-said-text .config-hint {
+  padding-inline: 7px;
+  overflow-wrap: anywhere;
+}
+
 .config-suggested {
   flex: 1;
   min-width: 0;

@@ -90,6 +90,7 @@ mod taskbar;
 mod terminal;
 mod tray;
 mod trials;
+mod typed;
 mod window_place;
 mod worktree;
 
@@ -406,6 +407,7 @@ pub fn run() {
             sidecar::read_plan_usage,
             sidecar::respond_permission,
             approvals::approved_commands,
+            typed::typed_messages,
             sidecar::respond_preview,
             sidecar::respond_terminal,
             sidecar::restart_sidecar,
