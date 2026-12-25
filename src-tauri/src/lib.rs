@@ -27,6 +27,7 @@ mod discard;
 mod drafts;
 mod editors;
 mod file_links;
+mod files;
 mod folders;
 mod gate;
 mod git;
@@ -119,6 +120,8 @@ pub fn run() {
         .manage(stoppable::Commands::default())
         .manage(connector_login::Logins::default())
         .manage(config_watch::Watching::default())
+        .manage(files::Searches::default())
+        .manage(files::Watching::default())
         .manage(github_auth::DeviceFlow::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
@@ -214,6 +217,12 @@ pub fn run() {
             pictures::export_session,
             file_links::renamed_file,
             file_links::open_folder,
+            files::list_session_files,
+            files::list_session_folder,
+            files::search_session_files,
+            files::stop_file_search,
+            files::watch_session_files,
+            files::unwatch_session_files,
             review::changed_files,
             cards::list_cards,
             cards::create_card,

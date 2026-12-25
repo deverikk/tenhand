@@ -3,7 +3,17 @@ import { createRoot, createSignal } from "solid-js";
 /** Text another part of the app puts in the message box for the user to read and send. */
 export const composerDraft = createRoot(() => {
   const [text, setText] = createSignal<string | null>(null);
-  return { text, request: (next: string) => setText(next), clear: () => setText(null) };
+  let between = "\n\n";
+  return {
+    text,
+    /** What stands between the text and what was written already. */
+    between: () => between,
+    request(next: string, inline = false) {
+      between = inline ? " " : "\n\n";
+      setText(next);
+    },
+    clear: () => setText(null),
+  };
 });
 
 export interface TerminalLines {

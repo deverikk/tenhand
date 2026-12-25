@@ -63,7 +63,7 @@ const BESIDE_CHAT = /^session\.(draft|attachLines|attachParts|focusMessage|showF
 const SHOWS_MAIN = /^(session\.(review|inMain|show|onBranch)|project\.|settings\.|config\.|github\.|artifacts\.)/;
 
 /** The panes that have something to show after a restart. */
-const LASTING = new Set(["terminal", "diff"]);
+const LASTING = new Set(["terminal", "diff", "file"]);
 
 export const keptInOwnWindow = (id: string) =>
   !MAIN_ONLY.test(id) && !(ownWindow?.pane && BESIDE_CHAT.test(id)) && id !== "terminal.openPreview";

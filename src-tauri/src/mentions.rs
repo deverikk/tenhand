@@ -7,7 +7,7 @@ use tauri::State;
 use crate::db::Database;
 use crate::file_links::list_files;
 
-const MOST_FILES: usize = 20_000;
+pub(crate) const MOST_FILES: usize = 20_000;
 const DEEPEST: usize = 8;
 const START: usize = 1_500;
 const END: usize = 3_000;
@@ -35,7 +35,7 @@ pub async fn mention_files(cwd: PathBuf) -> Result<Vec<String>, String> {
     .map_err(|error| error.to_string())
 }
 
-fn walk(root: &Path) -> Vec<String> {
+pub(crate) fn walk(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut folders = vec![(root.to_path_buf(), String::new(), 0)];
     while let Some((folder, inside, depth)) = folders.pop() {

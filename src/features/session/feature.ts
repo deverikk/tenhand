@@ -47,6 +47,7 @@ import {
 import { LinkCard } from "./LinkCard";
 import { DiagramViewer } from "./DiagramViewer";
 import { FileLinks } from "./FileLinks";
+import { fileSearch, type LookFor } from "./fileBrowser";
 import { FileIcon, FilePane } from "./FilePane";
 import { OutputPane, TerminalIcon } from "./OutputPane";
 import { shownFiles, type ShownFile } from "./shownFile";
@@ -103,7 +104,16 @@ import { joinMain, relayToWindows, serveWindows } from "./windows";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
-import { PlusIcon, ProjectIcon, RestartIcon, SplitIcon, SwitchIcon, WindowIcon } from "../../ui/commandIcons";
+import {
+  FileIcon as OneFileIcon,
+  PlusIcon,
+  ProjectIcon,
+  RestartIcon,
+  SearchIcon,
+  SplitIcon,
+  SwitchIcon,
+  WindowIcon,
+} from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -931,8 +941,8 @@ export const sessionFeature: Feature = {
       id: "session.draft",
       title: "Put text in the message box",
       category: "Session",
-      run: ({ text }: { text: string }) => {
-        composerDraft.request(text);
+      run: ({ text, inline }: { text: string; inline?: boolean }) => {
+        composerDraft.request(text, inline);
         showPane();
       },
     });
@@ -1018,6 +1028,32 @@ export const sessionFeature: Feature = {
         showPane();
         workspace.open("file", workspace.isOpen("diff") ? { tabWith: "diff" } : undefined);
       },
+    });
+    const findFile = (what: LookFor) => {
+      showPane();
+      workspace.open("file", workspace.isOpen("diff") ? { tabWith: "diff" } : undefined);
+      fileSearch.request(what);
+    };
+    ctx.registerCommand({
+      id: "session.goToFile",
+      title: "Go to a file",
+      description: "Browse this session's files",
+      category: "Session",
+      keybinding: "Ctrl+E",
+      palette: true,
+      icon: OneFileIcon,
+      enabled: () => !!viewing(),
+      run: () => findFile("name"),
+    });
+    ctx.registerCommand({
+      id: "session.findInFiles",
+      title: "Find text in files",
+      category: "Session",
+      keybinding: "Ctrl+Shift+F",
+      palette: true,
+      icon: SearchIcon,
+      enabled: () => !!viewing(),
+      run: () => findFile("text"),
     });
     ctx.registerCommand({
       id: "session.readTaskOutput",

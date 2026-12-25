@@ -252,7 +252,7 @@ function SessionPane(props: {
     const text = composerDraft.text();
     if (text === null || current.id() !== sessionId) return;
     composerDraft.clear();
-    setDraft((unsent) => (unsent.trim() ? `${unsent.trimEnd()}\n\n${text}` : text));
+    setDraft((unsent) => (unsent.trim() ? `${unsent.trimEnd()}${composerDraft.between()}${text}` : text));
     queueMicrotask(() => input?.focus());
   });
   createEffect(on(composerFocus.asked, () => current.id() === sessionId && input?.focus(), { defer: true }));
