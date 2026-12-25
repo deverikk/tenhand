@@ -4,7 +4,8 @@ import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { commandActions, lookAt } from "../runCommands";
 import type { SessionPlace } from "../session/feature";
-import { TerminalIcon } from "./icons";
+import { EyeIcon, TerminalIcon } from "./icons";
+import { readable } from "./readable";
 import { terminalSettings } from "./settings";
 import { isWsl, mountedPath, POWERSHELL, shellName } from "./shells";
 import type { TerminalTab } from "./tabs";
@@ -171,6 +172,15 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
             </Strip>
           </div>
         )}
+      </Show>
+      <Show when={readable.has(tab.id)}>
+        <div class="terminal-missing">
+          <Strip icon={<EyeIcon />} title="Claude can read this tab" body="In this session">
+            <button type="button" class="strip-button" onClick={() => readable.stop(tab.id)}>
+              Stop
+            </button>
+          </Strip>
+        </div>
       </Show>
       <div class="terminal-host" ref={host} />
       <SelectionBar terminal={terminal} />

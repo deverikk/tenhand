@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -167,7 +167,9 @@ export type Command =
       folder?: string;
       reason?: string;
     }
-  | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string };
+  | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string }
+  /** `ask` names a terminal that the user has to allow first. */
+  | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string };
 
 /** Something typed as `/name`: a command or a skill. */
 export interface CommandOption {
@@ -317,6 +319,19 @@ export interface PreviewRequest {
 
 export type PreviewReply = Omit<Extract<Command, { type: "preview.respond" }>, "type" | "requestId">;
 
+/** Claude asking for the user's own terminals: which there are, or the end of one. */
+export interface TerminalRequest {
+  sessionId: string;
+  requestId: string;
+  action: "list" | "read";
+  terminal?: string;
+  lines?: number;
+  /** The user said yes: to this one look, or to every one in this session. */
+  allowed?: "once" | "session";
+}
+
+export type TerminalReply = Omit<Extract<Command, { type: "terminal.respond" }>, "type" | "requestId">;
+
 export interface PermissionRequest {
   sessionId: string;
   requestId: string;
@@ -399,6 +414,7 @@ export interface EventPayloads {
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
+  "terminal.requested": TerminalRequest;
   "models.listed": { models: ModelOption[] };
   "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
   "plan.usage": { usage: PlanUsage | null };
@@ -614,6 +630,12 @@ export function parseCommand(line: string): Command {
     case "preview.respond":
       requireString(command, "requestId");
       for (const key of ["text", "image", "error"] as const) {
+        if (command[key] !== undefined) requireString(command, key);
+      }
+      return command;
+    case "terminal.respond":
+      requireString(command, "requestId");
+      for (const key of ["text", "ask", "error"] as const) {
         if (command[key] !== undefined) requireString(command, key);
       }
       return command;

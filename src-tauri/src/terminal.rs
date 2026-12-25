@@ -302,6 +302,27 @@ pub fn attach_terminal(
     true
 }
 
+#[derive(Serialize)]
+pub struct Printed {
+    data: String,
+    cols: u16,
+    rows: u16,
+}
+
+/// The end of what a running terminal printed, with the size it printed it for.
+#[tauri::command]
+pub fn terminal_output(terminals: State<'_, Terminals>, id: String) -> Option<Printed> {
+    let open = terminals.lock();
+    let terminal = open.get(&id)?;
+    let size = terminal.master.get_size().ok()?;
+    let data = on(&terminal.screen).kept.clone();
+    Some(Printed {
+        data,
+        cols: size.cols,
+        rows: size.rows,
+    })
+}
+
 #[tauri::command]
 pub fn write_terminal(
     terminals: State<'_, Terminals>,

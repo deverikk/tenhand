@@ -6,8 +6,12 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export const SHOW_ARTIFACT = "mcp__tenhand__show_artifact";
 
+export const READ_TERMINAL = "mcp__tenhand__terminal_read";
+
 const LABELS: Record<string, string> = {
   [SHOW_ARTIFACT]: "Show artifact",
+  mcp__tenhand__terminal_list: "List terminals",
+  [READ_TERMINAL]: "Read terminal",
   mcp__tenhand__preview_open: "Open preview",
   mcp__tenhand__preview_screenshot: "Preview screenshot",
   mcp__tenhand__preview_read: "Read preview",
@@ -40,6 +44,8 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
   switch (name) {
     case SHOW_ARTIFACT:
       return shownArtifact(input);
+    case READ_TERMINAL:
+      return text(input.terminal);
     case "Skill":
       return text(input.skill);
     case "Read":

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import {
   createSdkMcpServer,
@@ -12,7 +13,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
-import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
+import { PREVIEW_TOOLS, previewRequests, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { fixingEnv, fixingOptions } from "./fixing.ts";
 import { hasTrouble, leftOut, readContext, readIdleContext, reconnected } from "./context.ts";
@@ -45,6 +46,7 @@ import { HookReports } from "./hooks.ts";
 import { inspectSessions } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
+import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
 import { transcriptText } from "./transcript.ts";
 import {
   parseCommand,
@@ -133,6 +135,24 @@ function askPermission(sessionId: string, session: Session): CanUseTool {
   };
 }
 
+const askAboutTerminal =
+  (sessionId: string, { permissions }: Session): AskUser =>
+  (ask, signal) =>
+    new Promise((resolve) => {
+      if (signal?.aborted) return resolve(null);
+      const requestId = randomUUID();
+      const onAbort = () => answer(null);
+      const answer = (reply: PermissionReply | null) => {
+        if (!permissions.delete(requestId)) return;
+        signal?.removeEventListener("abort", onAbort);
+        emit("permission.settled", { sessionId, requestId });
+        resolve(reply);
+      };
+      permissions.set(requestId, answer);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      emit("permission.requested", { sessionId, requestId, ...ask });
+    });
+
 type StartCommand = Extract<Command, { type: "session.start" }>;
 
 const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]>): Partial<Options> => ({
@@ -140,17 +160,29 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
   ...(withoutUserSettings && { settingSources: ["project", "local"] }),
 });
 
-const keptOptions = ({ sessionId, cwd, resume, attachmentsFolder }: StartCommand): Partial<Options> => ({
+const keptOptions = (
+  { sessionId, cwd, resume, attachmentsFolder }: StartCommand,
+  askUser: AskUser,
+): Partial<Options> => ({
   ...(resume ? { resume: sessionId } : { sessionId }),
   mcpServers: {
     tenhand: createSdkMcpServer({
       name: "tenhand",
-      tools: [artifactTool(cwd), ...previewTools(sessionId, (request) => emit("preview.requested", request))],
+      tools: [
+        artifactTool(cwd),
+        ...previewTools(sessionId, (request) => emit("preview.requested", request)),
+        ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
+      ],
     }),
   },
   // These only touch the session's own .artifacts folder and its own preview, which the
   // user watches and can take back, so they never need asking. Attachments are the user's own.
-  allowedTools: [ARTIFACT_TOOL, ...PREVIEW_TOOLS, ...(attachmentsFolder ? [readRule(attachmentsFolder)] : [])],
+  allowedTools: [
+    ARTIFACT_TOOL,
+    ...PREVIEW_TOOLS,
+    ...TERMINAL_TOOLS,
+    ...(attachmentsFolder ? [readRule(attachmentsFolder)] : []),
+  ],
 });
 
 async function runSession(command: StartCommand) {
@@ -187,7 +219,7 @@ async function runSession(command: StartCommand) {
       includeHookEvents: true,
       forwardSubagentText: true,
       canUseTool: askPermission(sessionId, session),
-      ...(command.trial ? trialOptions(command.trial) : keptOptions(command)),
+      ...(command.trial ? trialOptions(command.trial) : keptOptions(command, askAboutTerminal(sessionId, session))),
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
@@ -236,7 +268,8 @@ async function runSession(command: StartCommand) {
   } finally {
     session.spending.close();
     denyAll(session);
-    cancelPreview(sessionId);
+    previewRequests.cancel(sessionId);
+    terminalRequests.cancel(sessionId);
     sessions.delete(sessionId);
   }
 }
@@ -447,9 +480,15 @@ function handle(command: Command) {
     }
     case "preview.respond": {
       const { requestId, text, image, error } = command;
-      if (!answerPreview(requestId, { text, image, error })) {
+      if (!previewRequests.answer(requestId, { text, image, error })) {
         emit("error", { message: `no such preview request: ${requestId}`, command });
       }
+      return;
+    }
+    case "terminal.respond": {
+      const { requestId, text, ask, error } = command;
+      // One that took too long has nobody waiting for it anymore.
+      terminalRequests.answer(requestId, { text, ask, error });
       return;
     }
   }

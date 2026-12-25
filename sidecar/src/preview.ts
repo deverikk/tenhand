@@ -1,34 +1,15 @@
-import { randomUUID } from "node:crypto";
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { AppRequests } from "./appRequests.ts";
 import type { PreviewAction, PreviewReply, PreviewRequest } from "./protocol.ts";
 
 const TIMEOUT_MS = 60_000;
-
-interface Pending {
-  sessionId: string;
-  answer(reply: PreviewReply): void;
-}
-
-const pending = new Map<string, Pending>();
 
 export const PREVIEW_TOOLS = ["open", "screenshot", "read", "click", "type", "press", "eval"].map(
   (action) => `mcp__tenhand__preview_${action}`,
 );
 
-/** The app's answer to a request, by its id. Returns false for one nobody is waiting on. */
-export function answerPreview(requestId: string, reply: PreviewReply): boolean {
-  const waiting = pending.get(requestId);
-  waiting?.answer(reply);
-  return waiting !== undefined;
-}
-
-/** Ends the session's open requests, as when it stops. */
-export function cancelPreview(sessionId: string) {
-  for (const waiting of [...pending.values()]) {
-    if (waiting.sessionId === sessionId) waiting.answer({ error: "The session stopped." });
-  }
-}
+export const previewRequests = new AppRequests<PreviewReply>("The preview didn't answer in time.", TIMEOUT_MS);
 
 export function askPreview(
   emit: (request: PreviewRequest) => void,
@@ -36,17 +17,7 @@ export function askPreview(
   action: PreviewAction,
   args: Record<string, unknown>,
 ): Promise<PreviewReply> {
-  const requestId = randomUUID();
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => answer({ error: "The preview didn't answer in time." }), TIMEOUT_MS);
-    const answer = (reply: PreviewReply) => {
-      clearTimeout(timer);
-      pending.delete(requestId);
-      resolve(reply);
-    };
-    pending.set(requestId, { sessionId, answer });
-    emit({ sessionId, requestId, action, args });
-  });
+  return previewRequests.ask(sessionId, (requestId) => emit({ sessionId, requestId, action, args }));
 }
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };

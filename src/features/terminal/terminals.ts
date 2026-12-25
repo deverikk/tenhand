@@ -10,6 +10,7 @@ import type { SessionPlace } from "../session/feature";
 import { watchAddresses } from "./addresses";
 import { busy } from "./busy";
 import { MOST_LINES } from "../session";
+import { readable } from "./readable";
 import { isReply, lineCount, terminalKey, tidyLines } from "./keys";
 import { shells, terminalSettings } from "./settings";
 import { isWsl, POWERSHELL, shellName } from "./shells";
@@ -345,6 +346,16 @@ function lastLines(term: Terminal, most: number) {
   return lines.join("\n");
 }
 
+export const wholeOutput = (term: Terminal) => tidyLines(lastLines(term, SCROLLBACK));
+
+/** What a terminal of this window shows, or null when it never ran here. */
+export async function ownOutput(id: string): Promise<string | null> {
+  const terminal = open.get(id);
+  if (!terminal || terminal.state().kind === "idle" || terminal.state().kind === "missing") return null;
+  await new Promise<void>((done) => terminal.term.write("", done));
+  return wholeOutput(terminal.term);
+}
+
 /** What is typed from a place in the buffer on, without the greyed suggestion a shell may show after it. */
 function textFrom(term: Terminal, row: number, x: number) {
   const buffer = term.buffer.active;
@@ -430,6 +441,7 @@ function end(id: string) {
   if (!terminal) return;
   open.delete(id);
   busy.unwatch(id);
+  readable.stop(id);
   invoke("kill_terminal", { id }).catch(report("kill failed"));
   terminal.term.dispose();
   terminal.element.remove();
