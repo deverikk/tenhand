@@ -16,7 +16,7 @@ const icon = (d: string) => (
   </svg>
 );
 
-export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(): void }) {
+export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(): void; onHandOff?(): void }) {
   let button!: HTMLButtonElement;
   const [at, setAt] = createSignal<{ x: number; y: number } | null>(null);
   const open = () => {
@@ -75,6 +75,13 @@ export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(
                       run: () => void executeCommand("session.openWindow", { sessionId: props.sessionId }),
                     },
                   ]),
+              {
+                label: "Hand off to a fresh session…",
+                separated: !!ownWindow,
+                icon: icon("M3 8h9M8.5 4.5 12 8l-3.5 3.5"),
+                disabledReason: props.onHandOff ? undefined : "There is nothing to hand off",
+                run: () => props.onHandOff?.(),
+              },
               {
                 label: "Export…",
                 icon: icon("M8 9.5v-7M5.5 5 8 2.5 10.5 5M3 9.5v4h10v-4"),

@@ -32,6 +32,8 @@ import { saveSplit } from "./savedSplit";
 import { focusNextPane } from "../../ui/nextPane";
 import { diffFocus } from "./diffFocus";
 import { ExportDialog } from "./ExportDialog";
+import { handedOff, onceTakenOver, type StartHandoff } from "./handoff";
+import { HandoffDialog } from "./HandoffDialog";
 import { setExporting, type Exporting } from "./exporting";
 import { suggesting } from "./suggestion";
 import {
@@ -978,6 +980,18 @@ export const sessionFeature: Feature = {
     ctx.registerOverlay({ id: "session.fileLinks", component: FileLinks });
     ctx.registerOverlay({ id: "session.diagram", component: DiagramViewer });
     ctx.registerOverlay({ id: "session.export", component: ExportDialog });
+    ctx.registerOverlay({ id: "session.handOff", component: HandoffDialog });
+    ctx.registerCommand({
+      id: "session.handOff",
+      title: "Go on in a fresh session",
+      category: "Session",
+      run(handoff: StartHandoff) {
+        onceTakenOver(handoff);
+        current.startInSamePlace(handoff.place, handoff.start);
+        handedOff.note(handoff.from, handoff.start.id);
+        showPane();
+      },
+    });
     ctx.registerCommand({
       id: "session.export",
       title: "Export this session",

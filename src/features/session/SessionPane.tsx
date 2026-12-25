@@ -27,7 +27,7 @@ import { SetupCard } from "./SetupCard";
 import { answerSetup, prepareWorktree, stopSetup } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
-import { branchFromMessage, continuationPrompt, samePlacePrompt, type Branches, type Worktree } from "./worktrees";
+import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { createTicking } from "../../ui/ticking";
 import { current, type ContinueFrom, type OnBranch, type SamePlace, type SessionStart } from "./current";
 import {
@@ -75,7 +75,7 @@ import { suggesting } from "./suggestion";
 import { sessionSettings } from "./sessionSettings";
 import { reached } from "./spending";
 import { SpendingStrips } from "./SpendingStrips";
-import type { SessionSummary } from "./history";
+import { sessionTitle, type SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
 import { MessageList, READING_LINE } from "./MessageList";
@@ -120,6 +120,8 @@ import { askedBy, type SavedHistory } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { restoreTurns } from "./transcript";
+import { HandedOffStrip } from "./HandedOver";
+import { setHandingOff } from "./handoff";
 import { SinceLeft } from "./SinceLeftCard";
 import { leftPlaces, newFrom, recapOf, sinceLeftSettings, wasAway, type LeftAt, type NewFrom } from "./sinceLeft";
 import { WaitStrips } from "./WaitStrips";
@@ -1021,9 +1023,7 @@ function SessionPane(props: {
     const sent =
       from && !resume
         ? continuationPrompt(prompt, from, !!newWorktree && newWorktree.startFrom === from.branch)
-        : props.samePlace && !props.samePlace.fresh && !resume
-          ? samePlacePrompt(prompt, props.samePlace.title)
-          : prompt;
+        : prompt;
     const shared = resume ? null : props.samePlace?.worktree;
     runs.begin(sessionId, sent, folder(), attachments);
     setDraft(recall.sent());
@@ -1172,7 +1172,7 @@ function SessionPane(props: {
     if (replace.kind === "newSession") {
       const shown = mode();
       return current.startInSamePlace(
-        { title: "", folder: folder(), worktree: worktree(), fresh: true },
+        { folder: folder(), worktree: worktree() },
         {
           prompt,
           attachments,
@@ -1228,12 +1228,21 @@ function SessionPane(props: {
     resume({ model: other.value });
   };
 
-  const startOver = () =>
-    current.startInSamePlace({
-      title: titleOf(turns()[0])?.slice(0, 80) || "Untitled session",
-      folder: folder(),
-      worktree: worktree(),
+  const handOff = async () => {
+    const shown = mode();
+    const sessions = await executeCommand<SessionSummary[]>("session.list").catch(() => []);
+    const named = sessions.find(({ id }) => id === sessionId);
+    setHandingOff({
+      sessionId,
+      title: named ? sessionTitle(named) : details.title().slice(0, 80),
+      cwd: workingIn(),
+      place: { folder: folder(), worktree: worktree() },
+      mode: modeKnown() && isSessionMode(shown) ? shown : undefined,
+      model: model(),
+      effort: effort(),
     });
+  };
+  const canHandOff = () => !readOnly() && !opened()?.worktreeGone && hasHistory();
 
   const usageWait = () => {
     const wait = run()?.wait;
@@ -1506,7 +1515,12 @@ function SessionPane(props: {
                   onOpener={(open) => (openOutline = open)}
                 />
               </Show>
-              <ChatMenu sessionId={sessionId} canExport={turns().length > 0} onFind={find} />
+              <ChatMenu
+                sessionId={sessionId}
+                canExport={turns().length > 0}
+                onFind={find}
+                onHandOff={canHandOff() ? () => void handOff() : undefined}
+              />
               <button
                 type="button"
                 class="header-button"
@@ -1580,21 +1594,7 @@ function SessionPane(props: {
                         <Show
                           when={props.onBranch}
                           fallback={
-                            <Show
-                              when={props.continueFrom}
-                              fallback={
-                                <Show when={props.samePlace} fallback="What should Claude work on?">
-                                  {(from) => (
-                                    <>
-                                      Continue “{from().title}”
-                                      <small class="intro-note">
-                                        Works in the same folder, so the files are where you left them.
-                                      </small>
-                                    </>
-                                  )}
-                                </Show>
-                              }
-                            >
+                            <Show when={props.continueFrom} fallback="What should Claude work on?">
                               {(from) => (
                                 <>
                                   Continue “{from().title}”
@@ -1766,6 +1766,7 @@ function SessionPane(props: {
               {(limit) => <LimitBanner limit={limit()} now={plan.now()} />}
             </Show>
             <LimitWarning />
+            <HandedOffStrip sessionId={sessionId} />
             <WaitStrips
               sessionId={sessionId}
               limit={usageWait()}
@@ -1774,7 +1775,7 @@ function SessionPane(props: {
               onSwitch={switchModel}
               onStopWaiting={() => void stop()}
               onRetry={() => resume()}
-              onNewSession={startOver}
+              onNewSession={() => void handOff()}
             />
             <Show when={!readOnly() && !opened()?.worktreeGone}>
               <SpendingStrips
@@ -1816,8 +1817,8 @@ function SessionPane(props: {
                 body="A fresh session costs less per message"
                 onDismiss={() => setFullNoted((noted) => new Set(noted).add(sessionId))}
               >
-                <button type="button" class="strip-button" onClick={startOver}>
-                  Continue in a new session
+                <button type="button" class="strip-button" onClick={() => void handOff()}>
+                  Hand off…
                 </button>
               </Strip>
             </Show>
@@ -1978,7 +1979,11 @@ function SessionPane(props: {
                 folder={sessionPath() || folder() || home()}
                 session={sessionId}
                 touched={() => touchedPaths(turns(), sessionPath()).reverse()}
-                own={{ context: () => setContextView("card"), clear: () => current.startNew() }}
+                own={{
+                  context: () => setContextView("card"),
+                  clear: () => current.startNew(),
+                  handoff: canHandOff() ? () => void handOff() : undefined,
+                }}
                 tray={tray}
                 sending={sending()}
                 onAttach={() => void attachFiles()}
@@ -2074,7 +2079,7 @@ function SessionPane(props: {
                       shortened={shortened()}
                       blocked={running() ? "Claude is still replying" : hasHistory() ? null : "Nothing to shorten yet"}
                       onShorten={(keep) => void shorten(keep)}
-                      onContinue={startOver}
+                      onContinue={() => void handOff()}
                       onShowShortened={() => {
                         scroll.letGo();
                         const at = shortened();

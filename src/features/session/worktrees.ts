@@ -93,9 +93,6 @@ export function continuationPrompt(
   return `${prompt}\n\n(This continues the session “${from.title}”. ${where})`;
 }
 
-export const samePlacePrompt = (prompt: string, title: string) =>
-  `${prompt}\n\n(This continues the session “${title}” in the same folder. Its changes are already here.)`;
-
 export interface ListedWorktree {
   path: string;
   branch: string | null;

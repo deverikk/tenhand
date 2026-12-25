@@ -42,6 +42,7 @@ mod github_pull_detail;
 mod github_pull_edit;
 mod github_pulls;
 mod github_threads;
+mod handoff;
 mod hook_test;
 mod hooks;
 mod import_kinds;
@@ -251,6 +252,8 @@ pub fn run() {
             claude_review::put_claude_review_away,
             commit::uncommitted_files,
             commit::draft_commit_message,
+            handoff::draft_handoff,
+            handoff::stop_handoff,
             commit::commit_changes,
             commit_parts::uncommitted_parts,
             commit::last_commit,

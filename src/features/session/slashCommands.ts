@@ -10,7 +10,7 @@ export interface CommandGroup {
 }
 
 /** Commands that open something in Tenhand instead of being sent. */
-export type OwnCommand = "context" | "model" | "clear" | "permissions" | "help";
+export type OwnCommand = "context" | "model" | "clear" | "permissions" | "help" | "handoff";
 
 const own = (name: OwnCommand, description: string): SlashCommand => ({
   name,
@@ -25,6 +25,7 @@ const OWN: SlashCommand[] = [
   own("context", "Show what fills Claude's memory right now"),
   own("model", "Choose the model and how hard it thinks"),
   own("clear", "Start a new session; this one stays in the list"),
+  own("handoff", "Go on in a fresh session, with a summary of this one"),
   own("permissions", "Choose what Claude may do without asking"),
   own("help", "Show the keyboard shortcuts"),
 ];

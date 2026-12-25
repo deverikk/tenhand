@@ -5,6 +5,8 @@ import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import type { ChatReach } from "./FindBar";
 import { foldsAround, PROMPT_BLOCK } from "./findInChat";
+import { HandedOver } from "./HandedOver";
+import { handoffKey, readHandoff } from "./handoffText";
 import type { Detail } from "./folding";
 import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
@@ -65,6 +67,7 @@ interface TurnViewProps {
   repo: string | null;
   enter: boolean;
   first: boolean;
+  last: boolean;
   expanded: ReadonlyMap<string, boolean>;
   onToggle(id: string, open: boolean): void;
   onEnlarge(pictureId: string): void;
@@ -89,6 +92,7 @@ function TurnView(props: TurnViewProps) {
     const { cwd, project, touched } = props;
     return { message: props.turn.id, cwd, project, touched };
   });
+  const handoff = createMemo(() => readHandoff(props.turn.prompt));
   const editor = createMemo(() => props.editor);
   const ending = createMemo(() => props.ending);
   return (
@@ -98,12 +102,33 @@ function TurnView(props: TurnViewProps) {
           when={editor()}
           fallback={
             <>
-              <UserMessage
-                text={props.turn.prompt}
-                attachments={props.turn.attachments}
-                repo={props.repo}
-                block={PROMPT_BLOCK}
-              />
+              <Show
+                when={handoff()}
+                fallback={
+                  <UserMessage
+                    text={props.turn.prompt}
+                    attachments={props.turn.attachments}
+                    repo={props.repo}
+                    block={PROMPT_BLOCK}
+                  />
+                }
+              >
+                {(from) => (
+                  <HandedOver
+                    sessionId={props.sessionId}
+                    title={from().title}
+                    body={from().body}
+                    block={PROMPT_BLOCK}
+                    open={props.expanded.get(handoffKey(props.turn.id)) ?? !!props.last}
+                    onToggle={() =>
+                      props.onToggle(
+                        handoffKey(props.turn.id),
+                        !(props.expanded.get(handoffKey(props.turn.id)) ?? !!props.last),
+                      )
+                    }
+                  />
+                )}
+              </Show>
               {props.tools}
             </>
           }
@@ -344,6 +369,7 @@ export function MessageList(props: MessageListProps) {
                       repo={repo() ?? null}
                       enter={enter}
                       first={row.index === 0}
+                      last={row.index === props.turns.length - 1}
                       expanded={expanded()}
                       onToggle={toggle}
                       onEnlarge={setEnlarged}

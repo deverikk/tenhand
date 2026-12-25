@@ -1,4 +1,5 @@
 import { foldsOf, type Detail } from "./folding";
+import { handoffKey, readHandoff } from "./handoffText";
 import type { Turn, TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
 import { ASK_USER } from "./questions";
@@ -56,7 +57,7 @@ export function createSearch() {
     const add = (turnId: string, block: string, text: string) =>
       placesOf(text, query).forEach((_, nth) => matches.push({ turnId, block, nth, step: false }));
     for (const turn of turns) {
-      add(turn.id, PROMPT_BLOCK, turn.prompt);
+      add(turn.id, PROMPT_BLOCK, readHandoff(turn.prompt)?.body ?? turn.prompt);
       turn.items.forEach((item, index) => {
         const block = blockOf(item, index);
         if (item.kind === "text") add(turn.id, block, plain(item.text));
@@ -75,6 +76,7 @@ export const sameMatch = (a: Match | undefined, b: Match | undefined) =>
 
 /** What has to be open for a part of a turn to be on screen. */
 export function foldsAround(turn: Turn, block: string, detail: Detail): string[] {
+  if (block === PROMPT_BLOCK) return readHandoff(turn.prompt) ? [handoffKey(turn.id)] : [];
   const item = turn.items.find((one, index) => blockOf(one, index) === block);
   if (!item) return [];
   const own = "id" in item ? [block] : [];
