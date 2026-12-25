@@ -3,6 +3,7 @@
 mod logging;
 
 mod agents;
+mod approvals;
 mod archive;
 mod artifacts;
 mod attachments;
@@ -120,6 +121,7 @@ pub fn run() {
         .manage(closing::Closing::default())
         .manage(window_place::Remembered::default())
         .manage(notify::Asking::default())
+        .manage(approvals::Pending::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
         .manage(stoppable::Commands::default())
@@ -403,6 +405,7 @@ pub fn run() {
             sidecar::list_commands,
             sidecar::read_plan_usage,
             sidecar::respond_permission,
+            approvals::approved_commands,
             sidecar::respond_preview,
             sidecar::respond_terminal,
             sidecar::restart_sidecar,

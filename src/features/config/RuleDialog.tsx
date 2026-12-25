@@ -1,4 +1,15 @@
-import { createEffect, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  on,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
 import "../../ui/Confirm.css";
@@ -20,6 +31,9 @@ import {
   type Rule,
 } from "./permissions";
 import { permissionStore as store } from "./permissionStore";
+import { covered } from "./suggestRules";
+
+const LATEST = 50;
 
 export function RuleDialog(props: { kind: Kind; change?: Rule; onClose(): void }) {
   const id = createUniqueId();
@@ -60,6 +74,13 @@ export function RuleDialog(props: { kind: Kind; change?: Rule; onClose(): void }
     });
   const mistake = () => written().map((rule) => ruleMistake(rule, kind()))[0] ?? null;
   const wide = () => (kind() === "allow" ? (written().map(tooWide).find(Boolean) ?? null) : null);
+  const [approved] = createResource(() => store.approved().catch(() => []));
+  const helped = () => {
+    if (about() !== "command" || kind() !== "allow" || !written().length || mistake()) return null;
+    const all = approved()?.slice(0, LATEST) ?? [];
+    const count = covered(all, written());
+    return count ? `Would have covered ${count} of the last ${all.length} commands you allowed` : null;
+  };
   const ready = () => written().length > 0 && !mistake() && !saving();
   const tools = () =>
     connectorStore.list().flatMap(({ label, state }) => {
@@ -194,6 +215,11 @@ export function RuleDialog(props: { kind: Kind; change?: Rule; onClose(): void }
                   </Switch>
                 </span>
               </div>
+            </Show>
+            <Show when={helped()}>
+              <span class="config-hint" role="status">
+                {helped()}
+              </span>
             </Show>
             <Show when={about() === "command"}>
               <div class="config-ticks">

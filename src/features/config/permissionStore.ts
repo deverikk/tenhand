@@ -5,6 +5,7 @@ import { hookPlaces } from "./hooks";
 import { instructionStore } from "./instructionStore";
 import { sameData } from "./pageHelpers";
 import type { Entry, ExtraFolder, Rule } from "./permissions";
+import type { Approved } from "./suggestRules";
 
 interface Found {
   rules: Rule[];
@@ -52,6 +53,8 @@ export const permissionStore = createRoot(() => {
     places,
     error,
     refresh,
+    /** The commands you allowed by hand in this project, newest first. */
+    approved: async () => (folder() ? invoke<Approved[]>("approved_commands", { folder: folder() }) : []),
     async change(before: Entry[], after: Entry[]) {
       await invoke("change_permissions", {
         folder: folder() || null,

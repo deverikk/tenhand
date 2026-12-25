@@ -147,6 +147,9 @@ fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action
     let Some(request_id) = still_asking else {
         return open_session(app, session_id);
     };
+    if matches!(decision, PermissionDecision::Allow) {
+        crate::approvals::allowed(app, request_id, None);
+    }
     let sent = app.state::<Sidecar>().send(&Command::PermissionRespond {
         session_id: session_id.into(),
         request_id: request_id.into(),

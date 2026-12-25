@@ -24,6 +24,7 @@ import {
 } from "./permissions";
 import { permissionStore as store } from "./permissionStore";
 import { RuleDialog } from "./RuleDialog";
+import { SuggestDialog } from "./SuggestDialog";
 import "./Config.css";
 
 export function PermissionsPage() {
@@ -33,6 +34,7 @@ export function PermissionsPage() {
   const [trying, setTrying] = createSignal("");
   const [pointed, setPointed] = createSignal<string | null>(null);
   const [dialog, setDialog] = createSignal<{ kind: Kind; change?: Rule } | null>(null);
+  const [suggesting, setSuggesting] = createSignal(false);
   const project = () => projectFor(currentProject.folder()).name;
   const isWaiting = (rule: Rule) =>
     !store.trusted() && rule.kind === "allow" && rule.origin === "project" && !rule.private;
@@ -155,6 +157,9 @@ export function PermissionsPage() {
             <b>Permissions</b>
             <span>What Claude may do without asking</span>
           </span>
+          <button type="button" class="strip-button quiet" onClick={() => setSuggesting(true)}>
+            Suggest rules…
+          </button>
           <button type="button" class="strip-button" onClick={() => setDialog({ kind: "allow" })}>
             Add a rule…
           </button>
@@ -283,6 +288,9 @@ export function PermissionsPage() {
           </section>
         </div>
       </section>
+      <Show when={suggesting()}>
+        <SuggestDialog rules={counting()} onClose={() => setSuggesting(false)} />
+      </Show>
       <Show when={dialog()}>
         {(open) => <RuleDialog kind={open().kind} change={open().change} onClose={() => setDialog(null)} />}
       </Show>

@@ -371,6 +371,15 @@ const MIGRATIONS: &[&str] = &[
     END;
 ",
     "ALTER TABLE sessions ADD COLUMN group_name TEXT;",
+    "
+    CREATE TABLE approved_commands (
+        id INTEGER PRIMARY KEY,
+        folder TEXT NOT NULL,
+        tool TEXT NOT NULL,
+        command TEXT NOT NULL,
+        allowed_at INTEGER NOT NULL
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";
