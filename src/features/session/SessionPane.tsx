@@ -52,6 +52,7 @@ import type {
 } from "./feature";
 import { ContextMeter, type ContextView } from "./ContextMeter";
 import { modelNote, NEARLY_FULL, connectorName, shortenedIn, tokensText, toolNames } from "./context";
+import { SameFilesStrip } from "./SameFilesStrip";
 import { ConnectorStrip, PlugIcon } from "./ConnectorStrip";
 import { createConnectorTrouble } from "./connectorTrouble";
 import { createSessionContext } from "./sessionContext";
@@ -1770,6 +1771,7 @@ function SessionPane(props: {
               </Strip>
             </Show>
             <Show when={!readOnly()}>
+              <SameFilesStrip sessionId={sessionId} />
               <ConnectorStrip trouble={trouble} busy={context.busy()} onError={sessionFailed} />
             </Show>
             <Show when={turnedOff()}>

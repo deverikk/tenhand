@@ -118,7 +118,8 @@
   font-size: 9px;
 }
 
-.run-project-name {
+.run-project-name,
+.run-same span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -139,6 +140,25 @@
   .run-head > :first-child {
     flex-basis: 100%;
   }
+}
+
+.run-same {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.run-same svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
 .run-top time {
