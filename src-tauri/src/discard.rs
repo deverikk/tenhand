@@ -30,7 +30,7 @@ struct Left {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Lines {
-    from: u32,
+    pub(crate) from: u32,
     to: u32,
 }
 
@@ -93,7 +93,11 @@ pub fn undo_discard(path: String, discarded: Discarded, app: AppHandle) -> Resul
 #[tauri::command(async)]
 pub fn uncommitted_lines(path: String, file: String) -> Result<Vec<Lines>, String> {
     let root = root_of(Path::new(&path))?;
-    Ok(hunks(&root, &file)?.1.iter().map(|h| h.lines).collect())
+    Ok(compared(&root, &file)?
+        .hunks
+        .iter()
+        .map(|h| h.lines)
+        .collect())
 }
 
 fn whole_files(
@@ -143,9 +147,9 @@ fn some_lines(
             "{file} changed in the meantime, so nothing was discarded."
         ));
     }
-    let (names, hunks) = hunks(root, file)?;
-    let mut patch = names;
-    let picked: Vec<_> = hunks.iter().filter(|h| h.lines.meets(lines)).collect();
+    let diff = compared(root, file)?;
+    let mut patch = diff.names;
+    let picked: Vec<_> = diff.hunks.iter().filter(|h| h.lines.meets(lines)).collect();
     if picked.is_empty() {
         return Err("This change is already committed, so there's nothing to discard.".into());
     }
@@ -245,11 +249,24 @@ pub(crate) fn remove(root: &Path, path: &str) -> Result<(), String> {
     Ok(())
 }
 
-struct Hunk {
-    lines: Lines,
+#[derive(Default)]
+pub(crate) struct Diff {
+    /// The `---` and `+++` lines.
+    names: Vec<u8>,
+    /// Each change without the lines around it.
+    pub(crate) hunks: Vec<Hunk>,
+    /// More than the text changed, such as the file's mode, or it isn't text.
+    pub(crate) whole_only: bool,
+}
+
+pub(crate) struct Hunk {
+    pub(crate) lines: Lines,
+    /// How many of the last commit's lines come before it.
+    pub(crate) old: u32,
     /// How many lines the last commit has here.
-    before: u32,
-    body: Vec<u8>,
+    pub(crate) before: u32,
+    pub(crate) heading: String,
+    pub(crate) body: Vec<u8>,
 }
 
 impl Hunk {
@@ -266,14 +283,28 @@ impl Hunk {
             start(from, count),
         )
     }
+
+    pub(crate) fn added(&self) -> Vec<u8> {
+        let mut text = Vec::new();
+        let mut from_added = false;
+        for line in self.body.split_inclusive(|&byte| byte == b'\n') {
+            if line.starts_with(b"\\") && from_added {
+                text.pop();
+            }
+            from_added = line.starts_with(b"+");
+            if from_added {
+                text.extend_from_slice(&line[1..]);
+            }
+        }
+        text
+    }
 }
 
-/// The `---` and `+++` lines, then each change without the lines around it.
-fn hunks(root: &Path, file: &str) -> Result<(Vec<u8>, Vec<Hunk>), String> {
-    let mut names = Vec::new();
-    let mut found: Vec<Hunk> = Vec::new();
+/// A file on disk against the last commit. Empty for files that commit doesn't have.
+pub(crate) fn compared(root: &Path, file: &str) -> Result<Diff, String> {
+    let mut found = Diff::default();
     if git_bytes(root, &["cat-file", "-e", &format!("HEAD:{file}")]).is_err() {
-        return Ok((names, found));
+        return Ok(found);
     }
     let diff = git_bytes(
         root,
@@ -295,35 +326,58 @@ fn hunks(root: &Path, file: &str) -> Result<(Vec<u8>, Vec<Hunk>), String> {
     )?;
     for line in diff.split_inclusive(|&byte| byte == b'\n') {
         if line.starts_with(b"@@ ") {
-            let Some((before, lines)) = counts(&String::from_utf8_lossy(line)) else {
+            let header = String::from_utf8_lossy(line);
+            let Some((old, before, lines)) = counts(&header) else {
                 return Err(format!("Couldn't read the changes in {file}."));
             };
-            found.push(Hunk {
+            found.hunks.push(Hunk {
                 lines,
+                old,
                 before,
+                heading: header
+                    .splitn(3, "@@")
+                    .nth(2)
+                    .unwrap_or_default()
+                    .trim()
+                    .into(),
                 body: Vec::new(),
             });
-        } else if let Some(hunk) = found.last_mut() {
+        } else if line.starts_with(b"diff ") && !found.hunks.is_empty() {
+            // A file that became something else, such as a link, is listed as removed and then added.
+            found.whole_only = true;
+            break;
+        } else if let Some(hunk) = found.hunks.last_mut() {
             hunk.body.extend_from_slice(line);
         } else if line.starts_with(b"--- ") || line.starts_with(b"+++ ") {
-            names.extend_from_slice(line);
+            found.names.extend_from_slice(line);
+        } else if [
+            &b"old mode "[..],
+            b"deleted file ",
+            b"new file ",
+            b"Binary ",
+        ]
+        .iter()
+        .any(|start| line.starts_with(start))
+        {
+            found.whole_only = true;
         }
     }
-    Ok((names, found))
+    Ok(found)
 }
 
 /// "@@ -3,2 +4 @@" is 2 lines that became line 4; a count of 0 names the line before.
-fn counts(header: &str) -> Option<(u32, Lines)> {
+fn counts(header: &str) -> Option<(u32, u32, Lines)> {
     let side = |sign: char| {
         let side = header.split(' ').find_map(|part| part.strip_prefix(sign))?;
         let (start, count) = side.split_once(',').unwrap_or((side, "1"));
         Some((start.parse::<u32>().ok()?, count.parse::<u32>().ok()?))
     };
-    let (_, before) = side('-')?;
+    let (old, before) = side('-')?;
+    let old = if before == 0 { old } else { old - 1 };
     let (start, count) = side('+')?;
     let from = if count == 0 { start + 1 } else { start };
     let to = from + count - 1;
-    Some((before, Lines { from, to }))
+    Some((old, before, Lines { from, to }))
 }
 
 #[cfg(test)]

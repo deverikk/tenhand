@@ -61,6 +61,7 @@ import type { Branches, ListedWorktree, Worktree, WorktreeStatus } from "./workt
 import type { CommandEnd } from "./setup";
 import type { Changes, FileStatus, FileVersions } from "./review";
 import { draftCommitMessage, type CommitOutcome, type LastCommit, type Uncommitted } from "./commit";
+import type { FileParts, PickedParts } from "./commitParts";
 import type { MergeCheck, Merged } from "./merge";
 import type { Checkpoints, GoingBack } from "./checkpoints";
 import type { Discarded, Lines } from "./discard";
@@ -837,14 +838,21 @@ export const sessionFeature: Feature = {
       id: "project.draftCommitMessage",
       title: "Ask Claude to draft a commit message",
       category: "Project",
-      run: ({ path, files }: { path: string; files: string[] }) => draftCommitMessage(ctx.events, path, files),
+      run: ({ path, files, parts }: { path: string; files: string[]; parts?: PickedParts[] }) =>
+        draftCommitMessage(ctx.events, path, files, parts ?? []),
+    });
+    ctx.registerCommand({
+      id: "project.uncommittedParts",
+      title: "List the changes in a file that can be committed one by one",
+      category: "Project",
+      run: (args: { path: string; file: string }) => invoke<FileParts | null>("uncommitted_parts", args),
     });
     ctx.registerCommand({
       id: "project.commit",
       title: "Commit the chosen files",
       category: "Project",
-      run: (args: { path: string; files: string[]; message: string; amend?: string }) =>
-        invoke<CommitOutcome>("commit_changes", args),
+      run: (args: { path: string; files: string[]; parts?: PickedParts[]; message: string; amend?: string }) =>
+        invoke<CommitOutcome>("commit_changes", { ...args, parts: args.parts ?? [] }),
     });
     ctx.registerCommand({
       id: "project.undoCommit",

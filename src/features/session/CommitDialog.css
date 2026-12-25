@@ -2,6 +2,24 @@
   width: min(560px, 100%);
 }
 
+.commit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-right: 20px;
+}
+
+.commit-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.commit-behind {
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
 .commit-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -180,6 +198,120 @@
 
 .commit-removed {
   color: var(--danger);
+}
+
+.commit-arrow {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.commit-arrow.open {
+  transform: rotate(90deg);
+}
+
+.commit-parts {
+  margin: 0 4px 6px 18px;
+}
+
+.commit-change + .commit-change {
+  border-top: 1px solid var(--line);
+}
+
+.commit-row.change {
+  align-items: flex-start;
+  padding: 7px 9px 7px 0;
+}
+
+.commit-row.change .commit-box {
+  margin-top: 1px;
+}
+
+.commit-lines {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.commit-where {
+  padding-bottom: 3px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.commit-line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  min-height: 1.7em;
+  padding: 0 6px;
+  font: 11.5px/1.7 var(--font-mono);
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commit-line.same {
+  color: var(--text-2);
+}
+
+.commit-line.added {
+  background: color-mix(in srgb, var(--added) 12%, transparent);
+}
+
+.commit-line.removed {
+  background: color-mix(in srgb, var(--bad) 11%, transparent);
+}
+
+.commit-change-more {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 9px 7px;
+}
+
+.commit-moved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 9px 9px 12px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12.5px;
+}
+
+.commit-moved > span:not(.commit-diamond) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.commit-moved b {
+  display: block;
+  font-weight: 600;
+}
+
+.commit-moved small {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.commit-diamond {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 1.5px;
+  background: var(--bad);
+  transform: rotate(45deg);
 }
 
 .commit-changes {

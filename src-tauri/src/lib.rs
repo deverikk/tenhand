@@ -14,6 +14,7 @@ mod clock;
 mod closing;
 mod comments;
 mod commit;
+mod commit_parts;
 mod config_files;
 mod config_watch;
 mod connector_login;
@@ -242,6 +243,7 @@ pub fn run() {
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,
+            commit_parts::uncommitted_parts,
             commit::last_commit,
             commit::undo_commit,
             sync::sync_look,

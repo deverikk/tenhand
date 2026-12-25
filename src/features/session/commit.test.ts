@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { commitRestText, commitTitle, committedText, joinMessage, splitMessage, unviewedNote } from "./commit";
+import {
+  afterPartText,
+  commitRestText,
+  commitTitle,
+  committedText,
+  hookLookedText,
+  partAction,
+  partTitle,
+  joinMessage,
+  splitMessage,
+  unviewedNote,
+} from "./commit";
 
 describe("commit", () => {
   it("splits a drafted message into a subject and details", () => {
@@ -13,6 +24,25 @@ describe("commit", () => {
   it("joins them back with a blank line, leaving out empty details", () => {
     expect(joinMessage(" feat: x ", "Why.")).toBe("feat: x\n\nWhy.");
     expect(joinMessage("feat: x", "  ")).toBe("feat: x");
+  });
+
+  it("says what a part commit takes and leaves", () => {
+    const part = { whole: 0, changes: 2, left: 1, leftIn: ["src/InvoicePage.tsx"] };
+    expect(partTitle(part)).toBe("Commit part of 1 file");
+    expect(partAction(part)).toBe("Commit 2 changes");
+    expect(committedText({ count: 1, partly: part })).toBe("Committed 2 changes");
+    expect(afterPartText({ partly: part })).toBe("1 change left in InvoicePage.tsx");
+    expect(hookLookedText(part.leftIn).body).toBe("So it can fail on something you left out in InvoicePage.tsx.");
+
+    const both = { whole: 3, changes: 1, left: 4, leftIn: ["a.ts", "b.ts"] };
+    expect(partTitle(both)).toBe("Commit 3 files and part of 2 more");
+    expect(partAction(both)).toBe("Commit 3 files and 1 change");
+    expect(committedText({ count: 5, before: "a", partly: both })).toBe(
+      "Added 3 files and 1 change to the last commit",
+    );
+    expect(afterPartText({ partly: both })).toBe("4 changes left in 2 files");
+    expect(afterPartText({ partly: both, hookAdded: ["src/a.ts"] })).toBe("A git hook changed what went in for a.ts");
+    expect(afterPartText({})).toBeNull();
   });
 
   it("names how many files and how many weren't viewed", () => {

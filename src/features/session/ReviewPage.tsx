@@ -42,7 +42,15 @@ import {
   type Scope,
   type ScopedChanges,
 } from "./compare";
-import { commitRestText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
+import {
+  afterPartText,
+  commitPartRestText,
+  commitRestText,
+  committedText,
+  fixHookPrompt,
+  type Committed,
+  type Uncommitted,
+} from "./commit";
 import { firstChoice, neverIncluded } from "./commitFiles";
 import { isWithin } from "./paths";
 import { MergeDialog } from "./MergeDialog";
@@ -845,8 +853,8 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               <span>
                 {committedText(done())}
                 {done().before ? ", now" : " as"} <code class="review-mono">{done().sha}</code>
-                {changes.latest?.branch ? ` ${done().before ? "on" : "to"} ${changes.latest.branch}` : ""}. Nothing was
-                pushed.
+                {changes.latest?.branch ? ` ${done().before ? "on" : "to"} ${changes.latest.branch}` : ""}.
+                <Show when={afterPartText(done())}>{(text) => <> {text()}.</>}</Show> Nothing was pushed.
               </span>
               <span class="review-gap" />
               <button
@@ -857,7 +865,19 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               >
                 Undo
               </button>
-              <Show when={done().left}>
+              <Show when={!done().hookAdded?.length && done().partly}>
+                {(partly) => (
+                  <button
+                    type="button"
+                    class="review-button quiet"
+                    disabled={replying()}
+                    onClick={() => setCommitting({ only: new Set(partly().leftIn) })}
+                  >
+                    {commitPartRestText(partly().left)}
+                  </button>
+                )}
+              </Show>
+              <Show when={(done().hookAdded?.length || !done().partly) && done().left}>
                 {(left) => (
                   <button
                     type="button"
