@@ -41,9 +41,7 @@ describe("commit", () => {
       "Added 3 files and 1 change to the last commit",
     );
     expect(afterPartText({ partly: both })).toBe("4 changes left in 2 files");
-    expect(afterPartText({ partly: both, hookAdded: ["src/a.ts"] })).toBe(
-      "A git hook also put in changes you left out in a.ts",
-    );
+    expect(afterPartText({ partly: both, hookAdded: ["src/a.ts"] })).toBe("A git hook changed what went in for a.ts");
     expect(afterPartText({})).toBeNull();
   });
 

@@ -65,12 +65,12 @@ export const committedText = (done: Pick<Committed, "count" | "before" | "partly
   return done.count ? `Added ${what} to the last commit` : "Changed the last commit's message";
 };
 
-/** What a part commit left behind, or what a hook put in after all. */
+/** What a part commit left behind, or that a hook changed it. */
 export function afterPartText(done: Pick<Committed, "partly" | "hookAdded">): string | null {
   const added = done.hookAdded ?? [];
   if (added.length) {
     const where = added.length === 1 ? fileName(added[0]) : `${added.length} files`;
-    return `A git hook also put in changes you left out in ${where}`;
+    return `A git hook changed what went in for ${where}`;
   }
   return done.partly ? leftText(done.partly) : null;
 }
