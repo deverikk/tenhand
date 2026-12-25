@@ -171,6 +171,9 @@ export const changeView = ({ method, args }: { method: string; args: unknown[] }
   MAIN_VIEW.some((name) => name === method) &&
   (current as unknown as Record<string, (...args: unknown[]) => void>)[method](...args);
 
+/** Stands for a project when a page shows them all. */
+export const ALL_PROJECTS = "*";
+
 /** What is on screen. A window of its own keeps its session, and opens everything else in the main one. */
 export const current: typeof state = ownWindow
   ? { ...state, ...Object.fromEntries(MAIN_VIEW.map((method) => [method, inMain(method)])) }

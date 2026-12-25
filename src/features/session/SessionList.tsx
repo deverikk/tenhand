@@ -975,21 +975,39 @@ export function SessionList() {
             </svg>
           </button>
         </Show>
-        <button
-          type="button"
-          class="session-icon-button"
-          aria-label="Project home"
-          aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
-          data-tip={homeDisabled() ? "Pick a project to open its home" : "Project home"}
-          aria-disabled={homeDisabled() || undefined}
-          onClick={() => {
-            if (!homeDisabled()) openHome(selected().path ?? "");
-          }}
+        <Show
+          when={!currentProject.all()}
+          fallback={
+            <button
+              type="button"
+              class="session-icon-button"
+              aria-label="Running now"
+              aria-pressed={!!current.running()}
+              data-tip="Running now, in all projects"
+              onClick={() => void executeCommand("project.showRunning")}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />
+              </svg>
+            </button>
+          }
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2.5 7 8 2.5 13.5 7M4 6v7.5h8V6" />
-          </svg>
-        </button>
+          <button
+            type="button"
+            class="session-icon-button"
+            aria-label="Project home"
+            aria-pressed={!homeDisabled() && !!current.home() && projectKey(current.home()) === selectedKey()}
+            data-tip={homeDisabled() ? "Pick a project to open its home" : "Project home"}
+            aria-disabled={homeDisabled() || undefined}
+            onClick={() => {
+              if (!homeDisabled()) openHome(selected().path ?? "");
+            }}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.5 7 8 2.5 13.5 7M4 6v7.5h8V6" />
+            </svg>
+          </button>
+        </Show>
       </div>
       <Show when={searchOpen() || query()}>
         <div class="session-search">
