@@ -11,6 +11,8 @@ import type { RespondPermission, StopSession } from "./feature";
 import { sessionTitle, type SessionSummary } from "./history";
 import { baseName, comparablePath, projectFolder } from "./paths";
 import { ProjectTile } from "./ProjectSwitcher";
+import { clashesOf } from "./sameFiles";
+import { SameFilesIcon } from "./SameFilesStrip";
 import { runningScope } from "./runningScope";
 import { projectFor, projectKey, type Project } from "./projects";
 import { runs } from "./runs";
@@ -72,6 +74,10 @@ export function RunningPage(props: { path: string }) {
     removeEventListener("focus", refresh);
   });
 
+  const titleOf = (id: string) => {
+    const session = sessions.latest?.find((one) => one.id === id);
+    return session ? sessionTitle(session) : "another session";
+  };
   const treeOf = (session: SessionSummary) =>
     session.worktree
       ? trees.latest?.find((tree) => comparablePath(tree.path) === comparablePath(session.worktree!))
@@ -202,7 +208,7 @@ export function RunningPage(props: { path: string }) {
                   fallback={
                     <div class="run-grid">
                       <For each={on(section.board)}>
-                        {(entry) => <Tile entry={entry} now={now()} actions={actions} />}
+                        {(entry) => <Tile entry={entry} now={now()} actions={actions} titleOf={titleOf} />}
                       </For>
                     </div>
                   }
@@ -251,12 +257,13 @@ function since({ session, board }: Entry) {
   return ((board === "running" || board === "needs") && started) || session.updatedAt;
 }
 
-function Tile(props: { entry: Entry; now: number; actions: Actions }) {
+function Tile(props: { entry: Entry; now: number; actions: Actions; titleOf(id: string): string }) {
   const id = () => props.entry.session.id;
   const run = () => runs.get(id());
   const cwd = () => run()?.workingIn || props.entry.session.worktree || props.entry.session.folder || "";
   const ask = () => (run() ? askOf(run()!, cwd()) : null);
   const doing = () => (run() ? activity(run()!) : null);
+  const clashes = createMemo(() => clashesOf(id()));
 
   return (
     <article class="run-tile" classList={{ needs: props.entry.board === "needs" }}>
@@ -340,6 +347,15 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
               </span>
             </Show>
           </div>
+          <Show when={clashes().length}>
+            <div class="run-same">
+              <SameFilesIcon />
+              <span data-tip-cut>
+                Same {clashes().every(({ files }) => files.length === 1) ? "file" : "files"} as{" "}
+                {clashes().length > 1 ? `${clashes().length} others` : props.titleOf(clashes()[0].sessionId)}
+              </span>
+            </div>
+          </Show>
           <div class="run-foot">
             <Diff tree={props.entry.tree} />
             <span class="run-gap" />
