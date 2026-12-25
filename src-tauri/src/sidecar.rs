@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 30;
+const PROTOCOL_VERSION: u64 = 31;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -167,6 +167,21 @@ pub enum Command {
     CommandsList { cwd: String },
     #[serde(rename = "plan.usage")]
     PlanUsage,
+    #[serde(rename = "handoff.draft", rename_all = "camelCase")]
+    HandoffDraft {
+        request_id: String,
+        session_id: String,
+        cwd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resume_at: Option<String>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        keys: BTreeMap<String, String>,
+        spent: f64,
+    },
+    #[serde(rename = "handoff.stop", rename_all = "camelCase")]
+    HandoffStop { request_id: String },
     #[serde(rename = "commit.draft", rename_all = "camelCase")]
     CommitDraft {
         request_id: String,

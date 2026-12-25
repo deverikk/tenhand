@@ -1,0 +1,212 @@
+.handoff {
+  width: min(560px, 100%);
+  outline: none;
+}
+
+.handoff-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 2px;
+}
+
+.handoff-body textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: min(280px, 38vh);
+  padding: 10px 12px;
+  resize: vertical;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.handoff-body textarea:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.handoff-writing {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+}
+
+.handoff-clock {
+  margin-left: auto;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.handoff-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  corner-shape: round;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.handoff-lines {
+  display: grid;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.handoff-lines i {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+}
+
+.handoff-lines i:nth-child(even) {
+  width: 72%;
+}
+
+.handoff-along {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.handoff-check {
+  display: flex;
+  gap: 9px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.handoff-check input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.handoff-check small {
+  display: block;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.handoff-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px 0;
+  font-size: 12.5px;
+}
+
+.confirm .handoff-place {
+  padding: 0;
+}
+
+.handoff-first {
+  margin-right: auto;
+}
+
+.confirm-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.handed {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 12.5px;
+}
+
+.handed-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 8px;
+}
+
+.handed-head button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.handed-head button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.handed-toggle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.handed-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.handed-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.handed-head .handed-from {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.handed-body {
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.handoff-model .options-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.handoff-model .options-trigger svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.handoff-model .options-panel {
+  right: auto;
+  left: 0;
+}

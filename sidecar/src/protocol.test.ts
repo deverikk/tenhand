@@ -248,6 +248,13 @@ describe("parseCommand", () => {
     );
   });
 
+  it("parses a hand off draft request", () => {
+    const draft = { type: "handoff.draft", requestId: "r1", sessionId: "s1", cwd: "C:\\a", spent: 0.5 };
+    assert.deepEqual(parseCommand(JSON.stringify(draft)), draft);
+    assert.throws(() => parseCommand(JSON.stringify({ ...draft, sessionId: "" })), /sessionId/);
+    assert.throws(() => parseCommand(JSON.stringify({ type: "handoff.stop" })), /requestId/);
+  });
+
   it("parses a commit draft request", () => {
     const draft = { type: "commit.draft", requestId: "r1", cwd: "C:\\a", diff: "diff --git", recent: ["fix: x"] };
     assert.deepEqual(parseCommand(JSON.stringify(draft)), draft);

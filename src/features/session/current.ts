@@ -28,13 +28,10 @@ export interface OnBranch {
   draft: string;
 }
 
-/** A new session in the folder another one worked in, picking up where that one got too long. */
+/** A new session in the folder another one worked in. */
 export interface SamePlace {
-  title: string;
   folder: string;
   worktree: { path: string; base: string | null; branch: string | null; port: number | null } | null;
-  /** Sends the message as it is, without pointing back to the other session. */
-  fresh?: boolean;
 }
 
 export interface CurrentSession {
@@ -138,8 +135,8 @@ const state = createRoot(() => {
     findBegun: (find: () => string | undefined) => void (begun = find),
     continueIn: (from: ContinueFrom) => show({ id: crypto.randomUUID(), saved: false, continueFrom: from }),
     startOnBranch: (on: OnBranch) => show({ id: crypto.randomUUID(), saved: false, onBranch: on }),
-    startInSamePlace: (place: SamePlace, start?: SessionStart) =>
-      show({ id: crypto.randomUUID(), saved: false, samePlace: place, start }),
+    startInSamePlace: (place: SamePlace, start: SessionStart) =>
+      show({ id: start.id ?? crypto.randomUUID(), saved: false, samePlace: place, start }),
     open: (id: string) => show({ id, saved: true }),
     showHome: (path: string) => void setPage({ kind: "home", path }),
     showWorktrees: (path: string) => void setPage({ kind: "worktrees", path }),

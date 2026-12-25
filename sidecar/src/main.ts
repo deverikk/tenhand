@@ -19,6 +19,7 @@ import { hasTrouble, leftOut, readContext, readIdleContext, reconnected } from "
 import { answerConnectors } from "./connectors.ts";
 import { listCommands } from "./commands.ts";
 import { draftCommitMessage } from "./commit.ts";
+import { draftHandoff } from "./handoff.ts";
 import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
@@ -64,6 +65,8 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+
+const handoffs = new Map<string, AbortController>();
 
 const taskOutputs = new TaskOutputs();
 
@@ -253,6 +256,24 @@ async function contextOf(command: Extract<Command, { type: "context.read" }>) {
   });
 }
 
+async function writeHandoff(command: Extract<Command, { type: "handoff.draft" }>) {
+  const { requestId, sessionId, spent } = command;
+  const abortController = new AbortController();
+  handoffs.set(requestId, abortController);
+  try {
+    const { text, cost } = await draftHandoff(command, abortController, (text) =>
+      emit("handoff.drafted", { requestId, text }),
+    );
+    if (cost) emit("session.spent", { sessionId, usd: spent + cost });
+    if (text) emit("handoff.drafted", { requestId, text, done: true });
+    else emit("handoff.drafted", { requestId, error: "it didn't reply" });
+  } catch (error) {
+    emit("handoff.drafted", { requestId, error: errorMessage(error) });
+  } finally {
+    handoffs.delete(requestId);
+  }
+}
+
 const withoutKeys = <T extends Command>(command: T): T => ({ ...command, keys: undefined });
 
 function handle(command: Command) {
@@ -375,6 +396,10 @@ function handle(command: Command) {
         .then((usage) => emit("plan.usage", { usage }))
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
+    case "handoff.draft":
+      return void writeHandoff(command);
+    case "handoff.stop":
+      return handoffs.get(command.requestId)?.abort();
     case "commit.draft": {
       const { requestId } = command;
       return void draftCommitMessage(command.cwd, command.diff, command.recent).then(

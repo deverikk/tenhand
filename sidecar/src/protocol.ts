@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -109,6 +109,18 @@ export type Command =
   | { type: "models.list" }
   | { type: "commands.list"; cwd: string }
   | { type: "plan.usage" }
+  | {
+      type: "handoff.draft";
+      requestId: string;
+      sessionId: string;
+      cwd: string;
+      model?: string;
+      resumeAt?: string;
+      keys?: Record<string, string>;
+      /** What the session has cost so far. */
+      spent: number;
+    }
+  | { type: "handoff.stop"; requestId: string }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
   | {
       type: "review.start";
@@ -392,6 +404,8 @@ export interface EventPayloads {
   "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
   "session.text": { sessionId: string; text: string };
+  /** The whole summary so far. */
+  "handoff.drafted": { requestId: string; text?: string; done?: boolean; error?: string };
   "commit.drafted": { requestId: string; message?: string; error?: string };
   "skill.drafted": { requestId: string; text?: string; error?: string };
   "review.progress": { sessionId: string; reading: string | null; done: string[]; usd?: number };
@@ -517,6 +531,12 @@ export function parseCommand(line: string): Command {
       return command;
     case "commands.list":
       requireString(command, "cwd");
+      return command;
+    case "handoff.draft":
+      for (const field of ["requestId", "sessionId", "cwd"] as const) requireString(command, field);
+      return command;
+    case "handoff.stop":
+      requireString(command, "requestId");
       return command;
     case "commit.draft":
       requireString(command, "requestId");

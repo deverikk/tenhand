@@ -97,6 +97,9 @@ export function Composer(props: ComposerProps) {
     help: () => void executeCommand("settings.open", { section: "keyboard" }),
     context: props.own?.context,
     clear: props.own?.clear,
+    get handoff() {
+      return props.own?.handoff;
+    },
   };
   const runOwn = (command: OwnCommand) => own[command]?.();
   const slash = createSlashMenu({
