@@ -520,7 +520,9 @@ export function CommitDialog(props: {
               {(stopped) => (
                 <div class="commit-hook" role="alert">
                   <b>A git hook stopped this commit</b>
-                  <pre ref={hookOutput}>{stopped().output}</pre>
+                  <Show when={stopped().output} fallback={<small>It didn't say why.</small>}>
+                    <pre ref={hookOutput}>{stopped().output}</pre>
+                  </Show>
                   <Show when={stopped().leftIn.length}>
                     <div class="commit-moved">
                       <span class="commit-diamond" />

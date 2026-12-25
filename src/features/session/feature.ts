@@ -27,7 +27,8 @@ import type {
 } from "./protocol";
 import { runningScope } from "./runningScope";
 import { ALL_PROJECTS, changeView, current, type OnBranch, type Side } from "./current";
-import { loadSplit, saveSplit } from "./savedSplit";
+import { lastSession } from "./lastSession";
+import { saveSplit } from "./savedSplit";
 import { focusNextPane } from "../../ui/nextPane";
 import { diffFocus } from "./diffFocus";
 import { ExportDialog } from "./ExportDialog";
@@ -310,23 +311,23 @@ export const sessionFeature: Feature = {
       void loadQueues();
       const begun = () => drafts.unsavedIn(currentProject.folder())?.sessionId;
       current.findBegun(begun);
-      void loadDrafts().then(() => {
+      const reopen = async () => {
+        const last = lastSession.reopen();
+        const { id } = current.session();
+        if (!last) return;
+        const sessions = await invoke<SessionSummary[]>("list_sessions");
+        const there = last.ids.every((side) => sessions.some((one) => one.id === side && !one.archivedAt));
+        const untouched = current.id() === id && !current.split() && !current.onPage() && !runs.get(id);
+        if (there && untouched) current.restore(last.ids, last.active);
+      };
+      const reopened = reopen().catch((error: unknown) =>
+        console.error("[session] could not open the last session", error),
+      );
+      void Promise.all([loadDrafts(), reopened]).then(() => {
         const { id, saved, start, onBranch, continueFrom, samePlace } = current.session();
         const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
         if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
       });
-      const lastSplit = loadSplit();
-      if (lastSplit) {
-        const { id } = current.session();
-        void invoke<SessionSummary[]>("list_sessions").then(
-          (sessions) => {
-            const there = lastSplit.ids.every((side) => sessions.some((one) => one.id === side && !one.archivedAt));
-            const untouched = current.id() === id && !current.split() && !current.onPage() && !runs.get(id);
-            if (there && untouched) current.restore(lastSplit.ids, lastSplit.active);
-          },
-          (error: unknown) => console.error("[session] could not open the last two sessions", error),
-        );
-      }
       void loadCutOff();
       ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
       ctx.track(toDisposable(resumeAfterLimits()));
@@ -421,6 +422,16 @@ export const sessionFeature: Feature = {
         createEffect(() => {
           if (!current.split()) workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder()));
         });
+        createEffect(
+          on(
+            () => {
+              const { id, saved } = current.session();
+              return saved || runs.get(id)?.turns.length ? id : "";
+            },
+            lastSession.note,
+            { defer: true },
+          ),
+        );
         createEffect(
           on(
             () => {
