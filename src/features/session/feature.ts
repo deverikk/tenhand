@@ -1032,7 +1032,7 @@ export const sessionFeature: Feature = {
       id: "session.findInFiles",
       title: "Find text in files",
       category: "Session",
-      keybinding: "Ctrl+Shift+E",
+      keybinding: "Ctrl+Shift+F",
       palette: true,
       icon: SearchIcon,
       enabled: () => !!viewing(),
