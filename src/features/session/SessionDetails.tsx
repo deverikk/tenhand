@@ -16,6 +16,7 @@ import { byUrgency, finished, markDetail, pullTitle, pullUrl, type KnownPull } f
 import { askToFix, MarkIcon, openPull } from "./PullMark";
 import { fileKey, isGenerated, totals, viewedFiles, type Changes } from "./review";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
+import { worked } from "./connectorTrouble";
 import { sessionPulls } from "./sessionPulls";
 import { shortPath, type WorktreeStatus } from "./worktrees";
 import { worktreeActions } from "./worktreeActions";
@@ -23,7 +24,6 @@ import "./SessionDetails.css";
 
 const WHILE_WORKING_MS = 4000;
 const SHOWN_MADE = 4;
-const WORKED_KEY = "tenhand.connectors.worked";
 
 export const DetailsIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -53,21 +53,6 @@ const RIGHT = "m6 3.5 4.5 4.5L6 12.5";
 interface InstructionFacts {
   modified: number | null;
   notes: number;
-}
-
-const worked = (() => {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(WORKED_KEY) ?? "[]");
-    return new Set(Array.isArray(saved) ? saved.filter((name) => typeof name === "string") : []);
-  } catch {
-    return new Set<string>();
-  }
-})();
-
-function rememberWorking(names: string[]) {
-  if (names.every((name) => worked.has(name))) return;
-  for (const name of names) worked.add(name);
-  localStorage.setItem(WORKED_KEY, JSON.stringify([...worked]));
 }
 
 // When each instruction file was last saved as its session was first looked at.
@@ -277,17 +262,13 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
   const showFile = (path: string) => run("session.showFile", fileTarget(path, cwd()), "open the file");
 
   const reading = () => source.context.reading();
-  createEffect(() => {
-    const servers = source.context.servers();
-    rememberWorking(servers.filter(({ status }) => status === "connected").map(({ name }) => name));
-  });
   const given = createMemo(() => {
     const last = reading();
     return last ? givenTo(last, source.context.off()) : null;
   });
   const problems = createMemo(() => {
     const last = reading();
-    return last ? problemsOf(last, source.context.off(), worked) : [];
+    return last ? problemsOf(last, source.context.off(), worked()) : [];
   });
   const givenPaths = createMemo(
     () => {
@@ -592,9 +573,11 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
                       type="button"
                       class="details-button"
                       disabled={source.context.busy()}
-                      onClick={() => (problem.kind === "long" ? edit(problem.path) : void source.context.read())}
+                      onClick={() =>
+                        problem.kind === "long" ? edit(problem.path) : void source.trouble.reconnect(problem.name)
+                      }
                     >
-                      {problem.kind === "long" ? "Open" : "Try again"}
+                      {problem.kind === "long" ? "Open" : "Reconnect"}
                     </button>
                   }
                 >
@@ -602,12 +585,7 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
                     <button
                       type="button"
                       class="details-button"
-                      data-tip={signIn().account ? undefined : "Opens a terminal. Run claude there, then /mcp"}
-                      onClick={() =>
-                        signIn().account
-                          ? void openUrl("https://claude.ai/settings/connectors").catch(fail("open Claude's settings"))
-                          : run("project.openTerminal", { path: cwd() }, "open a terminal")
-                      }
+                      onClick={() => void source.trouble.signIn(signIn()).catch(fail("open the sign-in"))}
                     >
                       Sign in
                     </button>

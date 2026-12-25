@@ -31,6 +31,7 @@ pub struct ReadRequest {
     cwd: Option<String>,
     resume: bool,
     model: Option<String>,
+    reconnect: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -88,6 +89,7 @@ pub fn read_context(
         cwd,
         resume,
         model,
+        reconnect,
     } = request;
     let cwd = match cwd {
         Some(cwd) => cwd,
@@ -118,6 +120,7 @@ pub fn read_context(
         model,
         without_connectors,
         keys,
+        reconnect,
     })
 }
 

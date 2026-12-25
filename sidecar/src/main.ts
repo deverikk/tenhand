@@ -15,7 +15,7 @@ import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
 import { answerPreview, cancelPreview, PREVIEW_TOOLS, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { fixingEnv, fixingOptions } from "./fixing.ts";
-import { readContext, readIdleContext, leftOut } from "./context.ts";
+import { hasTrouble, leftOut, readContext, readIdleContext, reconnected } from "./context.ts";
 import { answerConnectors } from "./connectors.ts";
 import { listCommands } from "./commands.ts";
 import { draftCommitMessage } from "./commit.ts";
@@ -204,6 +204,10 @@ async function runSession(command: StartCommand) {
     const live = session.query;
     let suggested = () => {};
     const hooks = new HookReports();
+    // A first reply can take long, so what Claude has to do without is told before it ends.
+    void hasTrouble(live)
+      .then(async (trouble) => trouble && emit("session.context", { sessionId, reading: await readContext(live) }))
+      .catch(() => {});
     const ending = await session.run.follow(live, (message) => {
       taskOutputs.note(message);
       const passed = hooks.pass(message);
@@ -231,9 +235,12 @@ async function runSession(command: StartCommand) {
   }
 }
 
-function contextOf(command: Extract<Command, { type: "context.read" }>) {
+async function contextOf(command: Extract<Command, { type: "context.read" }>) {
   const live = sessions.get(command.sessionId)?.query;
-  if (live) return readContext(live);
+  if (live) {
+    if (command.reconnect) await reconnected(live, command.reconnect);
+    return readContext(live);
+  }
   return readIdleContext(command.cwd, {
     ...(command.model && { model: command.model }),
     ...(command.resume && { resume: command.sessionId }),
