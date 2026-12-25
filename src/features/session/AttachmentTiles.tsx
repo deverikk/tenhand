@@ -134,6 +134,8 @@ export function AttachmentTray(props: {
   items: TrayItem[];
   onRemove(id: string): void;
   onOpenText?(id: string): void;
+  /** Without it, a file opens beside the chat. */
+  onOpenFile?(item: TrayItem): void;
   onLeave(): void;
 }) {
   let list!: HTMLDivElement;
@@ -170,7 +172,7 @@ export function AttachmentTray(props: {
   };
   const open = (item: TrayItem) => {
     if (item.kind === "text") return props.onOpenText?.(item.id);
-    if (item.kind !== "image") return openFile(item);
+    if (item.kind !== "image") return (props.onOpenFile ?? openFile)(item);
     const pictures = shown().filter(isPicture);
     viewer.show({
       tiles: pictures,

@@ -25,6 +25,11 @@ pub struct Draft {
     effort: Option<String>,
     #[serde(default)]
     permission_mode: Option<String>,
+    /// Files and links that go with the first message, as the board recorded them.
+    #[serde(default)]
+    attachments: Option<String>,
+    #[serde(default)]
+    links: Option<String>,
     /// The GitHub issue a card is made from; only set when the card is created.
     #[serde(default)]
     issue: Option<i64>,
@@ -79,6 +84,10 @@ pub struct Card {
     /// What you said each time you sent it back, as the board recorded it.
     #[serde(default)]
     notes: Option<String>,
+    #[serde(default)]
+    attachments: Option<String>,
+    #[serde(default)]
+    links: Option<String>,
 }
 
 /// A waiting card that can start by itself now, with what it needs from its own project.
@@ -101,7 +110,7 @@ const COLUMNS: &str =
     "id, title, prompt, status, position, created_at, updated_at, session_id, branch,
     worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed, plan_first, plan, checks,
     waits_for, auto_start, pull_repo, pull_number, issue_number, start_failure, self_started_at,
-    queue_position, start_choice, model, effort, permission_mode, notes";
+    queue_position, start_choice, model, effort, permission_mode, notes, attachments, links";
 
 /// Running time only counts in Running. Needs ?2 to be the new status; `now` names the time parameter.
 fn timed(now: &str) -> String {
@@ -146,6 +155,8 @@ fn from_row(row: &Row) -> rusqlite::Result<Card> {
         effort: row.get(30)?,
         permission_mode: row.get(31)?,
         notes: row.get(32)?,
+        attachments: row.get(33)?,
+        links: row.get(34)?,
     })
 }
 
@@ -459,8 +470,8 @@ pub fn create(
         &format!(
             "INSERT INTO cards
              (project_key, title, prompt, plan_first, position, created_at, updated_at, waits_for, auto_start,
-              issue_number, model, effort, permission_mode)
-             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING {COLUMNS}"
+              issue_number, model, effort, permission_mode, attachments, links)
+             VALUES (folder_key(?1), ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) RETURNING {COLUMNS}"
         ),
         params![
             project,
@@ -474,7 +485,9 @@ pub fn create(
             draft.issue,
             draft.model,
             draft.effort,
-            draft.permission_mode
+            draft.permission_mode,
+            draft.attachments,
+            draft.links
         ],
         from_row,
     )
@@ -487,6 +500,7 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
             &format!(
                 "UPDATE cards SET title = ?2, prompt = ?3, plan_first = ?4, updated_at = ?5,
                  waits_for = ?6, auto_start = ?7, model = ?8, effort = ?9, permission_mode = ?10,
+                 attachments = ?11, links = ?12,
                  queue_position = CASE WHEN EXISTS
                      (SELECT 1 FROM cards AS other WHERE other.id = ?6 AND other.status <> 'done')
                      THEN NULL ELSE queue_position END
@@ -502,7 +516,9 @@ pub fn update(connection: &Connection, id: i64, draft: Draft, now: i64) -> rusql
                 draft.waits_for.is_some() && draft.auto_start,
                 draft.model,
                 draft.effort,
-                draft.permission_mode
+                draft.permission_mode,
+                draft.attachments,
+                draft.links
             ],
             from_row,
         )
@@ -870,10 +886,11 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
              (id, project_key, title, prompt, status, position, created_at, updated_at, session_id, branch,
               worktree, base, cost_usd, run_ms, running_since, files_changed, lines_added, lines_removed,
               plan_first, plan, checks, waits_for, auto_start, pull_repo, pull_number, issue_number,
-              start_failure, self_started_at, queue_position, start_choice, model, effort, permission_mode, notes)
+              start_failure, self_started_at, queue_position, start_choice, model, effort, permission_mode, notes,
+              attachments, links)
              VALUES (?1, folder_key(?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
               ?19, ?20, ?21, (SELECT id FROM cards WHERE id = ?22), ?23, ?24, ?25, ?26, ?27, ?28,
-              ?29, ?30, ?31, ?32, ?33, ?34)",
+              ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)",
             params![
                 card.id,
                 project,
@@ -908,7 +925,9 @@ pub fn restore(connection: &Connection, project: &str, card: &Card) -> rusqlite:
                 card.model,
                 card.effort,
                 card.permission_mode,
-                card.notes
+                card.notes,
+                card.attachments,
+                card.links
             ],
         )
         .map(drop)
@@ -928,8 +947,28 @@ mod tests {
             model: None,
             effort: None,
             permission_mode: None,
+            attachments: None,
+            links: None,
             issue: None,
         }
+    }
+
+    #[test]
+    fn keeps_files_and_links_through_a_new_start_and_undo() {
+        let connection = db::in_memory();
+        let with = Draft {
+            attachments: Some("[1]".into()),
+            links: Some("[2]".into()),
+            ..draft("Invoice", "")
+        };
+        let card = create(&connection, "C:/app", with, 1).unwrap();
+        let card = reset(&connection, card.id, "Again", 2).unwrap();
+        assert_eq!(card.attachments.as_deref(), Some("[1]"));
+        delete(&connection, card.id).unwrap();
+        restore(&connection, "C:/app", &card).unwrap();
+        assert_eq!(get(&connection, card.id).unwrap(), card);
+        let emptied = update(&connection, card.id, draft("Invoice", ""), 3).unwrap();
+        assert_eq!((emptied.attachments, emptied.links), (None, None));
     }
 
     #[test]

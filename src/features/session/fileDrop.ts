@@ -20,9 +20,11 @@ export function createDrop(options: DropOptions) {
   const [hovering, setHovering] = createSignal<Dragged | null>(null);
 
   const isOver = (target: HTMLElement | undefined, { x, y }: { x: number; y: number }) => {
-    const box = target?.getBoundingClientRect();
+    const dialog = document.querySelector("[aria-modal=true]");
+    if (!target || (dialog && !dialog.contains(target))) return false;
+    const box = target.getBoundingClientRect();
     const [left, top] = [x / devicePixelRatio, y / devicePixelRatio];
-    return !!box && left >= box.left && left <= box.right && top >= box.top && top <= box.bottom;
+    return left >= box.left && left <= box.right && top >= box.top && top <= box.bottom;
   };
 
   onMount(() => {

@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
@@ -17,11 +17,13 @@ import {
 } from "../session";
 import { board, type Card } from "./cards";
 import { canWaitFor, columnTitle } from "./columns";
+import { createTaskFiles, pasteIntoTask, TaskFiles } from "./TaskFiles";
 import "./TaskDialog.css";
 
 export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose(): void }) {
   let dialog!: HTMLDivElement;
   let titleInput!: HTMLInputElement;
+  let promptInput!: HTMLTextAreaElement;
   const returnTo = document.activeElement as HTMLElement | null;
   const [title, setTitle] = createSignal(props.card?.title ?? "");
   const [prompt, setPrompt] = createSignal(props.card?.prompt ?? "");
@@ -54,6 +56,13 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
   const waitedFor = () => board.cards().find((other) => other.id === waitsFor());
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
+  const files = createTaskFiles(props.card, (path) =>
+    setPrompt((text) => (text && !/\s$/.test(text) ? `${text} ${path}` : text + path)),
+  );
+  let kept = false;
+  onCleanup(() => {
+    if (!kept) files.tray.discard();
+  });
 
   onMount(() => titleInput.focus());
 
@@ -68,6 +77,7 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
     setSaving(true);
     setError("");
     try {
+      if (!(await files.settle())) return void setSaving(false);
       const draft = {
         title: title(),
         prompt: prompt(),
@@ -77,9 +87,12 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
         model: model(),
         effort: effort(),
         permissionMode: permissionMode(),
+        ...files.draft(),
       };
       if (props.card) await board.update(props.card.id, draft);
       else await board.create(draft);
+      kept = true;
+      files.tidy();
       close();
     } catch (reason) {
       setError(String(reason));
@@ -96,7 +109,9 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
       e.preventDefault();
       void save();
     } else if (e.key === "Tab") {
-      const stops = [...dialog.querySelectorAll<HTMLElement>("input, textarea, button:not(:disabled)")];
+      const stops = [...dialog.querySelectorAll<HTMLElement>("input, textarea, button:not(:disabled)")].filter(
+        (stop) => stop.tabIndex >= 0,
+      );
       const index = stops.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
       stops[(index + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
@@ -129,12 +144,15 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
             <label class="task-field">
               <span class="task-label">What should the agent do?</span>
               <textarea
+                ref={promptInput}
                 class="task-input area"
                 rows={4}
                 value={prompt()}
                 onInput={(e) => setPrompt(e.currentTarget.value)}
+                onPaste={(e) => void pasteIntoTask(e, files)}
               />
             </label>
+            <TaskFiles files={files} dropTarget={() => dialog} onLeave={() => promptInput.focus()} onError={setError} />
             <div class="task-row">
               <Show when={canChoose()}>
                 <SessionOptions

@@ -36,6 +36,8 @@ const card = (id: number, status: Card["status"], position: number): Card => ({
   effort: null,
   permissionMode: null,
   notes: null,
+  attachments: null,
+  links: null,
 });
 
 describe("inColumn", () => {

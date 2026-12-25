@@ -82,6 +82,22 @@ export function PullIcon() {
   );
 }
 
+export function CrossIcon() {
+  return (
+    <Icon>
+      <path d="M4.5 4.5l7 7m0-7l-7 7" />
+    </Icon>
+  );
+}
+
+export function ClipIcon() {
+  return (
+    <Icon>
+      <path d="M11.5 7.5l-4 4a2.3 2.3 0 0 1-3.3-3.3l5-5a1.6 1.6 0 0 1 2.3 2.3l-4.8 4.8" />
+    </Icon>
+  );
+}
+
 export function LinkIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">

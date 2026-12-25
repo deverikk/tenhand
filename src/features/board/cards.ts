@@ -40,6 +40,8 @@ export interface Card {
   effort: EffortLevel | null;
   permissionMode: SessionMode | null;
   notes: string | null;
+  attachments: string | null;
+  links: string | null;
 }
 
 export interface CardWorktree {
@@ -59,6 +61,8 @@ export interface Draft {
   model?: string | null;
   effort?: EffortLevel | null;
   permissionMode?: SessionMode | null;
+  attachments?: string | null;
+  links?: string | null;
   issue?: number;
 }
 

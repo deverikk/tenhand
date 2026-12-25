@@ -39,6 +39,12 @@ async function store(sessionId: string, id: string, name: string, content: Blob)
   return invoke<string>("save_attachment", new Uint8Array(await content.arrayBuffer()), { headers });
 }
 
+/** Keeps text the app looked up as an attachment of the session. */
+export async function attachText(sessionId: string, name: string, text: string): Promise<Attachment> {
+  const path = await store(sessionId, crypto.randomUUID(), `${name}.txt`, new Blob([text]));
+  return { kind: "text", name, path, about: aboutText(text) };
+}
+
 /** An own copy is kept in a folder with its id. */
 const ownId = (path: string) => path.split(/[\\/]/).at(-2) || crypto.randomUUID();
 
@@ -287,13 +293,13 @@ export function createTray(options: {
         })),
       ]),
 
-    /** Attachments of a draft, which are still this message box's own. One that is gone by now says so. */
-    async bringBack(attachments: readonly Attachment[]) {
+    /** Attachments of a draft, which are still this message box's own unless `kept` elsewhere. One that is gone by now says so. */
+    async bringBack(attachments: readonly Attachment[], kept = false) {
       const back = attachments.map((attachment) => ({
         ...attachment,
         id: attachment.kind === "project" ? crypto.randomUUID() : ownId(attachment.path),
         state: "ready" as const,
-        fresh: attachment.kind !== "project",
+        fresh: !kept && attachment.kind !== "project",
       }));
       setItems((all) => [...back, ...all]);
       for (const { id, path } of back) {

@@ -164,3 +164,88 @@
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus);
 }
+
+.task-files {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin-top: -5px;
+}
+
+.task-files .attachment-tray {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.task-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.task-links .task-link {
+  cursor: default;
+}
+
+.task-links .task-link:hover {
+  background: none;
+}
+
+.task-drop {
+  padding: 10px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.task-add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.task-add svg {
+  width: 13px;
+  height: 13px;
+}
+
+.task-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.task-add:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.task-adding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-adding .task-input {
+  flex: 1;
+}
+
+.task-wrong {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: var(--text-xs);
+}

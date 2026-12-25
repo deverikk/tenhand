@@ -58,6 +58,7 @@ mod notifications;
 mod notify;
 mod own_windows;
 mod page_problems;
+mod page_title;
 mod permissions;
 mod pictures;
 mod plugins;
@@ -326,6 +327,8 @@ pub fn run() {
             attachments::save_attachment,
             attachments::save_attachment_as,
             attachments::remove_attachment,
+            attachments::copy_attachment,
+            page_title::page_title,
             attachments::read_pasted_text,
             attachments::attachment_exists,
             attachments::clipboard_files,
