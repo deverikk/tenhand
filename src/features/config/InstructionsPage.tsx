@@ -10,9 +10,11 @@ import { tokensText } from "../session/context";
 import { baseName, relativePath, samePath } from "../session/paths";
 import { BookIcon, FileIcon, FolderIcon, KeyIcon, LinkIcon, PlusIcon } from "./icons";
 import { drafts } from "./drafts";
-import { everySession, newPlaces, type InstructionFile } from "./instructions";
+import { everySession, newPlaces, type InstructionFile, type NewPlace } from "./instructions";
 import { instructionStore as store } from "./instructionStore";
 import { keepFresh, moveInList } from "./pageHelpers";
+import { withLines } from "./repeated";
+import { SuggestLines } from "./SuggestLines";
 import "./Config.css";
 
 const iconOf = (file: InstructionFile) => {
@@ -68,6 +70,13 @@ function begin({ path }: { path: string }) {
     );
   }
   store.select(path);
+}
+
+function addLines(place: NewPlace, lines: string[]) {
+  begin(place);
+  const onDisk = store.files().find(({ path }) => path === place.path)?.text ?? null;
+  const draft = drafts.get(place.path);
+  drafts.write(place.path, withLines(draft?.text ?? onDisk ?? "", lines), draft ? draft.before : onDisk);
 }
 
 function AddInstructions() {
@@ -128,6 +137,7 @@ function AddInstructions() {
 export function InstructionsPage() {
   createEffect(on(store.lookFrom, () => void store.refresh(), { defer: true }));
   keepFresh(store.refresh);
+  const [suggesting, setSuggesting] = createSignal(false);
 
   return (
     <div class="config-page">
@@ -179,6 +189,11 @@ export function InstructionsPage() {
         <Show when={store.groups().length}>
           <p class="config-note">About {tokensText(everySession(store.groups()))} tokens in every message</p>
         </Show>
+        <Show when={currentProject.folder()}>
+          <button type="button" class="strip-button quiet config-suggest" onClick={() => setSuggesting(true)}>
+            Suggest lines…
+          </button>
+        </Show>
       </section>
       <Switch>
         <Match when={store.error()}>
@@ -212,6 +227,9 @@ export function InstructionsPage() {
           </section>
         </Match>
       </Switch>
+      <Show when={suggesting()}>
+        <SuggestLines places={places()} onAdd={addLines} onClose={() => setSuggesting(false)} />
+      </Show>
     </div>
   );
 }
