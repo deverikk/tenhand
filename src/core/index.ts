@@ -13,3 +13,5 @@ export * from "./strips";
 export * from "./settings";
 export * from "./feature";
 export * from "./keybindings";
+export * from "./ownWindow";
+export * from "./ownWindows";

@@ -1,5 +1,6 @@
 import { createSignal, type Component } from "solid-js";
 import type { Disposable } from "./disposable";
+import { ownWindow, runInMain } from "./ownWindow";
 import { Registry } from "./registry";
 
 export type Capability = "fs.write" | "shell" | "network" | "git.push" | "secrets";
@@ -49,6 +50,7 @@ export const commands = new CommandRegistry("command");
 
 export async function executeCommand<Result = unknown>(id: string, args?: unknown): Promise<Result> {
   const command = commands.get(id);
+  if (!command && ownWindow) return runInMain<Result>(id, args);
   if (!command) throw new Error(`Unknown command "${id}"`);
   return (await command.run(args)) as Result;
 }

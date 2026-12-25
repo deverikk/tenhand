@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import { unwrap } from "solid-js/store";
-import { events, executeCommand, withShortcut, workspace, type Command } from "../../core";
+import { events, executeCommand, ownWindow, withShortcut, workspace, type Command } from "../../core";
 import { RunControls, RunNotice } from "../runCommands";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { createHeldConnectors, createHeldHooks } from "./heldBack";
@@ -1359,7 +1359,9 @@ function SessionPane(props: {
               onContinue={details.onContinue}
               lead={<Show when={otherProject()}>{(project) => <HeaderTile project={project()} />}</Show>}
             >
-              <RunControls place={place()} />
+              <Show when={!ownWindow}>
+                <RunControls place={place()} />
+              </Show>
               <SubagentsChip sessionId={sessionId} />
               <SyncControls sync={sync} showBranch={!worktree()} />
               <ChatMenu sessionId={sessionId} canExport={turns().length > 0} onFind={find} />

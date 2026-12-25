@@ -1,11 +1,10 @@
 //! Opens the window where it was closed.
 
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{collections::HashMap, fs, path::PathBuf, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalRect, WebviewWindow, Window};
 
-const FILE: &str = "window.json";
 /// A window this much on screen was put there on purpose.
 const ENOUGH_SHOWN: f64 = 0.9;
 
@@ -109,22 +108,19 @@ fn fit(place: &Place, screens: &[Screen]) -> Option<Bounds> {
 }
 
 #[derive(Default)]
-pub struct Remembered(Mutex<Option<Place>>);
+pub struct Remembered(Mutex<HashMap<String, Place>>);
 
-pub fn restore(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let Some(place) = file(app)
+pub fn restore(window: &WebviewWindow) {
+    let Some(place) = file(window.app_handle(), window.label())
         .and_then(|path| fs::read(path).ok())
         .and_then(|saved| serde_json::from_slice::<Place>(&saved).ok())
     else {
         return;
     };
-    let put = screens(&window).map(|screens| fit(&place, &screens));
+    let put = screens(window).map(|screens| fit(&place, &screens));
     match put {
         Ok(Some(bounds)) => {
-            if let Err(error) = native::put(&window, bounds) {
+            if let Err(error) = native::put(window, bounds) {
                 log_error!("[window] could not go back to its place: {error}");
             }
         }
@@ -145,23 +141,31 @@ pub fn remember(window: &Window) {
     };
     let remembered = app.state::<Remembered>();
     let mut last = remembered.0.lock().unwrap();
-    if *last == Some(place) {
+    if last.get(window.label()) == Some(&place) {
         return;
     }
-    let Some(path) = file(app) else { return };
+    let Some(path) = file(app, window.label()) else {
+        return;
+    };
     let saved = serde_json::to_vec(&place)
         .map_err(std::io::Error::from)
         .and_then(|place| fs::write(path, place));
     match saved {
-        Ok(()) => *last = Some(place),
+        Ok(()) => {
+            last.insert(window.label().to_string(), place);
+        }
         Err(error) => log_error!("[window] could not save its place: {error}"),
     }
 }
 
-fn file(app: &AppHandle) -> Option<PathBuf> {
+fn file(app: &AppHandle, label: &str) -> Option<PathBuf> {
     let folder = app.path().app_local_data_dir().ok()?;
+    let (folder, name) = match label {
+        "main" => (folder, "window.json".to_string()),
+        own => (folder.join("windows"), format!("{own}.json")),
+    };
     fs::create_dir_all(&folder).ok()?;
-    Some(folder.join(FILE))
+    Some(folder.join(name))
 }
 
 fn screens(window: &WebviewWindow) -> tauri::Result<Vec<Screen>> {

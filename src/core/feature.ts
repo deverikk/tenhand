@@ -30,11 +30,12 @@ export interface Feature {
   activate(ctx: FeatureContext): void;
 }
 
-export function activateFeature(feature: Feature): Disposable {
+/** `keeps` leaves commands out, which a window of its own then runs in the main one. */
+export function activateFeature(feature: Feature, keeps: (id: string) => boolean = () => true): Disposable {
   const owned: Disposable[] = [];
   const ctx: FeatureContext = {
     featureId: feature.id,
-    registerCommand: (c) => void owned.push(commands.register(c)),
+    registerCommand: (c) => void (keeps(c.id) && owned.push(commands.register(c))),
     registerPage: (p) => void owned.push(pages.register(p)),
     registerPane: (p) => void owned.push(panes.register(p)),
     registerSidebarSection: (s) => void owned.push(sidebar.register(s)),

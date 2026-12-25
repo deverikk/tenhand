@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { executeCommand } from "../../core";
+import { executeCommand, ownWindow } from "../../core";
 import { SessionMenu } from "./SessionMenu";
 
 const icon = (d: string) => (
@@ -44,6 +44,16 @@ export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(
                 shortcut: "Ctrl+F",
                 run: () => props.onFind(),
               },
+              ...(ownWindow
+                ? []
+                : [
+                    {
+                      label: "Open in its own window",
+                      icon: icon("M6.5 4H3v9h9V9.5M8.5 3H13v4.5M13 3 7.5 8.5"),
+                      disabledReason: props.canExport ? undefined : "There is nothing in it yet",
+                      run: () => void executeCommand("session.openWindow", { sessionId: props.sessionId }),
+                    },
+                  ]),
               {
                 label: "Export…",
                 icon: icon("M8 9.5v-7M5.5 5 8 2.5 10.5 5M3 9.5v4h10v-4"),

@@ -27,6 +27,8 @@ export function storedSettings<T extends object>(key: string, parse: (raw: strin
       setValue(() => next);
       localStorage.setItem(key, JSON.stringify(next));
     };
+    // Changed in another window.
+    globalThis.addEventListener?.("storage", (e) => e.key === key && setValue(() => parse(e.newValue)));
     return { value, update };
   });
 }

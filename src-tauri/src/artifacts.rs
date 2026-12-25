@@ -232,7 +232,7 @@ pub fn protocol<R: Runtime>(
         uri.authority().map_or("localhost", |a| a.as_str())
     );
     let path = uri.path().to_string();
-    if ctx.webview_label() != "main" {
+    if ctx.webview_label() != "main" && !crate::own_windows::is_own(ctx.webview_label()) {
         responder.respond(respond(StatusCode::FORBIDDEN, "text/plain", "", Vec::new()));
         return;
     }

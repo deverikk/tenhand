@@ -4,6 +4,7 @@ import {
   commands,
   executeCommand,
   fixedShortcuts,
+  ownWindow,
   toDisposable,
   workspace,
   type Feature,
@@ -32,6 +33,7 @@ export const terminalFeature: Feature = {
       icon: TerminalIcon,
       component: TerminalPane,
       place: "bottom",
+      movable: true,
     });
 
     ctx.registerCommand({
@@ -113,6 +115,7 @@ export const terminalFeature: Feature = {
     ctx.track(ctx.events.on("session.deleted", ({ payload: { sessionId } }) => closeSession(sessionId)));
     ctx.track(
       ctx.events.on("app.ready", () => {
+        if (ownWindow) return;
         executeCommand<SessionSummary[]>("session.list")
           .then((sessions) => terminalTabs.prune(sessions.map(({ id }) => id)))
           .catch((error) => console.error("[terminal] could not tidy the saved tabs", error));

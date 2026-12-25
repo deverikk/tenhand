@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { applyToTasks, endTasks, type BackgroundTask } from "./backgroundTasks";
 import type { Notice } from "./Banner";
+import { mirrored } from "./mirror";
 import type { ChannelEvent } from "./feature";
 import { finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type {
@@ -350,6 +351,8 @@ export function createRuns() {
         if (task && task.status !== "running") task.away = true;
       }),
     setAnswering: (id: string, answering: boolean) => change(id, (run) => (run.answering = answering)),
+    /** Takes a session over as another window has it. */
+    adopt: (id: string, run: SessionRun) => setAll(id, run),
     forget(id: string) {
       if (isRunning(id)) return;
       setAll(produce((runs) => void delete runs[id]));
@@ -359,4 +362,22 @@ export function createRuns() {
 
 export type Runs = ReturnType<typeof createRuns>;
 
-export const runs = createRoot(createRuns);
+export const runs = createRoot(() =>
+  mirrored("runs", createRuns(), [
+    "begin",
+    "setAttachments",
+    "resume",
+    "holdWait",
+    "stopWaiting",
+    "restore",
+    "truncate",
+    "fail",
+    "setSpent",
+    "setModel",
+    "dropSuggestion",
+    "setStopping",
+    "stopTask",
+    "putAwayTask",
+    "setAnswering",
+  ]),
+);

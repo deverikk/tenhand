@@ -49,6 +49,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod own_windows;
 mod page_problems;
 mod permissions;
 mod pictures;
@@ -186,6 +187,9 @@ pub fn run() {
             closing::closing_received,
             closing::keep_in_tray,
             closing::show_window,
+            own_windows::open_own_window,
+            own_windows::focus_own_window,
+            own_windows::close_own_window,
             closing::quit,
             logging::log_interface_error,
             notify::show_toast,
@@ -413,6 +417,7 @@ pub fn run() {
             preview::preview_action,
             preview::preview_emulate,
             terminal::spawn_terminal,
+            terminal::attach_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::kill_terminal,
@@ -422,8 +427,14 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) => sidecar::import_sessions(window.app_handle()),
             tauri::WindowEvent::Focused(false) => window_place::remember(window),
+            tauri::WindowEvent::Destroyed if own_windows::is_own(window.label()) => {
+                own_windows::closed(window);
+            }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 window_place::remember(window);
+                if own_windows::is_own(window.label()) {
+                    return;
+                }
                 api.prevent_close();
                 closing::request(window.app_handle(), "window");
             }
@@ -431,7 +442,9 @@ pub fn run() {
         })
         .setup(|app| {
             logging::init(app.handle());
-            window_place::restore(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                window_place::restore(&window);
+            }
             db::init(app.handle())?;
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
@@ -446,13 +459,15 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { .. } => own_windows::keep_for_next_start(),
+            tauri::RunEvent::Exit => {
                 sidecar::kill(app);
                 awake::set_working(app, false);
                 terminal::kill_all(app);
                 stoppable::stop_all(app);
                 logging::flush();
             }
+            _ => {}
         });
 }

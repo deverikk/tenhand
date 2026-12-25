@@ -3,6 +3,7 @@ import { createRoot } from "solid-js";
 import { createStore } from "solid-js/store";
 import { storedSettings } from "../../core";
 import { tookOver, writtenBy } from "./backupModel";
+import { mirrored } from "./mirror";
 import { loadSavedModels } from "./models";
 import type { SDKMessage, SessionOptions } from "./protocol";
 import { runs } from "./runs";
@@ -11,7 +12,7 @@ import { hasOptions, NO_OPTIONS, parseSpendingSettings, reached } from "./spendi
 export const spendingSettings = storedSettings("tenhand.spending", parseSpendingSettings);
 
 /** What each session may use and spend, besides its model, effort and mode. */
-export const sessionSettings = createRoot(() => {
+const settingsOf = createRoot(() => {
   const [all, setAll] = createStore<Record<string, SessionOptions>>({});
   const of = (id: string): SessionOptions => all[id] ?? NO_OPTIONS;
   const put = (id: string, options: SessionOptions) => setAll(id, { ...options, folders: [...options.folders] });
@@ -32,18 +33,20 @@ export const sessionSettings = createRoot(() => {
     /** `started` is false while there is no session yet to keep them for. */
     async change(id: string, changes: Partial<SessionOptions>, started = true) {
       const before = of(id);
-      put(id, { ...before, ...changes });
+      this.load(id, { ...before, ...changes });
       if (!started) return;
       try {
         await save(id);
       } catch (error) {
-        put(id, before);
+        this.load(id, before);
         throw error;
       }
     },
     atLimit: (id: string) => reached(of(id).limit, runs.get(id)?.spent ?? 0),
   };
 });
+
+export const sessionSettings = mirrored("settings", settingsOf, ["load"]);
 
 /** Notes in the chat that the backup model writes from here, as Claude Code doesn't say it. */
 export function noteBackup(sessionId: string, message: SDKMessage) {

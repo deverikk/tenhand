@@ -1,8 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createRoot, createSignal, onCleanup, untrack } from "solid-js";
+import { ownWindow, tellWindow } from "../../core/ownWindow";
 import type { Tray } from "./attachmentTray";
 import { projectKey } from "./projects";
 import type { Attachment } from "./protocol";
+
+declare module "../../core/ownWindow" {
+  interface WindowMessages {
+    draft: Draft;
+  }
+}
 
 const SAVE_AFTER_MS = 250;
 
@@ -21,8 +28,15 @@ const isEmpty = (draft: Pick<Draft, "text" | "attachments">) => !draft.text.trim
 export function createDrafts(save: (draft: Draft) => void, delay = SAVE_AFTER_MS) {
   const [all, setAll] = createSignal<Record<string, Draft>>({});
   const [loaded, setLoaded] = createSignal(false);
+  const waiting = new Map<string, Draft>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const carets = new Map<string, number>();
+
+  const saveNow = (sessionId: string) => {
+    const draft = waiting.get(sessionId);
+    waiting.delete(sessionId);
+    if (draft) save(draft);
+  };
 
   const set = (draft: Omit<Draft, "updatedAt">) => {
     const { sessionId } = draft;
@@ -31,9 +45,10 @@ export function createDrafts(save: (draft: Draft) => void, delay = SAVE_AFTER_MS
     const next = { ...draft, updatedAt: Date.now() };
     setAll(({ [sessionId]: _, ...rest }) => (isEmpty(draft) ? rest : { ...rest, [sessionId]: next }));
     clearTimeout(timers.get(sessionId));
+    waiting.set(sessionId, isEmpty(next) ? { ...next, text: "" } : next);
     timers.set(
       sessionId,
-      setTimeout(() => save(isEmpty(next) ? { ...next, text: "" } : next), delay),
+      setTimeout(() => saveNow(sessionId), delay),
     );
   };
 
@@ -46,6 +61,13 @@ export function createDrafts(save: (draft: Draft) => void, delay = SAVE_AFTER_MS
       setLoaded(true);
     },
     set,
+    /** Takes a draft over as another window saved it. */
+    adopt(draft: Draft) {
+      const { sessionId } = draft;
+      waiting.delete(sessionId);
+      setAll(({ [sessionId]: _, ...rest }) => (isEmpty(draft) ? rest : { ...rest, [sessionId]: draft }));
+    },
+    saveAll: () => [...waiting.keys()].forEach(saveNow),
     clear(id: string) {
       const draft = untrack(all)[id];
       if (draft) set({ ...draft, text: "", attachments: [] });
@@ -61,9 +83,10 @@ export function createDrafts(save: (draft: Draft) => void, delay = SAVE_AFTER_MS
 }
 
 export const drafts = createRoot(() =>
-  createDrafts(
-    (draft) => void invoke("save_draft", { draft }).catch((error: unknown) => console.error("[drafts]", error)),
-  ),
+  createDrafts((draft) => {
+    if (ownWindow) tellWindow("main", "draft", draft);
+    invoke("save_draft", { draft }).catch((error: unknown) => console.error("[drafts]", error));
+  }),
 );
 
 export const loadDrafts = () =>

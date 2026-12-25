@@ -19,6 +19,9 @@ export const terminalTabs = createRoot(() => {
     save(next.tabs.length ? { ...others, [sessionId]: next } : others);
   };
 
+  // Tabs opened, renamed or closed in another window.
+  addEventListener("storage", (e) => e.key === KEY && setAll(parseTabs(e.newValue)));
+
   return {
     of,
     /** Opened by an earlier run of Tenhand, so what ran in it is gone. */

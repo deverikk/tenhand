@@ -15,6 +15,8 @@ export interface PaneType {
   component: Component<PaneProps>;
   place?: PanePlace;
   closable?: boolean;
+  /** Can be moved into a window of its own. */
+  movable?: boolean;
   // Part of the layout a project starts with.
   opensByDefault?: boolean;
 }
@@ -82,6 +84,7 @@ export const workspace = createRoot(() => {
   let pending: [string, PaneSpot | undefined][] = [];
   return {
     isOpen: (typeId: string) => open().has(typeId),
+    openCount: () => open().size,
     open(typeId: string, spot?: PaneSpot) {
       const shown = host();
       if (shown) shown.open(typeId, spot);
