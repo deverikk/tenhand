@@ -10,7 +10,7 @@ import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
 import { MemoriesLine } from "./MemoriesLine";
-import type { Turn } from "./messages";
+import type { Turn, TurnItem } from "./messages";
 import { dayMark } from "./messageTimes";
 import { loadSavedModels } from "./models";
 import { perFrame } from "./perFrame";
@@ -36,7 +36,7 @@ const ESTIMATED_TURN_HEIGHT = 240;
 const LIST_PADDING_START = 32;
 const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
-const READING_LINE = 72;
+export const READING_LINE = 72;
 
 const waitsForSubagent = (turn: Turn) =>
   turn.items.some((item) => isSubagent(item) && statusOf(item) === "running" && !item.agent?.background);
@@ -76,6 +76,7 @@ interface TurnViewProps {
   sessionId?: string;
   detail: Detail;
   replied: boolean;
+  mark?: { item: TurnItem; view(): JSX.Element } | null;
   tools?: JSX.Element;
   editor?: JSX.Element;
   ending?: JSX.Element;
@@ -135,6 +136,7 @@ function TurnView(props: TurnViewProps) {
           sessionId={props.sessionId}
           detail={props.detail}
           turnId={props.turn.id}
+          mark={props.mark}
         />
         <Show when={streaming()}>
           {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
@@ -197,6 +199,8 @@ interface MessageListProps {
   sessionId?: string;
   /** How much of what Claude does shows. */
   detail?: Detail;
+  /** What stands before one step of a turn. */
+  mark?: { turnId: string; item: TurnItem; view(): JSX.Element } | null;
   /** Claude has answered, though something it started may still be running. */
   replied?: boolean;
   wait?: Wait | null;
@@ -348,6 +352,7 @@ export function MessageList(props: MessageListProps) {
                       sessionId={props.sessionId}
                       detail={detail()}
                       replied={!!props.replied}
+                      mark={props.mark?.turnId === turn.id ? props.mark : null}
                       tools={props.tools?.(turn)}
                       editor={row.index === editedIndex() ? props.editing!.editor() : undefined}
                       ending={row.index === props.turns.length - 1 ? props.ending?.(turn) : undefined}

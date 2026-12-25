@@ -28,6 +28,7 @@ import { answerSetup, prepareWorktree, stopSetup } from "./prepareWorktree";
 import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
 import { branchFromMessage, continuationPrompt, samePlacePrompt, type Branches, type Worktree } from "./worktrees";
+import { createTicking } from "../../ui/ticking";
 import { current, type ContinueFrom, type OnBranch, type SamePlace, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
@@ -77,7 +78,7 @@ import { SpendingStrips } from "./SpendingStrips";
 import type { SessionSummary } from "./history";
 import { baseName, projectFolder } from "./paths";
 import { createFolderState, currentProject } from "./folderState";
-import { MessageList } from "./MessageList";
+import { MessageList, READING_LINE } from "./MessageList";
 import { composerDraft, composerFocus, composerLines, composerParts } from "./composerDraft";
 import { keepDraft } from "./drafts";
 import { FindBar, type ChatReach } from "./FindBar";
@@ -119,6 +120,8 @@ import { askedBy, type SavedHistory } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { restoreTurns } from "./transcript";
+import { SinceLeft } from "./SinceLeftCard";
+import { leftPlaces, newFrom, recapOf, sinceLeftSettings, wasAway, type LeftAt, type NewFrom } from "./sinceLeft";
 import { WaitStrips } from "./WaitStrips";
 import type {
   ModelOption,
@@ -261,6 +264,7 @@ function SessionPane(props: {
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
   const [opened, setOpened] = createSignal<OpenedSession | null>(null);
   const live = !!runs.get(sessionId)?.turns.length;
+  const left = leftPlaces.get(sessionId);
   const [loading, setLoading] = createSignal(saved && !live);
   const [readOnly, setReadOnly] = createSignal(false);
   const loadPhase = createLoadPhase(loading);
@@ -423,6 +427,70 @@ function SessionPane(props: {
     };
     setTimeout(() => focus(10), 50);
   };
+  const [since, setSince] = createSignal<{ left: LeftAt; from: NewFrom; until: string; card: boolean } | null>(null);
+  const noteLeft = () => leftPlaces.note(sessionId, turns(), run()?.spent ?? 0);
+  function showSince(left: LeftAt | undefined) {
+    const now = Date.now();
+    const from = sinceLeftSettings.value().on && wasAway(left, now) && newFrom(turns(), left);
+    noteLeft();
+    if (!left || !from) return;
+    const asks = runs.needsYou(sessionId);
+    setSince({ left, from, until: turns().at(-1)!.id, card: asks });
+    if (asks) return;
+    scroll.letGo();
+    const land = (tries: number, settled: number) => {
+      const chat = scroll.scroller();
+      const line = chat?.querySelector<HTMLElement>(".since-left");
+      if (!chat || !tries) return;
+      if (line) line.scrollIntoView({ block: "start" });
+      else chatReach?.show(from.turnId);
+      if (!line || settled < 3) return void setTimeout(() => land(tries - 1, line ? settled + 1 : 0), 50);
+      const rest =
+        chat.scrollHeight - chat.scrollTop - (line.getBoundingClientRect().top - chat.getBoundingClientRect().top);
+      if (rest <= chat.clientHeight - READING_LINE) scroll.jumpToEnd();
+      else {
+        setSince((shown) => shown && { ...shown, card: true });
+        // The card can make room for the line to reach the top.
+        scroll.letGo();
+        setTimeout(() => chat.querySelector(".since-left")?.scrollIntoView({ block: "start" }));
+      }
+    };
+    setTimeout(() => land(20, 0));
+  }
+  const sinceView = () => {
+    const shown = since();
+    const recap = () => {
+      const now = since();
+      const state = run();
+      if (!now?.card || !state || state.turns.at(-1)?.id !== now.until) return null;
+      return recapOf(state, now.from, now.left, clock());
+    };
+    return (
+      shown && (
+        <SinceLeft
+          at={shown.left.at}
+          recap={recap()}
+          onReview={() => void executeCommand("session.review", { sessionId }).catch((e) => sessionFailed(String(e)))}
+          onEnd={scroll.jumpToEnd}
+        />
+      )
+    );
+  };
+  const clock = createTicking(60_000);
+  const onFocus = () => {
+    // Using the page in the preview takes the focus too, with the chat still in sight beside it.
+    if (!workspace.isOpen("preview")) showSince(leftPlaces.get(sessionId));
+  };
+  addEventListener("blur", noteLeft);
+  addEventListener("focus", onFocus);
+  const onQuit = () => document.hasFocus() && noteLeft();
+  addEventListener("pagehide", onQuit);
+  onCleanup(() => {
+    onQuit();
+    removeEventListener("blur", noteLeft);
+    removeEventListener("focus", onFocus);
+    removeEventListener("pagehide", onQuit);
+  });
   createEffect(() => scroll.pinned() && setStepped(false));
   const step = (by: 1 | -1) => {
     const reading = chatReach?.reading();
@@ -540,6 +608,7 @@ function SessionPane(props: {
     const restored = restoreTurns(sessionId, opened(), saved);
     setLoading(false);
     scroll.jumpToEnd();
+    showSince(left);
     if (!restored.length) {
       runs.setNotice(sessionId, {
         source: "session",
@@ -556,7 +625,10 @@ function SessionPane(props: {
     listModels();
     if (saved) void openSaved();
     else sessionSettings.prepare(sessionId);
-    if (live) scroll.jumpToEnd();
+    if (live) {
+      scroll.jumpToEnd();
+      showSince(left);
+    }
     if (props.continueFrom) {
       folders.select(props.continueFrom.project);
       chooseWhere("worktree");
@@ -1628,16 +1700,23 @@ function SessionPane(props: {
                     />
                   ) : null;
                 }}
+                mark={(() => {
+                  const from = since()?.from;
+                  return from?.item ? { turnId: from.turnId, item: from.item, view: sinceView } : null;
+                })()}
                 before={(turn) => (
-                  <Show when={placed().get(turn.id)}>
-                    {(mark) => (
-                      <CheckpointMark
-                        placed={mark()}
-                        canRewind={canRewind()}
-                        onRewind={(anchor) => setRewinding({ ...mark(), anchor })}
-                      />
-                    )}
-                  </Show>
+                  <>
+                    <Show when={since()?.from.turnId === turn.id && !since()?.from.item}>{sinceView()}</Show>
+                    <Show when={placed().get(turn.id)}>
+                      {(mark) => (
+                        <CheckpointMark
+                          placed={mark()}
+                          canRewind={canRewind()}
+                          onRewind={(anchor) => setRewinding({ ...mark(), anchor })}
+                        />
+                      )}
+                    </Show>
+                  </>
                 )}
               />
             </Show>
