@@ -20,7 +20,9 @@ import { drafts } from "./drafts";
 import { current, type Side } from "./current";
 import { sessionDrag } from "./sessionDrag";
 import { currentProject } from "./folderState";
+import { FilterMenu } from "./FilterMenu";
 import { keepUnchanged, sessionPlace, sessionTitle, type SessionSummary } from "./history";
+import { listView } from "./listView";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
 import { isPaused, runs } from "./runs";
 import { stopSession } from "./stopSession";
@@ -38,6 +40,18 @@ import type { GitStatus } from "./feature";
 import { selection } from "./selection";
 import { ArchiveBusyDialog, DeleteSeveralDialog } from "./SeveralDialogs";
 import { countText, type WorktreeToRemove } from "./severalSessions";
+import {
+  filterParts,
+  isFiltered,
+  matchesFilter,
+  NO_FILTER,
+  nothingText,
+  SORT_LABELS,
+  sortFigure,
+  sortSessions,
+  STATES,
+  type SessionState,
+} from "./sessionFilter";
 import { SearchResults } from "./SessionSearch";
 import "./SessionList.css";
 
@@ -123,8 +137,47 @@ export function SessionList() {
       .filter((session) => inView(session) && session.archivedAt)
       .sort((a, b) => b.archivedAt! - a.archivedAt!);
   createEffect(() => sessions.state === "ready" && !archived().length && archiveView.set(false));
-  const pinned = () => shown().filter((session) => session.pinned);
-  const recent = () => shown().filter((session) => !session.pinned);
+
+  const running = (session: SessionSummary) => runs.running(session.id);
+  const atLimit = (session: SessionSummary) =>
+    !running(session) && (session.limitReached || !!runs.get(session.id)?.limited);
+  const needsYou = (session: SessionSummary) => runs.needsYou(session.id) || atLimit(session);
+  const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
+  const statesOf = (session: SessionSummary) => {
+    const is: Record<SessionState, boolean> = {
+      needsYou: needsYou(session),
+      running: running(session) && !needsYou(session),
+      failed: didFail(session),
+      unread: session.unread,
+    };
+    return STATES.filter((state) => is[state]);
+  };
+
+  const place = () => (currentProject.all() ? "*" : selectedKey());
+  const sort = () => listView.order(place());
+  const filtered = () => isFiltered(listView.filter());
+  const matches = (session: SessionSummary) => matchesFilter(session, statesOf(session), listView.filter(), now());
+  const [filtering, setFiltering] = createSignal(false);
+  let filterButton!: HTMLButtonElement;
+
+  // A session that stops matching stays until you leave the list, so rows don't vanish under the pointer.
+  const [inList, setInList] = createSignal(false);
+  const found = createMemo<{ view: string; ids: Set<string> }>((before) => {
+    const view = JSON.stringify([place(), listView.filter()]);
+    const ids = new Set(
+      shown()
+        .filter(matches)
+        .map((session) => session.id),
+    );
+    if (inList() && before?.view === view) before.ids.forEach((id) => ids.add(id));
+    return { view, ids };
+  });
+  const matched = createMemo(() => (filtered() ? shown().filter((session) => found().ids.has(session.id)) : shown()));
+  const matchedElsewhere = () =>
+    all().filter((session) => !inView(session) && !session.archivedAt && matches(session)).length;
+  const pinned = () => sortSessions(matched(), sort()).filter((session) => session.pinned);
+  const recent = () => sortSessions(matched(), sort()).filter((session) => !session.pinned);
+  const folded = (id: string) => !filtered() && collapsed.has(id);
   const loose = () => all().filter((session) => projectKey(session.folder) === "").length;
 
   const projectOf = (session: SessionSummary) =>
@@ -134,21 +187,24 @@ export function SessionList() {
   const liveKeys = () => new Set(liveSessions().map((session) => projectKey(session.folder)));
   const groups = () =>
     projectsByName(recent()).map((project) => {
-      const { tops, subs } = sessionTree(project.sessions);
+      const { tops, subs } = sessionTree(sortSessions(project.sessions, sort()));
       const family = (session: SessionSummary) => [session, ...(subs.get(session.id) ?? [])];
-      const top = tops.filter((session, index) => index < GROUP_SIZE || family(session).some(live));
-      return { project, top, subs, more: project.sessions.length - top.flatMap(family).length };
+      const top = tops.filter((session, index) => filtered() || index < GROUP_SIZE || family(session).some(live));
+      const all = shown().filter((session) => !session.pinned && projectKey(session.folder) === project.key).length;
+      const count = filtered() ? `${project.sessions.length} of ${all}` : `${all}`;
+      return { project, count, top, subs, more: project.sessions.length - top.flatMap(family).length };
     });
   const tree = createMemo(() => sessionTree(recent()));
   const unfolded = (tops: SessionSummary[], subs: Map<string, SessionSummary[]>) =>
-    tops.flatMap((session) => [session, ...(collapsed.has(session.id) ? [] : (subs.get(session.id) ?? []))]);
+    tops.flatMap((session) => [session, ...(folded(session.id) ? [] : (subs.get(session.id) ?? []))]);
   const listed = (session: SessionSummary) =>
     inView(session) &&
     (session.pinned ||
       (currentProject.all()
         ? groups().some((group) => unfolded(group.top, group.subs).includes(session))
         : unfolded(tree().tops, tree().subs).includes(session)));
-  const liveElsewhere = () => liveSessions().filter((session) => !listed(session));
+  const liveElsewhere = () =>
+    liveSessions().filter((session) => (filtered() && !session.archivedAt ? !inView(session) : !listed(session)));
 
   const pullFolders = createMemo(
     () => [...new Map(shown().map((session) => [projectKey(session.folder), session.folder ?? ""])).values()],
@@ -203,15 +259,10 @@ export function SessionList() {
     setSearchOpen(false);
     searchButton?.focus();
   };
-  const running = (session: SessionSummary) => runs.running(session.id);
-  const atLimit = (session: SessionSummary) =>
-    !running(session) && (session.limitReached || !!runs.get(session.id)?.limited);
-  const needsYou = (session: SessionSummary) => runs.needsYou(session.id) || atLimit(session);
-  const didFail = (session: SessionSummary) => session.outcome === "failed" && !running(session);
 
   // A folded session answers for its subsessions too.
   const unread = (session: SessionSummary, subs: SessionSummary[] = []) =>
-    session.unread || (collapsed.has(session.id) && subs.some((sub) => sub.unread));
+    session.unread || (folded(session.id) && subs.some((sub) => sub.unread));
 
   const failed = (error: unknown) => setProblem(String(error));
   const focusRow = (id: string) =>
@@ -659,7 +710,7 @@ export function SessionList() {
   const Row = (props: { session: SessionSummary; pin?: boolean; subs?: SessionSummary[] }) => {
     const session = () => props.session;
     const groups = createMemo(() =>
-      props.pin ? [] : pullGroups(session(), props.subs ?? [], collapsed.has(session().id), sessionPulls.of),
+      props.pin ? [] : pullGroups(session(), props.subs ?? [], folded(session().id), sessionPulls.of),
     );
     const pulls = createMemo(() => pullsIn(groups()));
     return (
@@ -668,7 +719,7 @@ export function SessionList() {
         classList={{
           "menu-open": isMenuOpen(`session:${session().id}`),
           pin: props.pin,
-          parent: !!props.subs?.length,
+          parent: !!props.subs?.length && !filtered(),
           arrive: primed && arrivals.fresh(session().id),
         }}
         style={{
@@ -780,6 +831,9 @@ export function SessionList() {
               <Show when={session().archivedAt}>
                 {(at) => <span class="session-archived-on">{archivedOn(at(), now())}</span>}
               </Show>
+              <Show when={!props.pin && !session().archivedAt && sortFigure(session(), sort(), now())}>
+                {(figure) => <span class="session-figure">{figure()}</span>}
+              </Show>
             </button>
           }
         >
@@ -822,7 +876,7 @@ export function SessionList() {
             </svg>
           </button>
         </Show>
-        <Show when={editing() !== session().id && props.subs?.length}>
+        <Show when={editing() !== session().id && props.subs?.length && !filtered()}>
           <button
             type="button"
             class="session-fold"
@@ -843,7 +897,7 @@ export function SessionList() {
   const Family = (props: { session: SessionSummary; subs: SessionSummary[] }) => (
     <>
       <Row session={props.session} subs={props.subs} />
-      <Show when={props.subs.length && !collapsed.has(props.session.id)}>
+      <Show when={props.subs.length && !folded(props.session.id)}>
         <li class="session-subs">
           <ul aria-label={`Subsessions of ${sessionTitle(props.session)}`}>
             <For each={props.subs}>{(session) => <Row session={session} />}</For>
@@ -958,6 +1012,25 @@ export function SessionList() {
             <path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5 13.5 13.5" />
           </svg>
         </button>
+        <button
+          type="button"
+          class="session-icon-button session-filter"
+          classList={{ on: filtered() }}
+          aria-label={filtered() ? `Filter and sort, ${filterParts(listView.filter()).join(", ")}` : "Filter and sort"}
+          aria-haspopup="menu"
+          aria-expanded={filtering()}
+          data-tip={`Filter and sort${shortcutOf("session.filter") ? ` (${shortcutOf("session.filter")})` : ""}`}
+          ref={filterButton}
+          onClick={() => {
+            if (searchOpen() || query()) closeSearch();
+            archiveView.set(false);
+            setFiltering(!filtering());
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3" />
+          </svg>
+        </button>
         <Show when={git.latest}>
           <button
             type="button"
@@ -1034,6 +1107,35 @@ export function SessionList() {
           />
         </div>
       </Show>
+      <Show when={!searching() && !archiveView.open() && !firstLoad() && (filtered() || sort())}>
+        <div class="session-filter-line">
+          <span role="status">
+            <Show
+              when={filtered()}
+              fallback={`Sorted by ${sort() === "created" ? "date created" : SORT_LABELS[sort()!].toLowerCase()}`}
+            >
+              <span class="long">{filterParts(listView.filter()).join(", ")}</span>
+              <span class="short" aria-hidden="true">
+                {filterParts(listView.filter()).length === 1
+                  ? "1 filter"
+                  : `${filterParts(listView.filter()).length} filters`}
+              </span>
+              {` · ${matched().length} of ${shown().length}`}
+            </Show>
+          </span>
+          <button
+            type="button"
+            aria-label={filtered() ? "Clear the filter" : "Clear the sorting"}
+            onClick={() => {
+              if (filtered()) listView.setFilter(NO_FILTER);
+              else listView.setOrder(place(), null);
+              filterButton.focus();
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      </Show>
       <Show when={problem()}>
         {(message) => (
           <p class="session-list-note session-problem" role="alert">
@@ -1106,7 +1208,33 @@ export function SessionList() {
             }
           >
             <Show when={!archiveView.open()} fallback={<Archived />}>
-              <div class="session-scroll">
+              <div
+                class="session-scroll"
+                onPointerEnter={() => setInList(true)}
+                onPointerLeave={() => setInList(false)}
+              >
+                <Show when={shown().length && !matched().length}>
+                  <div class="session-list-empty session-nothing">
+                    <b>{nothingText(listView.filter(), currentProject.all() ? null : selected().name)}</b>
+                    <Show when={matchedElsewhere()}>
+                      {(count) => (
+                        <span>
+                          {count() === 1 ? "There is 1 in another project." : `There are ${count()} in other projects.`}
+                        </span>
+                      )}
+                    </Show>
+                    <div>
+                      <Show when={matchedElsewhere()}>
+                        <button type="button" onClick={() => choose({ all: true })}>
+                          Show all projects
+                        </button>
+                      </Show>
+                      <button type="button" onClick={() => listView.setFilter(NO_FILTER)}>
+                        Clear filter
+                      </button>
+                    </div>
+                  </div>
+                </Show>
                 <Show when={!shown().length}>
                   <p class="session-list-note">Every session here is archived.</p>
                 </Show>
@@ -1136,7 +1264,7 @@ export function SessionList() {
                         >
                           <ProjectTile project={group.project} />
                           <span class="session-group-name">{group.project.name}</span>
-                          <span class="session-group-count">{group.project.sessions.length}</span>
+                          <span class="session-group-count">{group.count}</span>
                           <svg viewBox="0 0 16 16" aria-hidden="true">
                             <path d="m6 3.5 4.5 4.5L6 12.5" />
                           </svg>
@@ -1256,6 +1384,21 @@ export function SessionList() {
         )}
       </Show>
       <Show when={addingTo()}>{(session) => <AddPull session={session()} onClose={() => setAddingTo(null)} />}</Show>
+      <Show when={filtering()}>
+        <FilterMenu
+          trigger={filterButton}
+          sessions={shown()}
+          statesOf={statesOf}
+          filter={listView.filter()}
+          sort={sort()}
+          onFilter={listView.setFilter}
+          onSort={(next) => listView.setOrder(place(), next)}
+          onClose={(refocus) => {
+            setFiltering(false);
+            if (refocus) filterButton.focus();
+          }}
+        />
+      </Show>
       <Show when={menu()}>
         {(open) => (
           <SessionMenu

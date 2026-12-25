@@ -7,6 +7,8 @@ export interface SessionSummary {
   title: string | null;
   folder: string | null;
   worktree: string | null;
+  /** The branch of its worktree. */
+  branch: string | null;
   parent: string | null;
   port: number | null;
   outcome: Outcome | null;
@@ -18,7 +20,9 @@ export interface SessionSummary {
   archivedAt: number | null;
   /** When it was last given a prompt or brought back from the archive. */
   pickedUpAt: number | null;
+  createdAt: number;
   updatedAt: number;
+  costUsd: number;
 }
 
 export const sessionTitle = (session: Pick<SessionSummary, "title">) => session.title?.trim() || "Untitled session";

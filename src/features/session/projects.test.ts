@@ -16,6 +16,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   id,
   title: id,
   worktree: null,
+  branch: null,
   parent: null,
   port: null,
   folder,
@@ -25,7 +26,9 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   unread: false,
   archivedAt: null,
   pickedUpAt: null,
+  createdAt: 0,
   updatedAt,
+  costUsd: 0,
 });
 
 describe("projectKey", () => {

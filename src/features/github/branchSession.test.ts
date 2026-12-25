@@ -7,6 +7,7 @@ const session = (id: string, folder: string | null, worktree: string | null, upd
   title: null,
   folder,
   worktree,
+  branch: null,
   parent: null,
   port: null,
   outcome: null,
@@ -15,7 +16,9 @@ const session = (id: string, folder: string | null, worktree: string | null, upd
   unread: false,
   archivedAt: null,
   pickedUpAt: null,
+  createdAt: 0,
   updatedAt,
+  costUsd: 0,
 });
 
 describe("sessionOnBranch", () => {

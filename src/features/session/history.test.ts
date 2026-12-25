@@ -13,6 +13,7 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   id: "s1",
   title: null,
   worktree: null,
+  branch: null,
   parent: null,
   port: null,
   folder: null,
@@ -22,7 +23,9 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   unread: false,
   archivedAt: null,
   pickedUpAt: null,
+  createdAt: 0,
   updatedAt: 0,
+  costUsd: 0,
   ...change,
 });
 
