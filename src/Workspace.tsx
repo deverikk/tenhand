@@ -110,6 +110,9 @@ class PaneTab implements ITabRenderer {
         <>
           <Show when={type()}>{(t) => <Dynamic component={t().icon} />}</Show>
           <span class="pane-tab-title">{title()}</span>
+          <Show when={type()?.place !== "center" && workspace.showing()}>
+            {(session) => <span class="pane-tab-session">{session()}</span>}
+          </Show>
           <Show when={closable()}>
             <button
               type="button"

@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js";
-import { commands } from "../../core";
+import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
+import { offerCommands } from "./sideCommands";
 import { Spinner } from "../../ui/Spinner";
 import { backgroundLine, listedTasks } from "./backgroundTasks";
 import { BackgroundRows } from "./BackgroundRows";
@@ -48,16 +48,17 @@ export function ProgressLine(props: {
     setHeight(Math.round((line?.closest(".session")?.clientHeight ?? window.innerHeight) / 3));
     setOpen(open() === which ? null : which);
   };
-  const command = commands.register({
-    id: "session.current.tasks",
-    title: "Open or fold the task list",
-    category: "Session",
-    keybinding: "Ctrl+T",
-    palette: true,
-    enabled: () => !!list() || !!background(),
-    run: () => toggle(list() ? "tasks" : "background"),
-  });
-  onCleanup(() => command.dispose());
+  offerCommands(props.sessionId, [
+    {
+      id: "session.current.tasks",
+      title: "Open or fold the task list",
+      category: "Session",
+      keybinding: "Ctrl+T",
+      palette: true,
+      enabled: () => !!list() || !!background(),
+      run: () => toggle(list() ? "tasks" : "background"),
+    },
+  ]);
 
   const spoken = () => {
     const now = list();

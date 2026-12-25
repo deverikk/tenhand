@@ -44,6 +44,7 @@ function LimitStrip(props: { wait: UsageWait; otherModel: string | null; onSwitc
 
 /** Says why the session doesn't go on, above the message box. */
 export function WaitStrips(props: {
+  sessionId: string;
   limit: UsageWait | null;
   failure: Failure | null;
   modelLabel(family: string): string | null;
@@ -63,7 +64,7 @@ export function WaitStrips(props: {
   );
   return (
     <>
-      <ArchivedStrip />
+      <ArchivedStrip sessionId={props.sessionId} />
       <Switch>
         <Match when={props.limit}>
           {(wait) => (

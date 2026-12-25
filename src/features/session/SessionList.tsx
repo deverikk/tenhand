@@ -16,7 +16,8 @@ import { ARCHIVE_PATH, ArchiveIcon } from "./ArchiveIcon";
 import { archiveView } from "./archiveView";
 import { collapsed } from "./collapsed";
 import { drafts } from "./drafts";
-import { current } from "./current";
+import { current, type Side } from "./current";
+import { sessionDrag } from "./sessionDrag";
 import { currentProject } from "./folderState";
 import { keepUnchanged, sessionPlace, sessionTitle, type SessionSummary } from "./history";
 import { ProjectSwitcher, ProjectTile, type ProjectChoice } from "./ProjectSwitcher";
@@ -442,6 +443,8 @@ export function SessionList() {
     run: () => void executeCommand("session.export", { sessionId: session.id, title: sessionTitle(session) }),
   });
 
+  const openBeside = (sessionId: string, side?: Side) => void executeCommand("session.showBeside", { sessionId, side });
+
   const archivedActions = (session: SessionSummary): MenuAction[] => [
     {
       label: "Bring back",
@@ -464,6 +467,13 @@ export function SessionList() {
       label: session.unread ? "Mark as read" : "Mark as unread",
       icon: icon(SPEECH),
       run: () => void toggleUnread(session),
+    },
+    {
+      label: "Open in split",
+      icon: icon("M2.5 3.5h11v9h-11zM8 3.5v9"),
+      shortcut: "Ctrl+Enter",
+      disabledReason: current.isOpen(session.id) && !current.onPage() ? "It's open already" : undefined,
+      run: () => openBeside(session.id),
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     exportAction(session),
@@ -619,7 +629,8 @@ export function SessionList() {
   };
 
   const onRowKeyDown = (session: SessionSummary, e: KeyboardEvent) => {
-    if (e.ctrlKey && e.key === " ") selection.toggle(session.id);
+    if (e.ctrlKey && e.key === "Enter") openBeside(session.id);
+    else if (e.ctrlKey && e.key === " ") selection.toggle(session.id);
     else if (e.ctrlKey && e.key.toLowerCase() === "a") selection.set(listedIds());
     else if (e.key === "Escape" && selection.on()) selection.clear();
     else if (e.key === "Delete" && selection.on()) {
@@ -665,10 +676,21 @@ export function SessionList() {
               class="session-row"
               classList={{ unread: unread(session(), props.subs), picked: selection.has(session().id) }}
               data-session={session().id}
+              data-beside={
+                current.split() && current.isOpen(session().id) && session().id !== current.id() ? "" : undefined
+              }
               aria-current={session().id === current.id() && !current.onPage() ? "true" : undefined}
               data-tip-cut=".session-title"
               data-tip={sessionTitle(session())}
               aria-pressed={selection.on() ? selection.has(session().id) : undefined}
+              onPointerDown={(e) =>
+                !selection.on() &&
+                sessionDrag.start(
+                  e,
+                  { id: session().id, title: sessionTitle(session()) },
+                  ({ id, side }) => side && openBeside(id, side),
+                )
+              }
               onClick={(e) => onRowClick(session(), e)}
               onDblClick={(e) => !selection.on() && !e.ctrlKey && startRename(session())}
               onKeyDown={(e) => onRowKeyDown(session(), e)}

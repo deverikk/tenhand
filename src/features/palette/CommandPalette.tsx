@@ -52,6 +52,8 @@ interface Item {
   icon?: Component;
   sessionId?: string;
   run(): void;
+  /** What Ctrl+Enter does instead. */
+  runBeside?(): void;
 }
 
 interface Group {
@@ -196,6 +198,8 @@ function PaletteDialog() {
 
   const showSession = (id: string) => () => attempt(() => executeCommand("session.show", { sessionId: id }));
 
+  const showBeside = (id: string) => () => attempt(() => executeCommand("session.showBeside", { sessionId: id }));
+
   const sessionItems = (text: string, limit: number): Item[] => {
     if (!text) {
       return sessions()
@@ -207,6 +211,7 @@ function PaletteDialog() {
           kind: "session",
           sessionId: session.id,
           run: showSession(session.id),
+          runBeside: showBeside(session.id),
         }));
     }
     if (hits.error) return [];
@@ -219,6 +224,7 @@ function PaletteDialog() {
       kind: "session",
       sessionId: hit.id,
       run: showSession(hit.id),
+      runBeside: showBeside(hit.id),
     }));
   };
 
@@ -291,8 +297,11 @@ function PaletteDialog() {
     else if (e.key === "Tab" && e.ctrlKey) move(active() + (e.shiftKey ? -1 : 1));
     else if (e.key === "ArrowDown") move(active() + 1);
     else if (e.key === "ArrowUp") move(active() - 1);
-    else if (e.key === "Enter") items()[active()]?.run();
-    else if (e.key === "Escape") close();
+    else if (e.key === "Enter") {
+      const item = items()[active()];
+      if (e.ctrlKey && item?.runBeside) item.runBeside();
+      else item?.run();
+    } else if (e.key === "Escape") close();
     else if (e.key === "Backspace" && step() && !query()) {
       setStep(null);
       setActive(0);
@@ -400,6 +409,9 @@ function PaletteDialog() {
         <div class="palette-foot">
           <span>↑↓ to move</span>
           <span>↵ to {step() ? "choose" : "open"}</span>
+          <Show when={items()[active()]?.runBeside}>
+            <span>Ctrl ↵ in split</span>
+          </Show>
           <Show when={step()} fallback={<span class="palette-scopes">&gt; commands · # sessions</span>}>
             <span class="palette-scopes">Backspace to go back</span>
           </Show>

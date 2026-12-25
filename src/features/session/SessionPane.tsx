@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import { unwrap } from "solid-js/store";
-import { commands, events, executeCommand, workspace, type Command } from "../../core";
+import { events, executeCommand, withShortcut, workspace, type Command } from "../../core";
 import { RunControls, RunNotice } from "../runCommands";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { createHeldConnectors, createHeldHooks } from "./heldBack";
@@ -96,7 +96,10 @@ import { PLAN_TOOL, sentBackPlan } from "./plan";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { answeredInput, answerMessage, isQuestion, questionsOf, type Answer, type Question } from "./questions";
 import { followOptions, followProject } from "./projectChoices";
-import { projectFor } from "./projects";
+import { projectFor, type Project } from "./projects";
+import { ProjectTile } from "./ProjectSwitcher";
+import { offerCommands } from "./sideCommands";
+import { SplitView } from "./SplitView";
 import { ProjectHome } from "./ProjectHome";
 import { projectSettings } from "./projectSettings";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
@@ -171,10 +174,12 @@ export function CurrentSession() {
 
 function SessionView() {
   return (
-    <Show when={current.session()} keyed>
-      {(session) => (
+    <SplitView>
+      {(session, active, mixed) => (
         <SessionPane
           sessionId={session.id}
+          active={active()}
+          mixed={mixed()}
           saved={session.saved}
           start={session.start}
           continueFrom={session.continueFrom}
@@ -182,7 +187,7 @@ function SessionView() {
           samePlace={session.samePlace}
         />
       )}
-    </Show>
+    </SplitView>
   );
 }
 
@@ -208,10 +213,20 @@ const HookIcon = () => (
   </svg>
 );
 
+const HeaderTile = (props: { project: Project }) => (
+  <span class="header-tile" data-tip={props.project.name}>
+    <ProjectTile project={props.project} />
+  </span>
+);
+
 const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
 
 function SessionPane(props: {
   sessionId: string;
+  /** Whether it is the one on screen, or of two the one being typed in. */
+  active: boolean;
+  /** Whether the session beside it is from another project. */
+  mixed: boolean;
   saved: boolean;
   start?: SessionStart;
   continueFrom?: ContinueFrom;
@@ -272,7 +287,25 @@ function SessionPane(props: {
   const levels = () => effortLevels(models(), model() ?? "default");
   const running = () => runs.running(sessionId);
   const locked = () => saved || hasHistory() || running();
-  const folder = () => run()?.folder ?? (saved ? (opened()?.folder ?? "") : folders.folder());
+  // The project follows the side in use, so a new session on the other side keeps its own.
+  const [ownFolder, setOwnFolder] = createSignal(untrack(folders.folder));
+  createEffect(() => {
+    const now = folders.folder();
+    if (untrack(() => props.active)) setOwnFolder(now);
+  });
+  const folder = () =>
+    run()?.folder ?? (saved ? (opened()?.folder ?? "") : props.active ? folders.folder() : ownFolder());
+  createEffect(
+    on(
+      () => props.active,
+      (active) => {
+        if (!active) return;
+        if (saved || run()?.folder) currentProject.set(projectFolder(folder()) ?? "");
+        else currentProject.set(ownFolder());
+      },
+      { defer: true },
+    ),
+  );
   const held = createHeldConnectors(folder);
   const sessionPath = () => workingIn() || folder();
   const settingUp = () => {
@@ -345,7 +378,9 @@ function SessionPane(props: {
     onError: (message) => sessionFailed(message),
     onContinue: (from) => current.continueIn({ ...from, project: folder() }),
   };
-  onCleanup(detailsSource.show(details));
+  createEffect(() => {
+    if (props.active) onCleanup(detailsSource.show(details));
+  });
   const [detailsOpen, setDetailsOpen] = createSignal(false);
   let detailsButton: HTMLButtonElement | undefined;
   let detailsFrom: HTMLElement | null = null;
@@ -455,7 +490,7 @@ function SessionPane(props: {
     try {
       const session = await executeCommand<OpenedSession>("session.open", { sessionId });
       setOpened(session);
-      currentProject.set(projectFolder(session.folder) ?? "");
+      if (props.active) currentProject.set(projectFolder(session.folder) ?? "");
       setReadOnly(session.imported);
       setSavedCwd(session.cwd);
       setModel(session.model);
@@ -1286,8 +1321,9 @@ function SessionPane(props: {
       run: revealFolder,
     },
   ];
-  const registered = paletteCommands.map((command) => commands.register(command));
-  onCleanup(() => registered.forEach((command) => command.dispose()));
+  offerCommands(sessionId, paletteCommands);
+
+  const otherProject = () => (props.mixed && folder() ? projectFor(folder()) : null);
 
   return (
     <div class="session-frame" classList={{ "with-panel": showCheckpoints() && !!checkpoints.latest }}>
@@ -1314,13 +1350,14 @@ function SessionPane(props: {
           />
         </Show>
         <div class="scroller" ref={scroll.ref} {...scroll.handlers}>
-          <Show when={inSession() || worktree()}>
+          <Show when={inSession() || worktree() || current.split()}>
             <SessionHeader
               sessionId={sessionId}
               fallbackTitle={details.title()}
               worktree={worktree()}
               onError={sessionFailed}
               onContinue={details.onContinue}
+              lead={<Show when={otherProject()}>{(project) => <HeaderTile project={project()} />}</Show>}
             >
               <RunControls place={place()} />
               <SubagentsChip sessionId={sessionId} />
@@ -1338,6 +1375,19 @@ function SessionPane(props: {
               >
                 <DetailsIcon />
               </button>
+              <Show when={current.split()}>
+                <button
+                  type="button"
+                  class="header-button"
+                  aria-label="Close this side"
+                  data-tip={withShortcut("Close this side. Claude goes on working", "session.closeSide")}
+                  onClick={() => void executeCommand("session.closeSide", { sessionId })}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                  </svg>
+                </button>
+              </Show>
             </SessionHeader>
             <div class="session-notes">
               <SyncNote sync={sync} />
@@ -1535,6 +1585,7 @@ function SessionPane(props: {
             </Show>
             <LimitWarning />
             <WaitStrips
+              sessionId={sessionId}
               limit={usageWait()}
               failure={(!running() && !readOnly() && run()?.failure) || null}
               modelLabel={(family) => modelOf(family)?.displayName ?? null}

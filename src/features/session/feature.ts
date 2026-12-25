@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { batch, createEffect, createRoot, on, onCleanup } from "solid-js";
+import { batch, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
@@ -22,7 +22,9 @@ import type {
   SessionOptions,
   SidecarEvent,
 } from "./protocol";
-import { current, type OnBranch } from "./current";
+import { current, type OnBranch, type Side } from "./current";
+import { loadSplit, saveSplit } from "./savedSplit";
+import { focusNextPane } from "../../ui/nextPane";
 import { diffFocus } from "./diffFocus";
 import { ExportDialog } from "./ExportDialog";
 import { setExporting, type Exporting } from "./exporting";
@@ -91,7 +93,7 @@ import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession } fro
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
-import { PlusIcon, ProjectIcon, RestartIcon, SwitchIcon } from "../../ui/commandIcons";
+import { PlusIcon, ProjectIcon, RestartIcon, SplitIcon, SwitchIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -264,6 +266,18 @@ export const sessionFeature: Feature = {
       const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
       if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
     });
+    const lastSplit = loadSplit();
+    if (lastSplit) {
+      const { id } = current.session();
+      void invoke<SessionSummary[]>("list_sessions").then(
+        (sessions) => {
+          const there = lastSplit.ids.every((side) => sessions.some((one) => one.id === side && !one.archivedAt));
+          const untouched = current.id() === id && !current.split() && !current.onPage() && !runs.get(id);
+          if (there && untouched) current.restore(lastSplit.ids, lastSplit.active);
+        },
+        (error: unknown) => console.error("[session] could not open the last two sessions", error),
+      );
+    }
     void loadCutOff();
     ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
     ctx.track(toDisposable(resumeAfterLimits()));
@@ -302,7 +316,7 @@ export const sessionFeature: Feature = {
     const viewing = () => (current.onPage() ? null : current.id());
     const onScreen = () => {
       const page = activePage.get();
-      return page && !pages.get(page)?.aboveWorkspace ? null : viewing();
+      return page && !pages.get(page)?.aboveWorkspace ? [] : current.visible();
     };
     // One at a time, so a mark never lands after the look that clears it.
     let marking: Promise<unknown> = Promise.resolve();
@@ -331,7 +345,7 @@ export const sessionFeature: Feature = {
         runs.running(id) ||
         isPaused(runs.get(id)) ||
         runs.needsYou(id) ||
-        current.id() === id ||
+        current.isOpen(id) ||
         !!drafts.get(id) ||
         queues.messages(id).length > 0,
       archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
@@ -368,7 +382,12 @@ export const sessionFeature: Feature = {
     createRoot((dispose) => {
       createEffect(queues.keepStranded);
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
-      createEffect(on(onScreen, unread.look));
+      createEffect(
+        on(
+          createMemo(() => onScreen().join()),
+          unread.look,
+        ),
+      );
       createEffect(() => {
         const { afterMerge, quietDays } = archiveSettings.value();
         if (!afterMerge && !quietDays) return;
@@ -376,7 +395,23 @@ export const sessionFeature: Feature = {
         onCleanup(() => clearTimeout(timer));
       });
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
-      createEffect(() => workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder())));
+      // Two sessions can be from different projects, and other panes would jump with each click.
+      createEffect(() => {
+        if (!current.split()) workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder()));
+      });
+      createEffect(
+        on(
+          () => {
+            const ids = current.sides().map(({ id, saved }) => (saved || runs.get(id)?.turns.length ? id : ""));
+            return ids.length === 2 && ids.every(Boolean) ? `${ids.join()},${current.active()}` : "";
+          },
+          (split) => {
+            const [left, right, active] = split.split(",");
+            saveSplit(split ? { ids: [left, right], active: Number(active) } : null);
+          },
+          { defer: true },
+        ),
+      );
       ctx.track(toDisposable(dispose));
     });
 
@@ -388,7 +423,7 @@ export const sessionFeature: Feature = {
         rememberStart(args);
         forgetClosed(args.sessionId);
         // Only where someone sees it, as each one uses tokens.
-        const suggest = suggesting.value().on && !args.fixing && current.id() === args.sessionId;
+        const suggest = suggesting.value().on && !args.fixing && current.visible().includes(args.sessionId);
         return invoke("start_session", { request: { ...args, suggest } });
       },
     });
@@ -1060,6 +1095,60 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "session.isVisible",
+      title: "Whether a session's chat can be seen",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => onScreen().includes(sessionId),
+    });
+    ctx.registerCommand({
+      id: "session.showBeside",
+      title: "Open in split",
+      description: "Put another session next to this one",
+      category: "Session",
+      palette: true,
+      icon: SplitIcon,
+      options: async () => {
+        const sessions = await executeCommand<SessionSummary[]>("session.list");
+        const listed = sessions.filter((session) => !session.archivedAt && !current.isOpen(session.id));
+        return switchOrder(listed, recent, viewing()).map((session) => ({
+          label: sessionTitle(session),
+          detail: sessionPlace(session) + statusNote(session.id),
+          args: { sessionId: session.id },
+        }));
+      },
+      run: ({ sessionId, side }: { sessionId: string; side?: Side }) => {
+        current.openBeside(sessionId, side);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.closeSide",
+      title: "Close this side",
+      description: "Claude goes on working in it",
+      category: "Session",
+      keybinding: "Ctrl+W",
+      palette: true,
+      enabled: () => current.split() && !!viewing(),
+      run: ({ sessionId }: { sessionId?: string } = {}) => {
+        current.closeSide(sessionId ?? current.id());
+        composerFocus.request();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.nextPane",
+      title: "Next side or pane",
+      category: "Session",
+      keybinding: "F6",
+      run: () => focusNextPane(1),
+    });
+    ctx.registerCommand({
+      id: "session.previousPane",
+      title: "Previous side or pane",
+      category: "Session",
+      keybinding: "Shift+F6",
+      run: () => focusNextPane(-1),
+    });
+    ctx.registerCommand({
       id: "session.open",
       title: "Read how a saved session was set up",
       category: "Session",
@@ -1144,7 +1233,8 @@ export const sessionFeature: Feature = {
     });
     const deleteSession = async (session: SessionSummary) => {
       if (runs.running(session.id)) throw new Error("Wait for the reply to finish.");
-      if (session.id === current.id()) current.startNew();
+      if (current.split()) current.closeSide(session.id);
+      else if (session.id === current.id()) current.startNew();
       await invoke("delete_session", { sessionId: session.id });
       runs.forget(session.id);
       queues.forget(session.id);

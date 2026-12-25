@@ -78,6 +78,7 @@ export const workspace = createRoot(() => {
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
   // Which saved layout is on screen; the session feature keys it by project.
   const [scope, setScope] = createSignal("");
+  const [showing, setShowing] = createSignal<string | null>(null);
   let pending: [string, PaneSpot | undefined][] = [];
   return {
     isOpen: (typeId: string) => open().has(typeId),
@@ -90,6 +91,9 @@ export const workspace = createRoot(() => {
     reset: () => host()?.reset(),
     scope,
     setScope: (next: string) => setScope(next),
+    /** What the panes beside the chat are showing, named only when that could be unclear. */
+    showing,
+    setShowing: (next: string | null) => void setShowing(next),
     attach(next: PaneHost) {
       setHost(() => next);
       for (const [typeId, spot] of pending) next.open(typeId, spot);

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
-import { commands, events, executeCommand } from "../../core";
+import { events, executeCommand } from "../../core";
+import { offerCommands } from "./sideCommands";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { resolvePrompt } from "./merge";
@@ -119,17 +120,17 @@ export function createSync(at: { sessionId: string; path: () => string; onAsk(pr
     return changesFiles(step) && working() ? WAITS : undefined;
   };
 
-  const registered = (["push", "pull", "update"] as const).map((step) =>
-    commands.register({
+  offerCommands(
+    at.sessionId,
+    (["push", "pull", "update"] as const).map((step) => ({
       id: `session.current.${step}`,
       title: { push: "Push this branch", pull: "Pull this branch", update: "Update this branch from main" }[step],
       category: "Session",
       palette: true,
       enabled: () => !!state.latest && !offReason(step),
       run: () => run(step),
-    }),
+    })),
   );
-  onCleanup(() => registered.forEach((command) => command.dispose()));
 
   return {
     state: () => state.latest ?? null,
