@@ -87,6 +87,7 @@ mod skills;
 mod start_over;
 mod stoppable;
 mod sync;
+mod task_templates;
 mod taskbar;
 mod terminal;
 mod tray;
@@ -329,6 +330,9 @@ pub fn run() {
             attachments::remove_attachment,
             attachments::copy_attachment,
             page_title::page_title,
+            task_templates::list_task_templates,
+            task_templates::save_task_template,
+            task_templates::remove_task_template,
             attachments::read_pasted_text,
             attachments::attachment_exists,
             attachments::clipboard_files,

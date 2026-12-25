@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
+import { askConfirm } from "../../ui/confirm";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
 import {
@@ -12,12 +13,19 @@ import {
   MODE_OPTIONS,
   projectFor,
   projectSettings,
+  SessionMenu,
   SessionOptions,
+  type MenuAction,
   type SessionMode,
 } from "../session";
 import { board, type Card } from "./cards";
 import { canWaitFor, columnTitle } from "./columns";
 import { createTaskFiles, pasteIntoTask, TaskFiles } from "./TaskFiles";
+import { Blanks } from "./BlankField";
+import { MoreIcon } from "./icons";
+import { SaveTemplate } from "./SaveTemplate";
+import { editTemplate, ownTemplates, removeTemplate, templates } from "./templateStore";
+import { blankFrom, BLANK, BUILT_IN, type Template, type TemplateContent } from "./templates";
 import "./TaskDialog.css";
 
 export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose(): void }) {
@@ -64,7 +72,112 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
     if (!kept) files.tray.discard();
   });
 
-  onMount(() => titleInput.focus());
+  onMount(() => {
+    templates.refresh();
+    titleInput.focus();
+  });
+
+  const [template, setTemplate] = createSignal<Pick<Template, "id" | "name"> & TemplateContent>();
+  const filled = () => template() ?? BLANK;
+  const [open, setOpen] = createSignal<{ label: string; anchor: HTMLElement; actions: MenuAction[] }>();
+  const [savingAs, setSavingAs] = createSignal(false);
+
+  const goTo = (field: HTMLInputElement | HTMLTextAreaElement, from: number) => {
+    const blank = blankFrom(field.value, from);
+    if (!blank) return false;
+    field.setSelectionRange(blank.start, blank.end);
+    // Focus is what scrolls the field to its selection.
+    field.blur();
+    field.focus();
+    return true;
+  };
+  const nextBlank = (target: EventTarget | null) =>
+    (target === titleInput && (goTo(titleInput, titleInput.selectionEnd ?? 0) || goTo(promptInput, 0))) ||
+    (target === promptInput && goTo(promptInput, promptInput.selectionEnd));
+
+  const use = async (next: Template | undefined) => {
+    const last = filled();
+    const to = next ?? BLANK;
+    const wrote = prompt().trim() && prompt() !== last.prompt;
+    if (
+      wrote &&
+      !(await askConfirm({
+        title: next ? `Use “${next.name}”?` : "Start blank?",
+        body: "It replaces what you wrote for the agent. The title stays.",
+        action: "Replace",
+      }))
+    )
+      return;
+    if (!title().trim() || title() === last.title) setTitle(to.title);
+    setPrompt(to.prompt);
+    setPlanFirst(to.planFirst);
+    if (to.model || model() === last.model) pickModel(to.model);
+    if (to.effort || effort() === last.effort) setEffort(to.effort);
+    if (to.permissionMode || permissionMode() === last.permissionMode) setPermissionMode(to.permissionMode);
+    if (to.permissionMode) setMore(true);
+    setTemplate(next);
+    if (!title() || !(goTo(titleInput, 0) || goTo(promptInput, 0))) titleInput.focus();
+  };
+
+  const asked = (work: Promise<void>) => void work.catch((reason) => setError(String(reason)));
+  const choices = (): MenuAction[] => {
+    const choice = (one: Template, heading?: string): MenuAction => ({
+      label: one.name,
+      note: one.note,
+      heading,
+      checked: template()?.id === one.id,
+      run: () => asked(use(one)),
+    });
+    const own = [false, true].flatMap((project) =>
+      templates
+        .listed()
+        .filter(({ file }) => file.project === project)
+        .map(({ file, template: one }, index): MenuAction => {
+          const heading = index ? undefined : project ? "This project" : "Every project";
+          return one
+            ? choice(one, heading)
+            : { label: `Can't read ${file.file}`, note: "Open", heading, run: () => asked(editTemplate(file)) };
+        }),
+    );
+    return [
+      { label: "Blank", checked: !template(), run: () => asked(use(undefined)) },
+      ...BUILT_IN.map((one) => choice(one)),
+      ...own,
+    ];
+  };
+  const showMenu = (label: string, anchor: HTMLElement, actions: MenuAction[]) => {
+    if (open()?.label === label) return setOpen();
+    setOpen({ label, anchor, actions });
+  };
+  const moreActions = (anchor: HTMLElement): MenuAction[] => {
+    const none = templates.listed().length ? undefined : "You haven't saved any yet";
+    const later = (label: string, actions: MenuAction[]) => queueMicrotask(() => showMenu(label, anchor, actions));
+    return [
+      {
+        label: "Save as a template…",
+        disabledReason: title().trim() || prompt().trim() ? undefined : "Write something first",
+        run: () => setSavingAs(true),
+      },
+      {
+        label: "Edit a template",
+        disabledReason: none,
+        run: () =>
+          later(
+            "Edit a template",
+            ownTemplates((file) => asked(editTemplate(file))),
+          ),
+      },
+      {
+        label: "Remove a template",
+        disabledReason: none,
+        run: () =>
+          later(
+            "Remove a template",
+            ownTemplates((file, name) => asked(removeTemplate(file, name))),
+          ),
+      },
+    ];
+  };
 
   const close = () => {
     props.onClose();
@@ -101,6 +214,7 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -108,6 +222,8 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
     } else if (e.key === "Enter" && (e.ctrlKey || e.target === titleInput)) {
       e.preventDefault();
       void save();
+    } else if (e.key === "Tab" && !e.shiftKey && nextBlank(e.target)) {
+      e.preventDefault();
     } else if (e.key === "Tab") {
       const stops = [...dialog.querySelectorAll<HTMLElement>("input, textarea, button:not(:disabled)")].filter(
         (stop) => stop.tabIndex >= 0,
@@ -129,28 +245,60 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
           aria-labelledby="task-dialog-title"
           ref={dialog}
         >
-          <h2 id="task-dialog-title">{props.card ? "Edit task" : "New task"}</h2>
+          <div class="task-head">
+            <h2 id="task-dialog-title">{props.card ? "Edit task" : "New task"}</h2>
+            <Show when={!props.card}>
+              <button
+                type="button"
+                class="menu-trigger task-template"
+                aria-label={`Template: ${template()?.name ?? "Blank"}`}
+                aria-haspopup="menu"
+                aria-expanded={open()?.label === "Templates"}
+                onClick={(e) => showMenu("Templates", e.currentTarget, choices())}
+              >
+                <span>{template()?.name ?? "Template"}</span>
+                <svg class="menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.5 6l4.5 4.5L12.5 6" />
+                </svg>
+              </button>
+            </Show>
+            <button
+              type="button"
+              class="menu-trigger task-head-more"
+              aria-label="More"
+              aria-haspopup="menu"
+              onClick={(e) => showMenu("More", e.currentTarget, moreActions(e.currentTarget))}
+            >
+              <MoreIcon />
+            </button>
+          </div>
           <div class="task-fields">
             <label class="task-field">
               <span class="task-label">Title</span>
-              <input
-                ref={titleInput}
-                class="task-input"
-                value={title()}
-                placeholder="Tray icon with agent status"
-                onInput={(e) => setTitle(e.currentTarget.value)}
-              />
+              <span class="task-blanks">
+                <Blanks text={title()} field={() => titleInput} />
+                <input
+                  ref={titleInput}
+                  class="task-input"
+                  value={title()}
+                  placeholder="Tray icon with agent status"
+                  onInput={(e) => setTitle(e.currentTarget.value)}
+                />
+              </span>
             </label>
             <label class="task-field">
               <span class="task-label">What should the agent do?</span>
-              <textarea
-                ref={promptInput}
-                class="task-input area"
-                rows={4}
-                value={prompt()}
-                onInput={(e) => setPrompt(e.currentTarget.value)}
-                onPaste={(e) => void pasteIntoTask(e, files)}
-              />
+              <span class="task-blanks">
+                <Blanks text={prompt()} field={() => promptInput} />
+                <textarea
+                  ref={promptInput}
+                  class="task-input area"
+                  rows={template() ? 10 : 4}
+                  value={prompt()}
+                  onInput={(e) => setPrompt(e.currentTarget.value)}
+                  onPaste={(e) => void pasteIntoTask(e, files)}
+                />
+              </span>
             </label>
             <TaskFiles files={files} dropTarget={() => dialog} onLeave={() => promptInput.focus()} onError={setError} />
             <div class="task-row">
@@ -244,6 +392,36 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
           </div>
         </div>
       </div>
+      <Show when={open()} keyed>
+        {(menu) => (
+          <SessionMenu
+            class="over-dialog"
+            label={menu.label}
+            heading={menu.label.endsWith("template")}
+            at={{ x: menu.anchor.getBoundingClientRect().left, y: menu.anchor.getBoundingClientRect().bottom + 6 }}
+            trigger={menu.anchor}
+            actions={menu.actions}
+            onClose={(refocus) => {
+              setOpen();
+              if (refocus) menu.anchor.focus();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={savingAs()}>
+        <SaveTemplate
+          content={{
+            title: title(),
+            prompt: prompt(),
+            planFirst: planFirst(),
+            model: model(),
+            effort: effort(),
+            permissionMode: permissionMode(),
+          }}
+          leavesOut={!!files.tray.items().length || !!files.links().length}
+          onClose={() => setSavingAs(false)}
+        />
+      </Show>
     </Portal>
   );
 }

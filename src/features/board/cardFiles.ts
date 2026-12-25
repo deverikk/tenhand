@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { attachText, itemText, type Attachment, type GithubItem } from "../session";
 import type { Card } from "./cards";
+import { withoutBlanks } from "./templates";
 import { githubItemIn, hostOf, withLinks, type CardLink } from "./links";
 
 function listIn<T>(saved: string | null): T[] {
@@ -73,7 +74,7 @@ export async function takeAlong(card: Card, sessionId: string): Promise<{ prompt
   const read = await Promise.all(links);
   return {
     prompt: withLinks(
-      card.prompt || card.title,
+      withoutBlanks(card.prompt || card.title),
       read.filter((one): one is CardLink => "url" in one),
     ),
     attachments: [...(await Promise.all(files)), ...read.filter((one): one is Attachment => "kind" in one)],

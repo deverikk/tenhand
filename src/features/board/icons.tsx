@@ -82,6 +82,14 @@ export function PullIcon() {
   );
 }
 
+export function TemplateIcon() {
+  return (
+    <Icon>
+      <path d="M3 3h10v3H3zM3 9h4.5v4H3zM10.5 9H13M10.5 11h2.5M10.5 13H13" />
+    </Icon>
+  );
+}
+
 export function CrossIcon() {
   return (
     <Icon>
