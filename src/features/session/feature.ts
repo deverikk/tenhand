@@ -110,6 +110,7 @@ import {
   ProjectIcon,
   RestartIcon,
   SearchIcon,
+  SlidersIcon,
   SplitIcon,
   SwitchIcon,
   WindowIcon,
@@ -1454,6 +1455,19 @@ export const sessionFeature: Feature = {
       palette: true,
       icon: SessionsIcon,
       run: toggleList,
+    });
+    ctx.registerCommand({
+      id: "session.filter",
+      title: "Filter and sort sessions",
+      category: "Session",
+      keybinding: "Ctrl+Shift+L",
+      palette: true,
+      icon: SlidersIcon,
+      run: () => {
+        if (activePage.get() !== null) showPane();
+        sidebarShown.set(true);
+        queueMicrotask(() => document.querySelector<HTMLButtonElement>(".session-filter")?.click());
+      },
     });
     ctx.registerActivityBarItem({
       id: "sessions",

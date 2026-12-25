@@ -21,6 +21,7 @@ const session = (id: string, change: Partial<SessionSummary> = {}): SessionSumma
   title: `Session ${id}`,
   folder: "C:\\code",
   worktree: null,
+  branch: null,
   parent: null,
   port: null,
   outcome: "completed",
@@ -29,7 +30,9 @@ const session = (id: string, change: Partial<SessionSummary> = {}): SessionSumma
   unread: false,
   archivedAt: null,
   pickedUpAt: null,
+  createdAt: 0,
   updatedAt: NOW,
+  costUsd: 0,
   ...change,
 });
 const old = (id: string, change: Partial<SessionSummary> = {}) => session(id, { updatedAt: NOW - 20 * DAY, ...change });

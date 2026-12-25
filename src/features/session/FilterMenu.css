@@ -1,0 +1,143 @@
+.session-menu.filter-menu {
+  width: 248px;
+}
+
+.session-menu.filter-sub {
+  width: 256px;
+}
+
+.filter-menu .session-check {
+  margin: 0 1px;
+}
+
+.filter-menu .session-check.on {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.filter-menu .session-check.on svg {
+  stroke: var(--on-primary);
+}
+
+.session-menu .filter-value {
+  overflow: hidden;
+  max-width: 116px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+}
+
+.filter-more {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.filter-branch {
+  height: 30px;
+  margin: 0 0 4px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.filter-branch:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.filter-branches {
+  display: grid;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.filter-none {
+  margin: 0;
+  padding: 6px 9px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.session-filter-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  container-type: inline-size;
+}
+
+.session-filter-line > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-filter-line .short {
+  display: none;
+}
+
+@container (max-width: 210px) {
+  .session-filter-line .long {
+    display: none;
+  }
+
+  .session-filter-line .short {
+    display: inline;
+  }
+}
+
+.session-filter-line button,
+.session-nothing button {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.session-nothing button:first-child {
+  background: var(--surface-sunk);
+}
+
+.session-filter-line button:hover,
+.session-nothing button:hover {
+  background: var(--hover);
+}
+
+.session-filter-line button:focus-visible,
+.session-nothing button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.session-nothing div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.session-figure {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}

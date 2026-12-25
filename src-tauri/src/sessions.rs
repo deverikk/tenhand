@@ -124,6 +124,8 @@ pub struct Summary {
     pub title: Option<String>,
     pub folder: Option<String>,
     pub worktree: Option<String>,
+    /// The branch of its worktree.
+    pub branch: Option<String>,
     pub parent: Option<String>,
     pub port: Option<u16>,
     pub outcome: Option<String>,
@@ -134,7 +136,9 @@ pub struct Summary {
     pub archived_at: Option<i64>,
     /// When it was last given a prompt or brought back from the archive.
     pub picked_up_at: Option<i64>,
+    pub created_at: i64,
     pub updated_at: i64,
+    pub cost_usd: f64,
 }
 
 #[tauri::command(async)]
@@ -147,7 +151,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
         .prepare(
             "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
                     archived_at, picked_up_at, updated_at,
-                    coalesce(cost_usd >= spend_limit, 0)
+                    coalesce(cost_usd >= spend_limit, 0), worktree_branch, created_at, cost_usd
              FROM sessions LEFT JOIN session_options ON session_id = id
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
@@ -167,6 +171,9 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 picked_up_at: row.get(10)?,
                 updated_at: row.get(11)?,
                 limit_reached: row.get(12)?,
+                branch: row.get(13)?,
+                created_at: row.get(14)?,
+                cost_usd: row.get(15)?,
             })
         })?
         .collect()
@@ -900,6 +907,7 @@ mod tests {
                     title: Some("Fix the login bug".into()),
                     folder: Some(r"C:\work".into()),
                     worktree: None,
+                    branch: None,
                     parent: None,
                     port: None,
                     outcome: Some("failed".into()),
@@ -908,13 +916,16 @@ mod tests {
                     unread: false,
                     archived_at: None,
                     picked_up_at: Some(100),
+                    created_at: 100,
                     updated_at: 300,
+                    cost_usd: 0.0,
                 },
                 Summary {
                     id: "newest".into(),
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    branch: None,
                     parent: None,
                     port: None,
                     outcome: None,
@@ -923,13 +934,16 @@ mod tests {
                     unread: false,
                     archived_at: None,
                     picked_up_at: Some(250),
+                    created_at: 250,
                     updated_at: 250,
+                    cost_usd: 0.0,
                 },
                 Summary {
                     id: "new".into(),
                     title: Some("Fix the login bug".into()),
                     folder: None,
                     worktree: None,
+                    branch: None,
                     parent: None,
                     port: None,
                     outcome: None,
@@ -938,7 +952,9 @@ mod tests {
                     unread: false,
                     archived_at: None,
                     picked_up_at: Some(200),
+                    created_at: 200,
                     updated_at: 200,
+                    cost_usd: 0.0,
                 },
             ]
         );
