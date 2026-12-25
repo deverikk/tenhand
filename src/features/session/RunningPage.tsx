@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Segmented } from "../../ui/Segmented";
@@ -8,8 +8,9 @@ import { current } from "./current";
 import { activity, askOf, boardOf, boardSummary, shortDuration, type Board } from "./dashboard";
 import type { RespondPermission, StopSession } from "./feature";
 import { sessionTitle, type SessionSummary } from "./history";
-import { baseName, comparablePath } from "./paths";
-import { projectKey } from "./projects";
+import { baseName, comparablePath, projectFolder } from "./paths";
+import { currentProject } from "./folderState";
+import { projectFor, projectKey } from "./projects";
 import { runs } from "./runs";
 import type { ListedWorktree } from "./worktrees";
 import "./RunningPage.css";
@@ -20,6 +21,8 @@ interface Entry {
   session: SessionSummary;
   tree: ListedWorktree | undefined;
   board: Board;
+  /** Its name, when more than one project shows. */
+  project: string | null;
 }
 
 const SECTIONS: { board: Board; title: string }[] = [
@@ -31,10 +34,24 @@ const SECTIONS: { board: Board; title: string }[] = [
 
 export function RunningPage(props: { path: string }) {
   const [sessions, { refetch }] = createResource(() => executeCommand<SessionSummary[]>("session.list"));
-  const [trees, { refetch: refetchTrees }] = createResource(
-    () => props.path,
-    (repo) => executeCommand<ListedWorktree[]>("project.listWorktrees", { repo }).catch(() => []),
+  const everywhere = currentProject.all;
+  const inView = createMemo(() =>
+    (sessions.latest ?? []).filter(
+      (session) => !session.archivedAt && (everywhere() || projectKey(session.folder) === projectKey(props.path)),
+    ),
   );
+  // Only the projects with something to show, as each one costs a look at its worktrees.
+  const repos = createMemo(() => {
+    const paths = inView().flatMap(({ id, worktree, folder }) =>
+      worktree && runs.get(id) ? (projectFolder(folder) ?? []) : [],
+    );
+    return [...new Set(paths)].sort().join("\n");
+  });
+  const [trees, { refetch: refetchTrees }] = createResource(repos, async (paths) => {
+    const list = (repo: string) =>
+      executeCommand<ListedWorktree[]>("project.listWorktrees", { repo }).catch((): ListedWorktree[] => []);
+    return (await Promise.all(paths.split("\n").filter(Boolean).map(list))).flat();
+  });
   const [filter, setFilter] = createSignal<Filter>("all");
   const [now, setNow] = createSignal(Date.now());
   const [error, setError] = createSignal("");
@@ -58,19 +75,16 @@ export function RunningPage(props: { path: string }) {
     removeEventListener("focus", refresh);
   });
 
-  const key = () => projectKey(props.path);
   const treeOf = (session: SessionSummary) =>
     session.worktree
       ? trees.latest?.find((tree) => comparablePath(tree.path) === comparablePath(session.worktree!))
       : undefined;
   const entries = (): Entry[] =>
-    (sessions.latest ?? [])
-      .filter((session) => projectKey(session.folder) === key() && !session.archivedAt)
-      .flatMap((session) => {
-        const tree = treeOf(session);
-        const board = boardOf(runs.get(session.id), !!tree && (tree.ahead > 0 || tree.changed > 0));
-        return board ? [{ session, tree, board }] : [];
-      });
+    inView().flatMap((session) => {
+      const tree = treeOf(session);
+      const board = boardOf(runs.get(session.id), !!tree && (tree.ahead > 0 || tree.changed > 0));
+      return board ? [{ session, tree, board, project: everywhere() ? projectFor(session.folder).name : null }] : [];
+    });
   const on = (board: Board) => entries().filter((entry) => entry.board === board);
   const counts = () => ({
     needs: on("needs").length,
@@ -112,7 +126,7 @@ export function RunningPage(props: { path: string }) {
     <div class="running">
       <header class="run-head">
         <div>
-          <div class="run-crumb">{baseName(props.path)}</div>
+          <div class="run-crumb">{everywhere() ? "All projects" : baseName(props.path)}</div>
           <h1>Running now</h1>
           <p class="run-sub">{sessions.latest ? boardSummary(counts()) : "Reading sessions…"}</p>
         </div>
@@ -141,7 +155,7 @@ export function RunningPage(props: { path: string }) {
             <EmptyState
               icon={<CheckIcon />}
               title={filter() === "all" ? "Nothing running" : "Nothing here"}
-              body="Sessions in this project show up here while they work, wait for you or have work to review."
+              body={`Sessions in ${everywhere() ? "any" : "this"} project show up here while they work, wait for you or have work to review.`}
             />
           </Show>
         }
@@ -195,6 +209,14 @@ const Diff = (props: { tree: ListedWorktree | undefined }) => (
   </Show>
 );
 
+const ProjectName = (props: { entry: Entry }) => (
+  <Show when={props.entry.project}>
+    <span class="run-project" data-tip-cut>
+      {props.entry.project}
+    </span>
+  </Show>
+);
+
 function Tile(props: { entry: Entry; now: number; actions: Actions }) {
   const id = () => props.entry.session.id;
   const run = () => runs.get(id());
@@ -222,6 +244,7 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
           </Match>
         </Switch>
         <b data-tip-cut>{sessionTitle(props.entry.session)}</b>
+        <ProjectName entry={props.entry} />
         <time>{since()}</time>
       </div>
       <Show when={props.entry.session.port}>
@@ -327,6 +350,7 @@ function ReviewRow(props: { entry: Entry; actions: Actions }) {
         <path d="M3.5 8.5l3 3 6-7" />
       </svg>
       <b data-tip-cut>{sessionTitle(props.entry.session)}</b>
+      <ProjectName entry={props.entry} />
       <Show when={props.entry.tree?.branch}>
         <span class="run-mono muted">{props.entry.tree!.branch}</span>
       </Show>
