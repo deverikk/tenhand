@@ -3,14 +3,16 @@ import { createMemo, createResource, createSignal, For, Match, onCleanup, Show, 
 import { events, executeCommand } from "../../core";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Segmented } from "../../ui/Segmented";
+import { SelectMenu } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
-import { current } from "./current";
+import { ALL_PROJECTS, current } from "./current";
 import { activity, askOf, boardOf, boardSummary, shortDuration, type Board } from "./dashboard";
 import type { RespondPermission, StopSession } from "./feature";
 import { sessionTitle, type SessionSummary } from "./history";
 import { baseName, comparablePath, projectFolder } from "./paths";
-import { currentProject } from "./folderState";
-import { projectFor, projectKey } from "./projects";
+import { ProjectTile } from "./ProjectSwitcher";
+import { runningScope } from "./runningScope";
+import { projectFor, projectKey, type Project } from "./projects";
 import { runs } from "./runs";
 import type { ListedWorktree } from "./worktrees";
 import "./RunningPage.css";
@@ -21,8 +23,7 @@ interface Entry {
   session: SessionSummary;
   tree: ListedWorktree | undefined;
   board: Board;
-  /** Its name, when more than one project shows. */
-  project: string | null;
+  project: Project;
 }
 
 const SECTIONS: { board: Board; title: string }[] = [
@@ -34,17 +35,13 @@ const SECTIONS: { board: Board; title: string }[] = [
 
 export function RunningPage(props: { path: string }) {
   const [sessions, { refetch }] = createResource(() => executeCommand<SessionSummary[]>("session.list"));
-  const everywhere = currentProject.all;
+  const everywhere = () => props.path === ALL_PROJECTS;
   const inView = createMemo(() =>
-    (sessions.latest ?? []).filter(
-      (session) => !session.archivedAt && (everywhere() || projectKey(session.folder) === projectKey(props.path)),
-    ),
+    (sessions.latest ?? []).filter((session) => !session.archivedAt && !!runs.get(session.id)),
   );
   // Only the projects with something to show, as each one costs a look at its worktrees.
   const repos = createMemo(() => {
-    const paths = inView().flatMap(({ id, worktree, folder }) =>
-      worktree && runs.get(id) ? (projectFolder(folder) ?? []) : [],
-    );
+    const paths = inView().flatMap(({ worktree, folder }) => (worktree ? (projectFolder(folder) ?? []) : []));
     return [...new Set(paths)].sort().join("\n");
   });
   const [trees, { refetch: refetchTrees }] = createResource(repos, async (paths) => {
@@ -79,13 +76,33 @@ export function RunningPage(props: { path: string }) {
     session.worktree
       ? trees.latest?.find((tree) => comparablePath(tree.path) === comparablePath(session.worktree!))
       : undefined;
-  const entries = (): Entry[] =>
+  const everything = createMemo((): Entry[] =>
     inView().flatMap((session) => {
       const tree = treeOf(session);
       const board = boardOf(runs.get(session.id), !!tree && (tree.ahead > 0 || tree.changed > 0));
-      return board ? [{ session, tree, board, project: everywhere() ? projectFor(session.folder).name : null }] : [];
-    });
-  const on = (board: Board) => entries().filter((entry) => entry.board === board);
+      return board ? [{ session, tree, board, project: projectFor(session.folder) }] : [];
+    }),
+  );
+  const entries = () =>
+    everywhere() ? everything() : everything().filter(({ project }) => project.key === projectKey(props.path));
+  const on = (board: Board) =>
+    entries()
+      .filter((entry) => entry.board === board)
+      .sort((one, other) => (since(one) - since(other)) * (board === "needs" || board === "running" ? 1 : -1));
+  const scopes = () => {
+    const shownNow = new Map(everything().map(({ project }) => [project.key, project]));
+    if (!everywhere() && !shownNow.has(projectKey(props.path))) {
+      const own = projectFor(props.path);
+      shownNow.set(own.key, own);
+    }
+    const count = (key: string) => String(everything().filter(({ project }) => project.key === key).length);
+    return [
+      { value: ALL_PROJECTS, label: "All projects", note: String(everything().length) },
+      ...[...shownNow.values()]
+        .filter(({ path }) => path)
+        .map(({ key, path, name }) => ({ value: path!, label: name, note: count(key) })),
+    ];
+  };
   const counts = () => ({
     needs: on("needs").length,
     running: on("running").length,
@@ -126,10 +143,20 @@ export function RunningPage(props: { path: string }) {
     <div class="running">
       <header class="run-head">
         <div>
-          <div class="run-crumb">{everywhere() ? "All projects" : baseName(props.path)}</div>
           <h1>Running now</h1>
           <p class="run-sub">{sessions.latest ? boardSummary(counts()) : "Reading sessions…"}</p>
         </div>
+        <SelectMenu
+          label="Project"
+          below
+          value={props.path}
+          text={everywhere() ? "All projects" : baseName(props.path)}
+          options={scopes()}
+          onSelect={(path) => {
+            runningScope.set(path);
+            current.showRunning(path);
+          }}
+        />
         <Segmented
           label="Show"
           value={filter()}
@@ -210,12 +237,19 @@ const Diff = (props: { tree: ListedWorktree | undefined }) => (
 );
 
 const ProjectName = (props: { entry: Entry }) => (
-  <Show when={props.entry.project}>
-    <span class="run-project" data-tip-cut>
-      {props.entry.project}
+  <span class="run-project">
+    <ProjectTile project={props.entry.project} />
+    <span class="run-project-name" data-tip-cut>
+      {props.entry.project.name}
     </span>
-  </Show>
+  </span>
 );
+
+/** When what it does now began. */
+function since({ session, board }: Entry) {
+  const started = runs.get(session.id)?.turns.at(-1)?.startedAt;
+  return ((board === "running" || board === "needs") && started) || session.updatedAt;
+}
 
 function Tile(props: { entry: Entry; now: number; actions: Actions }) {
   const id = () => props.entry.session.id;
@@ -223,11 +257,6 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
   const cwd = () => run()?.workingIn || props.entry.session.worktree || props.entry.session.folder || "";
   const ask = () => (run() ? askOf(run()!, cwd()) : null);
   const doing = () => (run() ? activity(run()!) : null);
-  const since = () => {
-    const started = run()?.turns.at(-1)?.startedAt;
-    const live = props.entry.board === "running" || props.entry.board === "needs";
-    return shortDuration(props.now - (live && started ? started : props.entry.session.updatedAt));
-  };
 
   return (
     <article class="run-tile" classList={{ needs: props.entry.board === "needs" }}>
@@ -245,7 +274,7 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
         </Switch>
         <b data-tip-cut>{sessionTitle(props.entry.session)}</b>
         <ProjectName entry={props.entry} />
-        <time>{since()}</time>
+        <time>{shortDuration(props.now - since(props.entry))}</time>
       </div>
       <Show when={props.entry.session.port}>
         {(port) => (
@@ -295,7 +324,7 @@ function Tile(props: { entry: Entry; now: number; actions: Actions }) {
                     disabled={run()?.answering}
                     onClick={() => props.actions.answer(id(), "allow")}
                   >
-                    Approve
+                    Allow
                   </button>
                 </Show>
               </div>

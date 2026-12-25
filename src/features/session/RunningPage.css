@@ -1,4 +1,5 @@
 .running {
+  container-type: inline-size;
   height: 100%;
   overflow-y: auto;
   padding-bottom: var(--space-8);
@@ -16,12 +17,6 @@
 .run-head > :first-child {
   flex: 1;
   min-width: 0;
-}
-
-.run-crumb {
-  margin-bottom: 6px;
-  color: var(--text-2);
-  font-size: var(--text-xs);
 }
 
 .run-head h1 {
@@ -106,13 +101,44 @@
 }
 
 .run-project {
-  flex: none;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 18px;
   max-width: 40%;
-  overflow: hidden;
   color: var(--text-2);
   font-size: 11.5px;
+}
+
+.run-project .project-tile {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 9px;
+}
+
+.run-project-name {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+@container (max-width: 560px) {
+  .run-project-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .run-head {
+    flex-wrap: wrap;
+  }
+
+  .run-head > :first-child {
+    flex-basis: 100%;
+  }
 }
 
 .run-top time {
