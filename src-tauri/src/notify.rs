@@ -113,6 +113,7 @@ pub fn observe(app: &AppHandle, kind: &str, payload: &Value) {
 }
 
 pub fn show_window(app: &AppHandle) {
+    crate::autostart::stop_waiting(app);
     crate::own_windows::show_all(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();

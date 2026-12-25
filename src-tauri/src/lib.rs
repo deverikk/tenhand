@@ -6,6 +6,7 @@ mod agents;
 mod archive;
 mod artifacts;
 mod attachments;
+mod autostart;
 mod awake;
 mod cards;
 mod checkpoints;
@@ -100,8 +101,10 @@ pub fn run() {
     readiness::extend_path();
     tauri::Builder::default()
         // First, so a second copy ends before it touches the database.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            notify::show_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !autostart::asks_for_tray(args.into_iter()) {
+                notify::show_window(app);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -113,6 +116,7 @@ pub fn run() {
         .manage(claude_review::Reviews::default())
         .manage(tray::Tray::default())
         .manage(awake::Awake::default())
+        .manage(autostart::Waiting::default())
         .manage(closing::Closing::default())
         .manage(window_place::Remembered::default())
         .manage(notify::Asking::default())
@@ -128,6 +132,9 @@ pub fn run() {
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
             clock::clock_24h,
+            autostart::show_drawn,
+            autostart::starts_with_windows,
+            autostart::set_start_with_windows,
             folders::folders_exist,
             git::git_status,
             github::github_link,

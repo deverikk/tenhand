@@ -128,7 +128,7 @@ pub fn restore(window: &WebviewWindow) {
         Err(error) => log_error!("[window] could not list the screens: {error}"),
     }
     if place.maximized {
-        let _ = window.maximize();
+        crate::autostart::maximize(window);
     }
 }
 
