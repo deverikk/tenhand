@@ -56,10 +56,14 @@ import { isWithin } from "./paths";
 import { MergeDialog } from "./MergeDialog";
 import { mergedText, resolvePrompt, type MergeCheck, type Merged } from "./merge";
 import { SessionMenu } from "./SessionMenu";
+import { AskClaudeReview, ClaudeReviewPanel, InlineFinding, type FindingActions } from "./ClaudeReview";
+import { findingKey, findingThread, placeNow, reviewable, type Finding, type Placed } from "./findings";
+import { createClaudeReview } from "./claudeReviewFeature";
 import { CommentCard, CommentComposer, MoreIcon, type CommentActions } from "./ReviewComments";
 import {
   commentsMessage,
   countByFile,
+  threadKey,
   threadsFor,
   type CommentTarget,
   type NewComment,
@@ -101,14 +105,16 @@ export function createDiffLayout(element: () => HTMLElement | undefined) {
   return (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
 }
 
-function createNarrow(element: () => HTMLElement | undefined) {
+const REVIEW_BESIDE_WIDTH = 1180;
+
+function createNarrow(element: () => HTMLElement | undefined, width = SPLIT_MIN_WIDTH) {
   const [narrow, setNarrow] = createSignal(false);
   onMount(() => {
     const el = element();
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
       // A hidden pane measures 0; keep the last layout until it shows again.
-      if (entry.contentRect.width > 0) setNarrow(entry.contentRect.width < SPLIT_MIN_WIDTH);
+      if (entry.contentRect.width > 0) setNarrow(entry.contentRect.width < width);
     });
     observer.observe(el);
     onCleanup(() => observer.disconnect());
@@ -393,10 +399,119 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     },
     cancelDraft: () => setDraft(null),
   };
+
+  const claude = createClaudeReview(() => props.sessionId);
+  const [asking, setAsking] = createSignal<{ x: number; y: number }>();
+  const [closed, setClosed] = createSignal(false);
+  createEffect(on([() => props.sessionId, () => !!claude.running()], () => setClosed(false)));
+  const hasReview = () => !!claude.running() || !!claude.outcome() || claude.findings().length > 0;
+  const showReview = () => hasReview() && (!!claude.running() || !closed());
+  const openFindings = () => claude.findings().filter((finding) => finding.status === "open");
+  const changedFile = (path: string) => changes.latest?.files.find((file) => file.path === path);
+  /** Where the code of each comment is now; empty while only a part is compared, which can't tell. */
+  const [places] = createResource(
+    () => {
+      const now = changes.latest;
+      const findings = openFindings();
+      return now && now.scope.kind === "all" && findings.length ? { now, findings } : null;
+    },
+    async ({ now, findings }) => {
+      const versions = new Map<string, FileVersions | null>();
+      for (const path of new Set(findings.map((finding) => finding.file))) {
+        const file = now.files.find((one) => one.path === path);
+        versions.set(path, file ? await loadVersions(file).catch(() => null) : null);
+      }
+      return new Map(findings.map((finding) => [finding.id, placeNow(finding, versions.get(finding.file) ?? null)]));
+    },
+  );
+  const placed = (finding: Finding): Placed =>
+    places.latest?.get(finding.id) ?? { line: finding.line, endLine: finding.endLine, changed: false };
+  const findingThreads = (path: string): Thread[] => {
+    if (partial() && !endsNow(shownScope())) return [];
+    return openFindings()
+      .filter((finding) => finding.file === path && !(partial() && finding.side === "old"))
+      .map((finding) => findingThread(finding, placed(finding)));
+  };
+
+  const [deciding, setDeciding] = createSignal(false);
+  const [stoppingReview, setStoppingReview] = createSignal(false);
+  createEffect(() => {
+    if (!claude.running()) setStoppingReview(false);
+  });
+  const decide = async (run: () => Promise<void>) => {
+    if (deciding()) return;
+    setDeciding(true);
+    setSendError("");
+    try {
+      await run();
+    } catch (error) {
+      setSendError(String(error));
+    } finally {
+      setDeciding(false);
+      void refetchComments();
+    }
+  };
+  const findingActions: FindingActions = {
+    accept: (finding) => {
+      const { line, endLine } = placed(finding);
+      void decide(() => claude.accept(finding.id, line, endLine));
+    },
+    dismiss: (finding) => void decide(() => claude.dismiss(finding.id)),
+    reopen: (finding) => void decide(() => claude.reopen(finding.id)),
+    show: (finding) => {
+      setFilter("");
+      if (partial()) {
+        setScope({ kind: "all" });
+        diffFocus.request(finding.file);
+      } else nav.show({ key: threadKey(findingThread(finding, placed(finding))), file: finding.file });
+    },
+  };
+  const reviewWaits = () => {
+    if (claude.running()) return "Claude is already reviewing these changes";
+    if (replying()) return "Claude is still replying in this session";
+    if (workingHere()) return "Claude is working in this folder";
+    if (partial()) return "Show everything first";
+    return reviewable(files()).length ? undefined : "There's no text to review here";
+  };
+  const startReview = async (paths: string[], lookFor?: string) => {
+    const where = place();
+    if (!where || reviewWaits()) return;
+    setAsking(undefined);
+    setSendError("");
+    try {
+      await claude.ask({
+        ...where,
+        sessionId: props.sessionId,
+        files: paths,
+        lookFor,
+        model: opened()?.model ?? undefined,
+      });
+    } catch (error) {
+      setSendError(`Couldn't start the review: ${String(error)}`);
+    }
+  };
+  const stopReview = async () => {
+    setStoppingReview(true);
+    await claude.stop().catch((error: unknown) => {
+      setStoppingReview(false);
+      setSendError(`Couldn't stop the review: ${String(error)}`);
+    });
+  };
+  const closeReview = () => {
+    setClosed(true);
+    if (!openFindings().length) void claude.close().catch((error: unknown) => setSendError(String(error)));
+  };
+
   const showThread = (thread: Thread) =>
     thread.kind === "comment" ? (
       <CommentCard comment={thread.comment} actions={commentActions} />
-    ) : thread.kind === "external" ? null : (
+    ) : thread.kind === "external" ? (
+      <Show when={claude.findings().find((finding) => findingKey(finding) === thread.key)}>
+        {(finding) => (
+          <InlineFinding finding={finding()} placed={placed(finding())} busy={deciding()} actions={findingActions} />
+        )}
+      </Show>
+    ) : (
       <CommentComposer
         action="Add comment"
         onSave={(body) => commentActions.add(thread.target, body)}
@@ -405,6 +520,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     );
 
   const narrow = createNarrow(() => root);
+  const stacked = createNarrow(() => root, REVIEW_BESIDE_WIDTH);
   const layout = (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
   const [filter, setFilter] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -692,7 +808,9 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     select: setSelected,
     isViewed,
     markViewed,
-    comments: createMemo(() => commentStops(order(), (path) => threadsFor(openComments(), path, null))),
+    comments: createMemo(() =>
+      commentStops(order(), (path) => [...threadsFor(openComments(), path, null), ...findingThreads(path)]),
+    ),
   });
 
   let list!: HTMLDivElement;
@@ -798,7 +916,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               Commit…
             </button>
           </Show>
-          <Show when={place() && (opened()?.worktree || pending.latest?.length)}>
+          <Show when={place() && (opened()?.worktree || pending.latest?.length || files().length || hasReview())}>
             <button
               type="button"
               class="review-button review-more"
@@ -973,7 +1091,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
           />
         </Match>
         <Match when={changes.latest}>
-          <div class="review-body">
+          <div class="review-body" classList={{ "with-claude": showReview(), stacked: stacked() }}>
             <aside class="review-files" aria-label="Changed files">
               <label class="review-filter">
                 <SearchIcon />
@@ -1033,7 +1151,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                   viewed={isViewed(file)}
                   onViewed={(on) => markViewed(file, on)}
                   nav={nav}
-                  threads={threadsFor(placedComments(), file.path, draft())}
+                  threads={[...threadsFor(placedComments(), file.path, draft()), ...findingThreads(file.path)]}
                   showThread={showThread}
                   onComment={(target) => startComment(target, file.path)}
                   discard={
@@ -1051,6 +1169,23 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                         }
                       : undefined
                   }
+                />
+              )}
+            </Show>
+            <Show when={showReview() && claude.state()}>
+              {(state) => (
+                <ClaudeReviewPanel
+                  state={state()}
+                  placed={placed}
+                  comments={comments.latest ?? []}
+                  busy={deciding()}
+                  stopping={stoppingReview()}
+                  offReason={reviewWaits()}
+                  actions={findingActions}
+                  canShow={(finding) => partial() || !!changedFile(finding.file)}
+                  onStop={() => void stopReview()}
+                  onContinue={(paths) => void startReview(paths)}
+                  onClose={closeReview}
                 />
               )}
             </Show>
@@ -1097,35 +1232,67 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
         )}
       </Show>
       <Show when={moreMenu()}>
-        {(shown) => (
-          <SessionMenu
-            label="More review actions"
-            at={shown().at}
-            trigger={shown().trigger}
-            actions={[
-              ...(opened()?.worktree
-                ? [
-                    {
-                      label: "Merge into main…",
-                      disabledReason: replying() ? "Claude is still replying in this session" : undefined,
-                      run: () => setMerging(true),
-                    },
-                  ]
-                : []),
-              {
-                label: "Discard all changes…",
-                separated: !!opened()?.worktree,
-                disabledReason: pending.latest?.length ? discardWaits() : "Everything here is already committed",
-                run: () => void discardAll(),
-              },
-            ]}
-            onClose={(refocus) => {
-              const trigger = shown().trigger;
-              setMoreMenu(undefined);
-              if (refocus) trigger.focus();
-            }}
-          />
-        )}
+        {(shown) => {
+          const at = shown().at;
+          return (
+            <SessionMenu
+              label="More review actions"
+              at={shown().at}
+              trigger={shown().trigger}
+              actions={[
+                {
+                  label: "Ask Claude to review…",
+                  disabledReason: reviewWaits(),
+                  run: () => setAsking(at),
+                },
+                ...(hasReview() && !showReview()
+                  ? [{ label: "Show Claude's review", run: () => setClosed(false) }]
+                  : []),
+                ...(opened()?.worktree
+                  ? [
+                      {
+                        label: "Merge into main…",
+                        separated: true,
+                        disabledReason: replying()
+                          ? "Claude is still replying in this session"
+                          : claude.running()
+                            ? "Claude is reviewing these changes"
+                            : undefined,
+                        run: () => setMerging(true),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Discard all changes…",
+                  separated: true,
+                  disabledReason: pending.latest?.length ? discardWaits() : "Everything here is already committed",
+                  run: () => void discardAll(),
+                },
+              ]}
+              onClose={(refocus) => {
+                const trigger = shown().trigger;
+                setMoreMenu(undefined);
+                if (refocus) trigger.focus();
+              }}
+            />
+          );
+        }}
+      </Show>
+      <Show when={asking()}>
+        {(at) => {
+          const all = reviewable(files());
+          return (
+            <AskClaudeReview
+              at={at()}
+              all={all.map((file) => file.path)}
+              unviewed={all.filter((file) => !isViewed(file)).map((file) => file.path)}
+              onBranch={!!changes.latest?.base}
+              model={opened()?.model ?? null}
+              onClose={() => setAsking(undefined)}
+              onStart={(paths, lookFor) => void startReview(paths, lookFor || undefined)}
+            />
+          );
+        }}
       </Show>
       <Show when={merging() && place()}>
         {(where) => (

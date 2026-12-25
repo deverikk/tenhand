@@ -95,6 +95,7 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
+import { announceClaudeReviews, registerClaudeReview } from "./claudeReviewFeature";
 import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession, sendTurn } from "./resume";
 import { joinMain, relayToWindows, serveWindows } from "./windows";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
@@ -319,6 +320,7 @@ export const sessionFeature: Feature = {
         if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
       });
       void loadCutOff();
+      announceClaudeReviews(ctx);
       ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
       ctx.track(toDisposable(resumeAfterLimits()));
 
@@ -759,6 +761,7 @@ export const sessionFeature: Feature = {
       run: (args: { path: string; file: string; commit?: string; checkpoint?: string }) =>
         invoke<ArrayBuffer>("read_compared_picture", args),
     });
+    registerClaudeReview(ctx);
     ctx.registerCommand({
       id: "review.listComments",
       title: "List a session's review comments",
