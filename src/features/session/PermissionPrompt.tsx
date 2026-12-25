@@ -23,7 +23,7 @@ function KindIcon(props: { kind: PermissionKind }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <Switch fallback={<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" />}>
-        <Match when={props.kind === "command"}>
+        <Match when={props.kind === "command" || props.kind === "terminal"}>
           <path d="M3.5 4.5 7 8l-3.5 3.5M8.5 12h4" />
         </Match>
         <Match when={props.kind === "file"}>
@@ -81,6 +81,7 @@ export function PermissionPrompt(props: {
   const shown = () => ({ ...props.request, input: input() });
   const editor = createMemo(() => inputEditor(props.request.toolName, props.request.input));
   const outside = () => props.request.outsideFolder;
+  const terminal = () => permissionKind(props.request.toolName) === "terminal";
   const title = () => (outside() ? "Let Claude use another folder?" : permissionTitle(props.request, props.cwd));
   const note = () => (outside() ? undefined : permissionNote(props.request, title()));
   const diff = createMemo(() => fileDiff(shown()));
@@ -290,6 +291,9 @@ export function PermissionPrompt(props: {
           </pre>
         )}
       </Show>
+      <Show when={terminal() && reason() === null}>
+        <p class="permission-note">It gets the last lines of that tab, up to 200. It can't type in it.</p>
+      </Show>
       <Show when={reason() !== null}>
         <label class="permission-edit permission-reason">
           <span>{plan() ? "What should change in the plan?" : "What should Claude do instead?"}</span>
@@ -360,7 +364,7 @@ export function PermissionPrompt(props: {
           }
         >
           <div class="permission-tools">
-            <Show when={!outside()}>
+            <Show when={!outside() && !terminal()}>
               <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
                 Edit
               </button>
@@ -384,6 +388,16 @@ export function PermissionPrompt(props: {
               {props.request.toolName === "Read" ? "Just this file" : "Just this once"}
             </button>
           </Show>
+          <Show when={terminal()}>
+            <button
+              type="button"
+              class="permission-deny"
+              disabled={props.answering}
+              onClick={() => props.onAnswer({ decision: "allow", always: true })}
+            >
+              In this session
+            </button>
+          </Show>
           <button
             type="button"
             class="permission-allow"
@@ -391,7 +405,15 @@ export function PermissionPrompt(props: {
             disabled={props.answering}
             onClick={() => (outside() ? addFolder() : allow())}
           >
-            {outside() ? "Add folder" : plan() ? "Start building" : edited() ? "Allow edited" : "Allow"}
+            {outside()
+              ? "Add folder"
+              : plan()
+                ? "Start building"
+                : edited()
+                  ? "Allow edited"
+                  : terminal()
+                    ? "Allow once"
+                    : "Allow"}
           </button>
         </Show>
       </div>

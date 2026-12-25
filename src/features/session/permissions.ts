@@ -1,9 +1,9 @@
 import type { PermissionRequest, PermissionUpdate } from "./protocol";
 import { baseName, relativePath } from "./paths";
 import { planSteps, stepCount } from "./plan";
-import { toolLabel } from "./tools";
+import { READ_TERMINAL, toolLabel } from "./tools";
 
-export type PermissionKind = "command" | "file" | "web" | "plan" | "other";
+export type PermissionKind = "command" | "file" | "web" | "plan" | "terminal" | "other";
 
 export interface PermissionPreview {
   text: string;
@@ -16,6 +16,7 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 
 export function permissionKind(toolName: string): PermissionKind {
   if (toolName === "Bash" || toolName === "PowerShell") return "command";
+  if (toolName === READ_TERMINAL) return "terminal";
   if (FILE_TOOLS.has(toolName)) return "file";
   if (toolName === "WebFetch" || toolName === "WebSearch") return "web";
   if (toolName === "ExitPlanMode") return "plan";
@@ -73,6 +74,7 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
         : null;
     case "file":
     case "plan":
+    case "terminal":
       return null;
     case "web":
       return text(input.url) || text(input.query) ? { text: text(input.url) || text(input.query) } : null;

@@ -13,6 +13,8 @@ import type { SessionSummary } from "../session";
 import type { SessionPlace } from "../session/feature";
 import { PlusIcon, ShellIcon, TerminalIcon } from "./icons";
 import { terminalTabs } from "./tabStore";
+import { answerTerminal } from "./answer";
+import { readable } from "./readable";
 import { closeSession, openTab, retheme } from "./terminals";
 import { shownTerminal, TerminalPane } from "./TerminalPane";
 import { TerminalSection } from "./TerminalSection";
@@ -121,6 +123,15 @@ export const terminalFeature: Feature = {
           .catch((error) => console.error("[terminal] could not tidy the saved tabs", error));
       }),
     );
+
+    if (!ownWindow) {
+      readable.clear();
+      ctx.track(
+        ctx.events.on("sidecar.event", ({ payload: event }) => {
+          if (event.type === "terminal.requested") void answerTerminal(event.payload);
+        }),
+      );
+    }
 
     const themes = new MutationObserver(retheme);
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

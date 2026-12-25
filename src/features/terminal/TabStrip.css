@@ -87,6 +87,12 @@
   text-overflow: ellipsis;
 }
 
+.terminal-tab-read {
+  display: grid;
+  flex: none;
+  color: var(--text-2);
+}
+
 .terminal-tab-failed {
   flex: none;
   width: 7px;

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { answerPreview, askPreview, cancelPreview, toResult } from "./preview.ts";
+import { askPreview, previewRequests, toResult } from "./preview.ts";
 import type { PreviewRequest } from "./protocol.ts";
 
 test("a preview request waits for the app's answer", async () => {
@@ -11,14 +11,14 @@ test("a preview request waits for the app's answer", async () => {
     { ...sent[0], requestId: "" },
     { sessionId: "s1", requestId: "", action: "click", args: { text: "Save" } },
   );
-  assert.equal(answerPreview(sent[0].requestId, { text: "Clicked Save" }), true);
+  assert.equal(previewRequests.answer(sent[0].requestId, { text: "Clicked Save" }), true);
   assert.deepEqual(await reply, { text: "Clicked Save" });
-  assert.equal(answerPreview(sent[0].requestId, { text: "again" }), false);
+  assert.equal(previewRequests.answer(sent[0].requestId, { text: "again" }), false);
 });
 
 test("stopping a session ends its open requests", async () => {
   const reply = askPreview(() => {}, "s2", "open", {});
-  cancelPreview("s2");
+  previewRequests.cancel("s2");
   assert.deepEqual(await reply, { error: "The session stopped." });
 });
 

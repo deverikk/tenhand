@@ -17,6 +17,7 @@ import {
 } from "./searchResults";
 import { plainText, terminalLines, terminalSpans } from "./terminalText";
 import type { ToolCall } from "./ToolCard";
+import { READ_TERMINAL } from "./tools";
 import { cardLabel, commandRun, errorText, firstChange, kindOf, toolChange, toolFields } from "./toolFacts";
 
 /** What the reader opened inside a card. Kept outside it, since a card is dropped when it scrolls away. */
@@ -514,12 +515,30 @@ export function OtherBody(props: BodyProps) {
   );
 }
 
+function TerminalReadBody(props: BodyProps) {
+  const reason = () => (typeof props.tool.input?.reason === "string" ? props.tool.input.reason : "");
+  return (
+    <>
+      <div class="tool-sections">
+        <Show when={reason()}>
+          <p class="tool-label">{reason()}</p>
+        </Show>
+        <Pre text={props.tool.output ?? ""} />
+      </div>
+      <Footer view={props.view} />
+    </>
+  );
+}
+
 export function ToolBody(props: BodyProps) {
   const kind = () => kindOf(props.tool.name);
   return (
     <Switch fallback={<OtherBody {...props} />}>
       <Match when={props.view.is("json")}>
         <RawBody {...props} />
+      </Match>
+      <Match when={props.tool.name === READ_TERMINAL && props.tool.status === "done"}>
+        <TerminalReadBody {...props} />
       </Match>
       <Match when={kind() === "command"}>
         <CommandBody {...props} />

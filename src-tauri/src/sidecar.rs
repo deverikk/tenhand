@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 31;
+const PROTOCOL_VERSION: u64 = 32;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -249,6 +249,16 @@ pub enum Command {
         folder: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+    },
+    #[serde(rename = "terminal.respond", rename_all = "camelCase")]
+    TerminalRespond {
+        request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
     #[serde(rename = "preview.respond", rename_all = "camelCase")]
     PreviewRespond {
@@ -1176,6 +1186,23 @@ pub fn respond_preview(
         request_id,
         text,
         image,
+        error,
+    })
+}
+
+/// Answers Claude's request for the user's terminals.
+#[tauri::command(async)]
+pub fn respond_terminal(
+    request_id: String,
+    text: Option<String>,
+    ask: Option<String>,
+    error: Option<String>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::TerminalRespond {
+        request_id,
+        text,
+        ask,
         error,
     })
 }

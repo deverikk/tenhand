@@ -6,6 +6,9 @@ const icon = (d: string) => () => (
 
 export const TerminalIcon = icon("m3.5 5 3 3-3 3M8.5 11.5h4");
 export const ShellIcon = icon("M2.5 3.5h11v9h-11zM5 7l2 1.5L5 10M8.5 10.5h2.5");
+export const EyeIcon = icon(
+  "M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4zM8 9.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z",
+);
 export const PlusIcon = icon("M8 3.5v9M3.5 8h9");
 export const ChevronIcon = icon("M4 6l4 4 4-4");
 export const CloseIcon = icon("M4.5 4.5l7 7m0-7l-7 7");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHOW_ARTIFACT, shownArtifact, toolLabel, toolSummary } from "./tools";
+import { READ_TERMINAL, SHOW_ARTIFACT, shownArtifact, toolLabel, toolSummary } from "./tools";
 
 const cwd = "C:\\work\\app";
 
@@ -50,5 +50,12 @@ describe("shownArtifact", () => {
     expect(shownArtifact({ name: "notes" }, "Showing notes.md in the Artifacts pane.")).toBe("notes.md");
     expect(shownArtifact({ path: "docs\\flow.svg" })).toBe("flow.svg");
     expect(toolSummary(SHOW_ARTIFACT, { name: "report.html", content: "<p>" }, "C:/p")).toBe("report.html");
+  });
+});
+
+describe("reading a terminal", () => {
+  it("names the terminal", () => {
+    const input = { reason: "To see the error", terminal: "App" };
+    expect(toolSummary(READ_TERMINAL, input, "C:/code")).toBe("App");
   });
 });
