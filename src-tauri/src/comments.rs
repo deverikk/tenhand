@@ -12,14 +12,14 @@ pub enum Side {
 }
 
 impl Side {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Side::Old => "old",
             Side::New => "new",
         }
     }
 
-    fn parse(value: &str) -> Side {
+    pub fn parse(value: &str) -> Side {
         if value == "old" { Side::Old } else { Side::New }
     }
 }
@@ -27,13 +27,13 @@ impl Side {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct New {
-    session_id: String,
-    file: String,
-    side: Side,
-    line: u32,
-    end_line: u32,
-    snippet: String,
-    body: String,
+    pub session_id: String,
+    pub file: String,
+    pub side: Side,
+    pub line: u32,
+    pub end_line: u32,
+    pub snippet: String,
+    pub body: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -50,6 +50,12 @@ pub struct Comment {
     status: String,
     reply: Option<String>,
     created_at: i64,
+}
+
+impl Comment {
+    pub fn id(&self) -> i64 {
+        self.id
+    }
 }
 
 #[derive(Debug, Deserialize)]

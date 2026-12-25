@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -111,6 +111,17 @@ export type Command =
   | { type: "plan.usage" }
   | { type: "commit.draft"; requestId: string; cwd: string; diff: string; recent: string[] }
   | {
+      type: "review.start";
+      sessionId: string;
+      cwd: string;
+      files: ReviewFile[];
+      /** What was pointed out before, so it isn't said twice. */
+      known: { file: string; line: number; title: string }[];
+      lookFor?: string;
+      model?: string;
+    }
+  | { type: "review.stop"; sessionId: string }
+  | {
       type: "connectors";
       requestId: string;
       cwd: string;
@@ -155,6 +166,26 @@ export interface CommandOption {
   aliases: string[];
   /** Comes with Claude Code. */
   builtin: boolean;
+}
+
+export type ReviewSide = "old" | "new";
+
+export interface ReviewFile {
+  path: string;
+  oldPath?: string;
+  status: "A" | "M" | "D" | "R";
+  patch: string;
+}
+
+export interface ReviewRemark {
+  file: string;
+  side: ReviewSide;
+  line: number;
+  endLine: number;
+  snippet: string;
+  title: string;
+  detail: string;
+  importance: "high" | "medium" | "low";
 }
 
 /** `user` is every project, `local` this one for only you, `project` everyone who has it. */
@@ -363,6 +394,18 @@ export interface EventPayloads {
   "session.text": { sessionId: string; text: string };
   "commit.drafted": { requestId: string; message?: string; error?: string };
   "skill.drafted": { requestId: string; text?: string; error?: string };
+  "review.progress": { sessionId: string; reading: string | null; done: string[]; usd?: number };
+  "review.comment": { sessionId: string; comment: ReviewRemark };
+  /** `misplaced` counts comments that fit no changed line. `resetsAt` is in milliseconds. */
+  "review.ended": {
+    sessionId: string;
+    reason: EndReason;
+    error?: string;
+    resetsAt?: number;
+    done: string[];
+    misplaced: number;
+    usd?: number;
+  };
   "connectors.answered": { requestId: string; connectors?: ConnectorState[]; error?: string };
   "pull.drafted": { requestId: string; body?: string; error?: string };
   error: { message: string; command?: Command | string };
@@ -483,6 +526,24 @@ export function parseCommand(line: string): Command {
         throw new Error("recent must be a list of commit subjects");
       }
       return command;
+    case "review.start":
+      requireString(command, "sessionId");
+      requireString(command, "cwd");
+      if (!Array.isArray(command.files) || !command.files.length || !command.files.every(isReviewFile)) {
+        throw new Error("files must be a list with a path, status and patch");
+      }
+      if (
+        !Array.isArray(command.known) ||
+        !command.known.every((one) => isObject(one) && isText(one.file) && isText(one.title))
+      ) {
+        throw new Error("known must be a list with a file, line and title");
+      }
+      if (command.lookFor !== undefined) requireString(command, "lookFor");
+      if (command.model !== undefined) requireString(command, "model");
+      return command;
+    case "review.stop":
+      requireString(command, "sessionId");
+      return command;
     case "connectors":
       requireString(command, "requestId");
       requireString(command, "cwd");
@@ -553,6 +614,12 @@ const isAttachments = (value: unknown) =>
       isText(item.path) &&
       (item.about === undefined || typeof item.about === "string"),
   );
+
+const isReviewFile = (value: unknown) =>
+  isObject(value) &&
+  isText((value as ReviewFile).path) &&
+  ["A", "M", "D", "R"].includes((value as ReviewFile).status) &&
+  typeof (value as ReviewFile).patch === "string";
 
 function isWaitingMessage(value: unknown) {
   if (!isObject(value)) return false;

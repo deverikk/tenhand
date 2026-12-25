@@ -343,6 +343,33 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (project, name)
     ) STRICT;
 ",
+    "
+    CREATE TABLE review_findings (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        file TEXT NOT NULL,
+        side TEXT NOT NULL CHECK (side IN ('old', 'new')),
+        line INTEGER NOT NULL,
+        end_line INTEGER NOT NULL,
+        snippet TEXT NOT NULL,
+        title TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        importance TEXT NOT NULL CHECK (importance IN ('high', 'medium', 'low')),
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'dismissed')),
+        comment_id INTEGER,
+        put_away INTEGER NOT NULL DEFAULT 0 CHECK (put_away IN (0, 1)),
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX review_findings_by_session ON review_findings (session_id);
+    CREATE TABLE review_outcomes (
+        session_id TEXT PRIMARY KEY,
+        outcome TEXT NOT NULL
+    ) STRICT;
+    CREATE TRIGGER review_findings_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM review_findings WHERE session_id = old.id;
+        DELETE FROM review_outcomes WHERE session_id = old.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

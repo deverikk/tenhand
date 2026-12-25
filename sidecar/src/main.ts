@@ -35,6 +35,7 @@ import {
   withVariables,
 } from "./options.ts";
 import { readPlanUsage } from "./plan.ts";
+import { Reviews } from "./review.ts";
 import { alwaysAllowRules } from "./rules.ts";
 import { Run, SUGGESTION_LIMIT_MS } from "./run.ts";
 import { draftSkill } from "./skill.ts";
@@ -71,6 +72,8 @@ const STOPPED = "The session stopped before the user answered.";
 function emit<T extends EventType>(type: T, payload: EventPayloads[T]) {
   process.stdout.write(`${JSON.stringify({ type, v: PROTOCOL_VERSION, ts: Date.now(), payload })}\n`);
 }
+
+const reviews = new Reviews(emit);
 
 function askPermission(sessionId: string, session: Session): CanUseTool {
   const { permissions } = session;
@@ -379,6 +382,12 @@ function handle(command: Command) {
         (error: unknown) => emit("commit.drafted", { requestId, error: errorMessage(error) }),
       );
     }
+    case "review.start":
+      return void reviews
+        .start(command)
+        .catch((error: unknown) => emit("error", { message: errorMessage(error), command: command.type }));
+    case "review.stop":
+      return reviews.stop(command.sessionId);
     case "connectors": {
       const { requestId } = command;
       return void answerConnectors(command).then(
@@ -449,6 +458,7 @@ function denyAll(session: Session) {
 }
 
 function shutdown() {
+  reviews.stopAll();
   for (const { abortController } of sessions.values()) abortController.abort();
   process.exit(0);
 }
