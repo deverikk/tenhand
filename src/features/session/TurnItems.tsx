@@ -1,11 +1,11 @@
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { SentAttachments } from "./AttachmentTiles";
 import type { FileContext } from "./fileChips";
-import { blockOf } from "./findInChat";
+import { blockOf, foldKey } from "./findInChat";
 import { MessageTime } from "./Resend";
 import { hydrateChips, promptHtml } from "./linkChips";
 import { HookLine } from "./HookLine";
-import { lookingLabel, lookingRuns } from "./looking";
+import { foldsOf, type Detail } from "./folding";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
@@ -58,6 +58,9 @@ export interface TurnItemsProps {
   planNumber?(id: string): number;
   /** Set for a session whose subagents can be followed and stopped. */
   sessionId?: string;
+  /** How much of the steps shows. Left out for a subagent's own. */
+  detail?: Detail;
+  turnId?: string;
   /** How many subagents these steps are inside of. */
   depth?: number;
 }
@@ -66,8 +69,15 @@ export interface TurnItemsProps {
 export function TurnItems(props: TurnItemsProps) {
   const groups = createMemo(() => startedTogether(props.items));
   const grouped = createMemo(() => new Set([...groups().values()].flatMap((tools) => tools.map(({ id }) => id))));
-  const runs = createMemo(() => lookingRuns(props.items));
-  const folded = createMemo(() => new Set([...runs().values()].flat().map(idOf)));
+  const folds = createMemo(
+    () => new Map(foldsOf(props.items, props.detail ?? "normal").map((fold) => [fold.items[0], fold])),
+  );
+  const folded = createMemo(() => new Set([...folds().values()].flatMap(({ items }) => items)));
+  const lineOf = (item: TurnItem) => {
+    const fold = folds().get(item);
+    return fold?.label ? fold : undefined;
+  };
+  const quiet = () => props.detail !== undefined && props.detail !== "everything";
 
   const step = (item: TurnItem) => {
     const block = props.depth ? undefined : untrack(() => blockOf(item, props.items.indexOf(item)));
@@ -77,7 +87,14 @@ export function TurnItems(props: TurnItemsProps) {
     }
     if (item.kind === "hook") {
       const open = () => props.expanded.get(item.id) ?? item.result === "stopped";
-      return <HookLine hook={item} open={open()} onToggle={() => props.onToggle(item.id, !open())} />;
+      return (
+        <HookLine
+          hook={item}
+          all={props.detail === "everything"}
+          open={open()}
+          onToggle={() => props.onToggle(item.id, !open())}
+        />
+      );
     }
     if (item.kind === "tookOver") return <TookOverLine took={item} />;
     if (item.kind === "prompt") {
@@ -138,18 +155,20 @@ export function TurnItems(props: TurnItemsProps) {
         onEnlarge={props.onEnlarge}
       />
     ) : (
-      <Thinking block={item} open={open()} onToggle={toggle} />
+      <Show when={!quiet() || props.expanded.get(item.id)}>
+        <Thinking block={item} open={open()} onToggle={toggle} />
+      </Show>
     );
   };
 
   return (
     <For each={props.items}>
       {(item) => (
-        <Show when={idOf(item) && folded().has(idOf(item))} fallback={step(item)}>
-          <Show when={runs().get(idOf(item)!)}>
-            {(run) => {
-              const id = `${idOf(item)}/steps`;
-              const open = () => props.expanded.get(id) ?? run().some((one) => props.expanded.get(idOf(one)!));
+        <Show when={folded().has(item)} fallback={step(item)}>
+          <Show when={lineOf(item)}>
+            {(fold) => {
+              const id = foldKey(props.turnId ?? "", untrack(fold).id);
+              const open = () => props.expanded.get(id) ?? fold().items.some((one) => props.expanded.get(idOf(one)!));
               return (
                 <div class="looked">
                   <button
@@ -161,10 +180,10 @@ export function TurnItems(props: TurnItemsProps) {
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M6 4l4 4-4 4" />
                     </svg>
-                    {lookingLabel(run())}
+                    {fold().label}
                   </button>
                   <Show when={open()}>
-                    <For each={run()}>{step}</For>
+                    <For each={fold().items}>{step}</For>
                   </Show>
                 </div>
               );

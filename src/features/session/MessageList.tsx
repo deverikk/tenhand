@@ -1,10 +1,11 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createMemo, createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createComputed, createMemo, createResource, createSignal, For, on, onMount, Show, type JSX } from "solid-js";
 import { createTicking } from "../../ui/ticking";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import type { ChatReach } from "./FindBar";
 import { foldsAround, PROMPT_BLOCK } from "./findInChat";
+import type { Detail } from "./folding";
 import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
@@ -35,14 +36,18 @@ const ESTIMATED_TURN_HEIGHT = 240;
 const LIST_PADDING_START = 32;
 const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
+const READING_LINE = 72;
 
 const waitsForSubagent = (turn: Turn) =>
   turn.items.some((item) => isSubagent(item) && statusOf(item) === "running" && !item.agent?.background);
 
-const showsProgress = (turn: Turn) => {
+const showsProgress = (turn: Turn, detail: Detail) => {
   if (waitsForSubagent(turn)) return true;
   const last = lastStep(turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)));
-  return (last?.kind === "tool" && last.status === "running") || (last?.kind === "thinking" && last.live);
+  return (
+    (last?.kind === "tool" && last.status === "running") ||
+    (detail === "everything" && last?.kind === "thinking" && last.live)
+  );
 };
 
 /** Who wrote the reply, when the backup model finished it. */
@@ -69,6 +74,7 @@ interface TurnViewProps {
   wait: Wait | null;
   withoutFiles?: boolean;
   sessionId?: string;
+  detail: Detail;
   replied: boolean;
   tools?: JSX.Element;
   editor?: JSX.Element;
@@ -106,15 +112,17 @@ function TurnView(props: TurnViewProps) {
         </Show>
       </div>
       <div class="message assistant">
-        <MemoriesLine
-          turn={props.turn}
-          cwd={props.cwd}
-          open={props.expanded.get(`${props.turn.id}/memories`) ?? false}
-          onToggle={() => {
-            const id = `${props.turn.id}/memories`;
-            props.onToggle(id, !props.expanded.get(id));
-          }}
-        />
+        <Show when={props.detail !== "summary"}>
+          <MemoriesLine
+            turn={props.turn}
+            cwd={props.cwd}
+            open={props.expanded.get(`${props.turn.id}/memories`) ?? false}
+            onToggle={() => {
+              const id = `${props.turn.id}/memories`;
+              props.onToggle(id, !props.expanded.get(id));
+            }}
+          />
+        </Show>
         <TurnItems
           items={props.turn.items}
           files={files()}
@@ -125,6 +133,8 @@ function TurnView(props: TurnViewProps) {
           onAnswerNow={props.onAnswerNow}
           planNumber={props.planNumber}
           sessionId={props.sessionId}
+          detail={props.detail}
+          turnId={props.turn.id}
         />
         <Show when={streaming()}>
           {/* Chips wait for the block to finish, so text doesn't jump while it streams. */}
@@ -140,7 +150,9 @@ function TurnView(props: TurnViewProps) {
         <Show when={!props.withoutFiles}>
           <FilesCard turn={props.turn} cwd={props.cwd} />
         </Show>
-        <Show when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn)}>
+        <Show
+          when={props.turn.status === "running" && !props.turn.streaming && !showsProgress(props.turn, props.detail)}
+        >
           <Show when={props.replied && props.sessionId} fallback={<WaitLine wait={props.wait} />}>
             {(id) => <SubagentsLeft sessionId={id()} fallback={<WaitLine wait={props.wait} />} />}
           </Show>
@@ -171,6 +183,7 @@ interface MessageListProps {
   cwd: string;
   project: string;
   scroller(): HTMLElement | undefined;
+  atEnd?(): boolean;
   onLayout(): void;
   before?(turn: Turn): JSX.Element;
   /** Buttons under the user's message. */
@@ -182,6 +195,8 @@ interface MessageListProps {
   onAnswerNow?(tool: ToolCall): void;
   /** Left out where subagents can only be watched in their card. */
   sessionId?: string;
+  /** How much of what Claude does shows. */
+  detail?: Detail;
   /** Claude has answered, though something it started may still be running. */
   replied?: boolean;
   wait?: Wait | null;
@@ -201,6 +216,9 @@ export function MessageList(props: MessageListProps) {
   // is on screen; measured then, the scroller is 0×0 and no rows would ever render.
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
+
+  const detail = () => props.detail ?? "everything";
+  const indexOf = (turnId: string) => props.turns.findIndex(({ id }) => id === turnId);
 
   const now = createTicking(60_000);
   const [enlarged, setEnlarged] = createSignal<string | null>(null);
@@ -228,6 +246,34 @@ export function MessageList(props: MessageListProps) {
     onChange: () => props.onLayout(),
   });
 
+  const reading = () => {
+    const scroller = props.scroller();
+    const top = scroller?.getBoundingClientRect().top ?? 0;
+    const rows = [...(scroller?.querySelectorAll<HTMLElement>(".messages > li") ?? [])];
+    // A message counts from a little under the header that covers the top of the chat.
+    const line = top + READING_LINE;
+    const row = rows
+      .sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index))
+      .find((one) => one.getBoundingClientRect().bottom > line);
+    const turn = row && props.turns[Number(row.dataset.index)];
+    if (!turn) return null;
+    const message = row.querySelector(".user-message") ?? row;
+    return { turnId: turn.id, inside: message.getBoundingClientRect().bottom < line };
+  };
+
+  // Runs before the rows change, so what is read now can be put back in its place.
+  createComputed(
+    on(
+      detail,
+      () => {
+        const at = reading();
+        if (!at || props.atEnd?.()) return;
+        setTimeout(() => virtualizer.scrollToIndex(indexOf(at.turnId), { align: "start" }), 60);
+      },
+      { defer: true },
+    ),
+  );
+
   props.onReveal?.((turnId) => {
     const index = props.turns.findIndex(({ id }) => id === turnId);
     if (index < 0) return;
@@ -239,16 +285,16 @@ export function MessageList(props: MessageListProps) {
     }, 100);
   });
 
-  const indexOf = (turnId: string) => props.turns.findIndex(({ id }) => id === turnId);
   props.onReach?.({
+    reading,
     show: (turnId) => {
       const index = indexOf(turnId);
       if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
     },
     row: (turnId) => props.scroller()?.querySelector(`.messages > li[data-index="${indexOf(turnId)}"]`) ?? null,
-    unfold: (turnId, stepId) => {
+    unfold: (turnId, block) => {
       const turn = props.turns[indexOf(turnId)];
-      const folds = turn ? foldsAround(turn, stepId) : [];
+      const folds = turn ? foldsAround(turn, block, detail()) : [];
       const before = expanded();
       setExpanded((current) => new Map([...current, ...folds.map((fold) => [fold, true] as const)]));
       return () =>
@@ -300,6 +346,7 @@ export function MessageList(props: MessageListProps) {
                       wait={props.wait ?? null}
                       withoutFiles={props.withoutFiles}
                       sessionId={props.sessionId}
+                      detail={detail()}
                       replied={!!props.replied}
                       tools={props.tools?.(turn)}
                       editor={row.index === editedIndex() ? props.editing!.editor() : undefined}

@@ -5,8 +5,8 @@ import "./HookLine.css";
 
 const took = (ms: number | null) => (ms === null || ms < 100 ? "" : ` · ${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`);
 
-export function HookLine(props: { hook: HookRun; open: boolean; onToggle(): void }) {
-  const shown = () => props.hook.result !== "quiet" || showingHooks.value().all;
+export function HookLine(props: { hook: HookRun; all?: boolean; open: boolean; onToggle(): void }) {
+  const shown = () => props.hook.result !== "quiet" || props.all || showingHooks.value().all;
   const says = () => {
     const { result, when, outcome } = props.hook;
     return result === "quiet" ? `${outcome} ${when}` : `${when} ${outcome}`;

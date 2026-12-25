@@ -103,6 +103,64 @@
   padding-block: var(--space-3) 14px;
 }
 
+.stepper {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.stepper button:hover:enabled {
+  background: var(--hover);
+}
+
+.stepper button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.stepper button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--focus);
+}
+
+.stepper svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .jump {
   position: absolute;
   bottom: calc(100% + var(--space-2));
