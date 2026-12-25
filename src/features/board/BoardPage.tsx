@@ -52,6 +52,7 @@ import {
   LinkIcon,
   PullIcon,
   ClipIcon,
+  TemplateIcon,
   ClockIcon,
   DeleteIcon,
   EditIcon,
@@ -96,6 +97,7 @@ import { createTicking } from "../../ui/ticking";
 import { StartPopover, type StartChoice } from "./StartPopover";
 import { savedFiles, savedLinks } from "./cardFiles";
 import { linkName } from "./links";
+import { SaveTemplate } from "./SaveTemplate";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
 
@@ -178,6 +180,8 @@ export function BoardPage() {
   };
   const openSession = (card: Card) => void openCard(card);
 
+  const [templating, setTemplating] = createSignal<Card>();
+
   const cardDrag = createCardDrag((drag) => {
     if (drag.over && startsOnDrop(drag.card.status, drag.over)) tryStart(drag.card);
     else if (drag.over && sendsBackOnDrop(drag.card.status, drag.over)) setSendingBack(drag.card);
@@ -249,6 +253,7 @@ export function BoardPage() {
       ? [{ label: "Edit plan", icon: <PlanIcon />, run: () => void editPlan(open.card) }]
       : []),
     { label: "Edit", icon: <EditIcon />, shortcut: "E", run: () => setEditing({ card: open.card }) },
+    { label: "Save as a template…", icon: <TemplateIcon />, run: () => setTemplating(open.card) },
     {
       label: "Move to",
       icon: <MoveIcon />,
@@ -265,7 +270,8 @@ export function BoardPage() {
   ];
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (editing() || menu() || starting() || sendingBack() || cardDrag.drag() || e.ctrlKey || e.metaKey) return;
+    if (editing() || templating() || menu() || starting() || sendingBack() || cardDrag.drag() || e.ctrlKey || e.metaKey)
+      return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
     const focused = card && board.cards().find((c) => c.id === Number(card.dataset.card));
@@ -399,6 +405,15 @@ export function BoardPage() {
             card={card}
             anchor={root.querySelector<HTMLElement>(`[data-card="${card.id}"]`) ?? root}
             onClose={() => setSendingBack(null)}
+          />
+        )}
+      </Show>
+      <Show when={templating()}>
+        {(card) => (
+          <SaveTemplate
+            content={card()}
+            leavesOut={!!savedFiles(card()).length || !!savedLinks(card()).length}
+            onClose={() => setTemplating()}
           />
         )}
       </Show>

@@ -115,7 +115,7 @@ pub fn recycle_config(path: PathBuf) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn recycle(path: &Path) -> Result<(), String> {
+pub(crate) fn recycle(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{
         Win32::UI::Shell::{
@@ -150,7 +150,7 @@ fn recycle(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn recycle(_: &Path) -> Result<(), String> {
+pub(crate) fn recycle(_: &Path) -> Result<(), String> {
     Err("There is no Recycle Bin on this system.".into())
 }
 
