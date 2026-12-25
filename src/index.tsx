@@ -3,7 +3,7 @@
 import "./captureErrors";
 import "@fontsource-variable/public-sans";
 import { render } from "solid-js/web";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import { activateFeature, events, followSystemClock, installKeybindings, ownWindow } from "./core";
 import { builtinFeatures } from "./features";
 import { trackScrolling } from "./ui/scrollbars";
@@ -27,8 +27,6 @@ installKeybindings();
 // The window starts hidden so it never shows a white frame before the theme paints.
 requestAnimationFrame(() =>
   requestAnimationFrame(() =>
-    getCurrentWindow()
-      .show()
-      .catch((error) => console.error("[app] could not show the window", error)),
+    invoke("show_drawn").catch((error) => console.error("[app] could not show the window", error)),
   ),
 );
