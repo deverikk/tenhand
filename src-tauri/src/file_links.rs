@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -6,12 +7,15 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Response;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::files::OUTSIDE;
 use crate::review::{is_binary, parse_name_status};
 use crate::worktree::{git, git_bytes};
 
 const MAX_MATCHES: usize = 20;
 const WHOLE_FILE: u64 = 2 * 1024 * 1024;
 const LARGEST: u64 = 64 * 1024 * 1024;
+/// More than this is only read to show the line that was asked for.
+const LARGEST_SHOWN: u64 = 10 * 1024 * 1024;
 const LINES_AROUND: usize = 1000;
 const MAX_LINE: usize = 5000;
 const IMAGES: [&str; 9] = [
@@ -292,21 +296,60 @@ fn is_program(path: &Path) -> bool {
     PROGRAMS.contains(&extension(path).as_str())
 }
 
-fn read_text(path: &Path) -> Option<String> {
+fn read_text(path: &Path) -> Option<(String, bool)> {
     let size = fs::metadata(path).ok()?.len();
     let bytes = (size <= LARGEST).then(|| fs::read(path).ok()).flatten()?;
-    if is_binary(&bytes) {
-        return None;
+    decode(&bytes)
+}
+
+/// What Windows-1252 has where Latin-1 has control characters.
+const WINDOWS_1252: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+    '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+/// The text in a file, and whether its encoding had to be guessed. Nothing when it isn't text.
+pub(crate) fn decode(bytes: &[u8]) -> Option<(String, bool)> {
+    let utf16 = |read: fn([u8; 2]) -> u16| {
+        let units = bytes[2..]
+            .chunks_exact(2)
+            .map(|pair| read([pair[0], pair[1]]));
+        char::decode_utf16(units)
+            .map(|found| found.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect()
+    };
+    match bytes {
+        [0xff, 0xfe, ..] => return Some((utf16(u16::from_le_bytes), false)),
+        [0xfe, 0xff, ..] => return Some((utf16(u16::from_be_bytes), false)),
+        _ if is_binary(bytes) => return None,
+        _ => {}
     }
-    let text = String::from_utf8_lossy(&bytes);
-    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Some((text.trim_start_matches('\u{feff}').to_string(), false));
+    }
+    let letter = |&byte: &u8| match byte {
+        0x80..=0x9f => WINDOWS_1252[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    };
+    Some((bytes.iter().map(letter).collect(), true))
+}
+
+/// Whether a path ends up in the folder once its links are followed. One that isn't there yet counts by its name.
+pub(crate) fn stays_inside(folder: &Path, path: &Path) -> bool {
+    if !within(&without_dots(path), &without_dots(folder)) {
+        return false;
+    }
+    match (fs::canonicalize(folder), fs::canonicalize(path)) {
+        (Ok(folder), Ok(path)) => path.starts_with(folder),
+        _ => fs::symlink_metadata(path).is_err(),
+    }
 }
 
 fn line_at(path: &Path, line: usize) -> Option<String> {
     if fs::metadata(path).ok()?.len() > WHOLE_FILE {
         return None;
     }
-    let text = read_text(path)?;
+    let (text, _) = read_text(path)?;
     let found = text.lines().nth(line.checked_sub(1)?)?;
     Some(found.trim().chars().take(200).collect())
 }
@@ -314,7 +357,7 @@ fn line_at(path: &Path, line: usize) -> Option<String> {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileView {
-    /// "text", "image", "other" or "missing".
+    /// "text", "image", "big", "other" or "missing".
     pub kind: &'static str,
     pub size: u64,
     pub program: bool,
@@ -322,23 +365,44 @@ pub struct FileView {
     pub first_line: usize,
     pub total_lines: usize,
     pub line: Option<usize>,
+    /// It isn't in Unicode, so some letters may be wrong.
+    pub guessed: bool,
 }
 
 /// `remembered` is what the line said when the reply was written, to follow it if it moved.
+/// With a `folder`, only what is really in it can be read. `source` reads a picture as its text.
 #[tauri::command]
 pub async fn view_file(
     path: String,
     line: Option<usize>,
     remembered: Option<String>,
+    folder: Option<String>,
+    source: Option<bool>,
 ) -> Result<FileView, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        view(Path::new(&path), line, remembered.as_deref(), WHOLE_FILE)
+        let path = Path::new(&path);
+        only_inside(folder.as_deref(), path)?;
+        let source = source.unwrap_or_default();
+        Ok(view(path, line, remembered.as_deref(), source, WHOLE_FILE))
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?
 }
 
-fn view(path: &Path, line: Option<usize>, remembered: Option<&str>, whole: u64) -> FileView {
+fn only_inside(folder: Option<&str>, path: &Path) -> Result<(), String> {
+    match folder {
+        Some(folder) if !stays_inside(Path::new(folder), path) => Err(OUTSIDE.into()),
+        _ => Ok(()),
+    }
+}
+
+fn view(
+    path: &Path,
+    line: Option<usize>,
+    remembered: Option<&str>,
+    source: bool,
+    whole: u64,
+) -> FileView {
     let mut shown = FileView {
         kind: "missing",
         size: 0,
@@ -347,6 +411,7 @@ fn view(path: &Path, line: Option<usize>, remembered: Option<&str>, whole: u64) 
         first_line: 1,
         total_lines: 0,
         line,
+        guessed: false,
     };
     let Some(size) = fs::metadata(path)
         .ok()
@@ -358,15 +423,18 @@ fn view(path: &Path, line: Option<usize>, remembered: Option<&str>, whole: u64) 
     shown.size = size;
     shown.kind = "other";
     let picture = IMAGES.contains(&extension(path).as_str());
-    if picture && (line.is_none() || extension(path) != "svg") {
-        if size <= LARGEST {
-            shown.kind = "image";
-        }
+    if picture && ((line.is_none() && !source) || extension(path) != "svg") {
+        shown.kind = if size <= LARGEST { "image" } else { "big" };
         return shown;
     }
-    let Some(text) = read_text(path) else {
+    if size > LARGEST || (size > LARGEST_SHOWN && line.is_none()) {
+        shown.kind = if starts_binary(path) { "other" } else { "big" };
+        return shown;
+    }
+    let Some((text, guessed)) = read_text(path) else {
         return shown;
     };
+    shown.guessed = guessed;
     let lines: Vec<&str> = text.lines().collect();
     shown.kind = "text";
     shown.total_lines = lines.len();
@@ -390,6 +458,12 @@ fn view(path: &Path, line: Option<usize>, remembered: Option<&str>, whole: u64) 
     shown
 }
 
+fn starts_binary(path: &Path) -> bool {
+    let mut start = Vec::new();
+    let read = fs::File::open(path).and_then(|file| file.take(8000).read_to_end(&mut start));
+    read.is_err() || decode(&start).is_none()
+}
+
 fn follow_line(lines: &[&str], line: usize, remembered: Option<&str>) -> usize {
     let same = |text: &str, wanted: &str| text.trim().chars().take(200).eq(wanted.chars());
     // A lone bracket says nothing about where the line went.
@@ -409,15 +483,18 @@ fn follow_line(lines: &[&str], line: usize, remembered: Option<&str>) -> usize {
 
 pub(crate) fn current_line(path: &Path, line: usize, remembered: Option<&str>) -> usize {
     match (remembered, read_text(path)) {
-        (Some(_), Some(text)) => follow_line(&text.lines().collect::<Vec<_>>(), line, remembered),
+        (Some(_), Some((text, _))) => {
+            follow_line(&text.lines().collect::<Vec<_>>(), line, remembered)
+        }
         _ => line,
     }
 }
 
 #[tauri::command]
-pub async fn read_picture(path: String) -> Result<Response, String> {
+pub async fn read_picture(path: String, folder: Option<String>) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = Path::new(&path);
+        only_inside(folder.as_deref(), path)?;
         if !IMAGES.contains(&extension(path).as_str()) {
             return Err("This isn't a picture.".to_string());
         }
@@ -786,22 +863,63 @@ mod tests {
         repo.write("a.svg", "<svg/>");
         repo.write("a.pdf", "%PDF\0");
         repo.write("run.bat", "echo");
-        let see = |name: &str, line| view(&repo.0.join(name), line, None, WHOLE_FILE);
+        let see = |name: &str, line| view(&repo.0.join(name), line, None, false, WHOLE_FILE);
         assert_eq!(see("long.txt", Some(3)).first_line, 1);
         assert_eq!(see("a.png", None).kind, "image");
         assert_eq!(see("a.svg", None).kind, "image");
         assert_eq!(see("a.svg", Some(1)).kind, "text");
+        let source = view(&repo.0.join("a.svg"), None, None, true, WHOLE_FILE);
+        assert_eq!(source.kind, "text");
         assert_eq!(see("a.pdf", None).kind, "other");
         assert_eq!(see("gone.ts", None).kind, "missing");
         assert!(see("run.bat", None).program);
 
-        let part = view(&repo.0.join("long.txt"), Some(3000), None, 100);
+        let part = view(&repo.0.join("long.txt"), Some(3000), None, false, 100);
         assert_eq!(part.first_line, 2000);
         assert!(part.text.starts_with("line 2000\n"));
         assert_eq!(part.total_lines, 5000);
         assert_eq!(part.text.lines().count(), 2000);
-        let past = view(&repo.0.join("long.txt"), Some(90_000), None, 100);
+        let past = view(&repo.0.join("long.txt"), Some(90_000), None, false, 100);
         assert!(past.text.ends_with("line 5000"));
+    }
+
+    #[test]
+    fn leaves_big_files_alone_unless_a_line_is_asked_for() {
+        let repo = Repo::new("big");
+        repo.write("dump.sql", &"insert\n".repeat(1_600_000));
+        let bytes = vec![0; LARGEST_SHOWN as usize + 1];
+        fs::write(repo.0.join("disk.img"), bytes).unwrap();
+        let see = |name: &str, line| view(&repo.0.join(name), line, None, false, WHOLE_FILE);
+        assert_eq!(see("dump.sql", None).kind, "big");
+        assert!(see("dump.sql", None).text.is_empty());
+        assert_eq!(see("dump.sql", Some(9)).kind, "text");
+        assert_eq!(see("disk.img", None).kind, "other");
+    }
+
+    #[test]
+    fn reads_text_in_other_encodings() {
+        let read = |bytes: &[u8]| decode(bytes);
+        assert_eq!(read(b"\xef\xbb\xbfhi"), Some(("hi".into(), false)));
+        assert_eq!(read("ąč".as_bytes()), Some(("ąč".into(), false)));
+        assert_eq!(read(b"\xff\xfeh\0i\0"), Some(("hi".into(), false)));
+        assert_eq!(read(b"\xfe\xff\0h\0i"), Some(("hi".into(), false)));
+        assert_eq!(read(b"caf\xe9 \x80"), Some(("café €".into(), true)));
+        assert_eq!(read(b""), Some((String::new(), false)));
+        assert_eq!(read(b"MZ\0\0"), None);
+    }
+
+    #[test]
+    fn reads_only_what_is_in_the_folder_when_one_is_given() {
+        let repo = Repo::new("only");
+        repo.write("project/a.ts", "");
+        repo.write("project-2/b.ts", "");
+        let project = repo.0.join("project").display().to_string();
+        let check = |path: &str| only_inside(Some(&project), &repo.0.join(path));
+        assert!(check("project/a.ts").is_ok());
+        assert!(check("project/nothere.ts").is_ok());
+        assert_eq!(check("project-2/b.ts").unwrap_err(), OUTSIDE);
+        assert_eq!(check("project/../project-2/b.ts").unwrap_err(), OUTSIDE);
+        assert!(only_inside(None, &repo.0.join("project-2/b.ts")).is_ok());
     }
 
     #[test]

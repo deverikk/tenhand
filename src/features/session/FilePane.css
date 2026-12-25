@@ -6,6 +6,33 @@
   background: var(--surface);
 }
 
+.file-sides {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  container: files / inline-size;
+}
+
+.file-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.file-deleted {
+  flex: none;
+  margin: 8px;
+}
+
+.file-markdown {
+  height: 100%;
+  padding: 16px 20px 24px;
+  overflow-y: auto;
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
 .file-bar {
   display: flex;
   flex: none;
@@ -86,6 +113,13 @@
 .file-body {
   flex: 1;
   min-height: 0;
+  outline: none;
+}
+
+@container files (min-width: 520px) {
+  .file-bar .file-back {
+    display: none;
+  }
 }
 
 .file-code,

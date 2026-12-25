@@ -1,0 +1,327 @@
+.file-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(210px, 36%, 320px);
+  min-height: 0;
+  padding: 8px 6px 0;
+  border-right: 1px solid var(--line);
+}
+
+.file-side-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.file-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.file-tool:hover,
+.file-tool[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.file-pane .more-icon {
+  stroke-width: 2;
+}
+
+.file-field {
+  flex: none;
+  width: 100%;
+  height: 30px;
+  margin: 6px 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.file-field::placeholder {
+  color: var(--text-2);
+}
+
+.file-field:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.file-side-note {
+  flex: none;
+  margin: 0;
+  padding: 3px 9px 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.file-side-note:empty {
+  display: none;
+}
+
+.file-side-note.bad {
+  color: var(--danger);
+}
+
+.file-side .load-note {
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.file-tree {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  outline: none;
+}
+
+.file-tree-rows {
+  position: relative;
+  margin-bottom: 8px;
+}
+
+.file-tree-wait {
+  display: grid;
+  gap: 20px;
+  padding: 10px;
+}
+
+.file-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding-right: 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.file-row:hover {
+  background: var(--hover);
+}
+
+.file-row[aria-selected="true"],
+.file-row.shown {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.file-row.shown:not([aria-selected="true"]) {
+  background: var(--hover);
+}
+
+.file-tree:focus-visible .file-row[aria-selected="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.file-row.ignored {
+  color: var(--text-3);
+}
+
+.file-row svg {
+  width: 13px;
+  height: 13px;
+}
+
+.file-chevron {
+  transition: rotate var(--dur-fast) var(--ease-out);
+}
+
+.file-chevron.open {
+  rotate: 90deg;
+}
+
+:root[data-motion="reduce"] .file-chevron {
+  transition: none;
+}
+
+.file-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font: 500 11px var(--font-sans);
+}
+
+.file-founds {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.file-found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.file-found:hover {
+  background: var(--hover);
+}
+
+.file-found[aria-selected="true"] {
+  background: var(--sel);
+}
+
+.file-found svg {
+  color: var(--text-2);
+}
+
+.file-found mark {
+  background: none;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.file-found-name {
+  flex: none;
+  max-width: 70%;
+  font-weight: 500;
+}
+
+.file-found-name,
+.file-found-folder,
+.file-found-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-found-folder {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.file-found-line {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.file-found-note {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-found-note.first-up::first-letter {
+  text-transform: uppercase;
+}
+
+.file-side-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin-top: 4px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.file-side-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.file-side-foot kbd {
+  display: inline-grid;
+  place-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font: 500 11px var(--font-sans);
+}
+
+.file-option {
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-option:hover {
+  background: var(--hover);
+}
+
+.file-option[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.file-option:last-child {
+  margin-left: auto;
+}
+
+@container files (max-width: 519.98px) {
+  .file-side {
+    width: 100%;
+    border-right: 0;
+  }
+
+  .file-pane[data-side="file"] .file-side,
+  .file-pane[data-side="tree"] .file-view {
+    display: none;
+  }
+}

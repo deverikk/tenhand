@@ -11,6 +11,10 @@ export interface ShownFile {
   remembered: string | null;
   /** Code from a reply to compare the file with. */
   code?: string;
+  /** The folder it has to be in, links followed. */
+  folder?: string;
+  /** Leaves the keyboard where it is. */
+  quiet?: boolean;
 }
 
 /** The file open in the file pane, for each session. */
