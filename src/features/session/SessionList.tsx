@@ -6,7 +6,7 @@ import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
 import { commandRuns } from "../runCommands";
 import { TerminalIcon } from "../terminal/icons";
-import { WindowIcon } from "../../ui/commandIcons";
+import { FolderIcon, WindowIcon } from "../../ui/commandIcons";
 import { AddPull } from "./AddPull";
 import { PullMark } from "./PullMark";
 import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
@@ -18,6 +18,8 @@ import { archiveView } from "./archiveView";
 import { collapsed } from "./collapsed";
 import { drafts } from "./drafts";
 import { current, type Side } from "./current";
+import { GroupPicker } from "./GroupPicker";
+import { groupList, groupMark, groupsOf, namedLike, tidyName } from "./sessionGroups";
 import { sessionDrag } from "./sessionDrag";
 import { currentProject } from "./folderState";
 import { FilterMenu } from "./FilterMenu";
@@ -49,6 +51,7 @@ import {
   SORT_LABELS,
   sortFigure,
   sortSessions,
+  STATE_LABELS,
   STATES,
   type SessionState,
 } from "./sessionFilter";
@@ -195,6 +198,11 @@ export function SessionList() {
       return { project, count, top, subs, more: project.sessions.length - top.flatMap(family).length };
     });
   const tree = createMemo(() => sessionTree(recent()));
+  const grouped = createMemo(() => groupList(tree().tops));
+  const familyOf = (session: SessionSummary) => [session, ...(tree().subs.get(session.id) ?? [])];
+  const groupSessions = (name: string) => (grouped().groups.get(name) ?? []).flatMap(familyOf);
+  const foldKey = (name: string) => `group:${selectedKey()}:${name}`;
+  const openTops = () => tree().tops.filter((session) => !session.group || !folded(foldKey(session.group)));
   const unfolded = (tops: SessionSummary[], subs: Map<string, SessionSummary[]>) =>
     tops.flatMap((session) => [session, ...(folded(session.id) ? [] : (subs.get(session.id) ?? []))]);
   const listed = (session: SessionSummary) =>
@@ -202,9 +210,13 @@ export function SessionList() {
     (session.pinned ||
       (currentProject.all()
         ? groups().some((group) => unfolded(group.top, group.subs).includes(session))
-        : unfolded(tree().tops, tree().subs).includes(session)));
+        : unfolded(openTops(), tree().subs).includes(session)));
+  // A folded group has a mark for what is in it.
+  const marked = (session: SessionSummary) =>
+    listed(session) ||
+    (!currentProject.all() && inView(session) && unfolded(tree().tops, tree().subs).includes(session));
   const liveElsewhere = () =>
-    liveSessions().filter((session) => (filtered() && !session.archivedAt ? !inView(session) : !listed(session)));
+    liveSessions().filter((session) => (filtered() && !session.archivedAt ? !inView(session) : !marked(session)));
 
   const pullFolders = createMemo(
     () => [...new Map(shown().map((session) => [projectKey(session.folder), session.folder ?? ""])).values()],
@@ -489,6 +501,149 @@ export function SessionList() {
     run: () => void remove(session),
   });
 
+  const [moving, setMoving] = createSignal<{ sessions: SessionSummary[]; at: { x: number; y: number } } | null>(null);
+  const [editingGroup, setEditingGroup] = createSignal<string | null>(null);
+
+  const near = (session: SessionSummary) =>
+    all().filter((other) => projectKey(other.folder) === projectKey(session.folder));
+  const subsOf = (session: SessionSummary) => sessionTree(near(session)).subs.get(session.id) ?? [];
+  const above = (session: SessionSummary) =>
+    sessionTree(near(session).filter((other) => !other.archivedAt && !other.pinned)).tops.find(
+      (top) => top.id !== session.id && subsOf(top).some((sub) => sub.id === session.id),
+    );
+
+  const setGroup = async (sessions: SessionSummary[], group: string | null) => {
+    try {
+      await executeCommand("session.setGroup", { sessionIds: sessions.map((session) => session.id), group });
+      await refetch();
+      return true;
+    } catch (error) {
+      failed(error);
+      return false;
+    }
+  };
+
+  const setGroupsBack = async (sessions: SessionSummary[]) => {
+    for (const group of new Set(sessions.map((session) => session.group)))
+      await setGroup(
+        sessions.filter((session) => session.group === group),
+        group,
+      );
+  };
+
+  /** Subsessions stay with the session they are under. */
+  const moveTo = async (sessions: SessionSummary[], name: string | null) => {
+    if (!sessions.length) return;
+    const group = name && (namedLike(groupsOf(near(sessions[0])), name) ?? tidyName(name));
+    const these = [...new Set(sessions.flatMap((session) => [session, ...subsOf(session)]))].filter(
+      (session) => session.group !== group,
+    );
+    if (!these.length || !(await setGroup(these, group))) return;
+    selection.clear();
+    if (document.activeElement === document.body) focusRow(sessions[0].id);
+    const what = sessions.length === 1 ? `“${sessionTitle(sessions[0])}”` : countText(sessions.length);
+    offerUndo(group ? `${what} moved to ${group}` : `${what} moved out`, () => setGroupsBack(these));
+  };
+
+  /** Everything with this heading, with what is archived or pinned. */
+  const inGroup = (name: string) =>
+    all().filter((session) => session.group === name && projectKey(session.folder) === selectedKey());
+
+  const focusGroup = (name: string) =>
+    queueMicrotask(() =>
+      document.querySelector<HTMLElement>(`[data-group="${CSS.escape(name)}"] .session-heading-fold`)?.focus(),
+    );
+
+  const finishGroupRename = async (name: string, value: string | null) => {
+    if (editingGroup() !== name) return;
+    setEditingGroup(null);
+    const next = tidyName(value ?? "");
+    const taken = namedLike(groupsOf(near(inGroup(name)[0])), next);
+    if (!next || next === name) return focusGroup(name);
+    if (taken && taken !== name) {
+      setProblem(`There's already a group called “${taken}”.`);
+      return focusGroup(name);
+    }
+    if (collapsed.has(foldKey(name)) !== collapsed.has(foldKey(next))) collapsed.toggle(foldKey(next));
+    if (await setGroup(inGroup(name), next)) focusGroup(next);
+  };
+
+  const removeGroup = async (name: string) => {
+    const these = inGroup(name);
+    if (await setGroup(these, null)) offerUndo(`Group ${name} removed`, () => setGroup(these, name));
+  };
+
+  const archiveGroup = async (name: string) => {
+    const these = groupSessions(name);
+    const moved = await move(
+      "session.archive",
+      these.map((session) => session.id),
+    );
+    if (moved?.length)
+      offerUndo(archivedText(these.filter((session) => moved.includes(session.id))), () =>
+        move("session.unarchive", moved),
+      );
+  };
+
+  const groupActions = (name: string): MenuAction[] => {
+    const count = groupSessions(name).length;
+    return [
+      {
+        label: "Rename",
+        icon: icon("M10.5 2.5l3 3-8 8h-3v-3z"),
+        shortcut: "F2",
+        run: () => setEditingGroup(name),
+      },
+      {
+        label: count === 1 ? "Archive its session" : `Archive all ${count}`,
+        icon: icon(ARCHIVE_PATH),
+        disabledReason: filtered()
+          ? "Clear the filter first, as it hides some of them"
+          : groupSessions(name).some(running)
+            ? WAIT
+            : undefined,
+        run: () => void archiveGroup(name),
+      },
+      {
+        label: "Remove group",
+        icon: icon("M4 4l8 8M12 4l-8 8"),
+        note: "Sessions stay",
+        run: () => void removeGroup(name),
+      },
+    ];
+  };
+  const groupMenu = (name: string) => ({
+    id: `group:${name}`,
+    label: `Actions for the group ${name}`,
+    actions: groupActions(name),
+  });
+
+  const pickGroup = (sessions: SessionSummary[], at?: { x: number; y: number }) => {
+    const box = document
+      .querySelector<HTMLElement>(
+        sessions.length > 1 ? ".session-picked" : `.session-row[data-session="${sessions[0].id}"]`,
+      )
+      ?.getBoundingClientRect();
+    setMoving({ sessions, at: at ?? { x: box?.left ?? 0, y: box?.bottom ?? 0 } });
+  };
+  const pickedApart = () =>
+    new Set(picked().map((session) => projectKey(session.folder))).size > 1
+      ? "They're in different projects"
+      : undefined;
+
+  const groupAction = (session: SessionSummary): MenuAction => {
+    const top = above(session);
+    return {
+      label: "Move to group…",
+      icon: <FolderIcon />,
+      disabledReason: top && `It stays with “${sessionTitle(top)}”`,
+      run: () => {
+        const at = menuAt;
+        queueMicrotask(() => pickGroup([session], at));
+      },
+    };
+  };
+
   const exportAction = (session: SessionSummary): MenuAction => ({
     label: "Export…",
     icon: icon("M8 9.5v-7M5.5 5 8 2.5 10.5 5M3 9.5v4h10v-4"),
@@ -518,6 +673,7 @@ export function SessionList() {
       run: () => void togglePin(session),
     },
     renameAction(session),
+    groupAction(session),
     {
       label: session.unread ? "Mark as read" : "Mark as unread",
       icon: icon(SPEECH),
@@ -566,7 +722,17 @@ export function SessionList() {
       },
     ];
     return [
-      ...(archiveView.open() ? [] : marks),
+      ...(archiveView.open()
+        ? []
+        : [
+            ...marks,
+            {
+              label: "Move to group…",
+              icon: <FolderIcon />,
+              disabledReason: pickedApart(),
+              run: () => queueMicrotask(() => pickGroup(picked())),
+            },
+          ]),
       {
         label: "Delete…",
         icon: icon(BIN),
@@ -624,6 +790,12 @@ export function SessionList() {
       run: () => void removeProject(project),
     },
   ];
+
+  let menuAt: { x: number; y: number } | undefined;
+  createEffect(() => {
+    const open = menu();
+    if (open) menuAt = open.at;
+  });
 
   const closeMenu = (refocus: boolean) => {
     const open = menu();
@@ -748,8 +920,14 @@ export function SessionList() {
               aria-pressed={selection.on() ? selection.has(session().id) : undefined}
               onPointerDown={(e) =>
                 !selection.on() &&
-                sessionDrag.start(e, { id: session().id, title: sessionTitle(session()) }, ({ id, side, out }) =>
-                  side ? openBeside(id, side) : out && openWindow(id, out),
+                sessionDrag.start(
+                  e,
+                  { id: session().id, title: sessionTitle(session()) },
+                  ({ id, side, group, out }) => {
+                    if (side) openBeside(id, side);
+                    else if (group) void moveTo([above(session()) ?? session()], group);
+                    else if (out) openWindow(id, out);
+                  },
                 )
               }
               onClick={(e) => onRowClick(session(), e)}
@@ -906,6 +1084,111 @@ export function SessionList() {
       </Show>
     </>
   );
+
+  const Group = (props: { name: string }) => {
+    const tops = () => grouped().groups.get(props.name) ?? [];
+    const open = () => !folded(foldKey(props.name));
+    const mark = () => (open() ? undefined : groupMark(groupSessions(props.name).map(statesOf)));
+    const count = () => {
+      const of = shown().filter((session) => session.group === props.name && !session.pinned).length;
+      return filtered() ? `${groupSessions(props.name).length} of ${of}` : groupSessions(props.name).length;
+    };
+    const dropping = () => sessionDrag.dragged()?.group === props.name && !sessionDrag.dragged()?.side;
+    return (
+      <li data-group={props.name}>
+        <div
+          class="session-heading"
+          classList={{ drop: dropping(), "menu-open": isMenuOpen(`group:${props.name}`) }}
+          onContextMenu={(e) => openAt(groupMenu(props.name), e.currentTarget.querySelector("button")!, e)}
+        >
+          <Show
+            when={editingGroup() === props.name}
+            fallback={
+              <>
+                <button
+                  type="button"
+                  class="session-heading-fold"
+                  aria-expanded={open()}
+                  data-tip-cut=".session-group-name"
+                  data-tip={props.name}
+                  onClick={() => !filtered() && collapsed.toggle(foldKey(props.name))}
+                  onKeyDown={(e) => {
+                    if (e.key !== "F2") return;
+                    e.preventDefault();
+                    setEditingGroup(props.name);
+                  }}
+                >
+                  <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m6 3.5 4.5 4.5L6 12.5" />
+                  </svg>
+                  <span class="session-group-name">{props.name}</span>
+                  <span class="session-group-count">{count()}</span>
+                  <Show when={mark()}>
+                    {(state) => (
+                      <span class="session-heading-mark" role="img" aria-label={STATE_LABELS[state()]}>
+                        <Switch fallback={<span class="session-glyph unread" />}>
+                          <Match when={state() === "needsYou"}>
+                            <NeedsYouGlyph session={groupSessions(props.name).find(needsYou)!} />
+                          </Match>
+                          <Match when={state() === "failed"}>
+                            <span class="session-glyph failed" />
+                          </Match>
+                          <Match when={state() === "running"}>
+                            <Spinner />
+                          </Match>
+                        </Switch>
+                      </span>
+                    )}
+                  </Show>
+                </button>
+                <button
+                  type="button"
+                  class="session-more"
+                  tabindex="-1"
+                  aria-label={`More actions for the group ${props.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={isMenuOpen(`group:${props.name}`)}
+                  data-tip="More actions"
+                  onClick={(e) => openBelow(groupMenu(props.name), e.currentTarget)}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
+                  </svg>
+                </button>
+              </>
+            }
+          >
+            <input
+              class="session-rename"
+              aria-label="Group name"
+              maxLength={120}
+              value={props.name}
+              ref={(input) =>
+                queueMicrotask(() => {
+                  input.focus();
+                  input.select();
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void finishGroupRename(props.name, e.currentTarget.value);
+                else if (e.key === "Escape") void finishGroupRename(props.name, null);
+                else return;
+                e.preventDefault();
+              }}
+              onBlur={(e) => void finishGroupRename(props.name, e.currentTarget.value)}
+            />
+          </Show>
+        </div>
+        <Show when={open()}>
+          <ul aria-label={props.name}>
+            <For each={tops()}>
+              {(session) => <Family session={session} subs={tree().subs.get(session.id) ?? []} />}
+            </For>
+          </ul>
+        </Show>
+      </li>
+    );
+  };
 
   const closeArchived = () => {
     archiveView.set(false);
@@ -1247,8 +1530,14 @@ export function SessionList() {
                   when={currentProject.all()}
                   fallback={
                     <ul class="session-project-list" aria-label={`${selected().name} sessions`}>
-                      <For each={tree().tops}>
-                        {(session) => <Family session={session} subs={tree().subs.get(session.id) ?? []} />}
+                      <For each={grouped().items}>
+                        {(item) =>
+                          typeof item === "string" ? (
+                            <Group name={item} />
+                          ) : (
+                            <Family session={item} subs={tree().subs.get(item.id) ?? []} />
+                          )
+                        }
                       </For>
                     </ul>
                   }
@@ -1329,6 +1618,16 @@ export function SessionList() {
             >
               Archive
             </button>
+            <button
+              type="button"
+              class="session-picked-icon"
+              aria-label="Move to group…"
+              aria-disabled={!!pickedApart() || undefined}
+              data-tip={pickedApart() ?? "Move to group…"}
+              onClick={() => !pickedApart() && pickGroup(picked())}
+            >
+              <FolderIcon />
+            </button>
           </Show>
           <button
             type="button"
@@ -1384,6 +1683,25 @@ export function SessionList() {
         )}
       </Show>
       <Show when={addingTo()}>{(session) => <AddPull session={session()} onClose={() => setAddingTo(null)} />}</Show>
+      <Show when={moving()}>
+        {(open) => (
+          <GroupPicker
+            at={open().at}
+            groups={groupsOf(near(open().sessions[0]).filter((session) => !session.archivedAt))}
+            current={
+              open().sessions.every((session) => session.group === open().sessions[0].group)
+                ? open().sessions[0].group
+                : undefined
+            }
+            onPick={(group) => void moveTo(open().sessions, group)}
+            onClose={(refocus) => {
+              const [first] = open().sessions;
+              setMoving(null);
+              if (refocus) focusRow(first.id);
+            }}
+          />
+        )}
+      </Show>
       <Show when={filtering()}>
         <FilterMenu
           trigger={filterButton}

@@ -43,6 +43,7 @@ mod github_pull_detail;
 mod github_pull_edit;
 mod github_pulls;
 mod github_threads;
+mod groups;
 mod handoff;
 mod hook_test;
 mod hooks;
@@ -294,6 +295,7 @@ pub fn run() {
             archive::archivable_sessions,
             archive::archive_sessions,
             archive::unarchive_sessions,
+            groups::set_session_group,
             search::search_sessions,
             mentions::mention_files,
             mentions::session_excerpt,
