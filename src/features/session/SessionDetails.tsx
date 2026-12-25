@@ -7,7 +7,7 @@ import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
 import { openInEditor } from "../editor";
 import { CommitDialog } from "./CommitDialog";
-import { committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
+import { afterPartText, committedText, fixHookPrompt, type Committed, type Uncommitted } from "./commit";
 import { current } from "./current";
 import { sessionTitle, type SessionSummary } from "./history";
 import { givenText, changesText, editedFiles, fileTarget, givenTo, madeHere, nextStep, problemsOf } from "./details";
@@ -414,7 +414,7 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
             {(done) => (
               <div class="details-line">
                 <span class="details-row plain muted" role="status">
-                  {committedText(done())}
+                  {[committedText(done()), afterPartText(done())].filter(Boolean).join(". ")}
                 </span>
                 <button type="button" class="details-button quiet" onClick={() => void undoCommit(done())}>
                   Undo

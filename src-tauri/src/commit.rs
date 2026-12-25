@@ -7,6 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::checkpoints::changed_since_start;
+use crate::commit_parts::{Picked, entry};
 use crate::review::{parse_name_status, parse_numstat, root_of};
 use crate::sidecar::{Command, Sidecar};
 use crate::worktree::{git, git_bytes, git_fed};
@@ -43,8 +44,20 @@ pub struct Uncommitted {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum CommitOutcome {
-    Done { sha: String, left: usize },
-    HookStopped { output: String },
+    #[serde(rename_all = "camelCase")]
+    Done {
+        sha: String,
+        left: usize,
+        /// Files that a hook staged again, with changes that were left out.
+        hook_added: Vec<String>,
+    },
+    HookStopped {
+        output: String,
+    },
+    /// Nothing was committed, because the picked changes in this file aren't there anymore.
+    Moved {
+        file: String,
+    },
 }
 
 #[tauri::command(async)]
@@ -76,11 +89,12 @@ pub fn uncommitted_files(
 pub fn draft_commit_message(
     path: String,
     files: Vec<String>,
+    parts: Vec<Picked>,
     request_id: String,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let root = root_of(Path::new(&path))?;
-    let diff = draft_diff(&root, &files)?;
+    let diff = draft_diff(&root, &files, &parts)?;
     if diff.trim().is_empty() {
         return Err("There's nothing to commit.".into());
     }
@@ -92,17 +106,20 @@ pub fn draft_commit_message(
     })
 }
 
-/// `amend` is the last commit, when the files are added to that one instead.
+/// `parts` narrows some of the files down to the changes picked in them. `amend` is the last
+/// commit, when the files are added to that one instead.
 #[tauri::command(async)]
 pub fn commit_changes(
     path: String,
     files: Vec<String>,
+    parts: Vec<Picked>,
     message: String,
     amend: Option<String>,
 ) -> Result<CommitOutcome, String> {
     commit(
         &root_of(Path::new(&path))?,
         &files,
+        &parts,
         &message,
         amend.as_deref(),
         &[],
@@ -185,8 +202,18 @@ impl ScratchIndex {
         Ok(scratch)
     }
 
-    /// The last commit plus the named files as they are on disk now.
-    fn with_only(root: &Path, files: &HashSet<&str>, gone: &HashSet<&str>) -> Result<Self, String> {
+    /// The last commit plus the named files as they are on disk now, or as `partly` has them.
+    fn with_only(
+        root: &Path,
+        files: &HashSet<&str>,
+        gone: &HashSet<&str>,
+        partly: &[Partly],
+    ) -> Result<Self, String> {
+        let files = &files
+            .iter()
+            .copied()
+            .filter(|file| partly.iter().all(|one| one.path != *file))
+            .collect::<HashSet<_>>();
         let scratch = Self::copy_of(root)?;
         let staged = git_bytes(root, &["ls-files", "--stage", "-z"])?;
         let base: &[&str] = if has_commits(root) {
@@ -219,6 +246,12 @@ impl ScratchIndex {
             ],
             nul_separated(files.difference(gone).copied()),
         )?;
+        let entries: Vec<String> = partly.iter().map(Partly::index_info).collect();
+        scratch.git(
+            root,
+            &["update-index", "-z", "--index-info"],
+            nul_separated(entries.iter().map(String::as_str)),
+        )?;
         Ok(scratch)
     }
 
@@ -231,6 +264,32 @@ impl Drop for ScratchIndex {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+
+/// A file with only some of its changes, already stored as a blob.
+struct Partly<'a> {
+    path: &'a str,
+    mode: String,
+    sha: String,
+}
+
+impl Partly<'_> {
+    fn index_info(&self) -> String {
+        format!("{} {}\t{}", self.mode, self.sha, self.path)
+    }
+}
+
+/// Or the first file whose changes aren't the ones that were picked from anymore.
+fn store<'a>(root: &Path, parts: &'a [Picked]) -> Result<Result<Vec<Partly<'a>>, &'a str>, String> {
+    let mut stored = Vec::new();
+    for picked in parts {
+        let path = picked.path.as_str();
+        let Some((mode, sha)) = entry(root, picked)? else {
+            return Ok(Err(path));
+        };
+        stored.push(Partly { path, mode, sha });
+    }
+    Ok(Ok(stored))
 }
 
 fn git_path(root: &Path, name: &str) -> Result<PathBuf, String> {
@@ -367,7 +426,11 @@ fn recent_subjects(root: &Path) -> Vec<String> {
 }
 
 /// What a commit of these files would contain, without staging anything.
-fn draft_diff(root: &Path, files: &[String]) -> Result<String, String> {
+pub(crate) fn draft_diff(
+    root: &Path,
+    files: &[String],
+    parts: &[Picked],
+) -> Result<String, String> {
     let pending = pending(root)?;
     let known: HashSet<&str> = pending.iter().flat_map(sides).collect();
     let chosen = files
@@ -375,7 +438,8 @@ fn draft_diff(root: &Path, files: &[String]) -> Result<String, String> {
         .map(String::as_str)
         .filter(|path| known.contains(path))
         .collect();
-    let scratch = ScratchIndex::with_only(root, &chosen, &gone(&pending))?;
+    let partly = store(root, parts)?.map_err(|file| format!("{file} changed in the meantime."))?;
+    let scratch = ScratchIndex::with_only(root, &chosen, &gone(&pending), &partly)?;
     let diff = scratch.git(
         root,
         &[
@@ -441,9 +505,10 @@ fn paragraphs(message: &str) -> Vec<String> {
         .collect()
 }
 
-fn commit(
+pub(crate) fn commit(
     root: &Path,
     files: &[String],
+    parts: &[Picked],
     message: &str,
     amend: Option<&str>,
     config: &[&str],
@@ -473,15 +538,19 @@ fn commit(
     }
     let chosen: HashSet<&str> = files.iter().map(String::as_str).collect();
     let known: HashSet<&str> = pending_files.iter().flat_map(sides).collect();
+    let partly = match store(root, parts)? {
+        Ok(partly) => partly,
+        Err(file) => return Ok(CommitOutcome::Moved { file: file.into() }),
+    };
     if let Some(path) = files.iter().find(|path| !known.contains(path.as_str())) {
         return Err(format!(
             "{path} has no changes to commit anymore. Check the list and try again."
         ));
     }
-    if known.len() > chosen.len() && finishing_a_merge(root)? {
-        return Err("A merge is being finished here, so every file has to go in.".into());
+    if (known.len() > chosen.len() || !parts.is_empty()) && finishing_a_merge(root)? {
+        return Err("A merge is being finished here, so every file has to go in whole.".into());
     }
-    let scratch = ScratchIndex::with_only(root, &chosen, &gone(&pending_files))?;
+    let scratch = ScratchIndex::with_only(root, &chosen, &gone(&pending_files), &partly)?;
     let mut args: Vec<&str> = config.to_vec();
     args.extend(["commit", "-q"]);
     if amend.is_some() {
@@ -503,6 +572,14 @@ fn commit(
         };
     }
     let sha = git(root, &["rev-parse", "--short", "HEAD"])?;
+    let hook_added = partly
+        .iter()
+        .filter(|one| {
+            let now = git(root, &["rev-parse", &format!("HEAD:{}", one.path)]);
+            now.is_ok_and(|sha| sha != one.sha)
+        })
+        .map(|one| one.path.to_string())
+        .collect();
     let mut committed = last_commit_paths(root)?;
     committed.extend(files.iter().cloned());
     match_index_to_head(root, &committed).map_err(|error| {
@@ -511,6 +588,7 @@ fn commit(
     Ok(CommitOutcome::Done {
         sha,
         left: pending(root).map(|files| files.len()).unwrap_or(0),
+        hook_added,
     })
 }
 
@@ -584,7 +662,7 @@ pub(crate) fn match_index_to_head(root: &Path, paths: &[String]) -> Result<(), S
     }
 }
 
-fn undo(root: &Path, sha: &str) -> Result<(), String> {
+pub(crate) fn undo(root: &Path, sha: &str) -> Result<(), String> {
     let head = git(root, &["rev-parse", "HEAD"])?;
     if git(root, &["rev-parse", "--verify", "--quiet", sha]).ok() != Some(head.clone()) {
         return Err("There are newer commits, so this one can't be undone here.".into());
@@ -683,7 +761,7 @@ mod tests {
 
         fn commit(&self, files: &[&str]) -> Result<CommitOutcome, String> {
             let files: Vec<String> = files.iter().map(|file| file.to_string()).collect();
-            commit(&self.0, &files, "feat: chosen", None, AUTHOR)
+            commit(&self.0, &files, &[], "feat: chosen", None, AUTHOR)
         }
 
         fn committed(&self) -> Vec<String> {
@@ -712,7 +790,7 @@ mod tests {
     fn left(outcome: CommitOutcome) -> usize {
         match outcome {
             CommitOutcome::Done { left, .. } => left,
-            CommitOutcome::HookStopped { output } => panic!("{output}"),
+            other => panic!("{other:?}"),
         }
     }
 
@@ -837,7 +915,7 @@ mod tests {
         repo.write("žalias katinas/kitas.md", "ne\n");
 
         let chosen = ["[id].tsx", "žalias katinas/日本 ąč.md"];
-        let diff = draft_diff(&repo.0, &chosen.map(String::from)).unwrap();
+        let diff = draft_diff(&repo.0, &chosen.map(String::from), &[]).unwrap();
         assert!(diff.contains("日本 ąč.md") && !diff.contains("kitas"));
         assert_eq!(left(repo.commit(&chosen).unwrap()), 2);
         assert_eq!(repo.committed(), chosen);
@@ -937,7 +1015,7 @@ mod tests {
         repo.write("b.ts", "2\n");
         repo.write(".env", "TOKEN=secret\n");
         repo.git(&["add", "b.ts"]);
-        let diff = draft_diff(&repo.0, &["a.ts".into(), "vanished.ts".into()]).unwrap();
+        let diff = draft_diff(&repo.0, &["a.ts".into(), "vanished.ts".into()], &[]).unwrap();
         assert!(diff.contains("a.ts") && diff.contains("+2"));
         assert!(!diff.contains("b.ts") && !diff.contains("secret"));
         assert_eq!(repo.staged(), "b.ts");
@@ -950,10 +1028,11 @@ mod tests {
         let done = CommitOutcome::Done {
             sha: "a1".into(),
             left: 2,
+            hook_added: vec!["b.ts".into()],
         };
         assert_eq!(
             serde_json::to_value(done).unwrap(),
-            serde_json::json!({ "state": "done", "sha": "a1", "left": 2 })
+            serde_json::json!({ "state": "done", "sha": "a1", "left": 2, "hookAdded": ["b.ts"] })
         );
         let stopped = CommitOutcome::HookStopped {
             output: "no".into(),
@@ -974,7 +1053,7 @@ mod tests {
         repo.write("a.ts", "2\n");
         assert_eq!(repo.commit(&[]).unwrap_err(), "Tick at least one file.");
         assert_eq!(
-            commit(&repo.0, &["a.ts".into()], "  ", None, AUTHOR).unwrap_err(),
+            commit(&repo.0, &["a.ts".into()], &[], "  ", None, AUTHOR).unwrap_err(),
             "Write a commit message first."
         );
     }
@@ -1029,7 +1108,7 @@ mod tests {
         assert!(
             repo.commit(&["a.ts"])
                 .unwrap_err()
-                .contains("every file has to go in")
+                .contains("every file has to go in whole")
         );
         assert_eq!(left(repo.commit(&["a.ts", "b.ts"]).unwrap()), 0);
         let parents = repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"]);
@@ -1052,10 +1131,10 @@ mod tests {
         repo.write("later.ts", "later\n");
         let amend = |files: &[&str], message: &str, sha: &str| {
             let files: Vec<String> = files.iter().map(|file| file.to_string()).collect();
-            commit(&repo.0, &files, message, Some(sha), AUTHOR)
+            commit(&repo.0, &files, &[], message, Some(sha), AUTHOR)
         };
         let done = amend(&["b.ts"], "feat: both\n\nWith a body", &first.sha).unwrap();
-        let CommitOutcome::Done { sha, left } = done else {
+        let CommitOutcome::Done { sha, left, .. } = done else {
             panic!("the commit was stopped");
         };
         assert_eq!(

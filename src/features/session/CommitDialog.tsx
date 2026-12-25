@@ -5,7 +5,10 @@ import { Spinner } from "../../ui/Spinner";
 import "../../ui/Confirm.css";
 import {
   commitTitle,
+  hookLookedText,
   joinMessage,
+  partAction,
+  partTitle,
   splitMessage,
   unviewedNote,
   type CommitOutcome,
@@ -22,9 +25,25 @@ import {
   pathsToCommit,
   sameFiles,
   setNeverIncluded,
+  tickedKeys,
   withTicks,
   type Choice,
+  type PendingFile,
 } from "./commitFiles";
+import {
+  behindText,
+  canPick,
+  foundParts,
+  going,
+  isPartial,
+  lookAgain,
+  movedFiles,
+  partsToCommit,
+  splitChange,
+  withChange,
+  type Change,
+  type FileParts,
+} from "./commitParts";
 import { Box, CommitFileList } from "./CommitFileList";
 import { clockTime } from "./checkpoints";
 import { fileName, isGenerated } from "./review";
@@ -34,8 +53,8 @@ const LOOK_AGAIN_MS = 2500;
 
 type Draft =
   | { state: "none" }
-  | { state: "drafting"; files: string[] }
-  | { state: "drafted"; files: string[] }
+  | { state: "drafting"; files: string[]; keys: string[] }
+  | { state: "drafted"; files: string[]; keys: string[] }
   | { state: "failed"; reason: string }
   | { state: "own" };
 
@@ -58,13 +77,14 @@ export function CommitDialog(props: {
   const [branch, setBranch] = createSignal<string | null>(null);
   const [project, setProject] = createSignal("");
   const [choice, setChoice] = createSignal<Choice | null>(null);
+  const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
   const [never, setNever] = createSignal<ReadonlySet<string>>(new Set());
   const [subject, setSubject] = createSignal("");
   const [details, setDetails] = createSignal("");
   const [draft, setDraft] = createSignal<Draft>({ state: "none" });
   const [committing, setCommitting] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [hook, setHook] = createSignal<string | null>(null);
+  const [hook, setHook] = createSignal<{ output: string; leftIn: string[] } | null>(null);
   const [last, setLast] = createSignal<LastCommit | null>(null);
   /** What was in the message fields before the last commit's own message took their place. */
   const [amending, setAmending] = createSignal<{ subject: string; details: string; draft: Draft } | null>(null);
@@ -77,6 +97,30 @@ export function CommitDialog(props: {
     return now ? now.files.filter((file) => now.ticked.has(file.path)) : [];
   });
   const tickedPaths = () => ticked().map((file) => file.path);
+
+  const needsParts = (file: PendingFile) => {
+    const picks = choice()?.parts.get(file.path);
+    return isPartial(picks) || (open().has(file.path) && (canPick(file) || !!picks));
+  };
+  const readParts = async (path: string) => {
+    const found = await executeCommand<FileParts | null>("project.uncommittedParts", {
+      path: props.path,
+      file: path,
+    }).catch(() => undefined);
+    if (gone) return;
+    setChoice((now) => {
+      if (!now || (found === undefined && now.parts.has(path))) return now;
+      return foundParts(now, path, found ?? null);
+    });
+  };
+  const show = (path: string, on: boolean) => {
+    const next = new Set(open());
+    if (on) next.add(path);
+    else next.delete(path);
+    setOpen(next);
+    const file = choice()?.files.find((one) => one.path === path);
+    if (on && file && needsParts(file)) void readParts(path);
+  };
 
   const look = async () => {
     if (looking || gone) return;
@@ -103,6 +147,11 @@ export function CommitDialog(props: {
       } else {
         setChoice((now) => now && nextChoice(now, found.files));
       }
+      await Promise.all(
+        choice()!
+          .files.filter(needsParts)
+          .map((file) => readParts(file.path)),
+      );
     } catch (reason) {
       if (!gone && !choice()) setError(String(reason));
     } finally {
@@ -114,18 +163,19 @@ export function CommitDialog(props: {
   const askForDraft = async () => {
     const now = choice();
     if (!now?.ticked.size) return;
-    const request: Draft = { state: "drafting", files: tickedPaths() };
+    const request: Draft = { state: "drafting", files: tickedPaths(), keys: tickedKeys(now) };
     setDraft(request);
     try {
       const message = await executeCommand<string>("project.draftCommitMessage", {
         path: props.path,
         files: pathsToCommit(now),
+        parts: partsToCommit(now),
       });
       if (gone || draft() !== request) return;
       const drafted = splitMessage(message);
       setSubject(drafted.subject);
       setDetails(drafted.details);
-      setDraft({ state: "drafted", files: request.files });
+      setDraft({ ...request, state: "drafted" });
       if (document.activeElement === subjectInput) subjectInput.select();
     } catch (reason) {
       if (!gone && draft() === request) setDraft({ state: "failed", reason: String(reason) });
@@ -195,10 +245,26 @@ export function CommitDialog(props: {
     if (on) tick(paths, false);
   };
 
+  const pick = (path: string, change: Change, on: boolean) =>
+    setChoice((now) => now && withChange(now, path, change, on));
+  const splitUp = (path: string, change: Change) => setChoice((now) => now && splitChange(now, path, change));
+  const partly = createMemo(() => {
+    const now = choice() && going(choice()!);
+    return now?.changes ? now : null;
+  });
+  const moved = createMemo(() => (choice() ? movedFiles(choice()!) : []));
+
   const count = () => ticked().length;
   const problem = () => error() || (choice() && !choice()!.files.length ? "Everything here is already committed." : "");
-  const canCommit = () => !!subject().trim() && (count() > 0 || !!amending()) && !committing();
-  const action = () => (amending() ? "Update commit" : count() ? commitTitle(count()) : "Commit");
+  const canCommit = () => !!subject().trim() && (count() > 0 || !!amending()) && !moved().length && !committing();
+  const action = () => {
+    if (amending()) return "Update commit";
+    return partly() ? partAction(partly()!) : count() ? commitTitle(count()) : "Commit";
+  };
+  const title = () => {
+    if (amending()) return "Update the last commit";
+    return partly() ? partTitle(partly()!) : commitTitle(count());
+  };
   const unviewed = () =>
     ticked().filter((file) => !props.viewed.has(file.path) && !isGenerated({ ...file, similarity: null })).length;
 
@@ -206,6 +272,7 @@ export function CommitDialog(props: {
     const now = choice();
     if (!now || !canCommit()) return;
     const files = count();
+    const some = partly() ?? undefined;
     const before = amending() ? last()?.sha : undefined;
     setCommitting(true);
     setError("");
@@ -214,15 +281,30 @@ export function CommitDialog(props: {
       const outcome = await executeCommand<CommitOutcome>("project.commit", {
         path: props.path,
         files: pathsToCommit(now),
+        parts: partsToCommit(now),
         message: joinMessage(subject(), details()),
         amend: before,
       });
       if (outcome.state === "hookStopped") {
-        setHook(outcome.output);
+        setHook({ output: outcome.output, leftIn: some?.leftIn ?? [] });
+        return;
+      }
+      if (outcome.state === "moved") {
+        await readParts(outcome.file);
+        if (!moved().length)
+          setError(`${fileName(outcome.file)} changed just now, so nothing was committed. Try again.`);
         return;
       }
       gone = true;
-      props.onCommitted({ sha: outcome.sha, count: files, left: outcome.left, path: props.path, before });
+      props.onCommitted({
+        sha: outcome.sha,
+        count: files,
+        left: outcome.left,
+        path: props.path,
+        before,
+        partly: some,
+        hookAdded: outcome.hookAdded,
+      });
       returnTo?.focus();
     } catch (reason) {
       setError(String(reason));
@@ -233,8 +315,8 @@ export function CommitDialog(props: {
   };
 
   createEffect(
-    on(hook, (output) => {
-      if (!output || !hookOutput) return;
+    on(hook, (stopped) => {
+      if (!stopped || !hookOutput) return;
       hookOutput.scrollTop = hookOutput.scrollHeight;
       hookOutput.parentElement?.scrollIntoView({ block: "end" });
     }),
@@ -263,13 +345,17 @@ export function CommitDialog(props: {
 
   const draftedForOthers = () => {
     const shown = draft();
-    return shown.state === "drafted" && !sameFiles(shown.files, tickedPaths());
+    return shown.state === "drafted" && !!choice() && !sameFiles(shown.keys, tickedKeys(choice()!));
   };
   const draftNote = () => {
     const shown = draft();
-    if (shown.state === "drafting") return "Claude is drafting from the ticked files";
-    if (shown.state === "drafted")
-      return draftedForOthers() ? draftedText(shown.files.length, count()) : "Drafted by Claude from the ticked files";
+    if (shown.state === "drafting") return "Claude is drafting from what is ticked";
+    if (shown.state === "drafted") {
+      if (!draftedForOthers()) return "Drafted by Claude from what is ticked";
+      return sameFiles(shown.files, tickedPaths())
+        ? "Drafted before you picked other changes"
+        : draftedText(shown.files.length, count());
+    }
     if (shown.state === "failed") return "Couldn't draft one, so write your own";
     return null;
   };
@@ -284,12 +370,48 @@ export function CommitDialog(props: {
       <div class="confirm-layer" onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm commit-dialog" role="dialog" aria-modal="true" aria-labelledby="commit-title" ref={dialog}>
-          <h2 id="commit-title">{amending() ? "Update the last commit" : commitTitle(count())}</h2>
+          <div class="commit-head">
+            <h2 id="commit-title">{title()}</h2>
+            <span class="commit-behind" role="status">
+              {partly() ? behindText(partly()!.left) : ""}
+            </span>
+          </div>
           <div class="commit-fields">
             <Show when={choice()?.files.length ? choice() : null}>
               {(now) => (
                 <div class="commit-choose">
-                  <CommitFileList path={props.path} choice={now()} never={never()} onTick={tick} />
+                  <CommitFileList
+                    path={props.path}
+                    choice={now()}
+                    never={never()}
+                    open={open()}
+                    onTick={tick}
+                    onOpen={show}
+                    onPick={pick}
+                    onSplit={splitUp}
+                  />
+                  <Show when={moved().length}>
+                    <div class="commit-moved" role="alert">
+                      <span class="commit-diamond" />
+                      <span>
+                        <b>These changes don't fit any more</b>
+                        <small>
+                          {moved().length === 1 ? fileName(moved()[0]) : `${moved().length} files`} changed while you
+                          were choosing
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        class="commit-small"
+                        onClick={() => {
+                          setChoice((before) => before && lookAgain(before));
+                          dialog.querySelector<HTMLElement>("[data-row][tabindex='0']")?.focus();
+                        }}
+                      >
+                        Look again
+                      </button>
+                    </div>
+                  </Show>
                   <Show when={props.working}>
                     <div class="commit-working" role="status">
                       <Spinner />
@@ -374,7 +496,13 @@ export function CommitDialog(props: {
                 <button type="button" class="commit-small" onClick={() => void askForDraft()}>
                   {offer()}
                 </button>
-                <span>{count() === 1 ? "For the ticked file" : `For the ${count()} ticked files`}</span>
+                <span>
+                  {partly()
+                    ? "For what is ticked"
+                    : count() === 1
+                      ? "For the ticked file"
+                      : `For the ${count()} ticked files`}
+                </span>
               </div>
             </Show>
             <label class="commit-field">
@@ -388,18 +516,29 @@ export function CommitDialog(props: {
                 onInput={(e) => typed(setDetails, e.currentTarget.value)}
               />
             </label>
-            <Show when={hook() !== null}>
-              <div class="commit-hook" role="alert">
-                <b>A git hook stopped this commit</b>
-                <pre ref={hookOutput}>{hook()}</pre>
-                <Show when={props.onFix}>
-                  {(fix) => (
-                    <button type="button" class="commit-small" onClick={() => fix()(hook() ?? "")}>
-                      Fix with agent
-                    </button>
-                  )}
-                </Show>
-              </div>
+            <Show when={hook()}>
+              {(stopped) => (
+                <div class="commit-hook" role="alert">
+                  <b>A git hook stopped this commit</b>
+                  <pre ref={hookOutput}>{stopped().output}</pre>
+                  <Show when={stopped().leftIn.length}>
+                    <div class="commit-moved">
+                      <span class="commit-diamond" />
+                      <span>
+                        <b>{hookLookedText(stopped().leftIn).title}</b>
+                        <small>{hookLookedText(stopped().leftIn).body}</small>
+                      </span>
+                    </div>
+                  </Show>
+                  <Show when={props.onFix}>
+                    {(fix) => (
+                      <button type="button" class="commit-small" onClick={() => fix()(stopped().output)}>
+                        Fix with agent
+                      </button>
+                    )}
+                  </Show>
+                </div>
+              )}
             </Show>
           </div>
           <Show when={problem()}>
@@ -415,6 +554,9 @@ export function CommitDialog(props: {
               >
                 {branch() ? `${amending() ? "Stays on" : "Commits to"} ${branch()}. Not pushed.` : "Not pushed."}
               </Show>
+              <Show when={partly()}>
+                <span class="commit-unviewed">Checks run on the whole file on disk.</span>
+              </Show>
               <Show when={unviewedNote(unviewed())}>{(note) => <span class="commit-unviewed">{note()}</span>}</Show>
             </span>
             <button type="button" class="confirm-cancel" onClick={close}>
@@ -422,7 +564,7 @@ export function CommitDialog(props: {
             </button>
             <button type="button" class="confirm-action" disabled={!canCommit()} onClick={() => void commit()}>
               <Show when={!committing()} fallback="Committing">
-                {hook() !== null ? "Try again" : action()}
+                {hook() ? "Try again" : action()}
               </Show>
             </button>
           </div>

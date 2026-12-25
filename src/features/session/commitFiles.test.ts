@@ -96,9 +96,11 @@ describe("choosing files to commit", () => {
     expect(placeText(file("src/a.ts"), false)).toBe("src");
     expect(placeText(file("src/b.ts", { oldPath: "src/a.ts" }), true)).toBe("from a.ts");
     expect(placeText(file("lib/a.ts", { oldPath: "src/a.ts" }), true)).toBe("from src/a.ts");
-    expect(tickState(["a", "b"], new Set(["a"]))).toBe("mixed");
-    expect(tickState(["a"], new Set(["a"]))).toBe("true");
-    expect(tickState([], none)).toBe("false");
+    expect(placeText(file("img/a.png", { added: null }), false)).toBe("Picture, whole file only");
+    const some = { ticked: new Set(["a"]), parts: new Map() };
+    expect(tickState(["a", "b"], some)).toBe("mixed");
+    expect(tickState(["a"], some)).toBe("true");
+    expect(tickState([], some)).toBe("false");
   });
 
   it("says when a draft was written for other files", () => {

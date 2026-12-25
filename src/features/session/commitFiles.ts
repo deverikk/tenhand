@@ -1,3 +1,4 @@
+import { isPartial, partsToCommit, wholeText, type Picks } from "./commitParts";
 import { fileName, folderOf, groupByFolder, type ChangedFile, type FileStatus } from "./review";
 
 export interface PendingFile {
@@ -16,6 +17,8 @@ export interface Choice {
   files: PendingFile[];
   ticked: ReadonlySet<string>;
   marks: ReadonlyMap<string, Mark>;
+  /** The changes in files that were opened, null for one that only goes in whole. */
+  parts: ReadonlyMap<string, Picks | null>;
 }
 
 const SECRET_NAMES = new Set([
@@ -59,7 +62,7 @@ export function startsTicked(file: PendingFile, never: ReadonlySet<string>, only
 
 export function firstChoice(files: PendingFile[], never: ReadonlySet<string>, only?: ReadonlySet<string>): Choice {
   const ticked = files.filter((file) => startsTicked(file, never, only)).map((file) => file.path);
-  return { files, ticked: new Set(ticked), marks: new Map() };
+  return { files, ticked: new Set(ticked), marks: new Map(), parts: new Map() };
 }
 
 /** Brings in what changed on disk since the last look, without ever ticking anything new. */
@@ -80,16 +83,23 @@ export function nextChoice(before: Choice, files: PendingFile[]): Choice {
     else if (before.marks.has(file.path)) marks.set(file.path, before.marks.get(file.path)!);
     return { ...file, older: same && earlier.older };
   });
-  return { files: next, ticked, marks };
+  const listed = new Set(files.map((file) => file.path));
+  const parts = new Map(
+    [...before.parts].filter(([path, picks]) => listed.has(path) && (!picks?.on.size || ticked.has(path))),
+  );
+  return { files: next, ticked, marks, parts };
 }
 
 export function withTicks(choice: Choice, paths: string[], on: boolean): Choice {
   const ticked = new Set(choice.ticked);
+  const parts = new Map(choice.parts);
   for (const path of paths) {
     if (on) ticked.add(path);
     else ticked.delete(path);
+    const picks = parts.get(path);
+    if (picks) parts.set(path, { ...picks, on: new Set(on ? picks.changes : []) });
   }
-  return { ...choice, ticked };
+  return { ...choice, ticked, parts };
 }
 
 /** Git sees a rename as one file gone and one added, so both paths have to go in. */
@@ -98,7 +108,8 @@ export const pathsToCommit = (choice: Choice) =>
 
 export type TickState = "true" | "false" | "mixed";
 
-export function tickState(paths: string[], ticked: ReadonlySet<string>): TickState {
+export function tickState(paths: string[], { ticked, parts }: Pick<Choice, "ticked" | "parts">): TickState {
+  if (paths.some((path) => isPartial(parts.get(path)))) return "mixed";
   const count = paths.filter((path) => ticked.has(path)).length;
   if (!count) return "false";
   return count === paths.length ? "true" : "mixed";
@@ -118,9 +129,7 @@ export function tagFor(file: PendingFile, mark: Mark | undefined, never: Readonl
 export const placeText = (file: PendingFile, grouped: boolean) =>
   file.oldPath
     ? `from ${folderOf(file.oldPath) === folderOf(file.path) ? fileName(file.oldPath) : file.oldPath}`
-    : grouped
-      ? ""
-      : folderOf(file.path);
+    : (file.status !== "D" && wholeText(file)) || (grouped ? "" : folderOf(file.path));
 
 const GROUP_ABOVE = 8;
 
@@ -137,6 +146,14 @@ export function listGroups(files: PendingFile[]): Group[] {
     paths: inside.map((file) => file.path),
   }));
 }
+
+/** What is ticked, as text to compare with what was ticked earlier. */
+export const tickedKeys = (choice: Choice): string[] => {
+  const some = new Map(partsToCommit(choice).map((picked) => [picked.path, picked.parts.join()]));
+  return choice.files
+    .filter((file) => choice.ticked.has(file.path))
+    .map((file) => (some.has(file.path) ? `${file.path}\0${some.get(file.path)}` : file.path));
+};
 
 export const sameFiles = (a: readonly string[], b: readonly string[]) => {
   const all = new Set(a);

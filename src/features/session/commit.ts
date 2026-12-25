@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { events as bus } from "../../core";
 import type { PendingFile } from "./commitFiles";
+import { changesText, leftText, type Going, type PickedParts } from "./commitParts";
+import { fileName } from "./review";
 
 export interface Uncommitted {
   branch: string | null;
@@ -8,7 +10,10 @@ export interface Uncommitted {
   files: PendingFile[];
 }
 
-export type CommitOutcome = { state: "done"; sha: string; left: number } | { state: "hookStopped"; output: string };
+export type CommitOutcome =
+  | { state: "done"; sha: string; left: number; hookAdded: string[] }
+  | { state: "hookStopped"; output: string }
+  | { state: "moved"; file: string };
 
 export interface Committed {
   sha: string;
@@ -17,6 +22,10 @@ export interface Committed {
   path: string;
   /** The commit this one replaced. */
   before?: string;
+  /** Set when some files went in only partly. */
+  partly?: Going;
+  /** Files a git hook added more of than was ticked. */
+  hookAdded?: string[];
 }
 
 export interface LastCommit {
@@ -39,10 +48,42 @@ const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 
 export const commitTitle = (count: number) => (count ? `Commit ${files(count)}` : "Commit changes");
 
-export const committedText = (done: Pick<Committed, "count" | "before">) => {
-  if (!done.before) return `Committed ${files(done.count)}`;
-  return done.count ? `Added ${files(done.count)} to the last commit` : "Changed the last commit's message";
+const goingText = (going: Going) =>
+  going.whole ? `${files(going.whole)} and ${changesText(going.changes)}` : changesText(going.changes);
+
+/** For a commit that takes only some changes of a file. */
+export const partTitle = (going: Going) =>
+  going.whole
+    ? `Commit ${files(going.whole)} and part of ${going.leftIn.length} more`
+    : `Commit part of ${files(going.leftIn.length)}`;
+
+export const partAction = (going: Going) => `Commit ${goingText(going)}`;
+
+export const committedText = (done: Pick<Committed, "count" | "before" | "partly">) => {
+  const what = done.partly ? goingText(done.partly) : files(done.count);
+  if (!done.before) return `Committed ${what}`;
+  return done.count ? `Added ${what} to the last commit` : "Changed the last commit's message";
 };
+
+/** What a part commit left behind, or what a hook put in after all. */
+export function afterPartText(done: Pick<Committed, "partly" | "hookAdded">): string | null {
+  const added = done.hookAdded ?? [];
+  if (added.length) {
+    const where = added.length === 1 ? fileName(added[0]) : `${added.length} files`;
+    return `A git hook also put in changes you left out in ${where}`;
+  }
+  return done.partly ? leftText(done.partly) : null;
+}
+
+export const commitPartRestText = (left: number) => (left === 1 ? "Commit it…" : "Commit them…");
+
+export function hookLookedText(leftIn: string[]): { title: string; body: string } {
+  const one = leftIn.length === 1;
+  return {
+    title: `The hook looked at the whole ${one ? "file" : "files"} on disk`,
+    body: `So it can fail on something you left out in ${one ? fileName(leftIn[0]) : `${leftIn.length} files`}.`,
+  };
+}
 
 export const commitRestText = (left: number) => (left === 1 ? "Commit the other one…" : `Commit the other ${left}…`);
 
@@ -55,7 +96,12 @@ export function unviewedNote(count: number): string | null {
 }
 
 /** The draft comes back as a sidecar event, matched to this request by its id. */
-export function draftCommitMessage(events: typeof bus, path: string, files: string[]): Promise<string> {
+export function draftCommitMessage(
+  events: typeof bus,
+  path: string,
+  files: string[],
+  parts: PickedParts[],
+): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const sub = events.on("sidecar.event", ({ payload: event }) => {
@@ -68,7 +114,7 @@ export function draftCommitMessage(events: typeof bus, path: string, files: stri
         reject(new Error("The connection to Claude Code was lost."));
       }
     });
-    invoke("draft_commit_message", { path, files, requestId }).catch((error) => {
+    invoke("draft_commit_message", { path, files, parts, requestId }).catch((error) => {
       sub.dispose();
       reject(error);
     });
