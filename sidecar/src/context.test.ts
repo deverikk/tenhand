@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { contextReading, leftOut } from "./context.ts";
+import { contextReading, hasTrouble, leftOut, reconnected } from "./context.ts";
 
 type Usage = Parameters<typeof contextReading>[0];
 
@@ -87,5 +87,20 @@ describe("leftOut", () => {
     assert.deepEqual(leftOut([]), {});
     assert.deepEqual(leftOut(["Linear"]).settings, { deniedMcpServers: [{ serverName: "Linear" }] });
     assert.deepEqual(leftOut([], true).settings, { disableAllHooks: true });
+  });
+});
+
+describe("a connector in trouble", () => {
+  const live = (...statuses: string[]) =>
+    ({ mcpServerStatus: async () => statuses.map((status, index) => ({ name: `c${index}`, status })) }) as never;
+
+  it("is one that failed or needs a sign-in", async () => {
+    assert.equal(await hasTrouble(live("connected", "failed")), true);
+    assert.equal(await hasTrouble(live("needs-auth")), true);
+    assert.equal(await hasTrouble(live("connected", "disabled")), false);
+  });
+
+  it("is still read when it can't connect again", async () => {
+    await reconnected({ reconnectMcpServer: () => Promise.reject(new Error("no")) }, "figma");
   });
 });

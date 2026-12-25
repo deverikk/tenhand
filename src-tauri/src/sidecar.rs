@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 28;
+const PROTOCOL_VERSION: u64 = 29;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -114,6 +114,8 @@ pub enum Command {
         /// What the project's connectors need, by the name their file has for it.
         #[serde(skip_serializing_if = "BTreeMap::is_empty")]
         keys: BTreeMap<String, String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reconnect: Option<String>,
     },
     #[serde(rename = "session.stop", rename_all = "camelCase")]
     SessionStop { session_id: String },

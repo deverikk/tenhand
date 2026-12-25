@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import type { Turn } from "./messages";
+import type { ConnectorTrouble } from "./connectorTrouble";
 import type { SessionContext } from "./sessionContext";
 import type { WorktreePlace } from "./SessionHeader";
 
@@ -14,6 +15,7 @@ export interface DetailsSource {
   /** Where it works: its worktree, or the project folder. */
   cwd(): string;
   context: SessionContext;
+  trouble: ConnectorTrouble;
   onError(message: string): void;
   onContinue(from: { title: string; branch: string }): void;
 }

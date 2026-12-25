@@ -98,6 +98,18 @@ export async function readContext(live: Query): Promise<ContextReading> {
   return contextReading(usage, servers);
 }
 
+/** The reading tells whether it worked, so a failure to connect isn't one of its own. */
+export async function reconnected(live: Pick<Query, "reconnectMcpServer">, name: string) {
+  await live.reconnectMcpServer(name).catch(() => {});
+}
+
+/** Whether a connector that Claude was to use can't be reached. */
+export async function hasTrouble(live: Query): Promise<boolean> {
+  await connected(live);
+  const servers = await live.mcpServerStatus();
+  return servers.some(({ status }) => status === "failed" || status === "needs-auth");
+}
+
 /** Reads a session that isn't running. Nothing is sent to Claude and nothing is added to the transcript. */
 export async function readIdleContext(cwd: string, options: Options): Promise<ContextReading> {
   const idle = idleQuery({ ...options, cwd });

@@ -53,12 +53,12 @@ export function createSessionContext(props: {
     .catch(() => {})
     .finally(() => setLoaded(true));
 
-  const read = async () => {
+  const read = async (reconnect?: string) => {
     const cwd = props.cwd();
     if (busy() || cwd === null) return;
     setBusy(true);
     setError("");
-    const request = { sessionId, cwd: cwd || null, resume: started(), model: props.model() };
+    const request = { sessionId, cwd: cwd || null, resume: started(), model: props.model(), reconnect };
     await invoke("read_context", { request }).catch((reason) => {
       setBusy(false);
       setError(String(reason));
