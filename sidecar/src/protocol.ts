@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 29;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -82,6 +82,8 @@ export type Command =
       withoutConnectors?: string[];
       /** The project's variables and what its connectors need, by name. */
       keys?: Record<string, string>;
+      /** A connector to connect again first. A session that isn't running does that anyway. */
+      reconnect?: string;
     }
   | { type: "session.stop"; sessionId: string }
   | { type: "session.stopTask"; sessionId: string; taskId: string }
@@ -444,6 +446,7 @@ export function parseCommand(line: string): Command {
       if (command.model !== undefined) requireString(command, "model");
       if (command.resumeAt !== undefined) requireString(command, "resumeAt");
       requireNames(command, "withoutConnectors");
+      if (command.reconnect !== undefined) requireString(command, "reconnect");
       return command;
     case "session.setMode":
       requireString(command, "sessionId");

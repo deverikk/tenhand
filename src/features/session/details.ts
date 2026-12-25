@@ -154,8 +154,8 @@ export function givenText({ instructions, notes, connectors }: Given): string {
 const LONG_INSTRUCTIONS = 10_000;
 
 export type Problem =
-  | { kind: "signIn"; text: string; account: boolean }
-  | { kind: "stopped"; text: string }
+  | { kind: "signIn"; name: string; text: string; account: boolean }
+  | { kind: "stopped"; name: string; text: string }
   | { kind: "long"; text: string; path: string };
 
 /** `worked` holds the connectors that were connected before: one never set up isn't a problem. */
@@ -170,12 +170,13 @@ export function problemsOf(
       .filter(({ status }) => status === "needs-auth")
       .map(({ name }): Problem => ({
         kind: "signIn",
+        name,
         text: `${connectorName(name)} needs you to sign in again`,
         account: name !== connectorName(name),
       })),
     ...servers
       .filter(({ status }) => status === "failed")
-      .map(({ name }): Problem => ({ kind: "stopped", text: `${connectorName(name)} stopped working` })),
+      .map(({ name }): Problem => ({ kind: "stopped", name, text: `${connectorName(name)} stopped working` })),
     ...reading.memory
       .filter(({ tokens }) => tokens >= LONG_INSTRUCTIONS)
       .map(({ path, tokens }): Problem => ({

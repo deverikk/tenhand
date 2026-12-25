@@ -52,6 +52,8 @@ import type {
 } from "./feature";
 import { ContextMeter, type ContextView } from "./ContextMeter";
 import { modelNote, NEARLY_FULL, connectorName, shortenedIn, tokensText, toolNames } from "./context";
+import { ConnectorStrip, PlugIcon } from "./ConnectorStrip";
+import { createConnectorTrouble } from "./connectorTrouble";
 import { createSessionContext } from "./sessionContext";
 import { detailsSource, type DetailsSource } from "./detailsSource";
 import { DetailsCard, DetailsIcon } from "./SessionDetails";
@@ -201,12 +203,6 @@ const FullIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <circle cx="8" cy="8" r="5.5" />
     <path d="M8 5v3.5M8 11v.01" />
-  </svg>
-);
-
-const PlugIcon = () => (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M6 2.5v3M10 2.5v3M4 5.5h8v2a4 4 0 0 1-8 0zM8 11.5v2" />
   </svg>
 );
 
@@ -368,7 +364,9 @@ function SessionPane(props: {
     window: () => windowOf(model() ?? "default"),
     outdated: () => !!opened()?.imported,
   });
+  const trouble = createConnectorTrouble(context);
   const details: DetailsSource = {
+    trouble,
     sessionId,
     title: () => titleOf(turns()[0]) || "New session",
     turns,
@@ -1770,6 +1768,9 @@ function SessionPane(props: {
                   Look
                 </button>
               </Strip>
+            </Show>
+            <Show when={!readOnly()}>
+              <ConnectorStrip trouble={trouble} busy={context.busy()} onError={sessionFailed} />
             </Show>
             <Show when={turnedOff()}>
               {(off) => (
