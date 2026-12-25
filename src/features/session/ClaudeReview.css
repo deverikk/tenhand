@@ -1,0 +1,236 @@
+.review-body.with-claude {
+  grid-template-columns: 262px minmax(0, 1fr) 320px;
+}
+
+.review-body.with-claude.stacked {
+  grid-template-columns: 262px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.review-body.with-claude.stacked .claude-review {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--line);
+  border-left: 0;
+}
+
+.claude-review {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--ground);
+}
+
+.claude-review header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-review header b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.claude-x {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.claude-scroll {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.claude-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.claude-list,
+.claude-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claude-list {
+  gap: 10px;
+}
+
+.claude-card,
+.claude-reading,
+.claude-ended {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.claude-ended {
+  justify-items: start;
+}
+
+.claude-card.dismissed {
+  opacity: 0.7;
+}
+
+.claude-card b,
+.claude-ended b,
+.claude-now b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.claude-card p {
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.claude-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.claude-line {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font: 11px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claude-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.claude-decided,
+.claude-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.claude-decided span,
+.claude-now b {
+  flex: 1;
+}
+
+.claude-now b {
+  color: var(--text);
+}
+
+.claude-files {
+  width: 100%;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.claude-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.claude-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+}
+
+.claude-mark svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--added);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.claude-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claude-lead {
+  margin: -4px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.claude-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.claude-choice b {
+  flex: 1;
+}
+
+.claude-look {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.claude-look textarea {
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 9px;
+  outline: none;
+  resize: none;
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.claude-look textarea::placeholder {
+  color: var(--text-3);
+}
+
+.claude-look textarea:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}

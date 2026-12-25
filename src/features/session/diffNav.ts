@@ -163,9 +163,13 @@ export function createDiffNav(options: {
           ? all.find((one) => order.indexOf(one.file) >= here)
           : [...all].reverse().find((one) => order.indexOf(one.file) < here);
     if (!found) return say(step === "next" ? "That was the last comment" : "That was the first comment");
-    setStop(found.key);
-    if (found.file === options.selected() && handle) handle.toThread(found.key);
-    else open(found.file, { thread: found.key });
+    show(found);
+  };
+
+  const show = ({ key, file }: CommentStop) => {
+    setStop(key);
+    if (file === options.selected() && handle) handle.toThread(key);
+    else open(file, { thread: key });
   };
 
   const viewed = () => {
@@ -202,6 +206,7 @@ export function createDiffNav(options: {
     change,
     file,
     comment,
+    show,
     viewed,
     commentHere: () => handle?.count() && handle.comment(Math.max(0, index())),
   };

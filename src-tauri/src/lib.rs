@@ -9,6 +9,7 @@ mod attachments;
 mod awake;
 mod cards;
 mod checkpoints;
+mod claude_review;
 mod claude_settings;
 mod clock;
 mod closing;
@@ -107,6 +108,7 @@ pub fn run() {
         .manage(skill_import::Import::default())
         .manage(skill_sources::Updates::default())
         .manage(sidecar::Sidecar::default())
+        .manage(claude_review::Reviews::default())
         .manage(tray::Tray::default())
         .manage(awake::Awake::default())
         .manage(closing::Closing::default())
@@ -249,6 +251,13 @@ pub fn run() {
             comments::delete_review_comment,
             comments::send_review_comments,
             comments::settle_review_comments,
+            claude_review::start_claude_review,
+            claude_review::stop_claude_review,
+            claude_review::read_claude_review,
+            claude_review::accept_finding,
+            claude_review::dismiss_finding,
+            claude_review::reopen_finding,
+            claude_review::put_claude_review_away,
             commit::uncommitted_files,
             commit::draft_commit_message,
             commit::commit_changes,

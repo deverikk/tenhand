@@ -255,6 +255,16 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ ...draft, recent: [1] })), /recent/);
   });
 
+  it("parses a request to review changes, and to stop it", () => {
+    const files = [{ path: "a.ts", status: "M", patch: "@@ -1 +1 @@" }];
+    const start = { type: "review.start", sessionId: "s1", cwd: "C:\\a", files, known: [] };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    assert.throws(() => parseCommand(JSON.stringify({ ...start, files: [] })), /files/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...start, files: [{ path: "a.ts", status: "M" }] })), /files/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...start, known: [{ line: 1 }] })), /known/);
+    assert.throws(() => parseCommand(JSON.stringify({ type: "review.stop" })), /sessionId/);
+  });
+
   it("parses a start that isn't kept as a session", () => {
     const start = { type: "session.start", sessionId: "try-1", cwd: "C:\\a", prompt: "hi" };
     const trial = { ...start, trial: { withoutUserSettings: true } };

@@ -31,7 +31,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 29;
+const PROTOCOL_VERSION: u64 = 30;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -174,6 +174,19 @@ pub enum Command {
         diff: String,
         recent: Vec<String>,
     },
+    #[serde(rename = "review.start", rename_all = "camelCase")]
+    ReviewStart {
+        session_id: String,
+        cwd: String,
+        files: Vec<crate::claude_review::Patch>,
+        known: Vec<crate::claude_review::Known>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        look_for: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
+    #[serde(rename = "review.stop", rename_all = "camelCase")]
+    ReviewStop { session_id: String },
     #[serde(rename = "connectors", rename_all = "camelCase")]
     Connectors {
         request_id: String,
@@ -410,6 +423,8 @@ fn run(app: &AppHandle) -> Outcome {
                     // The window can start the next run as soon as it hears this one ended, so
                     // the ending has to be saved by then.
                     let ended = event.kind == "session.ended";
+                    // The window reads a review again as soon as it hears of news in it.
+                    crate::claude_review::record(app, &event.kind, &event.payload);
                     if ended {
                         record(app, &event);
                     }
@@ -748,6 +763,9 @@ fn remove_session(app: &AppHandle, session_id: &str) -> Result<(), String> {
     {
         crate::checkpoints::forget(app, session_id, folder);
     }
+    let _ = app.state::<Sidecar>().send(&Command::ReviewStop {
+        session_id: session_id.into(),
+    });
     let transcript = app.state::<Sidecar>().send(&Command::SessionDelete {
         session_id: session_id.into(),
     });
@@ -1167,6 +1185,7 @@ pub fn kill(app: &AppHandle) {
 }
 
 pub fn interrupt_runs(app: &AppHandle, by: CutOff) -> Vec<String> {
+    crate::claude_review::cut_off(app);
     // Apart from the match, which would hold the lock while the tray reads titles through it.
     let marked = sessions::interrupted(&app.state::<Database>().lock(), by);
     match marked {
@@ -1349,6 +1368,19 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&switch).unwrap(),
             json!({ "type": "session.setMode", "sessionId": "s1", "mode": "auto" })
+        );
+
+        let review = Command::ReviewStart {
+            session_id: "s1".into(),
+            cwd: "work".into(),
+            files: Vec::new(),
+            known: Vec::new(),
+            look_for: Some("speed".into()),
+            model: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&review).unwrap(),
+            json!({ "type": "review.start", "sessionId": "s1", "cwd": "work", "files": [], "known": [], "lookFor": "speed" })
         );
 
         let stop_task = Command::SessionStopTask {
