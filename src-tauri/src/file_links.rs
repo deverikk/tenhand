@@ -311,9 +311,7 @@ const WINDOWS_1252: [char; 32] = [
 /// The text in a file, and whether its encoding had to be guessed. Nothing when it isn't text.
 pub(crate) fn decode(bytes: &[u8]) -> Option<(String, bool)> {
     let utf16 = |read: fn([u8; 2]) -> u16| {
-        let units = bytes[2..]
-            .chunks_exact(2)
-            .map(|pair| read([pair[0], pair[1]]));
+        let units = bytes[2..].as_chunks::<2>().0.iter().map(|&pair| read(pair));
         char::decode_utf16(units)
             .map(|found| found.unwrap_or(char::REPLACEMENT_CHARACTER))
             .collect()
