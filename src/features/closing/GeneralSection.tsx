@@ -4,7 +4,7 @@ import { SelectMenu } from "../../ui/SelectMenu";
 import { matchesQuery, SettingRow } from "../../ui/SettingRow";
 import { AwakeRows } from "../awake";
 import { EditorRow } from "../editor";
-import { ArchiveRows, ChatRows, MessageBoxRows } from "../session";
+import { ArchiveRows, ChatRows, MessageBoxRows, START_LABEL, START_NOTE, StartRow } from "../session";
 import { ON_CLOSE, ON_CLOSE_LABELS } from "./closing";
 import { closingSettings } from "./settings";
 import "./GeneralSection.css";
@@ -16,9 +16,10 @@ export function GeneralSection(props: SettingsSectionProps) {
   const value = () => closingSettings.value().onClose;
   return (
     <>
-      <Show when={matchesQuery(props.query, LABEL, DESCRIPTION)}>
+      <Show when={matchesQuery(props.query, START_LABEL, START_NOTE, LABEL, DESCRIPTION)}>
         <h2 class="settings-cap">Startup</h2>
       </Show>
+      <StartRow query={props.query} />
       <SettingRow query={props.query} label={LABEL} description={DESCRIPTION}>
         <span class="settings-select closing-select">
           <SelectMenu
