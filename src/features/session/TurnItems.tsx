@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, For, Show, untrack, type JSX } from "solid-js";
 import { SentAttachments } from "./AttachmentTiles";
 import type { FileContext } from "./fileChips";
 import { blockOf, foldKey } from "./findInChat";
@@ -61,6 +61,8 @@ export interface TurnItemsProps {
   /** How much of the steps shows. Left out for a subagent's own. */
   detail?: Detail;
   turnId?: string;
+  /** What stands before one of the steps. */
+  mark?: { item: TurnItem; view(): JSX.Element } | null;
   /** How many subagents these steps are inside of. */
   depth?: number;
 }
@@ -77,6 +79,11 @@ export function TurnItems(props: TurnItemsProps) {
     const fold = folds().get(item);
     return fold?.label ? fold : undefined;
   };
+  /** A fold can't be split, so the mark goes above the whole of it. */
+  const marked = createMemo(() => {
+    const item = props.mark?.item;
+    return item && ([...folds().values()].find(({ items }) => items.includes(item))?.items[0] ?? item);
+  });
   const quiet = () => props.detail !== undefined && props.detail !== "everything";
 
   const step = (item: TurnItem) => {
@@ -164,32 +171,35 @@ export function TurnItems(props: TurnItemsProps) {
   return (
     <For each={props.items}>
       {(item) => (
-        <Show when={folded().has(item)} fallback={step(item)}>
-          <Show when={lineOf(item)}>
-            {(fold) => {
-              const id = foldKey(props.turnId ?? "", untrack(fold).id);
-              const open = () => props.expanded.get(id) ?? fold().items.some((one) => props.expanded.get(idOf(one)!));
-              return (
-                <div class="looked">
-                  <button
-                    type="button"
-                    class="looked-line"
-                    aria-expanded={open()}
-                    onClick={() => props.onToggle(id, !open())}
-                  >
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M6 4l4 4-4 4" />
-                    </svg>
-                    {fold().label}
-                  </button>
-                  <Show when={open()}>
-                    <For each={fold().items}>{step}</For>
-                  </Show>
-                </div>
-              );
-            }}
+        <>
+          <Show when={marked() === item}>{props.mark!.view()}</Show>
+          <Show when={folded().has(item)} fallback={step(item)}>
+            <Show when={lineOf(item)}>
+              {(fold) => {
+                const id = foldKey(props.turnId ?? "", untrack(fold).id);
+                const open = () => props.expanded.get(id) ?? fold().items.some((one) => props.expanded.get(idOf(one)!));
+                return (
+                  <div class="looked">
+                    <button
+                      type="button"
+                      class="looked-line"
+                      aria-expanded={open()}
+                      onClick={() => props.onToggle(id, !open())}
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M6 4l4 4-4 4" />
+                      </svg>
+                      {fold().label}
+                    </button>
+                    <Show when={open()}>
+                      <For each={fold().items}>{step}</For>
+                    </Show>
+                  </div>
+                );
+              }}
+            </Show>
           </Show>
-        </Show>
+        </>
       )}
     </For>
   );

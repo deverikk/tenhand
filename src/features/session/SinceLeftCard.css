@@ -1,0 +1,79 @@
+.since-left {
+  display: grid;
+  gap: 10px;
+  margin: var(--space-2) 0;
+  scroll-margin-top: 72px;
+}
+
+.since-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.since-line::before,
+.since-line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.since-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 12.5px;
+}
+
+.since-card b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.since-card b svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--good);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.since-card p,
+.since-short {
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.since-short {
+  font-size: var(--text-xs);
+}
+
+.since-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 1.5px;
+  corner-shape: round;
+  background: var(--bad);
+  transform: rotate(45deg);
+}
+
+.since-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
