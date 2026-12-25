@@ -147,7 +147,7 @@ export interface Verdict {
 
 const READS =
   /^(?:ls|cat|echo|pwd|head|tail|grep|wc|which|diff|stat|du|cd)(?: |$)|^git (?:status|log|diff|show)(?: |$)/;
-const onlyReads = (command: string) => READS.test(command) && !/[<>$`]/.test(command);
+export const onlyReads = (command: string) => READS.test(command) && !/[<>$`]/.test(command);
 
 /** What would happen with a command or a web address. */
 export function tryOut(text: string, rules: Rule[]): Verdict | null {

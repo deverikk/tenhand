@@ -500,6 +500,7 @@ fn check_ready(event: &Event) -> Result<(), String> {
 fn forward(app: &AppHandle, event: &Event) {
     tray::observe(app, &event.kind, &event.payload);
     notify::observe(app, &event.kind, &event.payload);
+    crate::approvals::observe(app, &event.kind, &event.payload);
     if let Err(error) = app.emit(EVENT_CHANNEL, event) {
         log_error!("[sidecar] could not forward {}: {error}", event.kind);
     }
@@ -1160,8 +1161,12 @@ pub fn respond_permission(
     always: Option<bool>,
     folder: Option<String>,
     reason: Option<String>,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
+    if matches!(decision, PermissionDecision::Allow) {
+        crate::approvals::allowed(&app, &request_id, input.as_ref());
+    }
     sidecar.send(&Command::PermissionRespond {
         session_id,
         request_id,

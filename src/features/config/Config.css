@@ -1634,6 +1634,17 @@
   font-size: 12.5px;
 }
 
+.config-suggested {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-suggested .config-mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .config-rule-list h3 {
   display: flex;
   align-items: center;
