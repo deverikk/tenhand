@@ -14,6 +14,7 @@ const session = (id: string, folder: string | null, worktree: string | null, upd
   limitReached: false,
   pinned: false,
   unread: false,
+  group: null,
   archivedAt: null,
   pickedUpAt: null,
   createdAt: 0,

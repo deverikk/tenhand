@@ -133,6 +133,8 @@ pub struct Summary {
     pub limit_reached: bool,
     pub pinned: bool,
     pub unread: bool,
+    /// The heading it is under in the list.
+    pub group: Option<String>,
     pub archived_at: Option<i64>,
     /// When it was last given a prompt or brought back from the archive.
     pub picked_up_at: Option<i64>,
@@ -151,7 +153,8 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
         .prepare(
             "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
                     archived_at, picked_up_at, updated_at,
-                    coalesce(cost_usd >= spend_limit, 0), worktree_branch, created_at, cost_usd
+                    coalesce(cost_usd >= spend_limit, 0), worktree_branch, created_at, cost_usd,
+                    group_name
              FROM sessions LEFT JOIN session_options ON session_id = id
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
@@ -174,6 +177,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 branch: row.get(13)?,
                 created_at: row.get(14)?,
                 cost_usd: row.get(15)?,
+                group: row.get(16)?,
             })
         })?
         .collect()
@@ -914,6 +918,7 @@ mod tests {
                     limit_reached: false,
                     pinned: false,
                     unread: false,
+                    group: None,
                     archived_at: None,
                     picked_up_at: Some(100),
                     created_at: 100,
@@ -932,6 +937,7 @@ mod tests {
                     limit_reached: false,
                     pinned: false,
                     unread: false,
+                    group: None,
                     archived_at: None,
                     picked_up_at: Some(250),
                     created_at: 250,
@@ -950,6 +956,7 @@ mod tests {
                     limit_reached: false,
                     pinned: false,
                     unread: false,
+                    group: None,
                     archived_at: None,
                     picked_up_at: Some(200),
                     created_at: 200,

@@ -28,6 +28,7 @@ const session = (id: string, change: Partial<SessionSummary> = {}): SessionSumma
   limitReached: false,
   pinned: false,
   unread: false,
+  group: null,
   archivedAt: null,
   pickedUpAt: null,
   createdAt: 0,

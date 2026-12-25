@@ -17,6 +17,8 @@ export interface SessionSummary {
   pinned: boolean;
   /** It finished while you were elsewhere. */
   unread: boolean;
+  /** The heading it is under in the list. */
+  group: string | null;
   archivedAt: number | null;
   /** When it was last given a prompt or brought back from the archive. */
   pickedUpAt: number | null;

@@ -21,6 +21,7 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   limitReached: false,
   pinned: false,
   unread: false,
+  group: null,
   archivedAt: null,
   pickedUpAt: null,
   createdAt: 0,

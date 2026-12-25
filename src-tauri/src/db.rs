@@ -370,6 +370,7 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM review_outcomes WHERE session_id = old.id;
     END;
 ",
+    "ALTER TABLE sessions ADD COLUMN group_name TEXT;",
 ];
 
 const BACKUPS: &str = "backups";

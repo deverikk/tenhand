@@ -1345,6 +1345,13 @@ export const sessionFeature: Feature = {
       run: ({ sessionId, unread: mark }: MarkUnread) => unread.mark(sessionId, mark),
     });
     ctx.registerCommand({
+      id: "session.setGroup",
+      title: "Move sessions to a group",
+      category: "Session",
+      run: ({ sessionIds, group }: SomeSessions & { group: string | null }) =>
+        invoke("set_session_group", { sessionIds, group }),
+    });
+    ctx.registerCommand({
       id: "session.archive",
       title: "Archive sessions",
       category: "Session",
