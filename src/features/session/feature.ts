@@ -25,6 +25,7 @@ import type {
   SessionOptions,
   SidecarEvent,
 } from "./protocol";
+import { runningScope } from "./runningScope";
 import { ALL_PROJECTS, changeView, current, type OnBranch, type Side } from "./current";
 import { loadSplit, saveSplit } from "./savedSplit";
 import { focusNextPane } from "../../ui/nextPane";
@@ -698,16 +699,15 @@ export const sessionFeature: Feature = {
     ctx.registerCommand({
       id: "project.showRunning",
       title: "Show what's running now",
-      description: "In this project, or in all of them when all projects show",
+      description: "In every project",
       category: "Project",
       palette: true,
-      enabled: () => !!currentProject.folder() || currentProject.all(),
       run: (args?: { path?: string }) => {
-        const path = args?.path || currentProject.folder();
-        if (args?.path) currentProject.setAll(false);
-        if (path) currentProject.set(path);
-        else if (!currentProject.all()) return;
-        current.showRunning(path || ALL_PROJECTS);
+        if (args?.path) {
+          currentProject.setAll(false);
+          currentProject.set(args.path);
+        }
+        current.showRunning(args?.path || runningScope.get());
         showPane();
       },
     });
@@ -1053,7 +1053,10 @@ export const sessionFeature: Feature = {
         }));
       },
       run: (choice: ProjectChoice) => {
-        if ("all" in choice) return currentProject.setAll(true);
+        if ("all" in choice) {
+          if (current.running()) current.showRunning(ALL_PROJECTS);
+          return currentProject.setAll(true);
+        }
         currentProject.setAll(false);
         currentProject.set(choice.path);
         if (current.worktrees() && choice.path) return current.showWorktrees(choice.path);
