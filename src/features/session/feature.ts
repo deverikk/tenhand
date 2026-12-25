@@ -6,7 +6,10 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
   pages,
+  panes,
   executeCommand,
+  ownWindow,
+  ownWindows,
   workspace,
   fixedShortcuts,
   sidebarShown,
@@ -22,7 +25,7 @@ import type {
   SessionOptions,
   SidecarEvent,
 } from "./protocol";
-import { current, type OnBranch, type Side } from "./current";
+import { changeView, current, type OnBranch, type Side } from "./current";
 import { loadSplit, saveSplit } from "./savedSplit";
 import { focusNextPane } from "../../ui/nextPane";
 import { diffFocus } from "./diffFocus";
@@ -89,11 +92,12 @@ import { projectKey, switcherProjects } from "./projects";
 import type { ProjectChoice } from "./ProjectSwitcher";
 import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
-import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession } from "./resume";
+import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession, sendTurn } from "./resume";
+import { joinMain, relayToWindows, serveWindows } from "./windows";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
-import { PlusIcon, ProjectIcon, RestartIcon, SplitIcon, SwitchIcon } from "../../ui/commandIcons";
+import { PlusIcon, ProjectIcon, RestartIcon, SplitIcon, SwitchIcon, WindowIcon } from "../../ui/commandIcons";
 
 export type ChannelEvent = SidecarEvent | HostEvent;
 
@@ -231,6 +235,10 @@ export type RespondPermission = PermissionReply & {
   requestId: string;
 };
 
+/** One that is still getting its worktree has to stay where that is done. */
+export const canMoveOut = (id: string) =>
+  !runs.get(id)?.setup && (current.session().id !== id || current.session().saved || !!runs.get(id)?.turns.length);
+
 const ARCHIVE_EVERY = 5 * 60_000;
 // Gives a changed setting time to settle, and Tenhand time to start.
 const ARCHIVE_AFTER = 5_000;
@@ -238,75 +246,6 @@ const ARCHIVE_AFTER = 5_000;
 export const sessionFeature: Feature = {
   id: "session",
   activate(ctx) {
-    const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
-    ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
-    // In one batch, so a session that goes on with a waiting message never looks finished to the board.
-    const follow = (event: ChannelEvent) =>
-      batch(() => {
-        const { type, payload } = event;
-        const stopping = "sessionId" in payload && !!runs.get(payload.sessionId as string)?.stopping;
-        const reread = type === "session.messagesRead" && queues.rereads(payload.sessionId, payload.messageIds);
-        if (type === "session.message") noteBackup(payload.sessionId, payload.message);
-        if (!reread) runs.handle(event);
-        taskOutputs.handle(event);
-        queues.handle(event, stopping);
-        // The limit was raised while Claude worked, which a run only learns by starting again.
-        if (type === "session.ended" && payload.reason === "limit" && !sessionSettings.atLimit(payload.sessionId)) {
-          void resumeSession(payload.sessionId);
-        }
-        // Stop can overtake the start of a reply, and then found nothing to stop.
-        if (type === "session.started" && stopping) void invoke("stop_session", { sessionId: payload.sessionId });
-      });
-    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => follow(payload)));
-    void loadQueues();
-    const begun = () => drafts.unsavedIn(currentProject.folder())?.sessionId;
-    current.findBegun(begun);
-    void loadDrafts().then(() => {
-      const { id, saved, start, onBranch, continueFrom, samePlace } = current.session();
-      const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
-      if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
-    });
-    const lastSplit = loadSplit();
-    if (lastSplit) {
-      const { id } = current.session();
-      void invoke<SessionSummary[]>("list_sessions").then(
-        (sessions) => {
-          const there = lastSplit.ids.every((side) => sessions.some((one) => one.id === side && !one.archivedAt));
-          const untouched = current.id() === id && !current.split() && !current.onPage() && !runs.get(id);
-          if (there && untouched) current.restore(lastSplit.ids, lastSplit.active);
-        },
-        (error: unknown) => console.error("[session] could not open the last two sessions", error),
-      );
-    }
-    void loadCutOff();
-    ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
-    ctx.track(toDisposable(resumeAfterLimits()));
-
-    // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
-    const lastReply = new Map<string, string>();
-    const settleComments = (sessionId: string, addressed: boolean) => {
-      const replies = addressed ? parseReplies(lastReply.get(sessionId) ?? "") : [];
-      lastReply.delete(sessionId);
-      invoke("settle_review_comments", { sessionId, addressed, replies }).then(
-        () => ctx.events.emit("review.commentsChanged", { sessionId }),
-        () => {},
-      );
-    };
-    ctx.track(
-      ctx.events.on("sidecar.event", ({ payload: event }) => {
-        if (event.type === "session.message") {
-          const { sessionId, message } = event.payload;
-          if (message.type === "result") {
-            lastReply.set(sessionId, message.subtype === "success" ? message.result : "");
-          } else if (!lastReply.has(sessionId)) lastReply.set(sessionId, "");
-        } else if (event.type === "session.ended") {
-          settleComments(event.payload.sessionId, event.payload.reason === "completed");
-        } else if (event.type === "sidecar.exited") {
-          for (const sessionId of [...lastReply.keys()]) settleComments(sessionId, false);
-        }
-      }),
-    );
-
     const showPane = () => activePage.showWorkspace();
     // The page has the keyboard, which only the system can take from it.
     const focusMessage = async () => {
@@ -316,13 +255,14 @@ export const sessionFeature: Feature = {
     const viewing = () => (current.onPage() ? null : current.id());
     const onScreen = () => {
       const page = activePage.get();
-      return page && !pages.get(page)?.aboveWorkspace ? [] : current.visible();
+      const here = page && !pages.get(page)?.aboveWorkspace ? [] : current.visible();
+      return [...here, ...ownWindows.all().flatMap(({ sessionId, pane }) => (pane ? [] : sessionId))];
     };
     // One at a time, so a mark never lands after the look that clears it.
     let marking: Promise<unknown> = Promise.resolve();
     const unread = createUnread({
       onScreen,
-      focused: () => document.hasFocus(),
+      focused: () => document.hasFocus() || ownWindows.focused() !== null,
       working: (id) => runs.running(id) || isPaused(runs.get(id)),
       save(sessionId, unread) {
         marking = marking
@@ -331,87 +271,167 @@ export const sessionFeature: Feature = {
         return marking;
       },
     });
-    ctx.track(ctx.events.on("sidecar.event", ({ payload }) => unread.handle(payload)));
-    addEventListener("focus", unread.look);
-    ctx.track(toDisposable(() => removeEventListener("focus", unread.look)));
-    // Saved at once: a merge while Tenhand is closed has to come after the first start, not after each.
-    archiveSettings.update({});
-    const auto = createAutoArchive({
-      settings: archiveSettings.value,
-      update: archiveSettings.update,
-      sessions: () => invoke<SessionSummary[]>("list_sessions"),
-      pullsOf: sessionPulls.of,
-      inUse: (id) =>
-        runs.running(id) ||
-        isPaused(runs.get(id)) ||
-        runs.needsYou(id) ||
-        current.isOpen(id) ||
-        !!drafts.get(id) ||
-        queues.messages(id).length > 0,
-      archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
-      archive: async (sessionIds) => {
-        const archived = await invoke<string[]>("archive_sessions", { sessionIds, byItself: true });
-        ctx.events.emit("session.archived", { sessionIds: archived });
-        return archived;
-      },
-      tell(archived, why) {
-        if (!archiveSettings.value().tell) return;
-        const [folder, ...others] = new Set(archived.map((session) => projectFolder(session.folder)));
-        const reason = reasonText(why, archiveSettings.value().quietDays);
-        ctx.events.emit("notifications.post", {
-          sessionId: null,
-          kind: "finished",
-          title: archivedText(archived),
-          body: folder && !others.length ? `${reason}, in ${baseName(folder)}` : reason,
-          urgent: false,
-          inboxOnly: true,
-          open: {
-            command: "session.showArchived",
-            args: { folder: others.length ? null : folder, sessionIds: archived.map((session) => session.id) },
-          },
-          actions: [],
+    /** What only one window may do, such as sending what waits. */
+    const work = () => {
+      serveWindows(ctx, showPane);
+      const unlisten = listen<ChannelEvent>("sidecar://event", (e) => ctx.events.emit("sidecar.event", e.payload));
+      ctx.track(toDisposable(() => void unlisten.then((stop) => stop())));
+      // In one batch, so a session that goes on with a waiting message never looks finished to the board.
+      const follow = (event: ChannelEvent) =>
+        batch(() => {
+          const { type, payload } = event;
+          const stopping = "sessionId" in payload && !!runs.get(payload.sessionId as string)?.stopping;
+          const reread = type === "session.messagesRead" && queues.rereads(payload.sessionId, payload.messageIds);
+          if (type === "session.message") noteBackup(payload.sessionId, payload.message);
+          relayToWindows(event, reread);
+          if (!reread) runs.handle(event);
+          taskOutputs.handle(event);
+          queues.handle(event, stopping);
+          // The limit was raised while Claude worked, which a run only learns by starting again.
+          if (type === "session.ended" && payload.reason === "limit" && !sessionSettings.atLimit(payload.sessionId)) {
+            void resumeSession(payload.sessionId);
+          }
+          // Stop can overtake the start of a reply, and then found nothing to stop.
+          if (type === "session.started" && stopping) void invoke("stop_session", { sessionId: payload.sessionId });
         });
-      },
-      now: Date.now,
-    });
-    ctx.registerStrip({ id: "session.quiet", component: () => QuietStrip({ auto }) });
-    const archiveClock = setInterval(() => void auto.run(), ARCHIVE_EVERY);
-    ctx.track(toDisposable(() => clearInterval(archiveClock)));
+      ctx.track(ctx.events.on("sidecar.event", ({ payload }) => follow(payload)));
+      void loadQueues();
+      const begun = () => drafts.unsavedIn(currentProject.folder())?.sessionId;
+      current.findBegun(begun);
+      void loadDrafts().then(() => {
+        const { id, saved, start, onBranch, continueFrom, samePlace } = current.session();
+        const plain = !saved && !start && !onBranch && !continueFrom && !samePlace;
+        if (plain && !current.onPage() && !drafts.get(id) && !runs.get(id) && begun()) current.startNew();
+      });
+      const lastSplit = loadSplit();
+      if (lastSplit) {
+        const { id } = current.session();
+        void invoke<SessionSummary[]>("list_sessions").then(
+          (sessions) => {
+            const there = lastSplit.ids.every((side) => sessions.some((one) => one.id === side && !one.archivedAt));
+            const untouched = current.id() === id && !current.split() && !current.onPage() && !runs.get(id);
+            if (there && untouched) current.restore(lastSplit.ids, lastSplit.active);
+          },
+          (error: unknown) => console.error("[session] could not open the last two sessions", error),
+        );
+      }
+      void loadCutOff();
+      ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
+      ctx.track(toDisposable(resumeAfterLimits()));
+
+      // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
+      const lastReply = new Map<string, string>();
+      const settleComments = (sessionId: string, addressed: boolean) => {
+        const replies = addressed ? parseReplies(lastReply.get(sessionId) ?? "") : [];
+        lastReply.delete(sessionId);
+        invoke("settle_review_comments", { sessionId, addressed, replies }).then(
+          () => ctx.events.emit("review.commentsChanged", { sessionId }),
+          () => {},
+        );
+      };
+      ctx.track(
+        ctx.events.on("sidecar.event", ({ payload: event }) => {
+          if (event.type === "session.message") {
+            const { sessionId, message } = event.payload;
+            if (message.type === "result") {
+              lastReply.set(sessionId, message.subtype === "success" ? message.result : "");
+            } else if (!lastReply.has(sessionId)) lastReply.set(sessionId, "");
+          } else if (event.type === "session.ended") {
+            settleComments(event.payload.sessionId, event.payload.reason === "completed");
+          } else if (event.type === "sidecar.exited") {
+            for (const sessionId of [...lastReply.keys()]) settleComments(sessionId, false);
+          }
+        }),
+      );
+
+      ctx.track(ctx.events.on("sidecar.event", ({ payload }) => unread.handle(payload)));
+      addEventListener("focus", unread.look);
+      ctx.track(toDisposable(() => removeEventListener("focus", unread.look)));
+      // Saved at once: a merge while Tenhand is closed has to come after the first start, not after each.
+      archiveSettings.update({});
+      const auto = createAutoArchive({
+        settings: archiveSettings.value,
+        update: archiveSettings.update,
+        sessions: () => invoke<SessionSummary[]>("list_sessions"),
+        pullsOf: sessionPulls.of,
+        inUse: (id) =>
+          runs.running(id) ||
+          isPaused(runs.get(id)) ||
+          runs.needsYou(id) ||
+          current.isOpen(id) ||
+          ownWindows.all().some((window) => window.sessionId === id) ||
+          !!drafts.get(id) ||
+          queues.messages(id).length > 0,
+        archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
+        archive: async (sessionIds) => {
+          const archived = await invoke<string[]>("archive_sessions", { sessionIds, byItself: true });
+          ctx.events.emit("session.archived", { sessionIds: archived });
+          return archived;
+        },
+        tell(archived, why) {
+          if (!archiveSettings.value().tell) return;
+          const [folder, ...others] = new Set(archived.map((session) => projectFolder(session.folder)));
+          const reason = reasonText(why, archiveSettings.value().quietDays);
+          ctx.events.emit("notifications.post", {
+            sessionId: null,
+            kind: "finished",
+            title: archivedText(archived),
+            body: folder && !others.length ? `${reason}, in ${baseName(folder)}` : reason,
+            urgent: false,
+            inboxOnly: true,
+            open: {
+              command: "session.showArchived",
+              args: { folder: others.length ? null : folder, sessionIds: archived.map((session) => session.id) },
+            },
+            actions: [],
+          });
+        },
+        now: Date.now,
+      });
+      ctx.registerStrip({ id: "session.quiet", component: () => QuietStrip({ auto }) });
+      const archiveClock = setInterval(() => void auto.run(), ARCHIVE_EVERY);
+      ctx.track(toDisposable(() => clearInterval(archiveClock)));
+      createRoot((dispose) => {
+        createEffect(queues.keepStranded);
+        createEffect(
+          on(
+            createMemo(() => [...onScreen(), ownWindows.focused()].join()),
+            unread.look,
+          ),
+        );
+        createEffect(() => {
+          const { afterMerge, quietDays } = archiveSettings.value();
+          if (!afterMerge && !quietDays) return;
+          const timer = setTimeout(() => void auto.run(), ARCHIVE_AFTER);
+          onCleanup(() => clearTimeout(timer));
+        });
+        // Two sessions can be from different projects, and other panes would jump with each click.
+        createEffect(() => {
+          if (!current.split()) workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder()));
+        });
+        createEffect(
+          on(
+            () => {
+              const ids = current.sides().map(({ id, saved }) => (saved || runs.get(id)?.turns.length ? id : ""));
+              return ids.length === 2 && ids.every(Boolean) ? `${ids.join()},${current.active()}` : "";
+            },
+            (split) => {
+              const [left, right, active] = split.split(",");
+              saveSplit(split ? { ids: [left, right], active: Number(active) } : null);
+            },
+            { defer: true },
+          ),
+        );
+        ctx.track(toDisposable(dispose));
+      });
+    };
+    if (ownWindow) joinMain(ctx, ownWindow.sessionId);
+    else work();
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
-      createEffect(queues.keepStranded);
       createEffect(on(viewing, (sessionId) => ctx.events.emit("session.viewed", { sessionId }), { defer: true }));
-      createEffect(
-        on(
-          createMemo(() => onScreen().join()),
-          unread.look,
-        ),
-      );
-      createEffect(() => {
-        const { afterMerge, quietDays } = archiveSettings.value();
-        if (!afterMerge && !quietDays) return;
-        const timer = setTimeout(() => void auto.run(), ARCHIVE_AFTER);
-        onCleanup(() => clearTimeout(timer));
-      });
       createEffect(on(viewing, (sessionId) => sessionId && (recent = noteViewed(recent, sessionId))));
-      // Two sessions can be from different projects, and other panes would jump with each click.
-      createEffect(() => {
-        if (!current.split()) workspace.setScope(currentProject.all() ? "" : projectKey(currentProject.folder()));
-      });
-      createEffect(
-        on(
-          () => {
-            const ids = current.sides().map(({ id, saved }) => (saved || runs.get(id)?.turns.length ? id : ""));
-            return ids.length === 2 && ids.every(Boolean) ? `${ids.join()},${current.active()}` : "";
-          },
-          (split) => {
-            const [left, right, active] = split.split(",");
-            saveSplit(split ? { ids: [left, right], active: Number(active) } : null);
-          },
-          { defer: true },
-        ),
-      );
       ctx.track(toDisposable(dispose));
     });
 
@@ -423,7 +443,7 @@ export const sessionFeature: Feature = {
         rememberStart(args);
         forgetClosed(args.sessionId);
         // Only where someone sees it, as each one uses tokens.
-        const suggest = suggesting.value().on && !args.fixing && current.visible().includes(args.sessionId);
+        const suggest = suggesting.value().on && !args.fixing && onScreen().includes(args.sessionId);
         return invoke("start_session", { request: { ...args, suggest } });
       },
     });
@@ -1122,6 +1142,55 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "session.openWindow",
+      title: "Open in its own window",
+      description: "Move this session out of the main window",
+      category: "Session",
+      palette: true,
+      icon: WindowIcon,
+      enabled: () => !!viewing() && canMoveOut(current.id()),
+      async run(what: { sessionId?: string; pane?: string; at?: [number, number] } = {}) {
+        const sessionId = what.sessionId ?? viewing();
+        const pane = what.pane ?? null;
+        if (!sessionId || ownWindows.focus(sessionId, pane)) return;
+        const sessions = await executeCommand<SessionSummary[]>("session.list");
+        const session = sessions.find(({ id }) => id === sessionId);
+        if (!session || !canMoveOut(sessionId)) return;
+        const title = sessionTitle(session);
+        const shown = pane && panes.get(pane)?.title;
+        const opening = ownWindows.open({ sessionId, pane }, shown ? `${shown} · ${title}` : title, what.at);
+        if (pane) workspace.close(pane);
+        else if (current.isOpen(sessionId)) {
+          if (current.split()) current.closeSide(sessionId);
+          else current.startNew();
+        }
+        await opening;
+      },
+    });
+    ctx.registerCommand({
+      id: "session.inMain",
+      title: "Change what the main window shows",
+      category: "Session",
+      run(change: { method: string; args: unknown[] }) {
+        changeView(change);
+        showPane();
+      },
+    });
+    ctx.registerCommand({
+      id: "session.resume",
+      title: "Go on with a stopped reply",
+      category: "Session",
+      run: ({ sessionId, changes }: { sessionId: string; changes: Partial<StartSession> }) =>
+        resumeSession(sessionId, changes),
+    });
+    ctx.registerCommand({
+      id: "session.sendTurn",
+      title: "Send a message to a session that isn't running",
+      category: "Session",
+      run: (turn: { sessionId: string; prompt: string; attachments: Attachment[]; changes: Partial<StartSession> }) =>
+        sendTurn(turn.sessionId, turn.prompt, turn.attachments, turn.changes),
+    });
+    ctx.registerCommand({
       id: "session.closeSide",
       title: "Close this side",
       description: "Claude goes on working in it",
@@ -1206,6 +1275,7 @@ export const sessionFeature: Feature = {
           sessionIds: sessionIds.filter((id) => !runs.running(id)),
           byItself: false,
         });
+        archived.forEach(ownWindows.closeSession);
         ctx.events.emit("session.archived", { sessionIds: archived });
         return archived;
       },
@@ -1233,6 +1303,7 @@ export const sessionFeature: Feature = {
     });
     const deleteSession = async (session: SessionSummary) => {
       if (runs.running(session.id)) throw new Error("Wait for the reply to finish.");
+      ownWindows.closeSession(session.id);
       if (current.split()) current.closeSide(session.id);
       else if (session.id === current.id()) current.startNew();
       await invoke("delete_session", { sessionId: session.id });
@@ -1273,16 +1344,24 @@ export const sessionFeature: Feature = {
       closable: false,
       opensByDefault: true,
     });
-    ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right" });
-    ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right" });
+    ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right", movable: true });
+    ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right", movable: true });
     ctx.registerPane({ id: "details", title: "Details", icon: DetailsIcon, component: DetailsPane, place: "right" });
-    ctx.registerPane({ id: "output", title: "Output", icon: TerminalIcon, component: OutputPane, place: "right" });
+    ctx.registerPane({
+      id: "output",
+      title: "Output",
+      icon: TerminalIcon,
+      component: OutputPane,
+      place: "right",
+      movable: true,
+    });
     ctx.registerPane({
       id: "subagent",
       title: "Subagent",
       icon: SubagentIcon,
       component: SubagentPane,
       place: "right",
+      movable: true,
     });
     ctx.registerSidebarSection({ id: "sessions", title: "Sessions", component: SessionList });
     const toggleList = () => {

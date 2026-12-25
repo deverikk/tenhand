@@ -1,0 +1,99 @@
+.own-window .titlebar {
+  gap: 8px;
+}
+
+.own-mark {
+  display: grid;
+  place-items: center;
+}
+
+.own-mark:empty {
+  display: none;
+}
+
+.own-needs {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--focus);
+}
+
+.own-title {
+  flex: 1;
+  align-content: center;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.own-pane {
+  margin-right: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.own-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.own-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.own-button[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.own-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--focus);
+}
+
+.own-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.own-body {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  margin: 0 6px 6px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner);
+  background: var(--surface);
+}
+
+.own-window .session-header-title {
+  visibility: hidden;
+}
+
+.own-window.alone .dv-tabs-and-actions-container {
+  display: none;
+}

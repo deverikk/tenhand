@@ -58,8 +58,45 @@ fn failed(what: &str) -> impl Fn(String) -> SpawnError {
     }
 }
 
+/// How much of the output a window that joins later gets to see.
+const MOST_KEPT: usize = 400_000;
+
+/// The windows a terminal is shown in, and the end of what it printed.
+#[derive(Default)]
+struct Screen {
+    watching: Vec<Channel<TerminalEvent>>,
+    kept: String,
+}
+
+impl Screen {
+    fn print(&mut self, data: String) {
+        self.kept.push_str(&data);
+        if self.kept.len() > MOST_KEPT {
+            let cut = self.kept.len() - MOST_KEPT / 2;
+            // From the start of a line, so no colour or cursor code is cut in half.
+            let from = self.kept.as_bytes()[cut..]
+                .iter()
+                .position(|&byte| byte == b'\n')
+                .map_or(self.kept.len(), |line| cut + line + 1);
+            self.kept.drain(..from);
+        }
+        self.tell(&TerminalEvent::Output { data });
+    }
+
+    /// A window that has closed doesn't stop the others.
+    fn tell(&mut self, event: &TerminalEvent) {
+        self.watching
+            .retain(|window| window.send(event.clone()).is_ok());
+    }
+}
+
+fn on(screen: &Mutex<Screen>) -> std::sync::MutexGuard<'_, Screen> {
+    screen.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct Terminal {
     token: Arc<()>,
+    screen: Arc<Mutex<Screen>>,
     process: Option<u32>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
@@ -193,10 +230,15 @@ pub fn spawn_terminal(
 
     let id = request.id.clone();
     let token = Arc::new(());
+    let screen = Arc::new(Mutex::new(Screen {
+        watching: vec![on_event],
+        ..Screen::default()
+    }));
     if let Some(previous) = terminals.lock().insert(
         id.clone(),
         Terminal {
             token: token.clone(),
+            screen: screen.clone(),
             process,
             master: pair.master,
             writer,
@@ -207,7 +249,7 @@ pub fn spawn_terminal(
         let _ = killer.kill();
     }
 
-    let output = on_event.clone();
+    let output = screen.clone();
     let read = std::thread::spawn(move || {
         let mut stream = Utf8Stream::default();
         let mut buffer = [0u8; 8192];
@@ -216,8 +258,8 @@ pub fn spawn_terminal(
                 break;
             }
             let data = stream.push(&buffer[..count]);
-            if !data.is_empty() && output.send(TerminalEvent::Output { data }).is_err() {
-                break;
+            if !data.is_empty() {
+                on(&output).print(data);
             }
         }
     });
@@ -236,9 +278,28 @@ pub fn spawn_terminal(
             }
         }
         let _ = read.join();
-        let _ = on_event.send(TerminalEvent::Exit { code });
+        on(&screen).tell(&TerminalEvent::Exit { code });
     });
     Ok(())
+}
+
+/// Shows a running terminal in one more window. False when nothing runs under this id.
+#[tauri::command]
+pub fn attach_terminal(
+    terminals: State<'_, Terminals>,
+    id: String,
+    on_event: Channel<TerminalEvent>,
+) -> bool {
+    let screen = match terminals.lock().get(&id) {
+        Some(terminal) => terminal.screen.clone(),
+        None => return false,
+    };
+    let mut screen = on(&screen);
+    let data = screen.kept.clone();
+    if on_event.send(TerminalEvent::Output { data }).is_ok() {
+        screen.watching.push(on_event);
+    }
+    true
 }
 
 #[tauri::command]
@@ -368,6 +429,46 @@ pub fn kill_all(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn window(seen: &Arc<Mutex<Vec<String>>>, open: bool) -> Channel<TerminalEvent> {
+        let seen = seen.clone();
+        Channel::new(move |body| {
+            if !open {
+                return Err(tauri::Error::WindowNotFound);
+            }
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                seen.lock().unwrap().push(json);
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn prints_in_every_window_that_is_still_open() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut screen = Screen {
+            watching: vec![window(&seen, false), window(&seen, true)],
+            ..Screen::default()
+        };
+        screen.print("ready".into());
+        assert_eq!(screen.watching.len(), 1);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [r#"{"kind":"output","data":"ready"}"#]
+        );
+        assert_eq!(screen.kept, "ready");
+    }
+
+    #[test]
+    fn keeps_whole_lines_of_a_long_output() {
+        let mut screen = Screen::default();
+        let line = format!("{}\r\n", "é".repeat(60));
+        for _ in 0..MOST_KEPT / line.len() + 2 {
+            screen.print(line.clone());
+        }
+        assert!(screen.kept.len() <= MOST_KEPT && screen.kept.len() > MOST_KEPT / 3);
+        assert_eq!(screen.kept.len() % line.len(), 0);
+    }
 
     #[test]
     fn keeps_a_character_split_across_reads_whole() {

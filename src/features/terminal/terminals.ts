@@ -4,7 +4,7 @@ import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { events, executeCommand, workspace } from "../../core";
+import { events, executeCommand, ownWindows, workspace } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import type { SessionPlace } from "../session/feature";
 import { watchAddresses } from "./addresses";
@@ -92,6 +92,8 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
   const { sessionId } = place;
   const shell = () => terminalTabs.of(sessionId).tabs.find((other) => other.id === id)?.shell ?? tab.shell;
   let opened = false;
+  let joining = false;
+  let replaying = false;
   let used = false;
   let prompt: { line: IMarker; x: number } | undefined;
   let typed: string | null = null;
@@ -106,15 +108,51 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
     },
   });
 
-  const start = () => {
+  let listening: Channel<TerminalEvent> | undefined;
+  const listen = (replays = false) => {
+    let clean = !replays;
     const events = new Channel<TerminalEvent>();
+    listening = events;
     events.onmessage = (event) => {
-      if (event.kind === "output") term.write(event.data);
-      else {
+      if (listening !== events) return;
+      if (event.kind === "output") {
+        if (!clean) term.reset();
+        else return term.write(event.data);
+        clean = true;
+        replaying = true;
+        term.write(event.data, () => (replaying = false));
+      } else {
         busy.unwatch(id);
         setState({ kind: "exited", code: event.code });
       }
     };
+    return events;
+  };
+
+  /** Shows a shell that another window started. False when there is none to show. */
+  const join = async () => {
+    const before = listening;
+    const events = listen(true);
+    const joined = await invoke<boolean>("attach_terminal", { id, onEvent: events });
+    if (!joined) {
+      listening = before;
+      return false;
+    }
+    used = true;
+    setState({ kind: "running" });
+    const { cols, rows } = term;
+    await invoke("resize_terminal", { id, cols, rows });
+    watchBusy();
+    return true;
+  };
+
+  const watchBusy = () => {
+    // wsl.exe always has a helper process, so it would look busy forever.
+    if (state().kind === "running" && !run && !isWsl(shell())) busy.watch(id, named);
+  };
+
+  const start = () => {
+    const events = listen();
     used = false;
     prompt = undefined;
     setAddress(null);
@@ -124,8 +162,7 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
       onEvent: events,
     })
       .then(() => {
-        // wsl.exe always has a helper process, so it would look busy forever.
-        if (state().kind === "running" && !run && !isWsl(shell())) busy.watch(id, named);
+        watchBusy();
       })
       .catch((error: SpawnError | string) => {
         if (typeof error === "object" && error.kind === "missing") return setState(error);
@@ -207,8 +244,12 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
     else setFinding("");
     return false;
   });
+  // A shell's question gets one answer, though every window that shows it would give one.
+  const answers = () => !replaying && !ownWindows.all().some((window) => window.sessionId === sessionId);
   term.onData((data) => {
-    if (!isReply(data)) {
+    if (isReply(data)) {
+      if (!answers()) return;
+    } else {
       follow(data);
       used = true;
     }
@@ -255,7 +296,19 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
         opened = true;
       }
       fit();
-      if (state().kind === "idle") start();
+      if (state().kind === "running") {
+        // Another window may have given it another size.
+        const { cols, rows } = term;
+        invoke("resize_terminal", { id, cols, rows }).catch(report("resize failed"));
+      }
+      if (state().kind === "running" || state().kind === "missing" || joining) return;
+      joining = true;
+      void join()
+        .catch(() => false)
+        .then((joined) => {
+          joining = false;
+          if (!joined && state().kind === "idle") start();
+        });
     },
     fit,
     restart() {

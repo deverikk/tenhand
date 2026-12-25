@@ -1,11 +1,12 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { events, executeCommand, shortcutOf } from "../../core";
+import { events, executeCommand, ownWindows, shortcutOf } from "../../core";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
 import { commandRuns } from "../runCommands";
 import { TerminalIcon } from "../terminal/icons";
+import { WindowIcon } from "../../ui/commandIcons";
 import { AddPull } from "./AddPull";
 import { PullMark } from "./PullMark";
 import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
@@ -445,6 +446,9 @@ export function SessionList() {
 
   const openBeside = (sessionId: string, side?: Side) => void executeCommand("session.showBeside", { sessionId, side });
 
+  const openWindow = (sessionId: string, at?: [number, number]) =>
+    void executeCommand("session.openWindow", { sessionId, at });
+
   const archivedActions = (session: SessionSummary): MenuAction[] => [
     {
       label: "Bring back",
@@ -474,6 +478,13 @@ export function SessionList() {
       shortcut: "Ctrl+Enter",
       disabledReason: current.isOpen(session.id) && !current.onPage() ? "It's open already" : undefined,
       run: () => openBeside(session.id),
+    },
+    {
+      label: ownWindows.has(session.id) ? "Show its window" : "Open in its own window",
+      icon: icon("M6.5 4H3v9h9V9.5M8.5 3H13v4.5M13 3 7.5 8.5"),
+      shortcut: "Shift+Enter",
+      disabledReason: runs.get(session.id)?.setup ? "Its worktree isn't ready yet" : undefined,
+      run: () => openWindow(session.id),
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     exportAction(session),
@@ -630,6 +641,7 @@ export function SessionList() {
 
   const onRowKeyDown = (session: SessionSummary, e: KeyboardEvent) => {
     if (e.ctrlKey && e.key === "Enter") openBeside(session.id);
+    else if (e.shiftKey && e.key === "Enter") openWindow(session.id);
     else if (e.ctrlKey && e.key === " ") selection.toggle(session.id);
     else if (e.ctrlKey && e.key.toLowerCase() === "a") selection.set(listedIds());
     else if (e.key === "Escape" && selection.on()) selection.clear();
@@ -685,10 +697,8 @@ export function SessionList() {
               aria-pressed={selection.on() ? selection.has(session().id) : undefined}
               onPointerDown={(e) =>
                 !selection.on() &&
-                sessionDrag.start(
-                  e,
-                  { id: session().id, title: sessionTitle(session()) },
-                  ({ id, side }) => side && openBeside(id, side),
+                sessionDrag.start(e, { id: session().id, title: sessionTitle(session()) }, ({ id, side, out }) =>
+                  side ? openBeside(id, side) : out && openWindow(id, out),
                 )
               }
               onClick={(e) => onRowClick(session(), e)}
@@ -736,6 +746,16 @@ export function SessionList() {
               </span>
               <Show when={pulls().length}>
                 <span class="visually-hidden">, {spokenMark(pulls())}</span>
+              </Show>
+              <Show when={ownWindows.has(session().id)}>
+                <span
+                  class="session-runs"
+                  role="img"
+                  aria-label="In its own window"
+                  data-tip="In its own window. Click to bring it to the front."
+                >
+                  <WindowIcon />
+                </span>
               </Show>
               <Show when={commandRuns.live().some((run) => run.sessionId === session().id)}>
                 <span class="session-runs" role="img" aria-label="A command runs" data-tip="A saved command runs">

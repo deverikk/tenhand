@@ -10,6 +10,8 @@ export interface DraggedSession {
   y: number;
   /** The half of the chat it would land on. */
   side: Side | null;
+  /** Where on the screen, once it is dragged out of the window. */
+  out: [number, number] | null;
 }
 
 /** Where sessions can be dropped, while the chat is on screen. */
@@ -22,6 +24,9 @@ const sideAt = (x: number, y: number): Side | null => {
   return x < box.left + box.width / 2 ? "left" : "right";
 };
 
+const outside = ({ clientX: x, clientY: y, screenX, screenY }: PointerEvent): [number, number] | null =>
+  x < 0 || y < 0 || x > innerWidth || y > innerHeight ? [screenX, screenY] : null;
+
 /** Dragging a session from the list onto the chat. */
 export const sessionDrag = createRoot(() => {
   const [dragged, setDragged] = createSignal<DraggedSession | null>(null);
@@ -32,7 +37,7 @@ export const sessionDrag = createRoot(() => {
     if (!started) return;
     if (!dragged() && Math.hypot(e.clientX - started.x, e.clientY - started.y) < THRESHOLD) return;
     const { id, title } = started;
-    setDragged({ id, title, x: e.clientX, y: e.clientY, side: sideAt(e.clientX, e.clientY) });
+    setDragged({ id, title, x: e.clientX, y: e.clientY, side: sideAt(e.clientX, e.clientY), out: outside(e) });
   };
   const stop = () => {
     started = null;

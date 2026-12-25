@@ -5,7 +5,7 @@ use std::{
 
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::notify;
+use crate::{notify, own_windows};
 
 const CHANNEL: &str = "app://closing";
 const UNRESPONSIVE: Duration = Duration::from_secs(3);
@@ -54,6 +54,7 @@ pub fn closing_received(app: AppHandle) {
 
 #[tauri::command]
 pub fn keep_in_tray(app: AppHandle) -> Result<(), String> {
+    own_windows::hide_all(&app);
     match app.get_webview_window("main") {
         Some(window) => window.hide().map_err(|error| error.to_string()),
         None => Ok(()),

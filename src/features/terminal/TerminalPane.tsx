@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
-import { events, executeCommand, type PaneProps } from "../../core";
+import { events, executeCommand, ownWindow, ownWindows, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { commandActions, lookAt } from "../runCommands";
@@ -36,6 +36,23 @@ export function TerminalPane(_props: PaneProps) {
 
   return (
     <Switch>
+      <Match when={place() && ownWindows.has(place()!.sessionId, "terminal")}>
+        <EmptyState
+          class="terminal-empty"
+          icon={<TerminalIcon />}
+          title="In its own window"
+          body="This session's terminal is in a window of its own."
+          action={
+            <button
+              type="button"
+              class="empty-state-button"
+              onClick={() => ownWindows.focus(place()!.sessionId, "terminal")}
+            >
+              Show it
+            </button>
+          }
+        />
+      </Match>
       <Match when={place()} keyed>
         {(current) => <SessionTerminalView place={current} />}
       </Match>
@@ -62,7 +79,7 @@ function SessionTerminalView(props: { place: SessionPlace }) {
 
   return (
     <div class="terminal-pane">
-      <TabStrip place={props.place} commands={commandActions(props.place, true)}>
+      <TabStrip place={props.place} commands={ownWindow ? [] : commandActions(props.place, true)}>
         <Show when={chip()}>
           <span class="terminal-chip">{chip()}</span>
         </Show>

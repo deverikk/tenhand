@@ -2,7 +2,7 @@ import { sessionFailure, sessionPaused, sessionStatus } from "../session";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
-import { executeCommand, toDisposable, type Feature } from "../../core";
+import { executeCommand, ownWindows, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
 import type { RespondPermission } from "../session/feature";
 import { decodeTarget, encodeTarget, type GithubNotification } from "../github/githubEvents";
@@ -64,8 +64,9 @@ export const notificationsFeature: Feature = {
         executeCommand<boolean>("session.isVisible", { sessionId }),
         executeCommand<SessionSummary[]>("session.list"),
       ]);
+      const focused = document.hasFocus() || (visible && ownWindows.focused() !== null);
       const session = sessions.find((s) => s.id === sessionId) ?? { title: null, folder: null };
-      return [toastPlace(sessionId, document.hasFocus(), visible ? sessionId : null), session];
+      return [toastPlace(sessionId, focused, visible ? sessionId : null), session];
     }
 
     async function toast(

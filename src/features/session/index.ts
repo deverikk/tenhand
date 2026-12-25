@@ -64,3 +64,5 @@ export const sessionStatus = (id: string): "waiting" | "running" | null =>
   runs.needsYou(id) ? "waiting" : runs.running(id) ? "running" : null;
 export { sessionPulls } from "./sessionPulls";
 export { MOST_LINES } from "./terminalLines";
+export { joined, keptInOwnWindow } from "./windows";
+export { drafts } from "./drafts";

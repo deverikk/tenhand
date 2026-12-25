@@ -1,5 +1,6 @@
-import { executeCommand } from "../../core";
+import { executeCommand, ownWindow, runInMain } from "../../core";
 import type { StartSession } from "./feature";
+import { mirrored } from "./mirror";
 import { isSessionMode } from "./modes";
 import type { Attachment } from "./protocol";
 import { isPaused, runs } from "./runs";
@@ -11,7 +12,12 @@ const CHECK_EVERY = 3_000;
 
 const starts = new Map<string, StartSession>();
 
-export const rememberStart = (start: StartSession) => void starts.set(start.sessionId, start);
+const { remember } = mirrored(
+  "starts",
+  { remember: (_id: string, start: StartSession) => void starts.set(_id, start) },
+  ["remember"],
+);
+export const rememberStart = (start: StartSession) => remember(start.sessionId, start);
 
 /** Keeps a setting changed while Claude works for the session's next turn. */
 export function rememberSettings(sessionId: string, changes: Pick<StartSession, "model" | "effort">) {
@@ -26,6 +32,7 @@ export const keepFixing = (find: typeof fixingOf) => void (fixingOf = find);
 
 /** Carries a stopped turn on from the same point, with the settings it last ran with. */
 export function resumeSession(sessionId: string, changes: Partial<StartSession> = {}) {
+  if (ownWindow) return runInMain<void>("session.resume", { sessionId, changes });
   runs.resume(sessionId);
   return startAgain(sessionId, RESUME_PROMPT, { fixing: fixingOf(sessionId), ...changes });
 }
@@ -37,6 +44,7 @@ export function sendTurn(
   attachments: Attachment[],
   changes: Partial<StartSession> = {},
 ) {
+  if (ownWindow) return runInMain<void>("session.sendTurn", { sessionId, prompt, attachments, changes });
   runs.begin(sessionId, prompt, null, attachments);
   return startAgain(sessionId, prompt, { ...changes, attachments });
 }

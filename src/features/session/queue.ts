@@ -198,8 +198,14 @@ export function createQueues(host: QueueHost) {
       }
     },
 
-    add(id: string, text: string, held = false, attachments: Attachment[] = []): string {
-      const message = { id: crypto.randomUUID(), text, attachments, held, unsent: false };
+    add(
+      id: string,
+      text: string,
+      held = false,
+      attachments: Attachment[] = [],
+      messageId: string = crypto.randomUUID(),
+    ): string {
+      const message = { id: messageId, text, attachments, held, unsent: false };
       update(id, (queue) => (queue.messages = arranged([...queue.messages, message])));
       return message.id;
     },
@@ -271,6 +277,9 @@ export function createQueues(host: QueueHost) {
       }),
     removeUnsent: (id: string) => update(id, (queue) => (queue.messages = queue.messages.filter((m) => !m.unsent))),
 
+    /** Takes the messages over as another window has them. */
+    adopt: (id: string, queue: SessionQueue) => setAll(id, queue),
+    state: (id: string): SessionQueue | undefined => all[id],
     forget: (id: string) => setAll(produce((queues) => void delete queues[id])),
   };
 }

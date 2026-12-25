@@ -1,3 +1,5 @@
+import { ownWindow, runInMain } from "../../core/ownWindow";
+import { ownWindows } from "../../core/ownWindows";
 import { batch, createMemo, createRoot, createSignal } from "solid-js";
 import type { EffortChoice } from "./effort";
 import type { Attachment, SessionMode } from "./protocol";
@@ -60,7 +62,7 @@ interface Sides {
 const replaced = (all: CurrentSession[], at: number, next: CurrentSession) =>
   all.map((side, index) => (index === at ? next : side));
 
-export const current = createRoot(() => {
+const state = createRoot(() => {
   let begun: () => string | undefined = () => undefined;
   const [sides, setSides] = createSignal<Sides>({ all: [{ id: crypto.randomUUID(), saved: false }], active: 0 });
   const [narrow, setNarrow] = createSignal(false);
@@ -145,3 +147,35 @@ export const current = createRoot(() => {
     showSettings: (path: string) => void setPage({ kind: "settings", path }),
   };
 });
+
+const inMain =
+  (method: string) =>
+  (...args: unknown[]) =>
+    void runInMain("session.inMain", { method, args }).catch((error: unknown) => console.error("[session]", error));
+
+const MAIN_VIEW = [
+  "startNew",
+  "continueIn",
+  "startOnBranch",
+  "startInSamePlace",
+  "open",
+  "openBeside",
+  "showHome",
+  "showWorktrees",
+  "showRunning",
+  "showSettings",
+] as const;
+
+/** Changes what the main window shows, as another window asked. */
+export const changeView = ({ method, args }: { method: string; args: unknown[] }) =>
+  MAIN_VIEW.some((name) => name === method) &&
+  (current as unknown as Record<string, (...args: unknown[]) => void>)[method](...args);
+
+/** What is on screen. A window of its own keeps its session, and opens everything else in the main one. */
+export const current: typeof state = ownWindow
+  ? { ...state, ...Object.fromEntries(MAIN_VIEW.map((method) => [method, inMain(method)])) }
+  : {
+      ...state,
+      open: (id) => void (ownWindows.focus(id) || state.open(id)),
+      openBeside: (id, side) => void (ownWindows.focus(id) || state.openBeside(id, side)),
+    };

@@ -23,6 +23,8 @@ import {
   type PanePlace,
   type PaneSpot,
   type PaneType,
+  executeCommand,
+  ownWindow,
 } from "./core";
 import "./Workspace.css";
 
@@ -113,6 +115,24 @@ class PaneTab implements ITabRenderer {
           <Show when={type()?.place !== "center" && workspace.showing()}>
             {(session) => <span class="pane-tab-session">{session()}</span>}
           </Show>
+          <Show when={!ownWindow && type()?.movable}>
+            <button
+              type="button"
+              class="pane-tab-close"
+              aria-label={`Move ${title()} into its own window`}
+              data-tip="Move into its own window"
+              tabIndex={-1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                void executeCommand("session.openWindow", { pane: type()!.id });
+              }}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M6.5 4H3v9h9V9.5M8.5 3H13v4.5M13 3 7.5 8.5" />
+              </svg>
+            </button>
+          </Show>
           <Show when={closable()}>
             <button
               type="button"
@@ -140,10 +160,14 @@ class PaneTab implements ITabRenderer {
   }
 }
 
+/** How wide a window of its own has to be for a pane beside the chat. A narrower one shows it as a tab. */
+const ROOM_FOR_TWO = 900;
+
 function openPane(api: DockviewApi, type: PaneType, spot?: PaneSpot) {
   const existing = api.getPanel(type.id);
   if (existing) return existing;
-  const place = type.place ?? "center";
+  const beside = !ownWindow || window.innerWidth >= ROOM_FOR_TWO;
+  const place = type.place === "right" && !beside ? "center" : (type.place ?? "center");
   const below = spot?.below && api.getPanel(spot.below);
   const tabWith = spot?.tabWith && api.getPanel(spot.tabWith);
   return api.addPanel({
