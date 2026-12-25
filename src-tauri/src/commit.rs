@@ -560,7 +560,12 @@ pub(crate) fn commit(
         args.extend(["-m", paragraph.as_str()]);
     }
     if let Err(error) = scratch.git(root, &args, Vec::new()) {
-        if error.is_empty() {
+        let unchanged = || {
+            scratch
+                .git(root, &["diff", "--cached", "--quiet"], Vec::new())
+                .is_ok()
+        };
+        if error.is_empty() && amend.is_none() && unchanged() {
             return Err("There's nothing to commit.".into());
         }
         return if stopped_by_hook(root, &error) {
@@ -1082,6 +1087,18 @@ mod tests {
         assert_eq!(repo.staged(), "");
         assert_eq!(repo.pending(), [pair("M", "a.ts"), pair("A", "new.ts")]);
         assert_eq!(repo.scratch_files(), 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_hook_that_fails_without_a_word_still_counts() {
+        let repo = Repo::with("quiet", &[("a.ts", "1\n")]);
+        repo.write("a.ts", "2\n");
+        repo.write(".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n");
+        assert_eq!(
+            repo.commit(&["a.ts"]).unwrap(),
+            CommitOutcome::HookStopped { output: "".into() }
+        );
     }
 
     #[test]
