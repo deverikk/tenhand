@@ -13,8 +13,10 @@ const PAINT_MS = 16;
 export interface ChatReach {
   show(turnId: string): void;
   row(turnId: string): Element | null;
-  /** Opens the folds around a step, and gives back a way to close them again. */
-  unfold(turnId: string, stepId: string): () => void;
+  /** Opens the folds around a part of a turn, and gives back a way to close them again. */
+  unfold(turnId: string, block: string): () => void;
+  /** The turn at the top of the chat, and whether its message has gone out of view. */
+  reading(): { turnId: string; inside: boolean } | null;
 }
 
 function rangesIn(block: Element, query: string): Range[] {
@@ -123,7 +125,7 @@ export function FindBar(props: {
     setAt(match);
     if (!match) return;
     props.onMove();
-    if (match.step) refold = props.reach.unfold(match.turnId, match.block);
+    refold = props.reach.unfold(match.turnId, match.block);
     if (!blockOf(match)) props.reach.show(match.turnId);
     settling = SETTLE_MS.map((ms) => setTimeout(() => bringIntoView(match), ms));
   };

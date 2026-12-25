@@ -1,4 +1,4 @@
-import { lookingRuns } from "./looking";
+import { foldsOf, type Detail } from "./folding";
 import type { Turn, TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
 import { ASK_USER } from "./questions";
@@ -73,10 +73,14 @@ export function createSearch() {
 export const sameMatch = (a: Match | undefined, b: Match | undefined) =>
   !!a && !!b && a.turnId === b.turnId && a.block === b.block && a.nth === b.nth;
 
-/** What has to be open for a step to be on screen. */
-export function foldsAround(turn: Turn, stepId: string): string[] {
-  for (const [first, run] of lookingRuns(turn.items)) {
-    if (run.some((item) => "id" in item && item.id === stepId)) return [`${first}/steps`, stepId];
-  }
-  return [stepId];
+/** What has to be open for a part of a turn to be on screen. */
+export function foldsAround(turn: Turn, block: string, detail: Detail): string[] {
+  const item = turn.items.find((one, index) => blockOf(one, index) === block);
+  if (!item) return [];
+  const own = "id" in item ? [block] : [];
+  const fold = foldsOf(turn.items, detail).find(({ items }) => items.includes(item));
+  return fold ? [foldKey(turn.id, fold.id), ...own] : own;
 }
+
+/** Folds are only told apart within their turn, and all turns share one memory of what is open. */
+export const foldKey = (turnId: string, foldId: string) => `${turnId}/${foldId}`;

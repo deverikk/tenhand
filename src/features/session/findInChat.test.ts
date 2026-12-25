@@ -44,7 +44,19 @@ describe("finding in a chat", () => {
   });
 
   it("knows which folds a step is behind", () => {
-    expect(foldsAround(turn, "g")).toEqual(["r/steps", "g"]);
-    expect(foldsAround({ ...turn, items: [step("e", "Edit")] }, "e")).toEqual(["e"]);
+    expect(foldsAround(turn, "g", "normal")).toEqual([`${turn.id}/r/steps`, "g"]);
+    expect(foldsAround(turn, "g", "everything")).toEqual(["g"]);
+    expect(foldsAround({ ...turn, items: [step("e", "Edit")] }, "e", "normal")).toEqual(["e"]);
+  });
+
+  it("knows which fold hides something Claude said along the way", () => {
+    const items = [
+      { kind: "text" as const, text: "Looking" },
+      step("e", "Edit"),
+      { kind: "text" as const, text: "Done" },
+    ];
+    expect(foldsAround({ ...turn, items }, "0", "summary")).toEqual([`${turn.id}/0/work`]);
+    expect(foldsAround({ ...turn, items }, "2", "summary")).toEqual([]);
+    expect(foldsAround({ ...turn, items }, "0", "normal")).toEqual([]);
   });
 });

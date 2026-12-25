@@ -16,6 +16,9 @@ import { RunControls, RunNotice } from "../runCommands";
 import { LimitBanner, LimitWarning, plan } from "../usage";
 import { createHeldConnectors, createHeldHooks } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
+import { chatDetail } from "./chatDetail";
+import { OutlineMenu } from "./OutlineMenu";
+import { stepFrom } from "./outline";
 import { Composer, type SendWhen } from "./Composer";
 import { WorktreeMenu, type Where } from "./WorktreeMenu";
 import { createSync, SyncControls, SyncNote } from "./SyncControls";
@@ -404,6 +407,31 @@ function SessionPane(props: {
     !running() && !fullNoted().has(sessionId) && context.started() && (context.percent() ?? 0) >= NEARLY_FULL;
   let revealTurn: (turnId: string) => void = () => {};
   let chatReach: ChatReach | undefined;
+  let openOutline = () => {};
+  const [at, setAt] = createSignal(0);
+  const [stepped, setStepped] = createSignal(false);
+  const goTo = (turnId: string) => {
+    scroll.letGo();
+    chatReach?.show(turnId);
+    setAt(turns().findIndex(({ id }) => id === turnId));
+    setStepped(true);
+    // A row far away is only drawn once the chat has scrolled there.
+    const focus = (tries: number) => {
+      const message = chatReach?.row(turnId)?.querySelector<HTMLElement>(".user-message");
+      if (!message) return void (tries && setTimeout(() => focus(tries - 1), 50));
+      message.tabIndex = -1;
+      message.focus({ preventScroll: true });
+    };
+    setTimeout(() => focus(10), 50);
+  };
+  createEffect(() => scroll.pinned() && setStepped(false));
+  const step = (by: 1 | -1) => {
+    const reading = chatReach?.reading();
+    if (!reading) return;
+    const from = turns().findIndex(({ id }) => id === reading.turnId);
+    const next = stepFrom(from, reading.inside, by, turns().length);
+    goTo(turns()[next].id);
+  };
   let focusFind = () => {};
   const [finding, setFinding] = createSignal<string | null>(null);
   const find = () => {
@@ -1185,6 +1213,41 @@ function SessionPane(props: {
       run: find,
     },
     {
+      id: "session.current.outline",
+      title: "Your messages in this chat",
+      category: "Session",
+      keybinding: "Ctrl+Shift+O",
+      palette: true,
+      enabled: () => turns().length > 1,
+      run: () => openOutline(),
+    },
+    {
+      id: "session.current.previousMessage",
+      title: "Go to your previous message",
+      category: "Session",
+      keybinding: "Alt+ArrowUp",
+      enabled: () => turns().length > 1,
+      run: () => step(-1),
+    },
+    {
+      id: "session.current.nextMessage",
+      title: "Go to your next message",
+      category: "Session",
+      keybinding: "Alt+ArrowDown",
+      enabled: () => turns().length > 1,
+      run: () => step(1),
+    },
+    {
+      id: "session.current.detail",
+      title: "Change how much the chat shows",
+      description: "Summary, normal or everything",
+      category: "Session",
+      keybinding: "Ctrl+Shift+E",
+      palette: true,
+      enabled: () => turns().length > 0,
+      run: () => chatDetail.step(sessionId),
+    },
+    {
       id: "session.current.stop",
       title: "Stop the running reply",
       description: "Works while a reply is streaming",
@@ -1364,6 +1427,14 @@ function SessionPane(props: {
               </Show>
               <SubagentsChip sessionId={sessionId} />
               <SyncControls sync={sync} showBranch={!worktree()} />
+              <Show when={turns().length > 1}>
+                <OutlineMenu
+                  turns={turns()}
+                  reading={() => chatReach?.reading()?.turnId ?? null}
+                  onPick={goTo}
+                  onOpener={(open) => (openOutline = open)}
+                />
+              </Show>
               <ChatMenu sessionId={sessionId} canExport={turns().length > 0} onFind={find} />
               <button
                 type="button"
@@ -1487,7 +1558,9 @@ function SessionPane(props: {
                 project={folder() ?? ""}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
+                atEnd={scroll.pinned}
                 sessionId={sessionId}
+                detail={chatDetail.of(sessionId)}
                 replied={run()?.replied}
                 wait={run()?.wait}
                 onReveal={(reveal) => (revealTurn = reveal)}
@@ -1573,12 +1646,41 @@ function SessionPane(props: {
         </div>
         <div class="dock" ref={dock}>
           <Show when={turns().length && !scroll.pinned()}>
-            <button type="button" class="jump" onClick={scroll.jumpToEnd}>
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 6l4 4 4-4" />
-              </svg>
-              Jump to latest
-            </button>
+            <Show
+              when={stepped()}
+              fallback={
+                <button type="button" class="jump" onClick={scroll.jumpToEnd}>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                  Jump to latest
+                </button>
+              }
+            >
+              <div class="stepper" role="group" aria-label="Your messages">
+                <button type="button" aria-label="Your previous message" disabled={at() === 0} onClick={() => step(-1)}>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 10l4-4 4 4" />
+                  </svg>
+                </button>
+                <span role="status">
+                  {at() + 1} of {turns().length}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Your next message"
+                  disabled={at() === turns().length - 1}
+                  onClick={() => step(1)}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+                <button type="button" onClick={scroll.jumpToEnd}>
+                  Latest
+                </button>
+              </div>
+            </Show>
           </Show>
           <div class="column">
             <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>

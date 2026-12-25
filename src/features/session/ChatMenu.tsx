@@ -1,6 +1,14 @@
 import { createSignal, Show } from "solid-js";
 import { executeCommand, ownWindow } from "../../core";
+import { chatDetail } from "./chatDetail";
+import { DETAIL_NAMES, DETAILS, type Detail } from "./folding";
 import { SessionMenu } from "./SessionMenu";
+
+const DETAIL_NOTES: Record<Detail, string> = {
+  summary: "Answers",
+  normal: "Also edits",
+  everything: "All steps",
+};
 
 const icon = (d: string) => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -44,11 +52,24 @@ export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(
                 shortcut: "Ctrl+F",
                 run: () => props.onFind(),
               },
+              ...DETAILS.map((detail, index) => ({
+                label: DETAIL_NAMES[detail],
+                note: DETAIL_NOTES[detail],
+                heading: index ? undefined : "How much to show",
+                checked: chatDetail.of(props.sessionId) === detail,
+                run: () => chatDetail.set(props.sessionId, detail),
+              })),
+              {
+                label: "Use this for new sessions",
+                disabledReason: chatDetail.of(props.sessionId) === chatDetail.usual() ? "It is already" : undefined,
+                run: () => chatDetail.setUsual(chatDetail.of(props.sessionId)),
+              },
               ...(ownWindow
                 ? []
                 : [
                     {
                       label: "Open in its own window",
+                      separated: true,
                       icon: icon("M6.5 4H3v9h9V9.5M8.5 3H13v4.5M13 3 7.5 8.5"),
                       disabledReason: props.canExport ? undefined : "There is nothing in it yet",
                       run: () => void executeCommand("session.openWindow", { sessionId: props.sessionId }),
