@@ -51,6 +51,7 @@ import {
   LineIcon,
   LinkIcon,
   PullIcon,
+  ClipIcon,
   ClockIcon,
   DeleteIcon,
   EditIcon,
@@ -93,6 +94,8 @@ import { fixWithAgent, gate, stopChecks } from "./gate";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
 import { StartPopover, type StartChoice } from "./StartPopover";
+import { savedFiles, savedLinks } from "./cardFiles";
+import { linkName } from "./links";
 import { TaskDialog } from "./TaskDialog";
 import "./BoardPage.css";
 
@@ -783,6 +786,10 @@ function BoardCard(props: {
       props.card.sessionId && sessionModel(props.card.sessionId),
     ),
   );
+  const along = createMemo(() => [
+    ...savedFiles(props.card).map(({ name }) => name),
+    ...savedLinks(props.card).map(linkName),
+  ]);
   let more!: HTMLButtonElement;
 
   return (
@@ -907,6 +914,12 @@ function BoardCard(props: {
         <span>{project().name}</span>
         <Show when={model()}>{(name) => <span class="board-card-model">{name()}</span>}</Show>
         <PullChip card={props.card} />
+        <Show when={!props.card.sessionId && along().length}>
+          <span class="board-card-figure" data-tip={along().join("\n")}>
+            <ClipIcon />
+            {along().length}
+          </span>
+        </Show>
         <Show when={waiting()}>
           <span class="board-gap" />
           <span>{props.card.autoStart ? "Starts when it's done" : "Start by hand"}</span>

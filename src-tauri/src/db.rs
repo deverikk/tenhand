@@ -380,6 +380,10 @@ const MIGRATIONS: &[&str] = &[
         allowed_at INTEGER NOT NULL
     ) STRICT;
 ",
+    "
+    ALTER TABLE cards ADD COLUMN attachments TEXT;
+    ALTER TABLE cards ADD COLUMN links TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

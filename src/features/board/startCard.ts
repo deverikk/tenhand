@@ -10,6 +10,7 @@ import {
 } from "../session";
 import { board, type Card } from "./cards";
 import { gate, stopChecks } from "./gate";
+import { takeAlong } from "./cardFiles";
 import { savedStart, type QueuedCard } from "./line";
 import { queue } from "./queue";
 import type { StartChoice } from "./StartPopover";
@@ -27,12 +28,14 @@ async function start(card: Card, repo: string, chosen: StartChoice | undefined, 
   board.starting(card);
   try {
     const choice = chosen ?? (await defaultChoice(card, repo));
+    const { prompt, attachments } = await takeAlong(card, sessionId);
     await executeCommand("session.startInWorktree", {
       sessionId,
       repo,
       branch: choice.branch,
       startFrom: choice.startFrom,
-      prompt: card.prompt || card.title,
+      prompt,
+      attachments,
       runSetupScript: choice.runSetupScript,
       model: card.model ?? undefined,
       effort: card.effort ?? undefined,

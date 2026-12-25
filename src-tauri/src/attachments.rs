@@ -235,6 +235,24 @@ pub fn remove_attachment(session_id: String, id: String, app: AppHandle) -> Resu
     remove(&own_folder(&app, &session_id, &id)?)
 }
 
+/// Gives a session its own copy of what a task on the board keeps, so either can be deleted alone.
+#[tauri::command(async)]
+pub fn copy_attachment(
+    session_id: String,
+    id: String,
+    path: String,
+    app: AppHandle,
+) -> Result<String, String> {
+    let from = own(&app, &path)?;
+    let folder = own_folder(&app, &session_id, &id)?;
+    let name = from.file_name().unwrap_or_default().to_string_lossy();
+    let target = folder.join(name.as_ref());
+    fs::create_dir_all(&folder)
+        .and_then(|()| fs::copy(&from, &target))
+        .map_err(|error| format!("Couldn't copy it: {error}"))?;
+    Ok(target.display().to_string())
+}
+
 #[tauri::command(async)]
 pub fn attachment_exists(path: String) -> bool {
     Path::new(&path).exists()
@@ -292,7 +310,8 @@ fn clear(root: &Path, connection: &Connection) -> Result<(), Box<dyn std::error:
     let mut known = connection.prepare(
         "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)
              OR EXISTS (SELECT 1 FROM queued_messages WHERE session_id = ?1)
-             OR EXISTS (SELECT 1 FROM drafts WHERE session_id = ?1)",
+             OR EXISTS (SELECT 1 FROM drafts WHERE session_id = ?1)
+             OR EXISTS (SELECT 1 FROM cards WHERE instr(attachments, ?1))",
     )?;
     for entry in fs::read_dir(root)? {
         let entry = entry?;
@@ -454,7 +473,15 @@ mod tests {
                  VALUES ('m', 'waiting', 0, 'hi', 0);",
             )
             .unwrap();
+        temp.file("on-a-card/1/a.txt", b"a");
+        connection
+            .execute_batch(
+                r#"INSERT INTO cards (project_key, title, prompt, position, created_at, updated_at, attachments)
+                 VALUES ('c:/app', 'Task', '', 0, 0, 0, '[{"path":"C:\\\\x\\\\on-a-card\\\\1\\\\a.txt"}]');"#,
+            )
+            .unwrap();
         clear(&temp.0, &connection).unwrap();
+        assert!(temp.0.join("on-a-card/1/a.txt").exists());
         assert!(temp.0.join("kept/1/a.txt").exists());
         assert!(temp.0.join("waiting").exists());
         assert!(!temp.0.join("gone").exists());

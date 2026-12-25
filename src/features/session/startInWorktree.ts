@@ -1,6 +1,7 @@
+import { relocate } from "./attachmentTray";
 import { executeCommand } from "../../core";
 import type { SaveWorktreeSession, StartSession } from "./feature";
-import type { EffortLevel, SessionMode } from "./protocol";
+import type { Attachment, EffortLevel, SessionMode } from "./protocol";
 import { projectSettings } from "./projectSettings";
 import { prepareWorktree } from "./prepareWorktree";
 import { runs } from "./runs";
@@ -14,6 +15,7 @@ export interface StartInWorktree {
   branch: string;
   startFrom: string;
   prompt: string;
+  attachments?: Attachment[];
   runSetupScript: boolean;
   permissionMode?: SessionMode;
   model?: string;
@@ -28,7 +30,7 @@ export interface StartInWorktree {
 /** Starts a session in a new worktree without opening it, for work begun away from the session pane. */
 export async function startInWorktree(start: StartInWorktree) {
   const { sessionId, repo, prompt } = start;
-  runs.begin(sessionId, prompt, repo);
+  runs.begin(sessionId, prompt, repo, start.attachments);
   try {
     await projectSettings.load(repo);
     const defaults = projectSettings.of(repo);
@@ -44,6 +46,9 @@ export async function startInWorktree(start: StartInWorktree) {
           startFrom: start.startFrom,
         });
     await start.onWorktree?.(made);
+    const attachments =
+      start.attachments && (await relocate(sessionId, start.attachments, { cwd: made.path, project: repo }));
+    if (attachments) runs.setAttachments(sessionId, attachments);
     await sessionSettings.begin(sessionId);
     // The branch can be checked out in the project's own folder, which needs no setting up.
     const own = start.checkout && samePath(made.path, repo);
@@ -62,6 +67,7 @@ export async function startInWorktree(start: StartInWorktree) {
               worktreeBranch: made.branch,
               port,
               prompt,
+              attachments,
               model,
               effort,
             } satisfies SaveWorktreeSession),
@@ -77,6 +83,7 @@ export async function startInWorktree(start: StartInWorktree) {
         port: port ?? undefined,
       }),
       prompt,
+      attachments,
       resume: false,
       permissionMode: start.permissionMode ?? projectMode ?? undefined,
       model,
