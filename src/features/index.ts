@@ -13,6 +13,7 @@ import { githubFeature } from "./github";
 import { previewFeature } from "./preview";
 import { setupFeature } from "./setup";
 import { terminalFeature } from "./terminal";
+import { updatesFeature } from "./updates";
 import { usageFeature } from "./usage";
 
 export const builtinFeatures: Feature[] = [
@@ -30,5 +31,6 @@ export const builtinFeatures: Feature[] = [
   closingFeature,
   setupFeature,
   awakeFeature,
+  updatesFeature,
   paletteFeature,
 ];

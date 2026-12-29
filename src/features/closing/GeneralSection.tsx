@@ -5,6 +5,7 @@ import { matchesQuery, SettingRow } from "../../ui/SettingRow";
 import { AwakeRows } from "../awake";
 import { EditorRow } from "../editor";
 import { ArchiveRows, ChatRows, MessageBoxRows, START_LABEL, START_NOTE, StartRow } from "../session";
+import { UpdateRow } from "../updates";
 import { ON_CLOSE, ON_CLOSE_LABELS } from "./closing";
 import { closingSettings } from "./settings";
 import { WINDOWS_START_LABEL, WINDOWS_START_NOTE, WindowsStartRow } from "./WindowsStartRow";
@@ -49,6 +50,7 @@ export function GeneralSection(props: SettingsSectionProps) {
       <ChatRows query={props.query} />
       <ArchiveRows query={props.query} />
       <EditorRow query={props.query} />
+      <UpdateRow query={props.query} />
     </>
   );
 }

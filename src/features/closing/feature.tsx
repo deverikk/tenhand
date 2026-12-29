@@ -18,6 +18,7 @@ import { SlidersIcon } from "../../ui/commandIcons";
 import { closingStep, isWorking, trayToast, type ClosingFrom, type OnClose, type WorkingItem } from "./closing";
 import { ClosingDialog } from "./ClosingDialog";
 import { EDITOR_KEYWORDS } from "../editor";
+import { UPDATE_KEYWORDS } from "../updates";
 import { GeneralSection } from "./GeneralSection";
 import { closingSettings } from "./settings";
 
@@ -67,6 +68,12 @@ export const closingFeature: Feature = {
     const heard = listen<ClosingFrom>("app://closing", ({ payload }) => void request(payload));
     ctx.track(toDisposable(() => void heard.then((stop) => stop())));
 
+    ctx.registerCommand({
+      id: "closing.workingCount",
+      title: "How many agents would stop",
+      category: "App",
+      run: async () => (await listWorking()).length,
+    });
     ctx.registerOverlay({
       id: "closing",
       component: () => (
@@ -106,6 +113,7 @@ export const closingFeature: Feature = {
         ...CHAT_KEYWORDS,
         ...ARCHIVE_KEYWORDS,
         ...EDITOR_KEYWORDS,
+        ...UPDATE_KEYWORDS,
       ],
       component: GeneralSection,
     });

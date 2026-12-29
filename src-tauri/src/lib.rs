@@ -93,12 +93,13 @@ mod terminal;
 mod tray;
 mod trials;
 mod typed;
+mod updates;
 mod window_place;
 mod worktree;
 
 use std::sync::Mutex;
 
-use tauri::Manager;
+use tauri::{AppHandle, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -113,6 +114,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol(artifacts::SCHEME, artifacts::protocol)
         .manage(skill_import::Import::default())
         .manage(skill_sources::Updates::default())
@@ -133,6 +135,7 @@ pub fn run() {
         .manage(files::Searches::default())
         .manage(files::Watching::default())
         .manage(github_auth::DeviceFlow::default())
+        .manage(updates::Updates::default())
         // A plain #[tauri::command] runs on the UI thread, so commands that wait on the
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
@@ -468,7 +471,10 @@ pub fn run() {
             terminal::resize_terminal,
             terminal::kill_terminal,
             terminal::busy_terminals,
-            shells::list_shells
+            shells::list_shells,
+            updates::update_status,
+            updates::check_for_updates,
+            updates::install_update
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) => sidecar::import_sessions(window.app_handle()),
@@ -501,19 +507,22 @@ pub fn run() {
             attachments::sweep(app.handle());
             trials::sweep(app.handle());
             sidecar::start(app.handle());
+            updates::keep_checking(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::ExitRequested { .. } => own_windows::keep_for_next_start(),
-            tauri::RunEvent::Exit => {
-                sidecar::kill(app);
-                awake::set_working(app, false);
-                terminal::kill_all(app);
-                stoppable::stop_all(app);
-                logging::flush();
-            }
+            tauri::RunEvent::Exit => shut_down(app),
             _ => {}
         });
+}
+
+fn shut_down(app: &AppHandle) {
+    sidecar::kill(app);
+    awake::set_working(app, false);
+    terminal::kill_all(app);
+    stoppable::stop_all(app);
+    logging::flush();
 }
