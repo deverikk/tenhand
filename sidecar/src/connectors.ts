@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { McpServerConfig, McpServerStatus, Options, Query } from "@anthropic-ai/claude-agent-sdk";
+import { accountEnv } from "./account.ts";
 import { baseOptions, findClaudeExecutable, idleQuery } from "./claude.ts";
 import { connected, OWN_SERVER, toolPrefix, leftOut } from "./context.ts";
 import type { Command, ConnectorState } from "./protocol.ts";
@@ -110,7 +111,7 @@ export async function save(cwd: string, { before, ...after }: Saving, steps = { 
 
 export async function answerConnectors(request: Request): Promise<ConnectorState[]> {
   const { cwd, ask } = request;
-  const env = { ...process.env, ...request.keys };
+  const env = accountEnv({ ...process.env, ...request.keys });
   const without = (others: string[]) => leftOut([...(request.withoutConnectors ?? []), ...others]);
   switch (ask.kind) {
     case "read":

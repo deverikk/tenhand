@@ -11,6 +11,7 @@ import {
   type PermissionResult,
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
+import { accountEnv, accountId, asAccount } from "./account.ts";
 import { readRule } from "./attachments.ts";
 import { ARTIFACT_TOOL, artifactRequests, artifactTool, keepVersions } from "./artifacts.ts";
 import { PREVIEW_TOOLS, previewRequests, previewTools } from "./preview.ts";
@@ -58,6 +59,7 @@ import {
 } from "./protocol.ts";
 
 interface Session {
+  account: string;
   abortController: AbortController;
   run: Run;
   query?: Query;
@@ -198,6 +200,7 @@ async function runSession(command: StartCommand) {
   const ownBudget = budgetFirst(budget, command.options, command.spent);
   let limitReached = false;
   const session: Session = {
+    account: accountId(),
     abortController,
     folders: [command.cwd, ...(command.options?.folders ?? [])],
     spending: new Spending(
@@ -231,7 +234,7 @@ async function runSession(command: StartCommand) {
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
       env: {
-        ...withVariables(process.env, command.keys),
+        ...accountEnv(withVariables(process.env, command.keys)),
         CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
         ...(command.port && { PORT: String(command.port) }),
         ...(command.fixing && fixingEnv(process.env)),
@@ -293,7 +296,7 @@ async function contextOf(command: Extract<Command, { type: "context.read" }>) {
     ...(command.resume && { resume: command.sessionId }),
     ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
     ...leftOut(command.withoutConnectors),
-    ...(command.keys && { env: withVariables(process.env, command.keys) }),
+    ...(command.keys && { env: accountEnv(withVariables(process.env, command.keys)) }),
   });
 }
 
@@ -419,11 +422,12 @@ function handle(command: Command) {
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     case "models.list": {
+      const account = accountId();
       const { models, complete } = listModels();
       return void models
         .then(async (list) => {
-          emit("models.listed", { models: list });
-          emit("models.listed", { models: await complete });
+          emit("models.listed", { account, models: list });
+          emit("models.listed", { account, models: await complete });
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
@@ -435,9 +439,10 @@ function handle(command: Command) {
       );
     }
     case "plan.usage": {
-      const live = [...sessions.values()].find((session) => session.query)?.query;
+      const account = accountId();
+      const live = [...sessions.values()].find((session) => session.account === account && session.query)?.query;
       return void readPlanUsage(live)
-        .then((usage) => emit("plan.usage", { usage }))
+        .then((usage) => emit("plan.usage", { account, usage }))
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
     case "handoff.draft":
@@ -550,7 +555,8 @@ const input = createInterface({ input: process.stdin });
 input.on("line", (line) => {
   if (!line.trim()) return;
   try {
-    handle(parseCommand(line));
+    const command = parseCommand(line);
+    asAccount(command.account, () => handle(command));
   } catch (error) {
     emit("error", { message: errorMessage(error), command: line });
   }

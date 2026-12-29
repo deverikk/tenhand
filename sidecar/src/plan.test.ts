@@ -40,4 +40,10 @@ describe("planUsage", () => {
     assert.equal(planUsage(response({ subscription_type: null, rate_limits_available: false })), null);
     assert.equal(planUsage(response({ rate_limits: null })), null);
   });
+
+  it("says whether usage goes on with credits", () => {
+    const extra_usage = { is_enabled: true, monthly_limit: 5000, used_credits: 1250, utilization: 25 };
+    const usage = planUsage(response({ rate_limits: { extra_usage } }));
+    assert.deepEqual(usage?.credits, { on: true, percent: 25 });
+  });
 });
