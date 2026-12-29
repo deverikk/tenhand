@@ -19,7 +19,12 @@ npm install --prefix sidecar
 npm run tauri dev     # build the sidecar, then run the app with hot reload
 npm run typecheck     # TypeScript check
 npm run tauri build   # release build + installer
+npm run release       # the same, signed so installed copies can update to it
 ```
+
+`npm run release` needs the private update key: set `TAURI_SIGNING_PRIVATE_KEY` to the path of the
+key file, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to its password, empty if it has none. Installed
+copies look for `latest.json` in the newest GitHub release.
 
 The sidecar can also run on its own with Node: `npm start --prefix sidecar`, then send it
 JSON commands, one per line, on stdin.

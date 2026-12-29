@@ -12,7 +12,8 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "tauri build --config src-tauri/release.conf.json"
   },
   "license": "Apache-2.0",
   "dependencies": {
