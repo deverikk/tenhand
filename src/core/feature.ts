@@ -1,6 +1,7 @@
 import { combineDisposables, type Disposable } from "./disposable";
 import { commands, type Command } from "./commands";
 import { pages, type Page } from "./pages";
+import { menus, type MenuEntry } from "./menus";
 import { panes, type PaneType } from "./panes";
 import { sidebar, type SidebarSection } from "./sidebar";
 import { activityBar, type ActivityBarItem } from "./activityBar";
@@ -21,6 +22,7 @@ export interface FeatureContext {
   registerTitleBarItem(item: TitleBarItem): void;
   registerStrip(strip: WindowStrip): void;
   registerSettingsSection(section: SettingsSection): void;
+  registerMenuItem(item: MenuEntry): void;
   track(d: Disposable): void;
   readonly events: typeof events;
 }
@@ -44,6 +46,7 @@ export function activateFeature(feature: Feature, keeps: (id: string) => boolean
     registerTitleBarItem: (i) => void owned.push(titleBar.register(i)),
     registerStrip: (s) => void owned.push(strips.register(s)),
     registerSettingsSection: (s) => void owned.push(settingsSections.register(s)),
+    registerMenuItem: (i) => void owned.push(menus.register(i)),
     track: (d) => void owned.push(d),
     events,
   };

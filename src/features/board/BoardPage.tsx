@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
-import { executeCommand } from "../../core";
+import { addedItems, executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import {
@@ -260,6 +260,7 @@ export function BoardPage() {
       shortcut: "M",
       run: () => openMove(open.card, open.at, open.trigger),
     },
+    ...addedItems("card", { taskId: open.card.id, sessionId: open.card.sessionId }),
     {
       label: "Delete",
       icon: <DeleteIcon />,

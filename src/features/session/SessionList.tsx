@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { events, executeCommand, ownWindows, shortcutOf } from "../../core";
+import { addedItems, events, executeCommand, ownWindows, shortcutOf } from "../../core";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { createEntrances } from "../../ui/motion";
 import { ClockIcon } from "../../ui/ClockIcon";
@@ -696,6 +696,7 @@ export function SessionList() {
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     exportAction(session),
+    ...addedItems("session", { sessionId: session.id }),
     {
       label: "Archive",
       icon: icon(ARCHIVE_PATH),
