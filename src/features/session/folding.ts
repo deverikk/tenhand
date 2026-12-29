@@ -1,4 +1,4 @@
-import { lookingLabel, lookingRuns } from "./looking";
+import { lookingLabel } from "./looking";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
 import { ASK_USER } from "./questions";
@@ -6,7 +6,7 @@ import { isSubagent, startedTogether, statusOf } from "./subagents";
 import { isTaskTool } from "./taskList";
 import type { ToolCall } from "./ToolCard";
 import { kindOf } from "./toolFacts";
-import { SHOW_ARTIFACT } from "./tools";
+import { isHousekeeping, SHOW_ARTIFACT } from "./tools";
 
 /** How much of what Claude does the chat shows. */
 export type Detail = "summary" | "normal" | "everything";
@@ -32,7 +32,11 @@ export interface Fold {
 
 const several = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-const countsAsStep = (item: TurnItem): item is ToolCall => item.kind === "tool" && !isTaskTool(item.name);
+/** Steps that only show when everything does. One that failed is worth knowing about. */
+export const isBackstage = (item: TurnItem) =>
+  item.kind === "tool" && (isTaskTool(item.name) || (isHousekeeping(item.name) && item.status !== "failed"));
+
+const countsAsStep = (item: TurnItem): item is ToolCall => item.kind === "tool" && !isBackstage(item);
 
 /** "Changed 2 files, read 12 files, ran 3 commands · 1 step failed" */
 export function workLabel(items: readonly TurnItem[]): string {
@@ -101,13 +105,41 @@ function workFolds(items: readonly TurnItem[]): Fold[] {
   return folds;
 }
 
+const passes = (item: TurnItem) =>
+  (item.kind === "thinking" && !item.live) || (item.kind === "hook" && item.result === "quiet") || isBackstage(item);
+
+/** Two or more finished steps in a row, with nothing said between them. */
+function stepFolds(items: readonly TurnItem[]): Fold[] {
+  const lastStep = items.filter(countsAsStep).at(-1);
+  const joins = (item: TurnItem): item is ToolCall =>
+    countsAsStep(item) &&
+    item.status !== "running" &&
+    !(item.status === "failed" && item === lastStep) &&
+    !item.pictures?.length &&
+    !NEVER_FOLDED.has(item.name) &&
+    !isSubagent(item);
+  const folds: Fold[] = [];
+  let run: TurnItem[] = [];
+  let steps: ToolCall[] = [];
+  let between: TurnItem[] = [];
+  const close = () => {
+    if (steps.length > 1) folds.push({ id: `${steps[0].id}/steps`, items: run, label: workLabel(run) });
+    [run, steps, between] = [[], [], []];
+  };
+  for (const item of items) {
+    if (joins(item)) {
+      run.push(...between, item);
+      steps.push(item);
+      between = [];
+    } else if (!passes(item)) close();
+    else if (steps.length) between.push(item);
+  }
+  close();
+  return folds;
+}
+
 /** The runs of steps that show as one line. Their ids are only unique within a turn. */
 export function foldsOf(items: readonly TurnItem[], detail: Detail): Fold[] {
   if (detail === "everything") return [];
-  if (detail === "summary") return workFolds(items);
-  return [...lookingRuns(items)].map(([first, run]) => ({
-    id: `${first}/steps`,
-    items: run,
-    label: lookingLabel(run),
-  }));
+  return detail === "summary" ? workFolds(items) : stepFolds(items);
 }

@@ -10,6 +10,7 @@ import {
   opensItself,
   patchHunks,
   readPlace,
+  rowLabel,
   tookText,
   toolChange,
   toolFact,
@@ -161,5 +162,14 @@ describe("other tools", () => {
       style: "code",
     });
     expect(cardSummary(tool("WebFetch", {}, { summary: "https://www.tax.example/a?b" })).text).toBe("tax.example");
+  });
+});
+
+describe("the label of a step that reads as text", () => {
+  it("says what was done, and nothing before Claude's own description", () => {
+    expect(rowLabel(tool("Edit", {}))).toBe("Edited");
+    expect(rowLabel({ ...tool("Edit", {}), status: "running" })).toBe("Edit");
+    expect(rowLabel(tool("Bash", { command: "npm test" }))).toBe("Ran");
+    expect(rowLabel(tool("Bash", { command: "npm test", description: "Run the tests" }))).toBe("");
   });
 });

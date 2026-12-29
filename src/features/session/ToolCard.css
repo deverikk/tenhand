@@ -71,6 +71,55 @@
   padding: var(--space-3);
 }
 
+.tool.plain {
+  border: 0;
+}
+
+.tool.plain .tool-head {
+  width: fit-content;
+  max-width: calc(100% + 6px);
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 2px 6px;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.tool.plain .tool-head:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tool.plain.open .tool-head:not(:hover) {
+  background: none;
+}
+
+.tool.plain .tool-name {
+  flex: none;
+  max-width: 50%;
+}
+
+.tool.plain .tool-summary {
+  flex: 0 1 auto;
+}
+
+.tool.plain [data-file] .tool-chevron {
+  display: none;
+}
+
+.tool.plain .tool-body {
+  margin-top: var(--space-1);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.tool.plain .tool-reason {
+  padding: 2px 0 var(--space-1) 22px;
+}
+
 .tool-label,
 .tool-note {
   margin: 0;

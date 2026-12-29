@@ -5,7 +5,7 @@ import { blockOf, foldKey } from "./findInChat";
 import { MessageTime } from "./Resend";
 import { hydrateChips, promptHtml } from "./linkChips";
 import { HookLine } from "./HookLine";
-import { foldsOf, type Detail } from "./folding";
+import { foldsOf, isBackstage, type Detail } from "./folding";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
@@ -84,6 +84,7 @@ export function TurnItems(props: TurnItemsProps) {
     const item = props.mark?.item;
     return item && ([...folds().values()].find(({ items }) => items.includes(item))?.items[0] ?? item);
   });
+  const plain = () => (props.detail ?? "normal") !== "everything";
   const quiet = () => props.detail !== undefined && props.detail !== "everything";
 
   const step = (item: TurnItem) => {
@@ -144,23 +145,28 @@ export function TurnItems(props: TurnItemsProps) {
     // Thinking stays open while it streams unless the reader closes it.
     const open = () =>
       props.expanded.get(item.id) ??
-      (item.kind === "thinking" ? item.live : item.name !== PLAN_TOOL && opensItself(item));
+      (item.kind === "thinking"
+        ? item.live
+        : item.name !== PLAN_TOOL && (!plain() || !!item.pictures?.length) && opensItself(item));
     const toggle = () => props.onToggle(item.id, !open());
     if (item.kind === "tool" && item.name === PLAN_TOOL) {
       return <PlanCard tool={item} number={props.planNumber?.(item.id) ?? 1} open={open()} onToggle={toggle} />;
     }
     return item.kind === "tool" ? (
-      <ToolCard
-        tool={item}
-        files={props.files}
-        open={open()}
-        onToggle={toggle}
-        view={{
-          is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
-          set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
-        }}
-        onEnlarge={props.onEnlarge}
-      />
+      <Show when={!plain() || !isBackstage(item)}>
+        <ToolCard
+          tool={item}
+          plain={plain()}
+          files={props.files}
+          open={open()}
+          onToggle={toggle}
+          view={{
+            is: (part) => props.expanded.get(`${item.id}/${part}`) ?? false,
+            set: (part, on) => props.onToggle(`${item.id}/${part}`, on),
+          }}
+          onEnlarge={props.onEnlarge}
+        />
+      </Show>
     ) : (
       <Show when={!quiet() || props.expanded.get(item.id)}>
         <Thinking block={item} open={open()} onToggle={toggle} />
@@ -186,13 +192,15 @@ export function TurnItems(props: TurnItemsProps) {
                       aria-expanded={open()}
                       onClick={() => props.onToggle(id, !open())}
                     >
+                      {fold().label}
                       <svg viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M6 4l4 4-4 4" />
                       </svg>
-                      {fold().label}
                     </button>
                     <Show when={open()}>
-                      <For each={fold().items}>{step}</For>
+                      <div class="looked-steps">
+                        <For each={fold().items}>{step}</For>
+                      </div>
                     </Show>
                   </div>
                 );

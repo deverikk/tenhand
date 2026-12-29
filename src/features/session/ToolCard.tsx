@@ -8,7 +8,17 @@ import { bindFile, type FileContext } from "./fileChips";
 import type { DiffLine } from "./fileDiff";
 import { canShow, type Picture } from "./pictures";
 import { Footer, ToolBody, type BodyProps, type CardView } from "./ToolBodies";
-import { cardLabel, cardSummary, clockOf, commandRun, kindOf, readPlace, toolFact, type Fact } from "./toolFacts";
+import {
+  cardLabel,
+  cardSummary,
+  clockOf,
+  commandRun,
+  kindOf,
+  readPlace,
+  rowLabel,
+  toolFact,
+  type Fact,
+} from "./toolFacts";
 import { PictureActions, ToolPictures } from "./ToolPictures";
 import type { Subagent } from "./subagents";
 import { SHOW_ARTIFACT, shownArtifact } from "./tools";
@@ -142,6 +152,8 @@ function PictureBody(props: BodyProps & { label: string; onEnlarge(id: string): 
 
 interface ToolCardProps {
   tool: ToolCall;
+  /** Reads as a line of text until it is opened, not as a card. */
+  plain: boolean;
   files: FileContext;
   open: boolean;
   onToggle(): void;
@@ -183,7 +195,7 @@ export function ToolCard(props: ToolCardProps) {
     <div
       class="tool"
       data-block={props.tool.id}
-      classList={{ open: props.open && expands() }}
+      classList={{ open: props.open && expands(), plain: props.plain }}
       data-status={denial() ? "denied" : props.tool.status}
     >
       <button
@@ -195,8 +207,12 @@ export function ToolCard(props: ToolCardProps) {
         data-tip={showsArtifact() ? "Show in the Artifacts pane" : undefined}
         onClick={click}
       >
-        <StatusIcon id={props.tool.id} status={props.tool.status} denied={!!denial()} background={inBackground()} />
-        <span class="tool-name">{label()}</span>
+        <Show when={!props.plain || props.tool.status !== "done"}>
+          <StatusIcon id={props.tool.id} status={props.tool.status} denied={!!denial()} background={inBackground()} />
+        </Show>
+        <Show when={props.plain ? rowLabel(props.tool) : label()}>
+          {(name) => <span class="tool-name">{name()}</span>}
+        </Show>
         <span
           class="tool-summary"
           classList={{ [summary().style]: true }}

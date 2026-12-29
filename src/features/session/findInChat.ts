@@ -8,6 +8,7 @@ import { isSubagent } from "./subagents";
 import { isTaskTool } from "./taskList";
 import type { ToolCall } from "./ToolCard";
 import { cardLabel } from "./toolFacts";
+import { isHousekeeping } from "./tools";
 
 export interface Match {
   turnId: string;
@@ -36,6 +37,7 @@ export function placesOf(text: string, query: string): number[] {
 const isStep = (item: TurnItem): item is ToolCall =>
   item.kind === "tool" &&
   !isTaskTool(item.name) &&
+  !isHousekeeping(item.name) &&
   !isSubagent(item) &&
   item.name !== PLAN_TOOL &&
   item.name !== ASK_USER;

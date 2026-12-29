@@ -30,6 +30,17 @@ const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
 
 export const isSubagentTool = (name: string) => SUBAGENT_TOOLS.has(name);
 
+const HOUSEKEEPING = new Set([
+  "ToolSearch",
+  "MarkChapter",
+  "mcp__ccd_turn__update_plan",
+  "mcp__ccd_turn__wrap_up",
+  "mcp__ccd_session__mark_chapter",
+]);
+
+/** Steps with which Claude only keeps its own order, so they say nothing about the work. */
+export const isHousekeeping = (name: string) => HOUSEKEEPING.has(name);
+
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
 
 /** The file show_artifact put in .artifacts: the name its result reports, else the one it was asked for. */
