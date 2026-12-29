@@ -1,4 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { accountEnv } from "./account.ts";
 import { quietOptions } from "./claude.ts";
 import { withVariables } from "./options.ts";
 import type { Command } from "./protocol.ts";
@@ -31,7 +32,7 @@ export async function draftHandoff(
         forkSession: true,
         ...(command.resumeAt && { resumeSessionAt: command.resumeAt }),
         ...(command.model && { model: command.model }),
-        env: withVariables(process.env, command.keys),
+        env: accountEnv(withVariables(process.env, command.keys)),
         tools: [],
         strictMcpConfig: true,
         maxTurns: 1,

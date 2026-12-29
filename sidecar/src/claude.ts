@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 import { query, type Options, type Query, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
+import { accountEnv } from "./account.ts";
 
 export const settingSources: SettingSource[] = ["user", "project", "local"];
 
@@ -24,6 +25,7 @@ export function baseOptions(cwd: string): Options {
     cwd,
     pathToClaudeCodeExecutable: findClaudeExecutable(),
     settingSources,
+    env: accountEnv(process.env),
     // Thinking text is omitted by default; this keeps the model's own thinking mode and only asks for summaries.
     extraArgs: { "thinking-display": "summarized" },
   };

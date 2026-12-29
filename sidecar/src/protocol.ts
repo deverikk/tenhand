@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 35;
+export const PROTOCOL_VERSION = 36;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -42,7 +42,18 @@ export interface SessionOptions {
   outputStyle: string | null;
 }
 
-export type Command =
+/** Whose Claude Code sign-in a command uses. */
+export interface Account {
+  id: string;
+  /** Its own Claude Code folder; the account Claude Code uses by itself has none here. */
+  folder?: string;
+  /** Where the plugins are that all accounts share. */
+  plugins?: string;
+}
+
+export type Command = Work & { account?: Account };
+
+type Work =
   | {
       type: "session.start";
       sessionId: string;
@@ -407,6 +418,8 @@ export interface PlanLimit {
 export interface PlanUsage {
   plan: string | null;
   limits: PlanLimit[];
+  /** Usage beyond the plan's limits, paid for separately. */
+  credits?: { on: boolean; percent: number | null };
 }
 
 /** `limit` is the session's spending limit. */
@@ -429,9 +442,9 @@ export interface EventPayloads {
   "artifacts.written": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
   "terminal.requested": TerminalRequest;
-  "models.listed": { models: ModelOption[] };
+  "models.listed": { account: string; models: ModelOption[] };
   "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
-  "plan.usage": { usage: PlanUsage | null };
+  "plan.usage": { account: string; usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
   "sessions.pulls": { pulls: FoundPull[] };
   "session.text": { sessionId: string; text: string };
@@ -479,6 +492,9 @@ export function parseCommand(line: string): Command {
     throw new Error("command must be an object with a type");
   }
   const command = value as Command;
+  if (command.account !== undefined && typeof command.account?.id !== "string") {
+    throw new Error("account must have an id");
+  }
   switch (command.type) {
     case "session.stop":
       requireString(command, "sessionId");

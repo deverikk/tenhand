@@ -1,4 +1,5 @@
 import type { Query, SDKControlGetUsageResponse } from "@anthropic-ai/claude-agent-sdk";
+import { accountId } from "./account.ts";
 import { idleQuery } from "./claude.ts";
 import type { PlanLimit, PlanUsage } from "./protocol.ts";
 
@@ -27,22 +28,31 @@ export function planUsage(response: SDKControlGetUsageResponse): PlanUsage | nul
     add(`model:${scoped.display_name}`, `Weekly · ${scoped.display_name}`, scoped);
   }
   const type = response.subscription_type;
-  return { plan: type ? (PLANS[type] ?? type) : null, limits: found };
+  const extra = limits.extra_usage;
+  return {
+    plan: type ? (PLANS[type] ?? type) : null,
+    limits: found,
+    ...(extra && { credits: { on: extra.is_enabled, percent: extra.utilization } }),
+  };
 }
 
-let reading: Promise<PlanUsage | null> | undefined;
+const readings = new Map<string, Promise<PlanUsage | null>>();
 
-// Limits belong to the account, so a running session can answer; otherwise an idle one does.
+// Limits belong to the account, so a running session of the same one can answer; otherwise an idle one does.
 // The SDK marks this call experimental: if it goes away the meter shows nothing rather than failing.
 export function readPlanUsage(live?: Query): Promise<PlanUsage | null> {
-  if (reading) return reading;
+  const account = accountId();
+  const known = readings.get(account);
+  if (known) return known;
   const reader = live ?? idleQuery();
   const answer =
     typeof reader.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET === "function"
       ? reader.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).then(planUsage)
       : null;
-  return (reading = Promise.resolve(answer).finally(() => {
-    reading = undefined;
+  const reading = Promise.resolve(answer).finally(() => {
+    readings.delete(account);
     if (!live) reader.close();
-  }));
+  });
+  readings.set(account, reading);
+  return reading;
 }
