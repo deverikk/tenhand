@@ -31,6 +31,8 @@ pub struct SyncState {
     /// The project's main branch. None on that branch itself.
     main: Option<String>,
     behind_main: u32,
+    /// Whether main already has everything on it.
+    empty: bool,
     /// Whether a merged pull request has all of its commits.
     merged: bool,
 }
@@ -216,11 +218,16 @@ fn state(root: &Path) -> Option<SyncState> {
         .as_deref()
         .map(|copy| between(root, copy))
         .unwrap_or_default();
+    let (own, behind_main) = main
+        .as_deref()
+        .map(|main| between(root, main))
+        .unwrap_or_default();
     Some(SyncState {
         pushed: copy.is_some(),
         to_push,
         to_pull,
-        behind_main: main.as_deref().map_or(0, |main| between(root, main).1),
+        behind_main,
+        empty: main.is_some() && own == 0,
         main: main.map(|main| {
             let own = format!("refs/remotes/{}/", remote.as_deref().unwrap_or_default());
             short(main.strip_prefix(&own).unwrap_or(&main)).to_string()
@@ -413,6 +420,7 @@ mod tests {
     fn pushes_and_pulls_a_branch() {
         let c = Clones::new("push");
         assert_eq!(state(&c.mine).unwrap().main, None);
+        assert!(!state(&c.mine).unwrap().empty);
         commit(&c.mine, "b.ts", "mine\n");
         assert_eq!(counts(&c.mine), (true, 1, 0, 0));
 
@@ -435,7 +443,9 @@ mod tests {
     fn a_branch_made_from_main_is_not_pushed_until_it_is() {
         let c = Clones::new("new-branch");
         git(&c.mine, &["switch", "-q", "-c", "feat/x", "origin/main"]).unwrap();
+        assert!(state(&c.mine).unwrap().empty);
         commit(&c.mine, "b.ts", "mine\n");
+        assert!(!state(&c.mine).unwrap().empty);
         assert_eq!(counts(&c.mine), (false, 0, 0, 0));
         push(&c.mine).unwrap();
         assert_eq!(counts(&c.mine), (true, 0, 0, 0));
