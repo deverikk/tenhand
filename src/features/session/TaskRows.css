@@ -56,6 +56,15 @@
   stroke: var(--added);
 }
 
+.task-icon.draw path {
+  stroke-dasharray: 1;
+  animation: draw var(--dur-settle) var(--ease-settle);
+}
+
+:root[data-motion="reduce"] .task-icon.draw path {
+  animation: none;
+}
+
 .task-waiting {
   width: 12px;
   height: 12px;

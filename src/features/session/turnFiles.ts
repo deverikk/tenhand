@@ -84,7 +84,7 @@ const toSlashes = (path: string) => path.replaceAll("\\", "/");
 const size = (file: ChangedFile) => (file.added ?? 0) + (file.removed ?? 0);
 
 /** The files a turn's own edits touched, so the list works without git. Failed edits changed nothing. */
-export function turnFiles(turn: Turn, cwd: string): TurnFiles {
+export function turnFiles(turn: Pick<Turn, "items" | "status">, cwd: string): TurnFiles {
   const byPath = new Map<string, TurnFile>();
   for (const item of turn.items) {
     if (item.kind !== "tool" || !EDIT_TOOLS.has(item.name) || item.status === "failed" || item.status === "stopped")

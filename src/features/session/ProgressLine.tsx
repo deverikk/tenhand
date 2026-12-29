@@ -7,6 +7,7 @@ import { clearedTasks } from "./clearedTasks";
 import type { Turn } from "./messages";
 import { TerminalIcon } from "./OutputPane";
 import { runs } from "./runs";
+import { taskCards } from "./taskCards";
 import { doneText, taskLine } from "./taskList";
 import { DoneIcon, EndedIcon, TaskRows } from "./TaskRows";
 import "./ProgressLine.css";
@@ -24,10 +25,12 @@ export function ProgressLine(props: {
   onLeave(): void;
 }) {
   let line: HTMLElement | undefined;
-  const list = createMemo(() => {
-    const found = taskLine(props.turns);
-    return found && !(found.state === "stopped" && clearedTasks.has(found.key)) ? found : null;
+  const found = createMemo(() => {
+    const now = taskLine(props.turns);
+    return now && !(now.state === "stopped" && clearedTasks.has(now.key)) ? now : null;
   });
+  const inChat = () => !!found() && taskCards.onScreen(props.sessionId);
+  const list = () => (inChat() ? null : found());
   const tasks = () => listedTasks(runs.get(props.sessionId)?.tasks ?? []);
   const background = createMemo(() => backgroundLine(tasks()));
   const [asked, setOpen] = createSignal<Opened>(null);
@@ -55,13 +58,16 @@ export function ProgressLine(props: {
       category: "Session",
       keybinding: "Ctrl+T",
       palette: true,
-      enabled: () => !!list() || !!background(),
-      run: () => toggle(list() ? "tasks" : "background"),
+      enabled: () => !!found() || !!background(),
+      run: () => {
+        if (inChat()) taskCards.fold(props.sessionId, !taskCards.folded(props.sessionId));
+        else toggle(list() ? "tasks" : "background");
+      },
     },
   ]);
 
   const spoken = () => {
-    const now = list();
+    const now = found();
     if (!now || now.state === "stopped") return "";
     return now.current ? `${now.at} of ${now.total}, ${now.current.doing}` : doneText(now.total);
   };

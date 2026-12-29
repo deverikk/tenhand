@@ -54,6 +54,7 @@ export interface Turn {
   status: TurnStatus;
   detail: string;
   startedAt: number;
+  endedAt?: number;
   /** Left out for a saved message without a time. */
   sentAt?: number;
   /** When the last part of the reply came. */
@@ -393,6 +394,7 @@ export function finishTurn(turn: Turn, status: Exclude<TurnStatus, "running">, d
     if (item.kind === "thinking" && item.live) endThinking(item);
   }
   turn.status = status;
+  turn.endedAt = Date.now();
   if (detail) turn.detail = detail;
   else if (status === "failed" && !turn.detail) turn.detail = "Failed";
 }

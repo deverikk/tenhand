@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { finishTurn, newTurn, type Turn } from "./messages";
-import { finishedLists, listRows, taskLine, tasksByTurn, type Task } from "./taskList";
+import { finishedLists, listRows, taskLine, tasksByTurn, taskTime, timeSpent, type Task } from "./taskList";
 import type { ToolCall } from "./ToolCard";
 
 let made = 0;
@@ -74,6 +74,57 @@ describe("tasksByTurn", () => {
   });
 });
 
+describe("what a task took", () => {
+  const at = (startedAt: number, tool: ToolCall) => Object.assign(tool, { startedAt });
+  const names = ({ work }: Task) => work.map(({ name }) => name);
+
+  it("times a task from when Claude starts it to when it is done", () => {
+    const [a, b] = now(
+      turn(
+        at(1000, create(1, "a")),
+        at(1000, create(2, "b")),
+        at(2000, update("1", "in_progress")),
+        at(9000, update("1", "completed")),
+        at(9000, update("2", "in_progress")),
+      ),
+    );
+    expect([taskTime(a, 20_000), taskTime(b, 20_000)]).toEqual([7000, 11_000]);
+    expect(timeSpent([a, b], 20_000)).toBe(18_000);
+  });
+
+  it("leaves out the time between two messages", () => {
+    const first = turn(create(1, "a"), at(1000, update("1", "in_progress")), at(3000, step("Read")));
+    Object.assign(ended(first, "stopped"), { endedAt: 5000 });
+    const second = Object.assign(turn(), { startedAt: 60_000 });
+    expect(taskTime(now(first)[0], 99_000)).toBe(4000);
+    expect(taskTime(now(first, second)[0], 61_000)).toBe(5000);
+  });
+
+  it("knows no times for a saved session", () => {
+    const tasks = now(ended(turn(create(1, "a"), update("1", "in_progress"), update("1", "completed"))));
+    expect(taskTime(tasks[0], 5000)).toBeNull();
+    expect(timeSpent(tasks, 5000)).toBeNull();
+  });
+
+  it("keeps the steps with the task they were for", () => {
+    const first = turn(step("Glob"), create(1, "a"), create(2, "b"), update("1", "in_progress"), step("Read"));
+    const second = turn(step("Edit"), update("1", "completed"), update("2", "in_progress"), step("Bash"));
+    expect(now(ended(first, "stopped"), second).map(names)).toEqual([["Read", "Edit"], ["Bash"]]);
+  });
+
+  it("keeps the steps of a list that is written whole", () => {
+    const tasks = now(
+      turn(
+        todos(["a", "in_progress"], ["b", "pending"]),
+        step("Edit"),
+        todos(["a", "completed"], ["b", "in_progress"]),
+        step("Bash"),
+      ),
+    );
+    expect(tasks.map(names)).toEqual([["Edit"], ["Bash"]]);
+  });
+});
+
 describe("taskLine", () => {
   it("names the current task and its place", () => {
     const line = taskLine([turn(create(1, "a"), create(2, "b"), update("1", "completed"), update("2", "in_progress"))]);
@@ -130,6 +181,7 @@ describe("listRows", () => {
       doing: "",
       status: i < finished ? "done" : i === finished ? "doing" : "pending",
       isNew: false,
+      work: [],
     }));
 
   it("folds finished tasks once there are more than three", () => {
