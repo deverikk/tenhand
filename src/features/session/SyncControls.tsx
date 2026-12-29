@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
 import { offerCommands } from "./sideCommands";
 import { Spinner } from "../../ui/Spinner";
@@ -7,6 +7,7 @@ import { Strip } from "../../ui/Strip";
 import { resolvePrompt } from "./merge";
 import { isWithin } from "./paths";
 import { runs } from "./runs";
+import { sessionPulls } from "./sessionPulls";
 import { SessionMenu, type MenuAction } from "./SessionMenu";
 import {
   broughtText,
@@ -93,6 +94,13 @@ export function createSync(at: { sessionId: string; path: () => string; onAsk(pr
     at.onAsk(resolvePrompt({ target: clash.from, branch: now.branch, conflicts: clash.files }));
   };
 
+  const pullHeads = () =>
+    sessionPulls
+      .of(at.sessionId)
+      .map(({ number, mark }) => `${number} ${mark?.state} ${mark?.head}`)
+      .join();
+  createEffect(on(pullHeads, () => void refetch(), { defer: true }));
+
   onMount(() => {
     void lookQuietly();
     const timer = setInterval(() => void lookQuietly(), LOOK_EVERY_MS);
@@ -114,6 +122,7 @@ export function createSync(at: { sessionId: string; path: () => string; onAsk(pr
     if (step !== "update" && !now?.remote) return "This project has no remote";
     if (step === "pull" && !now?.pushed) return "This branch isn't pushed yet";
     if (step === "pull" && !now?.toPull) return "Nothing new to pull";
+    if (step === "push" && now?.merged) return "This branch is already merged";
     if (step === "push" && now?.pushed && !now.toPush) return "Nothing to push";
     if (step === "update" && !now?.main) return "This is the main branch";
     if (step === "update" && !now?.behindMain) return `Nothing new in ${now?.main}`;

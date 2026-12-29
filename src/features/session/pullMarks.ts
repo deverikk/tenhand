@@ -13,6 +13,8 @@ export interface PullMark {
   failedNames: string[];
   /** When it was merged or closed, or last changed. */
   at: string;
+  /** The last commit of its branch. */
+  head?: string | null;
 }
 
 export interface SessionPull {
