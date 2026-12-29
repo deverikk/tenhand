@@ -9,6 +9,8 @@ export interface SyncState {
   /** The project's main branch, without its remote. None on that branch. */
   main: string | null;
   behindMain: number;
+  /** Whether main already has everything on it. */
+  empty: boolean;
   /** Whether a merged pull request has all of its commits. */
   merged: boolean;
 }
@@ -29,9 +31,19 @@ export type SyncStep = "push" | "pull" | "pullPush" | "update" | "look";
 
 const commits = (n: number, word = "") => `${n} ${word}${n === 1 ? "commit" : "commits"}`;
 
+const nothingToPush = (state: SyncState) => !state.pushed && state.empty;
+
+/** Why pushing would do nothing useful, if so. */
+export function noPushReason(state: SyncState): string | undefined {
+  if (state.merged) return "This branch is already merged";
+  if (nothingToPush(state)) return "This branch has no commits of its own";
+  if (state.pushed && !state.toPush) return "Nothing to push";
+}
+
 export function standing(state: SyncState): string {
   if (!state.remote) return "";
   if (state.merged) return "Merged";
+  if (nothingToPush(state)) return "Nothing to push";
   if (!state.pushed) return "Only on this computer";
   if (state.toPush && state.toPull) return `${state.toPush} to push, ${state.toPull} to pull`;
   if (state.toPush) return `${commits(state.toPush)} to push`;
@@ -41,7 +53,7 @@ export function standing(state: SyncState): string {
 
 /** The one step that helps now, if any. */
 export function nextStep(state: SyncState): SyncStep | null {
-  if (!state.remote || state.merged) return null;
+  if (!state.remote || state.merged || nothingToPush(state)) return null;
   if (!state.pushed || (state.toPush && !state.toPull)) return "push";
   if (state.toPull) return state.toPush ? "pullPush" : "pull";
   return null;

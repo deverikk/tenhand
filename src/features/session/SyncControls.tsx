@@ -12,6 +12,7 @@ import { SessionMenu, type MenuAction } from "./SessionMenu";
 import {
   broughtText,
   nextStep,
+  noPushReason,
   standing,
   stepDoing,
   stepLabel,
@@ -122,8 +123,7 @@ export function createSync(at: { sessionId: string; path: () => string; onAsk(pr
     if (step !== "update" && !now?.remote) return "This project has no remote";
     if (step === "pull" && !now?.pushed) return "This branch isn't pushed yet";
     if (step === "pull" && !now?.toPull) return "Nothing new to pull";
-    if (step === "push" && now?.merged) return "This branch is already merged";
-    if (step === "push" && now?.pushed && !now.toPush) return "Nothing to push";
+    if (step === "push" && now && noPushReason(now)) return noPushReason(now);
     if (step === "update" && !now?.main) return "This is the main branch";
     if (step === "update" && !now?.behindMain) return `Nothing new in ${now?.main}`;
     return changesFiles(step) && working() ? WAITS : undefined;
