@@ -100,6 +100,7 @@ import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
 import { announceClaudeReviews, registerClaudeReview } from "./claudeReviewFeature";
 import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession, sendTurn } from "./resume";
+import { ViewBar } from "./ViewBar";
 import { joinMain, relayToWindows, serveWindows } from "./windows";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
@@ -1428,6 +1429,7 @@ export const sessionFeature: Feature = {
       place: "center",
       closable: false,
       opensByDefault: true,
+      stripEnd: ViewBar,
     });
     ctx.registerPane({ id: "diff", title: "Diff", icon: DiffIcon, component: DiffPane, place: "right", movable: true });
     ctx.registerPane({ id: "file", title: "File", icon: FileIcon, component: FilePane, place: "right", movable: true });
