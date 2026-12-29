@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { storedSettings } from "../../core";
 import { modelId, projectSettings, sessionIds, sessionLimit, sessionPhaseOf } from "../session";
+import { claudeAccounts } from "../accounts/store";
 import { plan } from "../usage";
 import { board, type Card } from "./cards";
 import { now as clock } from "./clock";
@@ -22,7 +23,13 @@ export const queue = createRoot(() => {
 
   const now = () => Math.max(clock(), plan.now());
   const waits = createMemo(() => sessionIds().flatMap((id) => sessionLimit(id) ?? []));
-  const holds = createMemo(() => (paidUsage() ? [] : holdsNow(plan.usage(), waits(), now())));
+  // Cards start with the account in use, so another one's limit doesn't hold them.
+  const waitsHere = createMemo(() =>
+    sessionIds()
+      .filter((id) => claudeAccounts.ofSession(id) === claudeAccounts.inUse())
+      .flatMap((id) => sessionLimit(id) ?? []),
+  );
+  const holds = createMemo(() => (paidUsage() ? [] : holdsNow(plan.usage(), waitsHere(), now())));
 
   const running = createMemo(() => {
     const working = sessionIds().filter((id) => columnFor(sessionPhaseOf(id)) === "running");

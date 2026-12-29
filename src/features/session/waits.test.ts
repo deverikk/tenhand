@@ -69,7 +69,8 @@ describe("failures", () => {
   });
 
   it("doesn't blame Claude for what only the user can fix", () => {
-    expect(failureOf(reply("", { error: "authentication_failed" }), 3, NOW, NOW).title).toMatch(/signed out/);
+    const signedOut = failureOf(reply("", { error: "authentication_failed" }), 3, NOW, NOW);
+    expect(signedOut).toMatchObject({ title: "You're signed out of Claude", signedOut: true });
     expect(failureOf(reply("", { error: "billing_error" }), 0, null, NOW).title).toMatch(/billing/);
     expect(failureOf(reply("", { error: "model_not_found" }), 0, null, NOW).body).toMatch(/another model/);
   });

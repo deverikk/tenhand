@@ -31,6 +31,9 @@ vi.mock("../session", () => ({
   projectSettings: { of: () => ({ model: projectModel() }) },
   modelId: (chosen: string | null) => chosen ?? "claude-opus-4-8",
 }));
+vi.mock("../accounts/store", () => ({
+  claudeAccounts: { inUse: () => "main", ofSession: (id: string) => (id.startsWith("other") ? "work" : "main") },
+}));
 vi.mock("../usage", () => ({ plan: { usage, now: time } }));
 vi.mock("./clock", () => ({ now: () => 0 }));
 vi.mock("./gate", () => ({ gate: { cards: () => [] } }));

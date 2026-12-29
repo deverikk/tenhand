@@ -9,11 +9,17 @@ import {
   onMount,
   Show,
   untrack,
+  createRoot,
 } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { events, executeCommand, ownWindow, withShortcut, workspace, type Command } from "../../core";
 import { RunControls, RunNotice } from "../runCommands";
-import { LimitBanner, LimitWarning, plan } from "../usage";
+import { labelOf as accountLabel, limitText, planName } from "../accounts/accounts";
+import { askToMove } from "../accounts/actions";
+import { OtherAccount } from "../accounts/OtherAccount";
+import { askSignIn } from "../accounts/SignInDialog";
+import { claudeAccounts } from "../accounts/store";
+import { blockingOf, LimitBanner, LimitWarning, readUsage, usageNow, usageOf } from "../usage";
 import { createHeldConnectors, createHeldHooks } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
 import { chatDetail } from "./chatDetail";
@@ -114,7 +120,7 @@ import { outputStyles, resolveStyle, styleLabel, styleSettings } from "./outputS
 import { styleChoice } from "./styleChoice";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
-import { PermissionMenu, SessionOptions } from "./SessionOptions";
+import { PermissionMenu, SessionOptions, type AccountChoice } from "./SessionOptions";
 import { rememberStart, resumeSession, sendTurn } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
@@ -674,6 +680,7 @@ function SessionPane(props: {
       if (notice()?.source === "sidecar") setNotice(null);
       listModels();
     } else if (event.type === "models.listed") {
+      if (event.payload.account !== claudeAccounts.inUse()) return;
       const next = keepDefaultEfforts(models(), event.payload.models);
       setModels(next);
       saveModels(next);
@@ -857,7 +864,7 @@ function SessionPane(props: {
   const extras = (): Extras => {
     const chosen = model() ?? "default";
     const option = models().find(({ value }) => value === chosen);
-    const usage = plan.usage();
+    const usage = usageOf(account());
     return {
       options: settings(),
       spent: spent(),
@@ -970,7 +977,7 @@ function SessionPane(props: {
   });
   const suggestion = () => {
     const free = !running() && !draft() && !tray.items().length && !recall.active();
-    const waits = plan.blocking() || sessionSettings.atLimit(sessionId) || queues.messages(sessionId).length;
+    const waits = blockingOf(account()) || sessionSettings.atLimit(sessionId) || queues.messages(sessionId).length;
     return suggesting.value().on && free && !waits ? (run()?.suggestion ?? undefined) : undefined;
   };
   const attachFiles = async () => {
@@ -1286,6 +1293,47 @@ function SessionPane(props: {
   const usageWait = () => {
     const wait = run()?.wait;
     return wait?.kind === "limit" ? wait : null;
+  };
+
+  const account = () => claudeAccounts.ofSession(sessionId);
+  createEffect(() => account() !== claudeAccounts.inUse() && readUsage(account()));
+  const useAccount = (id: string) => claudeAccounts.use(id).catch((error) => sessionFailed(String(error)));
+  const signIn = async () => {
+    if (await askSignIn(claudeAccounts.find(account())).catch(() => null)) resume();
+  };
+  const goOnWith = async (id: string) => {
+    if (!(await askToMove(account(), id))) return;
+    const waited = !!usageWait();
+    if (running()) await stop();
+    await new Promise<void>((done) =>
+      createRoot((dispose) =>
+        createEffect(() => {
+          if (running()) return;
+          dispose();
+          done();
+        }),
+      ),
+    );
+    try {
+      await claudeAccounts.moveSession(sessionId, id);
+      if (waited) resume();
+    } catch (error) {
+      sessionFailed(String(error));
+    }
+  };
+  const accountChoice = (): AccountChoice | undefined => {
+    if (!claudeAccounts.several() || !hasHistory()) return;
+    const usable = claudeAccounts.all().filter(({ id, signedIn }) => signedIn || id === account());
+    return {
+      current: account(),
+      all: usable.map((one) => ({
+        id: one.id,
+        label: accountLabel(one),
+        detail: [planName(one), limitText(usageOf(one.id), usageNow())].filter(Boolean).join(" · "),
+      })),
+      busy: running(),
+      onPick: (id) => void goOnWith(id),
+    };
   };
 
   const stop = async () => {
@@ -1811,10 +1859,21 @@ function SessionPane(props: {
           </Show>
           <div class="column">
             <Show when={notice()}>{(current) => <Banner notice={current()} onDismiss={() => setNotice(null)} />}</Show>
-            <Show when={!usageWait() && plan.blocking()}>
-              {(limit) => <LimitBanner limit={limit()} now={plan.now()} />}
+            <Show when={!usageWait() && blockingOf(account())}>
+              {(limit) => (
+                <LimitBanner limit={limit()} now={usageNow()}>
+                  <Show when={!readOnly()}>
+                    <OtherAccount
+                      except={account()}
+                      onUse={(id) => void (hasHistory() ? goOnWith(id) : useAccount(id))}
+                    />
+                  </Show>
+                </LimitBanner>
+              )}
             </Show>
-            <LimitWarning />
+            <Show when={account() === claudeAccounts.inUse()}>
+              <LimitWarning />
+            </Show>
             <Show when={!goneSeen() && goneStyle()}>
               {(gone) => (
                 <Strip
@@ -1840,6 +1899,8 @@ function SessionPane(props: {
               failure={(!running() && !readOnly() && run()?.failure) || null}
               modelLabel={(family) => modelOf(family)?.displayName ?? null}
               onSwitch={switchModel}
+              otherAccount={<OtherAccount except={account()} onUse={(id) => void goOnWith(id)} />}
+              onSignIn={() => void signIn()}
               onStopWaiting={() => void stop()}
               onRetry={() => resume()}
               onNewSession={() => void handOff()}
@@ -2058,7 +2119,7 @@ function SessionPane(props: {
                 busy={running()}
                 stopping={stopping() || settingUp()}
                 paused={isPaused(run())}
-                held={Boolean(plan.blocking())}
+                held={Boolean(blockingOf(account()))}
                 onInput={setDraft}
                 onSend={send}
                 onStop={stop}
@@ -2173,6 +2234,7 @@ function SessionPane(props: {
                       extras={extras()}
                       onReady={(open) => (openOptions = open)}
                       style={ownStyle()}
+                      account={accountChoice()}
                       modelNote={(other) => {
                         const reading = context.started() && context.reading();
                         return reading ? modelNote(reading.used, reading.max, windowOf(other)) : null;

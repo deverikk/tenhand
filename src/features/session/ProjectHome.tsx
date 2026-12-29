@@ -1,6 +1,8 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { events, executeCommand } from "../../core";
+import { OtherAccount } from "../accounts/OtherAccount";
+import { claudeAccounts } from "../accounts/store";
 import { LimitBanner, plan } from "../usage";
 import { Composer } from "./Composer";
 import { current } from "./current";
@@ -232,7 +234,18 @@ export function ProjectHome(props: { path: string }) {
             </Show>
           </div>
 
-          <Show when={plan.blocking()}>{(limit) => <LimitBanner limit={limit()} now={plan.now()} />}</Show>
+          <Show when={plan.blocking()}>
+            {(limit) => (
+              <LimitBanner limit={limit()} now={plan.now()}>
+                <OtherAccount
+                  except={claudeAccounts.inUse()}
+                  onUse={(id) =>
+                    void claudeAccounts.use(id).catch((error) => console.error("[accounts] could not switch", error))
+                  }
+                />
+              </LimitBanner>
+            )}
+          </Show>
           <Composer
             value={prompt()}
             folder={props.path}

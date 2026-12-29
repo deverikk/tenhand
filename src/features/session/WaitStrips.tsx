@@ -1,4 +1,4 @@
-import { Match, Show, Switch } from "solid-js";
+import { Match, Show, Switch, type JSX } from "solid-js";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { StopIcon } from "../../ui/commandIcons";
 import { Strip } from "../../ui/Strip";
@@ -7,7 +7,13 @@ import { limitName, resetText } from "../usage";
 import { ArchivedStrip } from "./ArchivedStrip";
 import { duration, otherModel, type Failure, type UsageWait } from "./waits";
 
-function LimitStrip(props: { wait: UsageWait; otherModel: string | null; onSwitch(): void; onStop(): void }) {
+function LimitStrip(props: {
+  wait: UsageWait;
+  otherModel: string | null;
+  otherAccount: JSX.Element;
+  onSwitch(): void;
+  onStop(): void;
+}) {
   const now = createTicking(10_000);
   const left = () => props.wait.until - now();
   return (
@@ -26,6 +32,7 @@ function LimitStrip(props: { wait: UsageWait; otherModel: string | null; onSwitc
       }
       below={
         <>
+          {props.otherAccount}
           <Show when={props.otherModel}>
             {(model) => (
               <button type="button" class="strip-button" onClick={() => props.onSwitch()}>
@@ -48,6 +55,9 @@ export function WaitStrips(props: {
   limit: UsageWait | null;
   failure: Failure | null;
   modelLabel(family: string): string | null;
+  /** Offers to go on with another account. */
+  otherAccount: JSX.Element;
+  onSignIn(): void;
   onSwitch(family: string): void;
   onStopWaiting(): void;
   onRetry(): void;
@@ -70,6 +80,7 @@ export function WaitStrips(props: {
           {(wait) => (
             <LimitStrip
               wait={wait()}
+              otherAccount={props.otherAccount}
               otherModel={other(wait().limit)}
               onSwitch={() => props.onSwitch(otherModel(wait().limit)!)}
               onStop={props.onStopWaiting}
@@ -94,7 +105,12 @@ export function WaitStrips(props: {
                 )
               }
             >
-              <Show when={!failure().tooLong}>{retry(true)}</Show>
+              <Show when={failure().signedOut}>
+                <button type="button" class="strip-button primary" onClick={() => props.onSignIn()}>
+                  Sign in…
+                </button>
+              </Show>
+              <Show when={!failure().tooLong}>{retry(!failure().signedOut)}</Show>
             </Strip>
           )}
         </Match>

@@ -3,6 +3,8 @@ import { ClockIcon } from "../../ui/ClockIcon";
 import { AllowIcon } from "../../ui/commandIcons";
 import { Strip } from "../../ui/Strip";
 import { duration } from "../session/waits";
+import { OtherAccount } from "../accounts/OtherAccount";
+import { claudeAccounts } from "../accounts/store";
 import { resetText } from "../usage";
 import { PauseIcon } from "./icons";
 import { goingOnText, type Hold } from "./line";
@@ -53,6 +55,14 @@ export function QueueStrip() {
                 </>
               }
             >
+              <OtherAccount
+                except={claudeAccounts.inUse()}
+                onUse={(id) =>
+                  void claudeAccounts
+                    .use(id)
+                    .catch((error) => console.error("[board] could not switch the Claude account", error))
+                }
+              />
               <button type="button" class="strip-button quiet" onClick={() => update({ starting: false })}>
                 Pause
               </button>

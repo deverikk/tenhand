@@ -30,14 +30,24 @@ export interface Follow {
   effort: { on: boolean; value: EffortLevel | null; onPick(): void };
 }
 
-type Flyout = "models" | "backup" | "limit" | "style";
+/** Which of several Claude accounts a session goes on with. */
+export interface AccountChoice {
+  current: string;
+  all: { id: string; label: string; detail: string }[];
+  /** Claude is working, so it can't change now. */
+  busy: boolean;
+  onPick(id: string): void;
+}
 
-const FLYOUT_WIDTH: Record<Flyout, number> = { models: 220, backup: 220, limit: 268, style: 300 };
+type Flyout = "models" | "backup" | "limit" | "style" | "account";
+
+const FLYOUT_WIDTH: Record<Flyout, number> = { models: 220, backup: 220, limit: 268, style: 300, account: 268 };
 const FLYOUT_LABEL: Record<Flyout, string> = {
   models: "More models",
   backup: "If it's too busy",
   limit: "Spending limit",
   style: "Style",
+  account: "Claude account",
 };
 const FLYOUT_GAP = 6;
 
@@ -228,6 +238,7 @@ export function SessionOptions(props: {
   usage?: SessionUsage | null;
   extras?: Extras;
   style?: StyleChoice;
+  account?: AccountChoice;
   /** Hands over a way to open one of the rows from elsewhere. */
   onReady?(open: (row: "limit" | "style") => void): void;
   /** What to know about a model before switching to it. */
@@ -597,6 +608,29 @@ export function SessionOptions(props: {
           )}
         </Show>
 
+        <Show when={props.account}>
+          {(account) => (
+            <div class="options-group" role="group" aria-label="Claude account">
+              <button
+                type="button"
+                class="options-item extra-choice"
+                classList={{ active: flyout()?.kind === "account" }}
+                disabled={account().busy}
+                {...opensFlyout("account")}
+              >
+                <span class="options-name two-lines">
+                  Claude account
+                  <small>{account().busy ? "Can change once Claude is done" : "For the next message on"}</small>
+                </span>
+                <span class="options-tag style-tag">
+                  {account().all.find(({ id }) => id === account().current)?.label}
+                </span>
+                <Chevron />
+              </button>
+            </div>
+          )}
+        </Show>
+
         <Show when={props.folder}>
           {(folder) => (
             <div class="options-group options-foot" role="group" aria-label="Folder">
@@ -661,6 +695,31 @@ export function SessionOptions(props: {
                   </Match>
                   <Match when={kind === "style" && props.style}>
                     {(style) => <StyleMenu choice={style()} onDone={() => closeFlyout(true)} />}
+                  </Match>
+                  <Match when={kind === "account" && props.account}>
+                    {(account) => (
+                      <For each={account().all}>
+                        {({ id, label, detail }) => (
+                          <button
+                            type="button"
+                            class="options-item"
+                            aria-pressed={id === account().current}
+                            onClick={() => {
+                              popover.close(true);
+                              if (id !== account().current) account().onPick(id);
+                            }}
+                          >
+                            <Show when={id === account().current} fallback={<span class="options-check" />}>
+                              <Check />
+                            </Show>
+                            <span class="options-stack">
+                              <span>{label}</span>
+                              <small>{detail}</small>
+                            </span>
+                          </button>
+                        )}
+                      </For>
+                    )}
                   </Match>
                   <Match when={kind === "limit" && props.extras}>
                     {(extras) => <LimitPanel extras={extras()} onDone={() => closeFlyout(true)} />}

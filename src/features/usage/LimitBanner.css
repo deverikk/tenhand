@@ -25,6 +25,7 @@
 }
 
 .limit-banner p {
+  flex: 1;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -34,7 +35,7 @@
   font-weight: 600;
 }
 
-.limit-banner span {
+.limit-banner p span {
   color: var(--text-2);
   font-size: var(--text-xs);
 }

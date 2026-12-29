@@ -27,6 +27,7 @@ export interface Failure {
   title: string;
   body: string;
   tooLong: boolean;
+  signedOut?: boolean;
   cutOff?: CutOff;
 }
 
@@ -76,7 +77,7 @@ export function refusedBy(info: RateLimit): UsageWait | null {
 }
 
 const ACCOUNT: Partial<Record<NonNullable<AssistantMessage["error"]>, [string, string]>> = {
-  authentication_failed: ["You're signed out of Claude", "Run claude in a terminal to sign in, then try again."],
+  authentication_failed: ["You're signed out of Claude", "Sign in to go on from here."],
   oauth_org_not_allowed: ["This account can't use Claude Code", "Sign in with another account, then try again."],
   account_on_hold: ["Your Claude account is on hold", "Check your account on claude.ai, then try again."],
   verification_required: ["Claude needs you to verify your account", "Do that on claude.ai, then try again."],
@@ -106,7 +107,10 @@ export function failureOf(message: AssistantMessage, tries: number, since: numbe
     return { title: "This conversation is too long to go on", body: KEPT, tooLong: true };
   }
   const account = message.error && ACCOUNT[message.error];
-  if (account) return { title: account[0], body: account[1], tooLong: false };
+  if (account) {
+    const signedOut = message.error === "authentication_failed";
+    return { title: account[0], body: account[1], tooLong: false, signedOut };
+  }
   if (message.error === "invalid_request")
     return { title: "Claude turned the request down", body: text, tooLong: false };
   const offline = (message as { api_error?: string }).api_error === "connection_failed";

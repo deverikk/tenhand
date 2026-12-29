@@ -123,3 +123,8 @@
   background: var(--accent-tint);
   box-shadow: 0 0 0 1px var(--accent-line);
 }
+
+.strip-note {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
