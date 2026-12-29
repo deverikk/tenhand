@@ -3,6 +3,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
+import { askSignIn } from "../accounts/SignInDialog";
+import { claudeAccounts } from "../accounts/store";
 import type { Check } from "./checks";
 import { readiness } from "./readiness";
 import "../../ui/Strip.css";
@@ -107,6 +109,21 @@ export function CheckList() {
                     <b>{check.title}</b>
                     <Show when={check.note}>
                       <span>{check.note}</span>
+                    </Show>
+                    <Show when={check.signIn}>
+                      <div class="ready-fixes">
+                        <button
+                          type="button"
+                          class="strip-button"
+                          onClick={() =>
+                            void askSignIn(claudeAccounts.find(claudeAccounts.inUse())).then((account) =>
+                              account ? readiness.check() : undefined,
+                            )
+                          }
+                        >
+                          Sign in…
+                        </button>
+                      </div>
                     </Show>
                     <Show when={check.command}>{(command) => <Fix check={check} command={command()} />}</Show>
                   </div>

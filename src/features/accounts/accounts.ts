@@ -41,7 +41,21 @@ const METHODS: Record<string, string> = {
 export const labelOf = ({ id, email, name, org }: ClaudeAccount) =>
   email ?? name ?? org ?? (id === MAIN ? "Claude account" : "Added account");
 
-export const initials = (account: ClaudeAccount) => labelOf(account).slice(0, 2).toUpperCase();
+/** Has been signed in at some time. */
+export const isKnown = ({ email, method }: ClaudeAccount) => !!(email || method);
+
+const firstTwo = (text: string) => text.slice(0, 2).toUpperCase();
+
+/** From the end of the address when an earlier account starts the same way. */
+export function initials(account: ClaudeAccount, all: ClaudeAccount[]) {
+  const own = firstTwo(labelOf(account));
+  const earlier = all.slice(
+    0,
+    all.findIndex(({ id }) => id === account.id),
+  );
+  const domain = account.email?.split("@")[1];
+  return domain && earlier.some((other) => firstTwo(labelOf(other)) === own) ? firstTwo(domain) : own;
+}
 
 export const planName = ({ plan }: ClaudeAccount) => (plan ? (PLANS[plan] ?? plan) : null);
 

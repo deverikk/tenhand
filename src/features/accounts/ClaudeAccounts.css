@@ -1,0 +1,101 @@
+.claude-account-chevron {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.open > .claude-account-chevron {
+  transform: rotate(90deg);
+}
+
+.account-button.icon .claude-account-chevron {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.5;
+}
+
+.claude-account-note {
+  margin: 0 0 12px 42px;
+}
+
+.claude-account-details {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 14px 42px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--ground);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.claude-account-details dl {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 7px 14px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.claude-account-details dt {
+  color: var(--text-2);
+}
+
+.claude-account-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.claude-account-limits {
+  margin: 0 -9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-account-links > b {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.claude-account-links button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.claude-account-links button:hover svg {
+  stroke: var(--text);
+}
+
+.claude-account-links span {
+  flex: 1;
+}
+
+.claude-account-links small {
+  display: block;
+  color: var(--text-2);
+  font-size: inherit;
+}
+
+.claude-account-links svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.claude-account-links p {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}

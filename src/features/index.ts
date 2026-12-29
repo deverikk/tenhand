@@ -4,6 +4,7 @@ import { paletteFeature } from "./palette";
 import { runCommandsFeature } from "./runCommands";
 import { sessionFeature } from "./session";
 import { settingsFeature } from "./settings";
+import { accountsFeature } from "./accounts";
 import { artifactsFeature } from "./artifacts";
 import { awakeFeature } from "./awake";
 import { boardFeature } from "./board";
@@ -29,6 +30,7 @@ export const builtinFeatures: Feature[] = [
   configFeature,
   extensionsFeature,
   notificationsFeature,
+  accountsFeature,
   usageFeature,
   closingFeature,
   setupFeature,

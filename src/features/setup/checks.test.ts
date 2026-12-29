@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  checksOf,
-  firstRun,
-  INSTALL_CLAUDE,
-  INSTALL_GIT,
-  parseSetup,
-  SIGN_IN,
-  summary,
-  type Readiness,
-} from "./checks";
+import { checksOf, firstRun, INSTALL_CLAUDE, INSTALL_GIT, parseSetup, summary, type Readiness } from "./checks";
 
 const ready: Readiness = {
   claude: { found: "yes", version: "2.1.337" },
@@ -47,7 +38,7 @@ describe("checksOf", () => {
   });
 
   it("asks to sign in only when Claude Code says nobody is", () => {
-    expect(check({ ...ready, signedIn: false }, "account")).toMatchObject({ state: "missing", command: SIGN_IN });
+    expect(check({ ...ready, signedIn: false }, "account")).toMatchObject({ state: "missing", signIn: true });
     expect(check({ ...ready, signedIn: null }, "account").state).toBe("unknown");
   });
 
