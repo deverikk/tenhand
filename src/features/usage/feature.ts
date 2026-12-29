@@ -1,7 +1,8 @@
 import { createEffect, createRoot, on, untrack } from "solid-js";
 import { activePage, toDisposable, type ActivityBarPopupProps, type Feature } from "../../core";
 import { limitNotice, nearNotices, type LimitNotice } from "./limits";
-import { plan } from "./plan";
+import { accountKey, plan, readUsage, takeUsage } from "./plan";
+import { claudeAccounts } from "../accounts/store";
 import { warning } from "./warning";
 import { limitWarning } from "./warnAt";
 import { savedWindows, windowOf } from "./windows";
@@ -42,9 +43,10 @@ export const usageFeature: Feature = {
         if (plan.usage() === undefined) return;
         const blocking = plan.blocking();
         untrack(() => {
-          const [notice, announced] = limitNotice(blocking, localStorage.getItem(ANNOUNCED_KEY), plan.now());
-          if (announced) localStorage.setItem(ANNOUNCED_KEY, announced);
-          else localStorage.removeItem(ANNOUNCED_KEY);
+          const key = accountKey(ANNOUNCED_KEY);
+          const [notice, announced] = limitNotice(blocking, localStorage.getItem(key), plan.now());
+          if (announced) localStorage.setItem(key, announced);
+          else localStorage.removeItem(key);
           if (notice) ctx.events.emit("plan.limit", notice);
         });
       });
@@ -90,12 +92,17 @@ export const usageFeature: Feature = {
       ctx.events.on("sidecar.event", ({ payload: event }) => {
         switch (event.type) {
           case "plan.usage":
-            plan.set(event.payload.usage);
+            takeUsage(event.payload.account, event.payload.usage);
             break;
           case "sidecar.ready":
-          case "session.ended":
             plan.refresh();
             break;
+          case "session.ended": {
+            const account = claudeAccounts.ofSession(event.payload.sessionId);
+            if (account !== claudeAccounts.inUse()) readUsage(account);
+            plan.refresh();
+            break;
+          }
           case "session.message":
             if (event.payload.message.type !== "rate_limit_event") break;
             warning.follow(event.payload.message.rate_limit_info);

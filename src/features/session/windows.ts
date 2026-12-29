@@ -14,7 +14,8 @@ import {
   type FeatureContext,
   type SavedWindow,
 } from "../../core";
-import { plan } from "../usage";
+import { claudeAccounts } from "../accounts/store";
+import { plan, takeUsage } from "../usage";
 import { current } from "./current";
 import { drafts, type Draft } from "./drafts";
 import type { ChannelEvent } from "./feature";
@@ -202,11 +203,12 @@ export function joinMain(ctx: FeatureContext, sessionId: string) {
     if (event.type === "session.message") noteBackup(event.payload.sessionId, event.payload.message);
     if (!reread) runs.handle(event);
     taskOutputs.handle(event);
-    if (event.type === "plan.usage") plan.set(event.payload.usage);
+    if (event.type === "plan.usage") takeUsage(event.payload.account, event.payload.usage);
     ctx.events.emit("sidecar.event", event);
   });
   onWindowMessage("run", ({ id, args }) => void executeCommand(id, args).catch(report));
   void listenToWindows().then(() => tellWindow("main", "hello", null), report);
+  claudeAccounts.follow();
   plan.refresh();
 
   const focused = () => tellWindow("main", "focus", true);

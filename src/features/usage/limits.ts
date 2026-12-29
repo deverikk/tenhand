@@ -144,6 +144,13 @@ export function createPlanUsage(read: () => Promise<unknown>, cache?: UsageCache
   wakeAtReset(usage() ?? null);
 
   return {
+    /** For another account, whose last reading is in the cache by now. */
+    startOver() {
+      setUsage(cache?.load());
+      setNow(Date.now());
+      wakeAtReset(usage() ?? null);
+      refresh();
+    },
     usage,
     now,
     refresh,

@@ -2,6 +2,6 @@ export { usageFeature } from "./feature";
 export { LimitBanner } from "./LimitBanner";
 export { limitName, resetText } from "./limits";
 export { LimitWarning } from "./LimitWarning";
-export { plan } from "./plan";
-export { GaugeIcon } from "./PlanUsagePanel";
+export { blockingOf, plan, readUsage, takeUsage, usageNow, usageOf } from "./plan";
+export { GaugeIcon, LimitRow } from "./PlanUsagePanel";
 export { limitWarning, WARN_LEVELS } from "./warnAt";
