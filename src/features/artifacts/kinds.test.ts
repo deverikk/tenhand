@@ -7,12 +7,13 @@ describe("kindOf", () => {
     expect(kindOf("pane-layout.SVG").kind).toBe("svg");
     expect(kindOf("shot.png")).toEqual({ kind: "image", label: "Image", mime: "image/png" });
     expect(kindOf("spec.pdf").kind).toBe("pdf");
+    expect(kindOf("sizes.TSV")).toEqual({ kind: "table", label: "TSV", mime: "text/csv" });
     expect(kindOf("flow.mmd").kind).toBe("diagram");
     expect(kindOf("dashboard.HTM").kind).toBe("html");
   });
 
   it("shows anything else as text, named by its extension", () => {
-    expect(kindOf("data.csv")).toEqual({ kind: "text", label: "CSV", mime: "text/plain" });
+    expect(kindOf("data.xml")).toEqual({ kind: "text", label: "XML", mime: "text/plain" });
     expect(kindOf("README")).toEqual({ kind: "text", label: "Text", mime: "text/plain" });
   });
 });

@@ -29,6 +29,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "code", label: "Code" },
 ];
 const WITHOUT_TEXT = new Set(["image", "pdf"]);
+const WITHOUT_PAGES = new Set(["text", "table"]);
 const SPLIT_FROM = 760;
 const MOST_CODE = 2 * 1024 * 1024;
 
@@ -52,7 +53,7 @@ export function ArtifactCompare(props: {
   onLatest(): void;
 }) {
   const info = kindOf(props.file.name);
-  const hasPages = info.kind !== "text";
+  const hasPages = !WITHOUT_PAGES.has(info.kind);
   const hasCode = !WITHOUT_TEXT.has(info.kind);
   const [view, setView] = createSignal<View>(hasPages ? "pages" : "code");
   const find = (id: number) => props.versions.find((one) => one.id === id);

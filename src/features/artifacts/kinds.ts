@@ -1,4 +1,4 @@
-export type ArtifactKind = "markdown" | "diagram" | "html" | "svg" | "image" | "pdf" | "text";
+export type ArtifactKind = "markdown" | "diagram" | "html" | "svg" | "image" | "pdf" | "table" | "text";
 
 export interface KindInfo {
   kind: ArtifactKind;
@@ -26,12 +26,13 @@ export function kindOf(name: string): KindInfo {
   if (ext === "mmd" || ext === "mermaid") return { kind: "diagram", label: "Mermaid", mime: "text/plain" };
   if (ext === "html" || ext === "htm") return { kind: "html", label: "HTML", mime: "text/html" };
   if (ext === "svg") return { kind: "svg", label: "SVG", mime: "image/svg+xml" };
+  if (ext === "csv" || ext === "tsv") return { kind: "table", label: ext.toUpperCase(), mime: "text/csv" };
   if (ext === "pdf") return { kind: "pdf", label: "PDF", mime: "application/pdf" };
   if (IMAGES[ext]) return { kind: "image", label: "Image", mime: IMAGES[ext] };
   return { kind: "text", label: ext ? ext.toUpperCase() : "Text", mime: "text/plain" };
 }
 
 /** Text kinds the pane shows as they are, with a note for the ones it has no renderer for yet. */
-export const KNOWN_TEXT = new Set(["txt", "log", "json", "csv", "yaml", "yml", "toml"]);
+export const KNOWN_TEXT = new Set(["txt", "log", "json", "yaml", "yml", "toml"]);
 
 export const isKnownText = (name: string) => KNOWN_TEXT.has(name.includes(".") ? extension(name) : "txt");
