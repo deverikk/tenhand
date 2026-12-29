@@ -552,6 +552,10 @@ fn host_event(kind: &str, payload: Value) -> Event {
     }
 }
 
+pub fn accounts_changed(app: &AppHandle) {
+    forward(app, &host_event("accounts.changed", json!({})));
+}
+
 pub fn sessions_changed(app: &AppHandle) {
     forward(app, &host_event("sessions.changed", json!({})));
 }

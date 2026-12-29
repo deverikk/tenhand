@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::{
+    accounts::{self, Account},
     hook_test::git_bash,
     stoppable::{Commands, End, Pipe},
 };
@@ -98,26 +99,22 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 pub async fn check_readiness(app: AppHandle) -> Result<Readiness, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = app.path().home_dir().map_err(|error| error.to_string())?;
-        Ok(check(&app.state::<Commands>(), &home))
+        let account = accounts::in_use(&app).unwrap_or_else(|_| Account::main());
+        Ok(check(&app.state::<Commands>(), &home, &account))
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-pub fn check(commands: &Commands, home: &Path) -> Readiness {
+pub fn check(commands: &Commands, home: &Path, account: &Account) -> Readiness {
     let path = env::var_os("PATH").unwrap_or_default();
     let folders: Vec<PathBuf> = env::split_paths(&path).collect();
-    // Same order as the bridge, which starts Claude Code.
-    let claude = match env::var_os("TENHAND_CLAUDE_PATH").filter(|named| !named.is_empty()) {
-        Some(named) => Some(PathBuf::from(named)).filter(|named| named.is_file()),
-        None => find(&folders, "claude.exe"),
-    };
-    let (claude, signed_in) = match claude {
+    let (claude, signed_in) = match claude_program() {
         Some(program) => {
             let version = ask(commands, home, &program, &["--version"])
                 .as_deref()
                 .and_then(claude_version);
-            let signed_in = ask(commands, home, &program, &["auth", "status", "--json"])
+            let signed_in = auth_status(commands, home, account)
                 .as_deref()
                 .and_then(says_signed_in);
             (answered(version), signed_in)
@@ -172,6 +169,36 @@ fn answered(version: Option<String>) -> Tool {
     }
 }
 
+/// Same order as the bridge, which starts Claude Code.
+pub fn claude_program() -> Option<PathBuf> {
+    match env::var_os("TENHAND_CLAUDE_PATH").filter(|named| !named.is_empty()) {
+        Some(named) => Some(PathBuf::from(named)).filter(|named| named.is_file()),
+        None => {
+            let path = env::var_os("PATH").unwrap_or_default();
+            find(&env::split_paths(&path).collect::<Vec<_>>(), "claude.exe")
+        }
+    }
+}
+
+/// Without a window, and signed in as the account when it is Claude Code.
+pub fn quiet_command(program: &Path, home: &Path, account: &Account) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(home).envs(account.env());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// Never logged, as it names the account.
+pub fn auth_status(commands: &Commands, home: &Path, account: &Account) -> Option<String> {
+    let args = ["auth", "status", "--json"];
+    ask_as(commands, home, account, &claude_program()?, &args)
+}
+
 fn find(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
     folders
         .iter()
@@ -180,19 +207,22 @@ fn find(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
         .find(|program| program.is_file())
 }
 
-/// What the program printed. Never logged: Claude Code's answer names the account.
 fn ask(commands: &Commands, home: &Path, program: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new(program);
-    command.args(args).current_dir(home);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    ask_as(commands, home, &Account::main(), program, args)
+}
+
+fn ask_as(
+    commands: &Commands,
+    home: &Path,
+    account: &Account,
+    program: &Path,
+    args: &[&str],
+) -> Option<String> {
+    let mut command = quiet_command(program, home, account);
+    command.args(args);
     let said = Mutex::new(String::new());
     let name = program.file_stem().unwrap_or_default().to_string_lossy();
-    let id = format!("readiness-{name}-{}", args.join("-"));
+    let id = format!("readiness-{}-{name}-{}", account.id, args.join("-"));
     let end = commands.run_with(&id, command, Some(LIMIT), None, |pipe, line| {
         if pipe == Pipe::Output {
             let mut said = said.lock().unwrap();
@@ -324,7 +354,7 @@ mod tests {
     #[test]
     #[ignore]
     fn checks_this_pc() {
-        let found = check(&Commands::default(), &env::temp_dir());
+        let found = check(&Commands::default(), &env::temp_dir(), &Account::main());
         let windows = windows_version(&Commands::default(), &env::temp_dir());
         println!("{found:?} {windows:?}");
         assert!(windows.is_some());
