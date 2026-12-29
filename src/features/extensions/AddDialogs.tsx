@@ -4,6 +4,7 @@ import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type Compo
 import { Dynamic, Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import { trapFocus } from "../config/dialog";
 import {
   accessList,
@@ -47,7 +48,7 @@ export function DialogBox(props: { title: JSX.Element; wide?: boolean; onClose()
   onCleanup(() => returnTo?.focus());
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, box, props.onClose)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, box, props.onClose)}>
         <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
         <div
           class="confirm config-add"

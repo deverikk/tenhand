@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import { isKnown, labelOf, type ClaudeAccount } from "./accounts";
 import { cancelSignIn, sendCode, startSignIn } from "./store";
 import "../../ui/Confirm.css";
@@ -111,7 +112,7 @@ function SignInDialog(props: { account?: ClaudeAccount; onDone(account: string |
   };
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" />
       <div
         class="confirm sign-in"

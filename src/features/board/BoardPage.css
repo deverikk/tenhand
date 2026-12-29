@@ -321,6 +321,10 @@
   opacity: 0.35;
 }
 
+.board-card.crossing {
+  opacity: 0;
+}
+
 .board-drop {
   display: grid;
   flex: none;
@@ -447,10 +451,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .board-card-progress span {
-    animation: none;
-  }
+:root[data-motion="reduce"] .board-card-progress span {
+  animation: none;
 }
 
 .board-plan-steps {

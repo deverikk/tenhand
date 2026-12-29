@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { askConfirm } from "../../ui/confirm";
 import { Segmented } from "../../ui/Segmented";
 import { Switch } from "../../ui/SettingRow";
+import { exitDialog } from "../../ui/motion";
 import { nameTaken, outputStyles, styleLabel } from "./outputStyles";
 import "../../ui/Confirm.css";
 import "./MakeStyle.css";
@@ -89,7 +90,7 @@ export function MakeStyle(props: { folder: string; onMade(name: string): void; o
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={() => void leave()} />
         <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="make-style-title" ref={dialog}>
           <h2 id="make-style-title">Make your own style</h2>

@@ -31,7 +31,15 @@
   }
 }
 
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--toast-away, 36px));
+  }
+}
+
 :root[data-motion="reduce"] .toast {
+  --toast-away: 0;
   animation: none;
 }
 

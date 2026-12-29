@@ -1,6 +1,7 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { InAppToast, InAppToasts } from "./inApp";
 import { AppMark } from "../../ui/AppMark";
+import { createGlide, exitInPlace } from "../../ui/motion";
 import { GaugeIcon } from "../usage";
 import "./ToastStack.css";
 
@@ -59,7 +60,12 @@ function Toast(props: ToastProps) {
   const timed = () =>
     finished() || limit() || address() || ((github() || props.toast.kind === "card") && !props.toast.urgent);
   return (
-    <div class="toast" classList={{ needs: props.toast.kind === "permission" }}>
+    <div
+      class="toast"
+      classList={{ needs: props.toast.kind === "permission" }}
+      data-toast={props.toast.id}
+      ref={(el) => exitInPlace(el, "toast-out var(--dur-exit) var(--ease-in) forwards")}
+    >
       <span class="toast-icon" classList={{ quiet: limit() }} aria-hidden="true">
         <Switch
           fallback={<span classList={{ "toast-dot": true, failed: failed() || (github() && props.toast.urgent) }} />}
@@ -149,8 +155,10 @@ export function ToastStack(props: {
   onReply(toast: InAppToast, option: number | null, text: string): void;
   onDecide(toast: InAppToast, decision: "allow" | "deny"): void;
 }) {
+  let stack: HTMLDivElement | undefined;
+  createGlide({ host: () => stack, item: "toast", order: () => props.toasts.list() });
   return (
-    <div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
+    <div class="toasts" ref={stack} role="region" aria-label="Notifications" aria-live="polite">
       <For each={props.toasts.list()}>
         {(toast) => (
           <Toast

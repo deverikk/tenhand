@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { currentProject, projectFor } from "../session";
 import { trapFocus } from "./dialog";
@@ -57,7 +58,7 @@ export function NewSkill(props: { onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="new-skill-title" ref={dialog}>
           <h2 id="new-skill-title">New skill</h2>

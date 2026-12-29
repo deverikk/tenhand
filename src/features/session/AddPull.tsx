@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import type { SessionSummary } from "./history";
 import { parsePull } from "./pullMarks";
@@ -54,7 +55,7 @@ export function AddPull(props: { session: SessionSummary; onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="add-pull-title">
           <h2 id="add-pull-title">Add a pull request</h2>

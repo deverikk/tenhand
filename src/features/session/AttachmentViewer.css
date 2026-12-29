@@ -15,6 +15,10 @@
   animation: confirm-rise var(--dur-settle) var(--ease-settle);
 }
 
+.leaving .attachment-viewer {
+  animation: confirm-leave var(--dur-exit) var(--ease-in) forwards;
+}
+
 :root[data-motion="reduce"] .attachment-viewer {
   animation: none;
 }

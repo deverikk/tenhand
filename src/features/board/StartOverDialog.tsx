@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createResource, createSignal, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { activePage } from "../../core";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { board, type Card } from "./cards";
 import { savedNotes } from "./notes";
@@ -116,7 +117,7 @@ function StartOverDialog(props: { card: Card; onEdit(): void; onClose(): void })
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm start-over"

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } 
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import {
   commitTitle,
@@ -367,7 +368,7 @@ export function CommitDialog(props: {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm commit-dialog" role="dialog" aria-modal="true" aria-labelledby="commit-title" ref={dialog}>
           <div class="commit-head">

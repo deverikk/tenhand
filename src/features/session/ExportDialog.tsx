@@ -2,6 +2,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
 import { Segmented } from "../../ui/Segmented";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import { countSteps, filesSize, hasThinking, type LoadedFiles } from "./exportBlocks";
 import {
   countKeys,
@@ -150,7 +151,7 @@ function Dialog(props: { of: Exporting; onDone(exported: Exported): void }) {
   };
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" onPointerDown={close} />
       <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="export-title" ref={dialog}>
         <h2 id="export-title">Export this session</h2>

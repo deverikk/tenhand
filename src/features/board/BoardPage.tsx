@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { addedItems, executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
+import { createGlide } from "../../ui/motion";
 import {
   currentProject,
   projectFor,
@@ -182,7 +183,21 @@ export function BoardPage() {
 
   const [templating, setTemplating] = createSignal<Card>();
 
+  const places = createMemo(() =>
+    board
+      .cards()
+      .map((card) => `${card.id}:${card.status}:${card.queuePosition}:${card.position}`)
+      .join(),
+  );
+  const glide = createGlide({
+    host: () => root,
+    item: "card",
+    order: places,
+    groupOf: (el) => el.closest<HTMLElement>("[data-column]")?.dataset.column,
+  });
+
   const cardDrag = createCardDrag((drag) => {
+    glide.dropped(String(drag.card.id), new DOMRect(drag.x - drag.grabX, drag.y - drag.grabY, drag.width, drag.height));
     if (drag.over && startsOnDrop(drag.card.status, drag.over)) tryStart(drag.card);
     else if (drag.over && sendsBackOnDrop(drag.card.status, drag.over)) setSendingBack(drag.card);
     else if (drag.over === "backlog") dropInBacklog(drag.card, drag.index);
@@ -343,6 +358,7 @@ export function BoardPage() {
                   onMenu={setMenu}
                   drag={cardDrag.drag()}
                   onGrab={cardDrag.start}
+                  crossing={glide.crossing()}
                 />
               )}
             </For>
@@ -445,6 +461,7 @@ function BoardColumn(props: {
   onMenu(menu: MenuAt): void;
   drag: Drag | null;
   onGrab(e: PointerEvent, card: Card): void;
+  crossing: ReadonlySet<string>;
 }) {
   const headingId = `board-column-${props.column.id}`;
   const blocked = () => (props.drag ? moveBlocked(props.drag.card.status, props.column.id) : null);
@@ -541,6 +558,7 @@ function BoardColumn(props: {
                 card={card}
                 onMenu={props.onMenu}
                 lifted={props.drag?.card.id === card.id}
+                crossing={props.crossing.has(String(card.id))}
                 onGrab={props.onGrab}
               />
             </>
@@ -759,6 +777,7 @@ function BoardCard(props: {
   card: Card;
   onMenu(menu: MenuAt): void;
   lifted?: boolean;
+  crossing?: boolean;
   onGrab?(e: PointerEvent, card: Card): void;
 }) {
   const project = () => projectFor(currentProject.folder());
@@ -811,7 +830,7 @@ function BoardCard(props: {
   return (
     <article
       class="board-card"
-      classList={{ lifted: props.lifted, waiting: props.card.status === "needs-you" }}
+      classList={{ lifted: props.lifted, crossing: props.crossing, waiting: props.card.status === "needs-you" }}
       tabIndex={0}
       onPointerDown={(e) => props.onGrab?.(e, props.card)}
       data-card={props.card.id}

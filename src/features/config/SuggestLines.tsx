@@ -4,6 +4,7 @@ import { Portal } from "solid-js/web";
 import { storedSettings } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { currentProject } from "../session";
 import { trapFocus } from "./dialog";
@@ -66,7 +67,7 @@ export function SuggestLines(props: {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, close)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm config-add lines"

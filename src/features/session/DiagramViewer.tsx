@@ -1,5 +1,6 @@
 import { createResource, createRoot, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { exitDialog } from "../../ui/motion";
 import { copyPicture, savePng, saveSvg } from "./diagramFiles";
 import { drawDiagram, isDrawing, shade, shadeFor, type Drawing } from "./diagrams";
 import "../../ui/Confirm.css";
@@ -124,7 +125,7 @@ function Viewer(props: { source: string }) {
   let drag: { x: number; y: number } | null = null;
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" onPointerDown={close} />
       <div
         class="attachment-viewer diagram-viewer"

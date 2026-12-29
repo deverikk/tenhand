@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { trapFocus } from "../config/dialog";
 import { sessionTitle, type SessionSummary } from "../session";
@@ -24,7 +25,7 @@ function Frame(props: { title: string; about?: string; problem?: string; childre
   onMount(() => (frame.querySelector<HTMLElement>("[data-first]") ?? frame).focus());
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, frame, close)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, frame, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm launch-dialog"

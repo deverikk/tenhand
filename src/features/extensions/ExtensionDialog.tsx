@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
+import { exitDialog } from "../../ui/motion";
 import { trapFocus } from "../config/dialog";
 import { openDialog, type Values } from "./dialogs";
 import { Letters } from "./icons";
@@ -33,7 +34,7 @@ export function ExtensionDialog() {
         onCleanup(() => returnTo?.focus());
         return (
           <Portal>
-            <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, box, () => answer(null))}>
+            <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, box, () => answer(null))}>
               <div class="confirm-scrim" onPointerDown={() => answer(null)} />
               <div class="confirm config-add" role="dialog" aria-modal="true" aria-labelledby={title} ref={box}>
                 <div class="extension-from">

@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
+import { exitDialog } from "../../ui/motion";
 import { trapFocus } from "./dialog";
 import { checkedText, type Source } from "./plugins";
 import { pluginStore as store } from "./pluginStore";
@@ -53,7 +54,7 @@ export function SourcesDialog(props: { onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
         <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
         <div
           class="confirm config-add"

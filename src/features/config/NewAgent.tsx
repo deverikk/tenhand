@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { currentProject, projectFor } from "../session";
 import type { AgentStart } from "./agents";
@@ -49,6 +50,7 @@ export function NewAgent(props: { start: AgentStart | "described"; onClose(): vo
     <Portal>
       <div
         class="confirm-layer"
+        ref={exitDialog}
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.ctrlKey) {
             e.preventDefault();

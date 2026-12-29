@@ -7,6 +7,7 @@ import "../../ui/Confirm.css";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { SelectMenu } from "../../ui/SelectMenu";
+import { exitDialog } from "../../ui/motion";
 import { currentProject, projectFor } from "../session";
 import { adding, setJustAdded } from "./adding";
 import { agentNameProblem, agentPath, toolsText } from "./agents";
@@ -293,7 +294,7 @@ export function AddFromLink(props: { want: Kind; dropped?: string[]; onClose(): 
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, close)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm config-add"

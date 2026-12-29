@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { currentProject, projectFor } from "../session";
 import {
@@ -135,6 +136,7 @@ export function ConnectorDialog(props: {
     <Portal>
       <div
         class="confirm-layer"
+        ref={exitDialog}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.target instanceof HTMLInputElement)) {
             e.preventDefault();
