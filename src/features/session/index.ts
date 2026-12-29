@@ -58,6 +58,7 @@ export { CHAT_KEYWORDS, ChatRows } from "./ChatRows";
 export { MESSAGE_BOX_KEYWORDS, MessageBoxRows } from "./MessageBoxRows";
 export { START_LABEL, START_NOTE, StartRow } from "./StartRow";
 export { ARCHIVE_KEYWORDS, ArchiveRows } from "./ArchiveRows";
+export { STYLE_KEYWORDS, StyleRow } from "./StyleRow";
 export { formatCost } from "./usage";
 export { Markdown } from "./Markdown";
 

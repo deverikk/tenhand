@@ -22,6 +22,7 @@ pub struct Defaults {
     pub effort: Option<EffortLevel>,
     pub permission_mode: Option<SessionMode>,
     pub place: Option<Place>,
+    pub output_style: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -255,6 +256,7 @@ mod tests {
             model: Some("opus".into()),
             permission_mode: Some(SessionMode::AcceptEdits),
             place: Some(Place::Checkout),
+            output_style: Some("Concise".into()),
             ..Defaults::default()
         };
         save_defaults(&connection, "a", &chosen).unwrap();

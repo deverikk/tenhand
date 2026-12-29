@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { leftOut } from "./context.ts";
 import {
   budgetFirst,
+  flagSettings,
   outsideFolder,
   Spending,
   startOptions,
@@ -20,6 +21,7 @@ const options = (some: Partial<SessionOptions> = {}): SessionOptions => ({
   fallbackModel: null,
   fastMode: false,
   limit: null,
+  outputStyle: null,
   ...some,
 });
 
@@ -45,6 +47,12 @@ describe("startOptions", () => {
       fallbackModel: ["sonnet"],
       fastMode: true,
     });
+  });
+
+  it("names a style only when one was chosen, and can take it back while running", () => {
+    assert.deepEqual(startOptions(options({ outputStyle: "Concise" })).settings, { outputStyle: "Concise" });
+    assert.equal(startOptions(options()).settings, undefined);
+    assert.equal(flagSettings(options()).outputStyle, null);
   });
 
   it("gives a run only what is left of the limit", () => {
@@ -139,7 +147,7 @@ describe("outsideFolder", () => {
 });
 
 it("tells whether a fix or the session runs out first", () => {
-  const options: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: 5 };
+  const options: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: 5, outputStyle: null };
   assert.equal(budgetFirst(2, options, 1), true);
   assert.equal(budgetFirst(2, options, 4), false);
   assert.equal(budgetFirst(2, undefined, 40), true);

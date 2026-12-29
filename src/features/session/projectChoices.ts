@@ -22,6 +22,7 @@ export function followProject(
     apply("effort", defaults);
     apply("permissionMode", defaults);
     apply("place", defaults);
+    apply("outputStyle", defaults);
   });
   return {
     follows,

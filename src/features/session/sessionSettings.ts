@@ -7,6 +7,7 @@ import { mirrored } from "./mirror";
 import { loadSavedModels } from "./models";
 import type { SDKMessage, SessionOptions } from "./protocol";
 import { runs } from "./runs";
+import { styleSettings } from "./outputStyles";
 import { hasOptions, NO_OPTIONS, parseSpendingSettings, reached } from "./spending";
 
 export const spendingSettings = storedSettings("tenhand.spending", parseSpendingSettings);
@@ -23,11 +24,17 @@ const settingsOf = createRoot(() => {
     load: put,
     /** Gives a session that is about to start what new ones start with. */
     prepare(id: string) {
-      if (!all[id]) put(id, { ...NO_OPTIONS, limit: spendingSettings.value().newLimit });
+      if (!all[id])
+        put(id, {
+          ...NO_OPTIONS,
+          limit: spendingSettings.value().newLimit,
+          outputStyle: styleSettings.value().style,
+        });
     },
     /** Keeps them for a session that starts now. */
-    async begin(id: string) {
+    async begin(id: string, projectStyle: string | null = null) {
       this.prepare(id);
+      if (projectStyle) put(id, { ...of(id), outputStyle: projectStyle });
       if (hasOptions(of(id))) await save(id);
     },
     /** `started` is false while there is no session yet to keep them for. */

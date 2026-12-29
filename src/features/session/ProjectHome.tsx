@@ -20,7 +20,10 @@ import { baseName } from "./paths";
 import { followOptions, followProject } from "./projectChoices";
 import { branchLabel, changesLabel, projectInitials, projectKey, projectTone } from "./projects";
 import type { SessionMode } from "./protocol";
+import { MakeStyle } from "./MakeStyle";
+import { styleSettings } from "./outputStyles";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
+import { styleChoice } from "./styleChoice";
 import "./ProjectHome.css";
 
 const RECENT = 8;
@@ -36,6 +39,13 @@ export function ProjectHome(props: { path: string }) {
   const models = createModelList();
   const [model, setModel] = createSignal<string | null>(null);
   const [effort, setEffort] = createSignal<EffortChoice>(DEFAULT_EFFORT);
+  const [style, setStyle] = createSignal<string | null>(null);
+  const [makingStyle, setMakingStyle] = createSignal(false);
+  const [styleProblem, setStyleProblem] = createSignal("");
+  const pickStyle = (name: string) => {
+    project.chose("outputStyle");
+    setStyle(name);
+  };
   const project = followProject(
     () => props.path,
     () => true,
@@ -43,6 +53,7 @@ export function ProjectHome(props: { path: string }) {
       model: setModel,
       effort: (level) => setEffort(level ?? DEFAULT_EFFORT),
       permissionMode: (next) => setMode(next ?? "default"),
+      outputStyle: (next) => setStyle(next ?? styleSettings.value().style),
     },
   );
   const [now, setNow] = createSignal(Date.now());
@@ -132,6 +143,7 @@ export function ProjectHome(props: { path: string }) {
       mode: project.follows("permissionMode") ? undefined : mode(),
       model: project.follows("model") ? undefined : (model() ?? undefined),
       effort: project.follows("effort") ? undefined : effort(),
+      outputStyle: project.follows("outputStyle") ? undefined : (style() ?? undefined),
     });
   };
 
@@ -257,6 +269,15 @@ export function ProjectHome(props: { path: string }) {
                   effort={effort()}
                   levels={models().length ? levels() : []}
                   follow={followOptions(project, name)}
+                  style={styleChoice({
+                    chosen: style(),
+                    folder: props.path,
+                    project,
+                    canFollow: true,
+                    onPick: pickStyle,
+                    onMake: () => setMakingStyle(true),
+                    onProblem: setStyleProblem,
+                  })}
                   onModel={(next) => {
                     project.chose("model");
                     setModel(next);
@@ -269,6 +290,15 @@ export function ProjectHome(props: { path: string }) {
               </div>
             }
           />
+
+          <Show when={styleProblem()}>
+            <p class="home-problem" role="alert">
+              {styleProblem()}
+            </p>
+          </Show>
+          <Show when={makingStyle()}>
+            <MakeStyle folder="" onMade={pickStyle} onClose={() => setMakingStyle(false)} />
+          </Show>
 
           <section class="home-recent" aria-labelledby="home-recent-title">
             <h2 id="home-recent-title">Recent sessions</h2>

@@ -10,9 +10,16 @@ export interface ProjectDefaults {
   effort: EffortLevel | null;
   permissionMode: SessionMode | null;
   place: "worktree" | "checkout" | null;
+  outputStyle: string | null;
 }
 
-const NOTHING_SET: ProjectDefaults = { model: null, effort: null, permissionMode: null, place: null };
+const NOTHING_SET: ProjectDefaults = {
+  model: null,
+  effort: null,
+  permissionMode: null,
+  place: null,
+  outputStyle: null,
+};
 
 /** What new sessions and cards of each project start with. */
 export const projectSettings = createRoot(() => {

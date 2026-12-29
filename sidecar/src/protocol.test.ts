@@ -133,7 +133,7 @@ describe("parseCommand", () => {
   });
 
   it("accepts what a session may use and spend, at its start and later", () => {
-    const options = { folders: ["C:\\b"], fallbackModel: "haiku", fastMode: true, limit: 5 };
+    const options = { folders: ["C:\\b"], fallbackModel: "haiku", fastMode: true, limit: 5, outputStyle: null };
     const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", options, spent: 1.2 };
     assert.deepEqual(parseCommand(JSON.stringify(start)), start);
     const change = { type: "session.setOptions", sessionId: "s1", options };
@@ -143,6 +143,7 @@ describe("parseCommand", () => {
       { ...options, fallbackModel: 3 },
       { ...options, fastMode: "yes" },
       { ...options, limit: 0 },
+      { ...options, outputStyle: "" },
       undefined,
     ]) {
       assert.throws(() => parseCommand(JSON.stringify({ ...change, options: wrong })));

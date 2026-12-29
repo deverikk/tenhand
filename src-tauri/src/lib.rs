@@ -60,6 +60,7 @@ mod merge;
 mod merge_editor;
 mod notifications;
 mod notify;
+mod output_styles;
 mod own_windows;
 mod page_problems;
 mod page_title;
@@ -384,6 +385,8 @@ pub fn run() {
             skills::save_skill,
             skills::set_skill_listing,
             skills::draft_skill,
+            output_styles::list_output_styles,
+            output_styles::create_output_style,
             agents::list_agents,
             agents::set_agent_off,
             connectors::list_connectors,

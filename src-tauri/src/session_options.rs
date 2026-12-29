@@ -20,6 +20,8 @@ pub struct Options {
     pub fast_mode: bool,
     /// In US dollars, for everything the session has cost since its first message.
     pub limit: Option<f64>,
+    /// None is what Claude Code's own settings say.
+    pub output_style: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -85,7 +87,7 @@ fn too_wide(folder: &Path, home: &Path) -> bool {
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Options> {
     connection
         .query_row(
-            "SELECT folders, fallback_model, fast_mode, spend_limit
+            "SELECT folders, fallback_model, fast_mode, spend_limit, output_style
              FROM session_options WHERE session_id = ?1",
             [id],
             |row| {
@@ -95,6 +97,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Options> {
                     fallback_model: row.get(1)?,
                     fast_mode: row.get(2)?,
                     limit: row.get(3)?,
+                    output_style: row.get(4)?,
                 })
             },
         )
@@ -106,19 +109,21 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Options> {
 fn save(connection: &Connection, id: &str, options: &Options) -> rusqlite::Result<()> {
     connection
         .execute(
-            "INSERT INTO session_options (session_id, folders, fallback_model, fast_mode, spend_limit)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO session_options (session_id, folders, fallback_model, fast_mode, spend_limit, output_style)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (session_id) DO UPDATE SET
                  folders = excluded.folders,
                  fallback_model = excluded.fallback_model,
                  fast_mode = excluded.fast_mode,
-                 spend_limit = excluded.spend_limit",
+                 spend_limit = excluded.spend_limit,
+                 output_style = excluded.output_style",
             params![
                 id,
                 serde_json::json!(options.folders).to_string(),
                 options.fallback_model,
                 options.fast_mode,
-                options.limit
+                options.limit,
+                options.output_style
             ],
         )
         .map(drop)
@@ -164,6 +169,7 @@ mod tests {
             fallback_model: Some("sonnet".into()),
             fast_mode: true,
             limit: Some(5.0),
+            output_style: Some("Concise".into()),
         }
     }
 

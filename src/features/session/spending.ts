@@ -46,9 +46,15 @@ export function costNote(plan: string | null | undefined, fast: boolean): string
     : `You're on a ${plan} plan, so nothing is charged. ${same}`;
 }
 
-export const NO_OPTIONS: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: null };
-export const hasOptions = ({ folders, fallbackModel, fastMode, limit }: SessionOptions) =>
-  folders.length > 0 || fallbackModel !== null || fastMode || limit !== null;
+export const NO_OPTIONS: SessionOptions = {
+  folders: [],
+  fallbackModel: null,
+  fastMode: false,
+  limit: null,
+  outputStyle: null,
+};
+export const hasOptions = ({ folders, fallbackModel, fastMode, limit, outputStyle }: SessionOptions) =>
+  folders.length > 0 || fallbackModel !== null || fastMode || limit !== null || outputStyle !== null;
 
 export interface SpendingSettings {
   /** What a new session may cost, in US dollars. */
