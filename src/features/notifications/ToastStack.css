@@ -61,6 +61,10 @@
   stroke-width: 1.5;
 }
 
+.toast-icon .toast-mark {
+  stroke: none;
+}
+
 .toast-icon.quiet {
   color: var(--text-2);
 }

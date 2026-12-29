@@ -13,6 +13,7 @@ export interface InAppToast extends ToastText {
   actions?: { label: string; target: string }[];
   reply?: ToastReply;
   approvable?: boolean;
+  aboutApp?: boolean;
 }
 
 export function createInAppToasts() {

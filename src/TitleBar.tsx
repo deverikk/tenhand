@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createSignal, For, onCleanup } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { titleBar } from "./core";
+import { AppMark } from "./ui/AppMark";
 import "./TitleBar.css";
 
 export function TitleBar() {
@@ -15,23 +16,7 @@ export function TitleBar() {
 
   return (
     <header class="titlebar">
-      <svg class="titlebar-mark" viewBox="0 0 256 256" aria-hidden="true">
-        <rect width="256" height="256" rx="60" fill="#1D1D1F" />
-        <rect
-          x="2"
-          y="2"
-          width="252"
-          height="252"
-          rx="58"
-          fill="none"
-          stroke="rgb(255 255 255 / 0.12)"
-          stroke-width="4"
-        />
-        <g transform="translate(128 130) scale(0.8) translate(-128 -130)">
-          <path d="M56 36 H200 A32 32 0 0 1 200 100 H160 L96 36 V100 H56 A32 32 0 0 1 56 36 Z" fill="#C8A97A" />
-          <path d="M96 36 L160 100 V192 A32 32 0 0 1 96 192 Z" fill="#F5F5F7" />
-        </g>
-      </svg>
+      <AppMark class="titlebar-mark" />
       <div class="titlebar-drag" data-tauri-drag-region />
       <div class="titlebar-center">
         <For each={at("center")}>{(item) => <Dynamic component={item.component} />}</For>

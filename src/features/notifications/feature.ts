@@ -255,7 +255,7 @@ export const notificationsFeature: Feature = {
       const text = { title: notice.title, body: notice.body, urgent: notice.urgent };
       const actions = notice.actions.map((action) => ({ label: action.label, target: commandTarget(action) }));
       if (place === "app") {
-        inApp.add({ ...text, sessionId, kind: "card", target, actions });
+        inApp.add({ ...text, sessionId, kind: "card", target, actions, aboutApp: notice.aboutApp });
         if (sound) await invoke("play_sound");
       } else {
         await invoke("show_toast", {
