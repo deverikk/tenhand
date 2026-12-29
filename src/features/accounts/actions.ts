@@ -2,6 +2,17 @@ import { askConfirm } from "../../ui/confirm";
 import { labelOf, MAIN, type ClaudeAccount } from "./accounts";
 import { claudeAccounts } from "./store";
 
+/** Asks before another account, and so its organization, gets a whole conversation. */
+export function askToMove(from: string, to: string) {
+  const next = claudeAccounts.find(to)!;
+  const others = next.orgId !== claudeAccounts.find(from)?.orgId && next.org;
+  return askConfirm({
+    title: `Go on with ${labelOf(next)}?`,
+    body: `Claude reads this whole conversation again with that account${others ? `, so ${others} gets it too` : ""}. It counts toward that plan.`,
+    action: "Go on with it",
+  });
+}
+
 export async function signOut(account: ClaudeAccount) {
   const sure = await askConfirm({
     title: `Sign out ${labelOf(account)}?`,
