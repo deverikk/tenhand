@@ -6,6 +6,7 @@ import "../../ui/Confirm.css";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
+import { exitDialog } from "../../ui/motion";
 import { currentProject, projectFor } from "../session";
 import { ChangedFiles } from "./ChangedFiles";
 import { trapFocus } from "./dialog";
@@ -127,7 +128,7 @@ export function PluginDialog(props: {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
         <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
         <div
           class="confirm config-add looking"

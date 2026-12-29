@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } 
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
+import { exitDialog } from "../../ui/motion";
 import { effortLevels } from "./effort";
 import { draftHandoff, handingOff, setHandingOff, type Draft, type HandingOff, type StartHandoff } from "./handoff";
 import { emptySummary, factsOf, filesChanged, handoffPrompt, nextTitle, tasksLeft } from "./handoffText";
@@ -139,7 +140,7 @@ function Dialog(props: { of: HandingOff }) {
   };
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" onPointerDown={close} />
       <div
         class="confirm handoff"

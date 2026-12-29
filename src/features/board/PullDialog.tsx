@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { PostsAs } from "../session/PostsAs";
 import { board, type Card } from "./cards";
@@ -145,7 +146,7 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm task-dialog pull-dialog"

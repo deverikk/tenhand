@@ -2,6 +2,7 @@ import { createResource, createSignal, createUniqueId, For, Match, onMount, Show
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { samePath } from "../session/paths";
 import { trapFocus } from "./dialog";
@@ -47,7 +48,7 @@ export function SuggestDialog(props: { rules: Rule[]; onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, close)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm config-add rule"

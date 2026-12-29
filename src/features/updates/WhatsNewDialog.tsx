@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { executeCommand } from "../../core";
+import { exitDialog } from "../../ui/motion";
 import { releases, type Release, type ReleaseNote } from "./releases";
 import { newsTitle, splitReleases } from "./whatsNew";
 import "../../ui/Confirm.css";
@@ -44,7 +45,7 @@ export function WhatsNewDialog(props: { news: ShownNews; onClose(): void }) {
   };
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
       <div class="confirm whats-new" role="dialog" aria-modal="true" aria-labelledby="whats-new-title" ref={dialog}>
         <h2 id="whats-new-title">{newsTitle(split().shown, props.news.since)}</h2>

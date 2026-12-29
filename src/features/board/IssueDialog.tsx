@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import "../../ui/Confirm.css";
 import { Switch } from "../../ui/SettingRow";
+import { exitDialog } from "../../ui/motion";
 import { board } from "./cards";
 import { branchForIssue, setStartingIssue, startingIssue, taskFromIssue, type IssueToStart } from "./issue";
 import { defaultChoice, startCard } from "./startCard";
@@ -70,7 +71,7 @@ function IssueDialog(props: { issue: IssueToStart; onClose(): void }) {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm task-dialog" role="dialog" aria-modal="true" aria-labelledby="issue-dialog-title">
           <h2 id="issue-dialog-title">Start an agent on #{props.issue.number}</h2>

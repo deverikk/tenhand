@@ -4,6 +4,7 @@ import "../../ui/Confirm.css";
 import { askConfirm } from "../../ui/confirm";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Switch } from "../../ui/SettingRow";
+import { exitDialog } from "../../ui/motion";
 import {
   createModelList,
   DEFAULT_EFFORT,
@@ -236,7 +237,7 @@ export function TaskDialog(props: { card?: Card; startsOver?: boolean; onClose()
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm task-dialog"

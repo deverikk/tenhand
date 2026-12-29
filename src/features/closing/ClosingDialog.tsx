@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, onMount } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import { workingBody, workingTitle, type OnClose, type WorkingItem } from "./closing";
 import "../../ui/Confirm.css";
 import "./ClosingDialog.css";
@@ -30,7 +31,7 @@ export function ClosingDialog(props: {
   };
 
   return (
-    <div class="confirm-layer" onKeyDown={onKeyDown}>
+    <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
       <div class="confirm-scrim" onPointerDown={() => props.onCancel()} />
       <div
         class="confirm closing"

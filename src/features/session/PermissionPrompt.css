@@ -20,6 +20,31 @@
   }
 }
 
+.permission.answered {
+  background: var(--surface);
+  border-color: var(--line);
+  animation: none;
+}
+
+.permission-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.permission-answer svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--added);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 :root[data-motion="reduce"] .permission {
   animation: none;
 }

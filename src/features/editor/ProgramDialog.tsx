@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
+import { exitDialog } from "../../ui/motion";
 import { DEFAULT_ARGS } from "./editor";
 import { openWith } from "./settings";
 import "../../ui/Confirm.css";
@@ -60,7 +61,7 @@ export function ProgramDialog(props: { start: Program | null; onUse(program: Pro
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
         <form
           class="confirm program-dialog"

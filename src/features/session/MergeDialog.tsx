@@ -2,6 +2,7 @@ import { createResource, createSignal, For, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { canMerge, checkRows, type CheckRow, type MergeCheck, type Merged } from "./merge";
 import "./CommitDialog.css";
@@ -87,7 +88,7 @@ export function MergeDialog(props: {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm merge-dialog" role="dialog" aria-modal="true" aria-labelledby="merge-title" ref={dialog}>
           <h2 id="merge-title">Merge into {check.latest?.target ?? "main"}</h2>

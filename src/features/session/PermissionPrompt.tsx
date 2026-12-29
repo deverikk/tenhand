@@ -1,9 +1,22 @@
-import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { shortcutOf } from "../../core";
 import { DiffView } from "./DiffView";
 import { fileDiff } from "./fileDiff";
 import { highlight } from "./highlight";
 import { Markdown } from "./Markdown";
+import { leaveAnswered } from "./motion";
 import { applyEditorText, editorText, inputEditor } from "./inputEditor";
 import {
   alwaysAllowLabels,
@@ -110,12 +123,26 @@ export function PermissionPrompt(props: {
     stopEditing();
   };
 
+  let answered: PermissionReply["decision"] | null = null;
+  const answer = (reply: PermissionReply, others?: boolean) => {
+    answered = reply.decision;
+    props.onAnswer(reply, others);
+  };
+  // Still here once the answer went out means it never arrived.
+  createEffect(
+    on(
+      () => props.answering,
+      (sending) => !sending && (answered = null),
+      { defer: true },
+    ),
+  );
+
   const allow = () => {
     const current = edited();
-    if (current) props.onAnswer({ decision: "allow", input: current });
-    else props.onAnswer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
+    if (current) answer({ decision: "allow", input: current });
+    else answer(offerAlways() && always() ? { decision: "allow", always: true } : { decision: "allow" });
   };
-  const addFolder = () => props.onAnswer({ decision: "allow", folder: outside() });
+  const addFolder = () => answer({ decision: "allow", folder: outside() });
   const openReason = () => {
     setReason("");
     queueMicrotask(() => reasonField?.focus());
@@ -124,12 +151,12 @@ export function PermissionPrompt(props: {
     setReason(null);
     dialog?.focus();
   };
-  const deny = () => (plan() ? openReason() : props.onAnswer({ decision: "deny" }));
+  const deny = () => (plan() ? openReason() : answer({ decision: "deny" }));
   const denied = () => (everyone() ? props.others + 1 : 1);
   const sendReason = () => {
     const words = reason()?.trim() ?? "";
     if (props.answering || (!words && !plan())) return;
-    props.onAnswer({ decision: "deny", ...(words && { reason: words }) }, everyone());
+    answer({ decision: "deny", ...(words && { reason: words }) }, everyone());
   };
   const quote = (index: number, step: string) => {
     setReason(toggleQuote(reason() ?? "", stepQuote(index, step)));
@@ -145,6 +172,9 @@ export function PermissionPrompt(props: {
   props.onReady?.(controls);
   onCleanup(() => {
     props.onGone?.(controls);
+    // The next prompt takes this place at once, and nothing may cover what it asks.
+    if (dialog && answered && !props.queued)
+      leaveAnswered(dialog, answered === "allow" ? "Approved" : plan() ? "Sent back" : "Denied", answered === "allow");
     const words = reason();
     if (words) unsent.set(props.request.requestId, words);
     else unsent.delete(props.request.requestId);
@@ -393,7 +423,7 @@ export function PermissionPrompt(props: {
               type="button"
               class="permission-deny"
               disabled={props.answering}
-              onClick={() => props.onAnswer({ decision: "allow", always: true })}
+              onClick={() => answer({ decision: "allow", always: true })}
             >
               In this session
             </button>

@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
+import { exitDialog } from "../../ui/motion";
 import type { SessionSummary } from "./history";
 import { busyBody, countText, namedSessions, worktreesOf, type WorktreeToRemove } from "./severalSessions";
 import type { ListedWorktree } from "./worktrees";
@@ -28,7 +29,7 @@ function Dialog(props: { title: string; onCancel(): void; children: JSX.Element 
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={() => props.onCancel()} />
         <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="several-title" ref={dialog}>
           <h2 id="several-title">{props.title}</h2>

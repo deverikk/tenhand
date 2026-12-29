@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import "../../ui/Confirm.css";
 import { Strip } from "../../ui/Strip";
+import { exitDialog } from "../../ui/motion";
 import { ChangedFiles } from "./ChangedFiles";
 import { trapFocus } from "./dialog";
 import { change } from "./news";
@@ -38,7 +39,7 @@ export function SkillUpdate(props: { name: string; source: SkillOrigin; update: 
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, props.onClose)}>
         <div class="confirm-scrim" onPointerDown={() => props.onClose()} />
         <div
           class="confirm config-add looking"

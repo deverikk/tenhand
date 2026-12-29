@@ -1,6 +1,7 @@
 import { createEffect, createResource, createSignal, on, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { sessionPhaseOf, sessionTitle, sessionTurns, type SessionSummary } from "../session";
 import { board } from "./cards";
@@ -90,7 +91,7 @@ function MoveSessionDialog(props: { session: SessionSummary; settle: Settle; onC
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={onKeyDown}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={onKeyDown}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div
           class="confirm task-dialog"

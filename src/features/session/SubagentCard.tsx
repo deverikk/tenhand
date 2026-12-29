@@ -1,5 +1,6 @@
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import { executeCommand, workspace } from "../../core";
+import { createStagger } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
 import { CopyButton } from "./CopyButton";
@@ -26,6 +27,8 @@ import "./SubagentCard.css";
 import "./ToolCard.css";
 
 const SHORT_LINES = 6;
+const UNFOLD_MS = 200;
+const unfolding = createStagger(UNFOLD_MS);
 
 export function SubagentIcon() {
   return (
@@ -147,6 +150,8 @@ function Report(props: { tool: ToolCall; around: TurnItemsProps }) {
 export function SubagentCard(props: { tool: ToolCall; around: TurnItemsProps }) {
   let title!: HTMLButtonElement;
   const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
+  // Only one that starts while you watch; those in an old chat are just there.
+  const delay = untrack(() => (statusOf(props.tool) === "running" ? unfolding(props.tool.id) : null));
   const session = () => props.around.sessionId;
   const depth = () => props.around.depth ?? 0;
   const request = createMemo(() => requestOf(props.tool, requestsOf(session())));
@@ -192,7 +197,11 @@ export function SubagentCard(props: { tool: ToolCall; around: TurnItemsProps }) 
   };
 
   return (
-    <div class="subagent" classList={{ open: open(), asks: !!request(), shown: shown() }}>
+    <div
+      class="subagent"
+      classList={{ open: open(), asks: !!request(), shown: shown(), unfold: delay !== null }}
+      style={{ "animation-delay": delay === null ? undefined : `${delay}ms` }}
+    >
       <div
         class="subagent-head"
         onContextMenu={(e) => {

@@ -3,6 +3,7 @@ import { createSignal, createUniqueId, For, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { askConfirm } from "../../ui/confirm";
 import { Strip } from "../../ui/Strip";
+import { exitDialog } from "../../ui/motion";
 import { trapFocus } from "../config/dialog";
 import { oldVariables } from "./projectSettings";
 import { isEnvText, nameProblem, parseEnv, replaced, savedText, type ShownVariable, type Variable } from "./variables";
@@ -227,7 +228,7 @@ function AddDialog(props: {
 
   return (
     <Portal>
-      <div class="confirm-layer" onKeyDown={(e) => trapFocus(e, dialog, close)}>
+      <div class="confirm-layer" ref={exitDialog} onKeyDown={(e) => trapFocus(e, dialog, close)}>
         <div class="confirm-scrim" onPointerDown={close} />
         <div class="confirm ps-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} ref={dialog}>
           <h2 id={`${id}-title`}>{pasting() ? "Paste from .env" : "Add a variable"}</h2>

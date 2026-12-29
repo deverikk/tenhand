@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
+import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
 import { currentProject } from "../session";
 import { samePath } from "../session/paths";
@@ -110,6 +111,7 @@ export function RuleDialog(props: { kind: Kind; change?: Rule; onClose(): void }
     <Portal>
       <div
         class="confirm-layer"
+        ref={exitDialog}
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement && !wide()) {
             e.preventDefault();
