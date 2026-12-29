@@ -7,6 +7,8 @@ import { RunRow } from "../runCommands";
 import { SessionMenu, type MenuAction } from "../session/SessionMenu";
 import type { SessionPlace } from "../session/feature";
 import { DEVICES, frame, isLocal, resolveAddress } from "./address";
+import { unusual, USUAL } from "./look";
+import { LookSettings } from "./LookSettings";
 import {
   driving,
   overlayOpen,
@@ -249,6 +251,7 @@ function SizeMenu(props: { preview: SessionPreview; page: { width: number; heigh
         below
         moreLabel="Zoom"
         options={options()}
+        footer={<LookSettings preview={preview} />}
         onSelect={(value) => {
           if (value === "rotate") preview.setRotated(!preview.rotated());
           else if (value.startsWith("zoom:")) preview.setZoom(Number(value.slice(5)));
@@ -425,6 +428,22 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                   <path d="M3 13l.7-2.8 7-7a1.4 1.4 0 0 1 2.1 2.1l-7 7zM9.5 4.5l2 2" />
                 </Tool>
                 <ProblemsButton problems={preview.problems} />
+                <Show when={unusual(preview.look())}>
+                  {(text) => (
+                    <button
+                      type="button"
+                      class="preview-unusual"
+                      aria-label={`${text()}. Show the page as usual`}
+                      data-tip="Show the page as usual"
+                      onClick={() => preview.setLook(USUAL)}
+                    >
+                      <span>{text()}</span>
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                      </svg>
+                    </button>
+                  )}
+                </Show>
                 <SizeMenu preview={preview} page={page()} />
               </Show>
               <MoreMenu
@@ -514,6 +533,26 @@ function SessionPreviewView(props: { place: SessionPlace }) {
                 body={`${url()} is Tenhand's own address or not a web page, so the preview won't load it.`}
               />
             )}
+          </Match>
+          <Match when={preview.failed() && preview.look().speed === "offline"}>
+            <EmptyState
+              class="preview-empty"
+              icon={<PreviewIcon />}
+              title="This preview is offline"
+              body="You chose Offline in the Size menu, so the page can't be loaded again."
+              action={
+                <button
+                  type="button"
+                  class="empty-state-button"
+                  onClick={() => {
+                    preview.setLook({ speed: "full" });
+                    act("reload");
+                  }}
+                >
+                  Back to full speed
+                </button>
+              }
+            />
           </Match>
           <Match when={preview.failed()}>
             {(url) => (

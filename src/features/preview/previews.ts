@@ -2,6 +2,7 @@ import { createRoot, createSignal, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEVICES, type Device } from "./address";
+import { unusual, USUAL, type Look } from "./look";
 import type { Drawing } from "./marks";
 import { createProblems, type PageProblems, type Problem } from "./problems";
 
@@ -43,6 +44,8 @@ export interface SessionPreview {
   setRotated(rotated: boolean): void;
   zoom: Accessor<number>;
   setZoom(zoom: number): void;
+  look: Accessor<Look>;
+  setLook(changes: Partial<Look>): void;
   /** The address last asked for, which the page may have navigated away from since. */
   requested(): string | null;
   /** Loads `url`, creating the webview the first time. */
@@ -90,6 +93,7 @@ function create(id: string): SessionPreview {
   const [device, setDevice] = createSignal(DEVICES[0]);
   const [rotated, setRotated] = createSignal(false);
   const [zoom, setZoom] = createSignal(1);
+  const [look, setLook] = createSignal(USUAL);
   const [waking, setWaking] = createSignal(false);
   const [snapshot, setSnapshot] = createSignal<string | null>(null);
   const problems = createProblems();
@@ -119,6 +123,9 @@ function create(id: string): SessionPreview {
       .then(() => phoneChanged && invoke("preview_action", { id, action: "reload" }))
       .catch(report("could not change the size"));
   };
+
+  const sendLook = () =>
+    created && invoke("preview_look", { id, look: look() }).catch(report("could not change how the page shows"));
 
   const events = new Channel<PreviewEvent>();
   events.onmessage = (event) => {
@@ -221,6 +228,11 @@ function create(id: string): SessionPreview {
     setRotated,
     zoom,
     setZoom,
+    look,
+    setLook(changes) {
+      setLook((now) => ({ ...now, ...changes }));
+      void sendLook();
+    },
     requested: () => requested,
     open(next, bounds) {
       // Loading a page wakes the webview, and it's shown at once.
@@ -232,8 +244,10 @@ function create(id: string): SessionPreview {
       setLoading(true);
       invoke("open_preview", { id, url: next, bounds, onEvent: events })
         .then(() => {
+          const first = !created;
           created = true;
           send();
+          if (first && unusual(look())) void sendLook();
         })
         .catch(report("could not open"));
     },

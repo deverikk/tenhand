@@ -485,6 +485,7 @@ pub fn run() {
             preview::preview_cdp,
             preview::preview_action,
             preview::preview_emulate,
+            preview::preview_look,
             terminal::spawn_terminal,
             terminal::attach_terminal,
             terminal::terminal_output,

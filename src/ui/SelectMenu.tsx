@@ -31,6 +31,8 @@ export function SelectMenu<T extends string>(props: {
   below?: boolean;
   /** One more item under a line that does something instead of being chosen. */
   action?: { label: string; run(): void };
+  /** Controls under the options, reached with Tab. */
+  footer?: JSX.Element;
   onOpen?(): void;
   icon?(value: string): JSX.Element;
   onSelect(value: T): void;
@@ -131,6 +133,7 @@ export function SelectMenu<T extends string>(props: {
     else if (isSub && (e.key === "ArrowLeft" || e.key === "Escape")) closeSub(true);
     else if (!isSub && e.key === "ArrowRight" && document.activeElement === moreItem) openSub(true);
     else if (e.key === "Escape") close(true);
+    else if (e.key === "Tab" && !e.shiftKey && !isSub && props.footer) return;
     else if (e.key === "Tab") return close();
     else return void typeAhead(e, list);
     e.preventDefault();
@@ -241,11 +244,15 @@ export function SelectMenu<T extends string>(props: {
               </svg>
             </button>
           </Show>
+          <Show when={props.footer}>
+            <div class="menu-sep" role="separator" />
+            <div onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>{props.footer}</div>
+          </Show>
         </div>
         <Show when={subOpen()}>
           <div
             class="menu select-submenu"
-            classList={{ left: subOnLeft() }}
+            classList={{ left: subOnLeft(), below: props.below }}
             role="menu"
             aria-label={moreLabel()}
             ref={submenu}
