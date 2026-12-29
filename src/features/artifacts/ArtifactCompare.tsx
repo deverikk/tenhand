@@ -29,7 +29,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "code", label: "Code" },
 ];
 const WITHOUT_TEXT = new Set(["image", "pdf"]);
-const WITHOUT_PAGES = new Set(["text", "table"]);
+const WITHOUT_PAGES = new Set(["text", "table", "react"]);
 const SPLIT_FROM = 760;
 const MOST_CODE = 2 * 1024 * 1024;
 

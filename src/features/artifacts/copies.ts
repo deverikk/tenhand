@@ -5,6 +5,7 @@ import { copyPicture } from "../session/diagramFiles";
 import { readArtifact } from "./artifacts";
 import { findCharset } from "./csv";
 import { kindOf } from "./kinds";
+import { pageOf } from "./react";
 import { singleFile } from "./singleFile";
 import { openTable } from "./tableClient";
 
@@ -27,13 +28,20 @@ const read = ({ cwd, name, version }: Chosen) => readArtifact(cwd, name, version
 
 async function whole(chosen: Chosen): Promise<ArrayBuffer> {
   const bytes = await read(chosen);
-  if (kindOf(chosen.name).kind !== "html") return bytes;
+  const { kind } = kindOf(chosen.name);
+  if (kind === "react") {
+    const page = await pageOf(chosen.name, new TextDecoder().decode(bytes));
+    return new TextEncoder().encode(page).buffer;
+  }
+  if (kind !== "html") return bytes;
   return (await singleFile(bytes, (name) => readArtifact(chosen.cwd, name))).arrayBuffer();
 }
 
 export function copyName({ name, version }: Chosen): string {
   const dot = name.lastIndexOf(".");
-  return version && dot > 0 ? `${name.slice(0, dot)} (v${version.number})${name.slice(dot)}` : name;
+  if (dot <= 0) return name;
+  const extension = kindOf(name).kind === "react" ? ".html" : name.slice(dot);
+  return `${name.slice(0, dot)}${version ? ` (v${version.number})` : ""}${extension}`;
 }
 
 const send = <T>(command: string, chosen: Chosen, bytes: ArrayBuffer) =>
@@ -81,7 +89,7 @@ export async function openInBrowser(chosen: Chosen): Promise<void> {
   await send("open_artifact", chosen, await whole(chosen));
 }
 
-const TEXT = new Set(["html", "markdown", "diagram", "svg", "table", "text"]);
+const TEXT = new Set(["html", "react", "markdown", "diagram", "svg", "table", "text"]);
 export const hasText = (name: string) => TEXT.has(kindOf(name).kind);
 const PICTURE = new Set(["image", "svg", "diagram"]);
 export const isPicture = (name: string) => PICTURE.has(kindOf(name).kind);

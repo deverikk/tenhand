@@ -81,7 +81,7 @@ function Items(props: { name: string; onPick(action: CopyAction): void; onClose(
   );
   return (
     <div class="menu artifact-more-menu" role="menu" aria-label="More" ref={menu} onKeyDown={onKeyDown}>
-      <Show when={kindOf(props.name).kind === "html"}>
+      <Show when={["html", "react"].includes(kindOf(props.name).kind)}>
         {item(
           "browser",
           "Open in your browser",

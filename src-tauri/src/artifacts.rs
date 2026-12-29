@@ -233,6 +233,14 @@ fn wanted(query: &str) -> Wanted {
 /// Lets two pages side by side scroll together and show what is new.
 const COMPARE: &str = include_str!("artifact_compare.js");
 
+/// An empty page that runs the component the pane hands it, under the same policy as any other.
+const REACT: &str = include_str!("artifact_react.html");
+
+fn is_component(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".tsx") || name.ends_with(".jsx")
+}
+
 fn is_page(name: &str) -> bool {
     mime(name).starts_with("text/html")
 }
@@ -258,6 +266,14 @@ fn serve(
         return missing();
     };
     let cwd = cwd.to_string_lossy();
+    if is_component(&name) {
+        return respond(
+            StatusCode::OK,
+            "text/html; charset=utf-8",
+            &csp,
+            REACT.into(),
+        );
+    }
     let wanted = wanted(query);
     let body = match wanted.version {
         Some(version) => kept(&cwd, &name, version),
@@ -366,6 +382,12 @@ mod tests {
         assert!(compared.body().starts_with(b"<p>old</p>\n<script>"));
         assert_eq!(
             compared.headers()[header::CONTENT_SECURITY_POLICY],
+            page.headers()[header::CONTENT_SECURITY_POLICY]
+        );
+        let component = get(&format!("/{token}/Usage.tsx"), "v=1");
+        assert_eq!(component.body(), REACT.as_bytes());
+        assert_eq!(
+            component.headers()[header::CONTENT_SECURITY_POLICY],
             page.headers()[header::CONTENT_SECURITY_POLICY]
         );
         let csp = page.headers()[header::CONTENT_SECURITY_POLICY]

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+</style>
+<body>
+<script>
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || !Array.isArray(data?.scripts)) return;
+    for (const text of data.scripts) {
+      const script = document.createElement("script");
+      script.textContent = text;
+      document.head.append(script);
+    }
+  });
+  parent.postMessage({ artifact: "ready" }, "*");
+</script>
+</body>
