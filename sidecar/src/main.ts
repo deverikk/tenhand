@@ -43,7 +43,7 @@ import { Run, SUGGESTION_LIMIT_MS } from "./run.ts";
 import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { HookReports } from "./hooks.ts";
-import { inspectSessions } from "./inspect.ts";
+import { inspectSessions, openedPulls } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
 import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
@@ -518,6 +518,9 @@ function changeTranscript(command: Command, change: () => Promise<void>) {
 let indexing = Promise.resolve();
 
 async function indexSessions(command: Extract<Command, { type: "sessions.index" }>) {
+  // Before any text: a session counts as read once its text is in, and its links must not be missed.
+  const pulls = await openedPulls(command.sessions.map(({ sessionId }) => sessionId));
+  if (pulls.length) emit("sessions.pulls", { pulls });
   for (const { sessionId, cwd } of command.sessions) {
     try {
       const messages = await sessionHistory(sessionId, cwd);

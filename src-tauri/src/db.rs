@@ -441,6 +441,10 @@ const MIGRATIONS: &[&str] = &[
             tokens = tokens + excluded.tokens;
     END;
 ",
+    // Reads every transcript again, for the pull requests it says the session opened.
+    "
+    UPDATE sessions SET indexed_at = NULL;
+",
 ];
 
 const BACKUPS: &str = "backups";
