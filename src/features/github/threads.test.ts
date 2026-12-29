@@ -6,13 +6,15 @@ const thread = (changes: Partial<ReviewThread> = {}): ReviewThread => ({
   path: "src/toast.ts",
   side: "new",
   line: 23,
+  startLine: 1,
+  code: null,
   outdated: false,
   resolved: false,
   resolvedBy: null,
   canReply: true,
   canResolve: true,
   canUnresolve: false,
-  comments: [{ id: "1", author: "mira", body: "Swap these", createdAt: "" }],
+  comments: [{ id: "1", author: "mira", credit: null, body: "Swap these", createdAt: "" }],
   ...changes,
 });
 

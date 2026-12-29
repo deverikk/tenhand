@@ -1,8 +1,15 @@
 import type { ExternalThread } from "../session/comments";
 
+export interface Credit {
+  id: number;
+  name: string;
+}
+
 export interface ThreadComment {
   id: string;
   author: string;
+  /** Who to credit for a change they suggested. Null for apps and deleted accounts. */
+  credit: Credit | null;
   body: string;
   createdAt: string;
 }
@@ -12,6 +19,9 @@ export interface ReviewThread {
   path: string;
   side: "old" | "new";
   line: number;
+  startLine: number;
+  /** The code the thread is about, when GitHub sent all of it. */
+  code: string[] | null;
   outdated: boolean;
   resolved: boolean;
   resolvedBy: string | null;

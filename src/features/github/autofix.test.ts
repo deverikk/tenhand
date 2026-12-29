@@ -73,13 +73,15 @@ const thread = (id: string, said: [string, string][], patch: Partial<ReviewThrea
   path: "src/list.ts",
   side: "new",
   line: 4,
+  startLine: 1,
+  code: null,
   outdated: false,
   resolved: false,
   resolvedBy: null,
   canReply: true,
   canResolve: true,
   canUnresolve: false,
-  comments: said.map(([author, body], index) => ({ id: `${id}-${index}`, author, body, createdAt: "" })),
+  comments: said.map(([author, body], index) => ({ id: `${id}-${index}`, author, credit: null, body, createdAt: "" })),
   ...patch,
 });
 

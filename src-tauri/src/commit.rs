@@ -267,10 +267,10 @@ impl Drop for ScratchIndex {
 }
 
 /// A file with only some of its changes, already stored as a blob.
-struct Partly<'a> {
-    path: &'a str,
-    mode: String,
-    sha: String,
+pub(crate) struct Partly<'a> {
+    pub(crate) path: &'a str,
+    pub(crate) mode: String,
+    pub(crate) sha: String,
 }
 
 impl Partly<'_> {
@@ -606,6 +606,26 @@ pub(crate) fn finishing_a_merge(root: &Path) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Commits these blobs on top of the last commit and nothing else. The outer result is git's, the
+/// inner one holds what a hook said when it stopped the commit.
+pub(crate) fn commit_blobs(
+    root: &Path,
+    blobs: &[Partly],
+    message: &str,
+) -> Result<Result<String, String>, String> {
+    let scratch = ScratchIndex::with_only(root, &HashSet::new(), &HashSet::new(), blobs)?;
+    if let Err(error) = scratch.git(root, &["commit", "-q", "-m", message], Vec::new()) {
+        return if stopped_by_hook(root, &error) {
+            Ok(Err(last_lines(&error, MAX_HOOK_LINES)))
+        } else {
+            Err(error)
+        };
+    }
+    let sha = git(root, &["rev-parse", "HEAD"])?;
+    let _ = match_index_to_head(root, &last_commit_paths(root)?);
+    Ok(Ok(sha))
+}
+
 /// Git passes a hook's own words through without saying they came from one.
 fn stopped_by_hook(root: &Path, error: &str) -> bool {
     let from_git = error.lines().any(|line| line.starts_with("fatal: "));
@@ -620,7 +640,7 @@ fn last_lines(text: &str, max: usize) -> String {
     lines[lines.len().saturating_sub(max)..].join("\n")
 }
 
-fn last_commit_paths(root: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn last_commit_paths(root: &Path) -> Result<Vec<String>, String> {
     let out = git_bytes(
         root,
         &[

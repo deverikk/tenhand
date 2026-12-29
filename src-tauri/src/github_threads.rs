@@ -10,11 +10,14 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       reviewThreads(first: 100) {
         nodes {
-          id isResolved isOutdated path diffSide line originalLine
+          id isResolved isOutdated path diffSide line startLine originalLine
           resolvedBy { login }
           viewerCanReply viewerCanResolve viewerCanUnresolve
           comments(first: 100) {
-            nodes { fullDatabaseId state body createdAt author { login } }
+            nodes {
+              fullDatabaseId state body createdAt diffHunk
+              author { login ... on User { databaseId name } }
+            }
           }
         }
       }
@@ -28,11 +31,19 @@ mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { is
 const UNRESOLVE: &str = r#"
 mutation($id: ID!) { unresolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }"#;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Credit {
+    pub id: u64,
+    pub name: String,
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadComment {
     pub id: String,
     pub author: String,
+    /// Who to credit for a change they suggested. None for apps and deleted accounts.
+    pub credit: Option<Credit>,
     pub body: String,
     pub created_at: String,
 }
@@ -44,6 +55,9 @@ pub struct ReviewThread {
     pub path: String,
     pub side: &'static str,
     pub line: u32,
+    pub start_line: u32,
+    /// The code the thread is about, when the part of the diff GitHub sends has all of it.
+    pub code: Option<Vec<String>>,
     pub outdated: bool,
     pub resolved: bool,
     pub resolved_by: Option<String>,
@@ -64,6 +78,17 @@ fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_string()
 }
 
+/// A comment's hunk ends at the line the comment is on.
+fn last_new_lines(hunk: &str, count: usize) -> Option<Vec<String>> {
+    let lines: Vec<String> = hunk
+        .lines()
+        .skip(1)
+        .filter(|line| !line.starts_with(['-', '\\']))
+        .map(|line| line.get(1..).unwrap_or_default().to_string())
+        .collect();
+    (lines.len() >= count).then(|| lines[lines.len() - count..].to_vec())
+}
+
 fn thread_of(node: &Value) -> Option<ReviewThread> {
     let comments: Vec<ThreadComment> = node["comments"]["nodes"]
         .as_array()?
@@ -75,6 +100,10 @@ fn thread_of(node: &Value) -> Option<ReviewThread> {
                 .as_str()
                 .unwrap_or("ghost")
                 .to_string(),
+            credit: comment["author"]["databaseId"].as_u64().map(|id| Credit {
+                id,
+                name: text(&comment["author"]["name"]),
+            }),
             body: text(&comment["body"]),
             created_at: text(&comment["createdAt"]),
         })
@@ -86,6 +115,10 @@ fn thread_of(node: &Value) -> Option<ReviewThread> {
         .as_u64()
         .or_else(|| node["originalLine"].as_u64())
         .unwrap_or(1) as u32;
+    let start_line = node["startLine"]
+        .as_u64()
+        .map_or(line, |start| line.min(start as u32));
+    let hunk = text(&node["comments"]["nodes"][0]["diffHunk"]);
     Some(ReviewThread {
         id: text(&node["id"]),
         path: text(&node["path"]),
@@ -95,6 +128,8 @@ fn thread_of(node: &Value) -> Option<ReviewThread> {
             "new"
         },
         line,
+        start_line,
+        code: last_new_lines(&hunk, (line - start_line + 1) as usize),
         outdated: node["isOutdated"].as_bool().unwrap_or(false),
         resolved: node["isResolved"].as_bool().unwrap_or(false),
         resolved_by: node["resolvedBy"]["login"].as_str().map(str::to_string),
@@ -292,6 +327,13 @@ mod tests {
         assert!(review_body("abc", "comment", "", &[]).is_err());
         assert!(review_body("abc", "comment", "", &[line("new", 1, 1)]).is_ok());
         assert!(review_body("abc", "merge", "x", &[]).is_err());
+    }
+
+    #[test]
+    fn finds_the_code_a_comment_is_about() {
+        let hunk = "@@ -1,3 +1,4 @@ fn a\n one\n-two\n+2\n+three";
+        assert_eq!(last_new_lines(hunk, 2).unwrap(), ["2", "three"]);
+        assert_eq!(last_new_lines(hunk, 4), None);
     }
 
     #[test]

@@ -1,0 +1,74 @@
+.sg {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sg-diff {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sg-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.sg-line.old {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+
+.sg-line.new {
+  background: color-mix(in srgb, var(--added) 13%, transparent);
+}
+
+.sg-line code {
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sg-number {
+  min-width: 3ch;
+  color: var(--text-2);
+  text-align: right;
+  user-select: none;
+}
+
+.sg-sign {
+  color: var(--text-2);
+  user-select: none;
+}
+
+.sg-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sg-note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.sg-note b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.sg-bar {
+  flex: none;
+  padding: 10px 16px 2px;
+  border-top: 1px solid var(--line);
+}
