@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    permissions:
+      # Drafts are only listed for those who can write.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases are made from main."
+            exit 1
+          fi
+          tag="v$(jq -r .version package.json)"
+          existing=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "$tag" <<< "$existing"; then
+            echo "::error::$tag already has a release or a draft. Raise the version in package.json, or delete the draft."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  installer:
+    needs: [version, checks]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm ci
+        working-directory: sidecar
+      - name: Build and sign the installer
+        run: npm run release
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - run: node scripts/updateFeed.ts src-tauri/target/release/bundle/nsis "$GITHUB_REPOSITORY"
+        shell: bash
+      - name: Draft the release
+        shell: bash
+        working-directory: src-tauri/target/release/bundle/nsis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: >
+          gh release create "$TAG" ./*-setup.exe latest.json
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "Tenhand ${TAG#v}" --generate-notes --draft

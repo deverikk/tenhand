@@ -23,7 +23,7 @@ export default defineConfig(() => ({
   },
   test: {
     // The sidecar runs its own tests with node:test.
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
     // vite-plugin-solid defaults to jsdom; these tests only cover plain logic.
     environment: "node",
   },
