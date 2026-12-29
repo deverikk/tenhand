@@ -199,6 +199,8 @@ pub enum Command {
         look_for: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        about: Option<crate::pull_review::About>,
     },
     #[serde(rename = "review.stop", rename_all = "camelCase")]
     ReviewStop { session_id: String },
@@ -1424,6 +1426,7 @@ mod tests {
             known: Vec::new(),
             look_for: Some("speed".into()),
             model: None,
+            about: None,
         };
         assert_eq!(
             serde_json::to_value(&review).unwrap(),

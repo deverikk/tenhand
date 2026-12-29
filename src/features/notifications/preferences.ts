@@ -43,6 +43,7 @@ export const DEFAULTS: Preferences = {
     newComment: { mode: "silent", sound: false },
     readyToMerge: { mode: "on", sound: false },
     conflict: { mode: "on", sound: false },
+    claudeReviewed: { mode: "on", sound: false },
   },
   approveFromToast: true,
 };

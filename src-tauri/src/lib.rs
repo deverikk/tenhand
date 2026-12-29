@@ -70,6 +70,7 @@ mod project_settings;
 mod projects;
 mod pull_conflicts;
 mod pull_open;
+mod pull_review;
 mod queue;
 mod readiness;
 mod review;
@@ -272,6 +273,8 @@ pub fn run() {
             comments::delete_review_comment,
             comments::send_review_comments,
             comments::settle_review_comments,
+            pull_review::start_pull_review,
+            pull_review::decide_pull_finding,
             claude_review::start_claude_review,
             claude_review::stop_claude_review,
             claude_review::read_claude_review,

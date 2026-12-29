@@ -20,6 +20,7 @@ const GITHUB: Record<GithubEvent, { label: string; description: string }> = {
   newComment: { label: "New comment", description: "On your pull requests, from someone else" },
   readyToMerge: { label: "Ready to merge", description: "Checks passed and nothing blocks it" },
   conflict: { label: "Conflict appeared", description: "Your branch no longer merges cleanly" },
+  claudeReviewed: { label: "Claude's review", description: "Claude is done reading a pull request you asked about" },
 };
 
 const GITHUB_OPTIONS: { value: GithubMode; label: string }[] = [

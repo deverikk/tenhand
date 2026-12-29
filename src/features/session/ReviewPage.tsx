@@ -105,9 +105,9 @@ export function createDiffLayout(element: () => HTMLElement | undefined) {
   return (): DiffLayout => (narrow() ? "unified" : settings.value().layout);
 }
 
-const REVIEW_BESIDE_WIDTH = 1180;
+export const REVIEW_BESIDE_WIDTH = 1180;
 
-function createNarrow(element: () => HTMLElement | undefined, width = SPLIT_MIN_WIDTH) {
+export function createNarrow(element: () => HTMLElement | undefined, width = SPLIT_MIN_WIDTH) {
   const [narrow, setNarrow] = createSignal(false);
   onMount(() => {
     const el = element();

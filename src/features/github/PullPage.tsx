@@ -29,6 +29,9 @@ import { PullReviewers } from "./PullReviewers";
 import { askConfirm } from "../../ui/confirm";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
+import { AskClaudeReview } from "../session/ClaudeReview";
+import { fileKey, viewedFiles } from "../session/review";
+import { createPullReview } from "./pullReview";
 import { createSuggestions } from "./suggestionStore";
 import { SuggestionBar } from "./SuggestionBar";
 import { draftReply, setDraftReply } from "./threadReplies";
@@ -38,6 +41,11 @@ import "./PullPage.css";
 const RESOLUTION_EVERY = 5000;
 
 const STATE_LABEL = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
+
+const viewedPaths = (place: string, files: PullDetail["files"]) => {
+  const marks = viewedFiles(place, files);
+  return new Set(files.flatMap((file) => (marks.has(fileKey(file)) ? file.path : [])));
+};
 
 type Tab = "conversation" | "files" | "checks" | "resolution";
 
@@ -163,6 +171,7 @@ export function PullPage() {
     setSendError(undefined);
     setFocusFile(null);
     setReviewing(false);
+    setAsking(undefined);
     setEditing(null);
     setStarted(false);
     setWork(undefined);
@@ -190,6 +199,23 @@ export function PullPage() {
   };
   const afterMerge = async () => {
     await Promise.all([refetch(), refetchPeople(), pullStore.refresh()]);
+  };
+
+  const claude = createPullReview(() => {
+    const pull = shown();
+    const repo = pullStore.repo();
+    const project = currentProject.folder();
+    return pull && repo && project ? { repo, project, pull } : null;
+  });
+  const [asking, setAsking] = createSignal<{ x: number; y: number }>();
+  const askClaude = (button: HTMLElement) => {
+    if (claude.running() || claude.hidden()) {
+      claude.show();
+      setTab("files");
+      return;
+    }
+    const { left, bottom } = button.getBoundingClientRect();
+    setAsking({ x: left, y: bottom + 6 });
   };
 
   const suggestions = createSuggestions(
@@ -377,26 +403,44 @@ export function PullPage() {
                 </Show>
                 <Show when={canReview() && shown()}>
                   {(full) => (
-                    <span class="rw-anchor">
+                    <>
                       <button
                         type="button"
-                        class="pr-button"
-                        aria-expanded={reviewing()}
-                        onClick={() => setReviewing(!reviewing())}
+                        class="pr-button sunk"
+                        aria-haspopup="dialog"
+                        disabled={claude.starting()}
+                        onClick={(event) => askClaude(event.currentTarget)}
                       >
-                        Review changes
+                        {claude.starting()
+                          ? "Getting the code…"
+                          : claude.running()
+                            ? "Claude is reviewing"
+                            : claude.hidden()
+                              ? "Show Claude's review"
+                              : "Review with Claude"}
                       </button>
-                      <Show when={reviewing()}>
-                        <ReviewDialog
-                          repo={pullStore.repo()!}
-                          number={full().number}
-                          author={full().author}
-                          commit={full().headSha}
-                          onClose={() => setReviewing(false)}
-                          onSubmitted={() => void afterReview()}
-                        />
-                      </Show>
-                    </span>
+                      <span class="rw-anchor">
+                        <button
+                          type="button"
+                          class="pr-button"
+                          aria-expanded={reviewing()}
+                          onClick={() => setReviewing(!reviewing())}
+                        >
+                          Review changes
+                        </button>
+                        <Show when={reviewing()}>
+                          <ReviewDialog
+                            repo={pullStore.repo()!}
+                            number={full().number}
+                            author={full().author}
+                            commit={full().headSha}
+                            onClose={() => setReviewing(false)}
+                            onSubmitted={() => void afterReview()}
+                            viewer={pullStore.list()?.viewer}
+                          />
+                        </Show>
+                      </span>
+                    </>
                   )}
                 </Show>
                 <Show when={fixable()}>{(pull) => <AutoFixSwitch pull={pull()} />}</Show>
@@ -468,6 +512,13 @@ export function PullPage() {
                         </Strip>
                       )}
                     </Show>
+                  </div>
+                )}
+              </Show>
+              <Show when={claude.error()}>
+                {(message) => (
+                  <div class="pe-notice">
+                    <Strip failed title="Claude's review" body={message()} onDismiss={claude.forget} />
                   </div>
                 )}
               </Show>
@@ -728,6 +779,7 @@ export function PullPage() {
                         onSend={sendToClaude}
                         canComment={canReview()}
                         suggestions={suggestions}
+                        review={claude}
                         blocked={cantApply()}
                       />
                     </Show>
@@ -752,6 +804,28 @@ export function PullPage() {
                 </Match>
               </Switch>
             </div>
+            <Show when={asking() && shown()}>
+              {(full) => (
+                <AskClaudeReview
+                  at={asking()!}
+                  all={claude.files()}
+                  unviewed={claude.files().filter((path) => {
+                    const place = `github:${pullStore.repo()}#${full().number}`;
+                    return !viewedPaths(place, full().files).has(path);
+                  })}
+                  onBranch
+                  everything="Everything in it"
+                  lead="Claude reads the code in a copy that's removed afterwards. Nothing from the pull request is run, and nothing is posted until you submit your review."
+                  model={null}
+                  onClose={() => setAsking(undefined)}
+                  onStart={(files, lookFor) => {
+                    setAsking(undefined);
+                    setTab("files");
+                    void claude.start(files, lookFor || undefined);
+                  }}
+                />
+              )}
+            </Show>
             <SuggestionBar store={suggestions} canApply={!cantApply() && !pull().merged} />
           </Show>
         )}

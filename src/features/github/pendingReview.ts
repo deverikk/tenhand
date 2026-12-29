@@ -10,6 +10,8 @@ export interface PendingComment {
   endLine: number;
   snippet: string;
   body: string;
+  /** The comment of Claude's that this was, when it was one. */
+  finding?: number;
 }
 
 export type Verdict = "comment" | "approve" | "request";
@@ -38,11 +40,18 @@ function save(repo: string, number: number, list: PendingComment[]) {
 
 export const pendingComments = (repo: string, number: number): PendingComment[] => all()[pullKey(repo, number)] ?? [];
 
-export function addPending(repo: string, number: number, path: string, target: CommentTarget, body: string) {
+export function addPending(
+  repo: string,
+  number: number,
+  path: string,
+  target: CommentTarget,
+  body: string,
+  finding?: number,
+) {
   const list = pendingComments(repo, number);
   const id = Math.max(Date.now(), ...list.map((comment) => comment.id + 1));
   const { side, line, endLine, snippet } = target;
-  save(repo, number, [...list, { id, path, side, line, endLine, snippet, body: body.trim() }]);
+  save(repo, number, [...list, { id, path, side, line, endLine, snippet, body: body.trim(), finding }]);
 }
 
 export const editPending = (repo: string, number: number, id: number, body: string) =>
@@ -59,7 +68,12 @@ export const removePending = (repo: string, number: number, id: number) =>
     pendingComments(repo, number).filter((comment) => comment.id !== id),
   );
 
-export const clearPending = (repo: string, number: number) => save(repo, number, []);
+export const removeSent = (repo: string, number: number, sent: PendingComment[]) =>
+  save(
+    repo,
+    number,
+    pendingComments(repo, number).filter((comment) => !sent.some((one) => one.id === comment.id)),
+  );
 
 /** Shaped like a local review comment, so the diff draws it with the same card. */
 export const asReviewComment = (comment: PendingComment): ReviewComment => ({
