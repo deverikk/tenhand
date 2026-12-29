@@ -6,12 +6,13 @@ const MAX_SHOWN = 3;
 export interface InAppToast extends ToastText {
   id: string;
   sessionId: string;
-  kind: "finished" | "failed" | "permission" | "address" | "github" | "card";
+  kind: "finished" | "failed" | "permission" | "address" | "github" | "card" | "limit";
   requestId?: string;
   url?: string;
   target?: string;
   actions?: { label: string; target: string }[];
   reply?: ToastReply;
+  approvable?: boolean;
 }
 
 export function createInAppToasts() {
@@ -27,7 +28,11 @@ export function createInAppToasts() {
         while (next.length > MAX_SHOWN) {
           const oldest = next.findIndex(
             (t) =>
-              t.kind === "finished" || t.kind === "address" || t.kind === "github" || (t.kind === "card" && !t.urgent),
+              t.kind === "finished" ||
+              t.kind === "limit" ||
+              t.kind === "address" ||
+              t.kind === "github" ||
+              (t.kind === "card" && !t.urgent),
           );
           next.splice(oldest === -1 ? 0 : oldest, 1);
         }

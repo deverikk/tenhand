@@ -1,12 +1,13 @@
 import { storedSettings } from "../../core";
 import { GITHUB_EVENTS, type GithubEvent } from "../github/githubEvents";
+import { REMIND_AFTER } from "./reminders";
 import type { ToastPlace } from "./toasts";
 
 export type Delivery = "toast" | "app" | "off";
-export type NotifiedEvent = "permission" | "finished" | "failed";
+export type NotifiedEvent = "permission" | "finished" | "failed" | "limit";
 
 export const DELIVERIES: Delivery[] = ["toast", "app", "off"];
-export const NOTIFIED_EVENTS: NotifiedEvent[] = ["permission", "finished", "failed"];
+export const NOTIFIED_EVENTS: NotifiedEvent[] = ["permission", "finished", "failed", "limit"];
 
 export interface EventPreference {
   delivery: Delivery;
@@ -26,6 +27,8 @@ export interface Preferences {
   events: Record<NotifiedEvent, EventPreference>;
   github: Record<GithubEvent, GithubPreference>;
   approveFromToast: boolean;
+  /** Minutes until something that waits is brought up again; 0 is never. */
+  remindAfter: number;
 }
 
 const KEY = "tenhand.notifications";
@@ -35,6 +38,7 @@ export const DEFAULTS: Preferences = {
     permission: { delivery: "toast", sound: true },
     finished: { delivery: "toast", sound: false },
     failed: { delivery: "toast", sound: true },
+    limit: { delivery: "app", sound: false },
   },
   github: {
     checksFailed: { mode: "on", sound: false },
@@ -46,6 +50,7 @@ export const DEFAULTS: Preferences = {
     claudeReviewed: { mode: "on", sound: false },
   },
   approveFromToast: true,
+  remindAfter: 10,
 };
 
 function parseGithub(stored: unknown, fallback: GithubPreference): GithubPreference {
@@ -82,6 +87,7 @@ export function parsePreferences(raw: string | null): Preferences {
     ) as Preferences["github"],
     approveFromToast:
       typeof stored.approveFromToast === "boolean" ? stored.approveFromToast : DEFAULTS.approveFromToast,
+    remindAfter: REMIND_AFTER.includes(stored.remindAfter as number) ? stored.remindAfter! : DEFAULTS.remindAfter,
   };
 }
 

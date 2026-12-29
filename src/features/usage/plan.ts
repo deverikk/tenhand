@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createRoot } from "solid-js";
 import type { PlanUsage } from "../session/protocol";
 import { createPlanUsage, type UsageCache } from "./limits";
+import { limitWarning } from "./warnAt";
 
 const CACHE_KEY = "tenhand.planUsage";
 
@@ -18,4 +19,10 @@ const cache: UsageCache = {
   save: (usage) => localStorage.setItem(CACHE_KEY, JSON.stringify(usage)),
 };
 
-export const plan = createRoot(() => createPlanUsage(() => invoke("read_plan_usage"), cache));
+export const plan = createRoot(() =>
+  createPlanUsage(
+    () => invoke("read_plan_usage"),
+    cache,
+    () => limitWarning.value().percent,
+  ),
+);

@@ -150,6 +150,14 @@ pub fn show_toast(toast: ToastText, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn remove_toast(request_id: String, app: AppHandle) {
+    let shown = app.state::<Asking>().0.lock().unwrap().remove(&request_id);
+    if shown.is_some() {
+        remove(&app, &request_id);
+    }
+}
+
+#[tauri::command]
 pub fn play_sound() {
     #[cfg(windows)]
     sound::play();

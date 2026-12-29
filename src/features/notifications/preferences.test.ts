@@ -15,9 +15,11 @@ describe("parsePreferences", () => {
         permission: { delivery: "app", sound: false },
         finished: { delivery: "off", sound: true },
         failed: { delivery: "toast", sound: false },
+        limit: { delivery: "toast", sound: true },
       },
       github: { ...DEFAULTS.github, newComment: { mode: "on", sound: true }, conflict: { mode: "off", sound: false } },
       approveFromToast: false,
+      remindAfter: 30,
     };
     expect(parsePreferences(JSON.stringify(stored))).toEqual(stored);
   });
@@ -30,7 +32,11 @@ describe("parsePreferences", () => {
   });
 
   it("fills in each missing or unknown value on its own", () => {
-    const stored = { events: { finished: { delivery: "loud" }, failed: "off" }, approveFromToast: "yes" };
+    const stored = {
+      events: { finished: { delivery: "loud" }, failed: "off" },
+      approveFromToast: "yes",
+      remindAfter: 7,
+    };
     expect(parsePreferences(JSON.stringify(stored))).toEqual(DEFAULTS);
     const partial = { events: { finished: { sound: true } } };
     expect(parsePreferences(JSON.stringify(partial)).events.finished).toEqual({ delivery: "toast", sound: true });

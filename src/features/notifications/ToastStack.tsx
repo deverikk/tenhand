@@ -1,5 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { InAppToast, InAppToasts } from "./inApp";
+import { GaugeIcon } from "../usage";
 import "./ToastStack.css";
 
 interface ToastProps {
@@ -7,6 +8,7 @@ interface ToastProps {
   onOpen(): void;
   onAction(target: string): void;
   onReply(option: number | null, text: string): void;
+  onDecide(decision: "allow" | "deny"): void;
   onDismiss(): void;
 }
 
@@ -52,10 +54,12 @@ function Toast(props: ToastProps) {
   const failed = () => props.toast.kind === "failed";
   const address = () => props.toast.kind === "address";
   const github = () => props.toast.kind === "github";
-  const timed = () => finished() || address() || ((github() || props.toast.kind === "card") && !props.toast.urgent);
+  const limit = () => props.toast.kind === "limit";
+  const timed = () =>
+    finished() || limit() || address() || ((github() || props.toast.kind === "card") && !props.toast.urgent);
   return (
     <div class="toast" classList={{ needs: props.toast.kind === "permission" }}>
-      <span class="toast-icon" aria-hidden="true">
+      <span class="toast-icon" classList={{ quiet: limit() }} aria-hidden="true">
         <Switch
           fallback={<span classList={{ "toast-dot": true, failed: failed() || (github() && props.toast.urgent) }} />}
         >
@@ -63,6 +67,9 @@ function Toast(props: ToastProps) {
             <svg viewBox="0 0 16 16">
               <path d="M3 8.5l3 3 7-7" />
             </svg>
+          </Match>
+          <Match when={limit()}>
+            <GaugeIcon />
           </Match>
           <Match when={address()}>
             <svg viewBox="0 0 16 16" class="toast-globe">
@@ -79,10 +86,23 @@ function Toast(props: ToastProps) {
           {(reply) => <Reply options={reply().options} onReply={(option, text) => props.onReply(option, text)} />}
         </Show>
         <div class="toast-actions">
+          <Show when={props.toast.approvable}>
+            <button type="button" class="toast-button primary" onClick={() => props.onDecide("allow")}>
+              Approve
+            </button>
+            <button type="button" class="toast-button" onClick={() => props.onDecide("deny")}>
+              Deny
+            </button>
+          </Show>
           <Show
             when={props.toast.actions}
             fallback={
-              <button type="button" class="toast-button" onClick={() => props.onOpen()}>
+              <button
+                type="button"
+                class="toast-button"
+                classList={{ ghost: props.toast.approvable }}
+                onClick={() => props.onOpen()}
+              >
                 {address() ? "Open preview" : "Open"}
               </button>
             }
@@ -97,9 +117,11 @@ function Toast(props: ToastProps) {
               </For>
             )}
           </Show>
-          <button type="button" class="toast-button ghost" onClick={() => props.onDismiss()}>
-            Dismiss
-          </button>
+          <Show when={!props.toast.approvable}>
+            <button type="button" class="toast-button ghost" onClick={() => props.onDismiss()}>
+              Dismiss
+            </button>
+          </Show>
         </div>
       </div>
       <button type="button" class="toast-close" aria-label="Dismiss" onClick={() => props.onDismiss()}>
@@ -121,6 +143,7 @@ export function ToastStack(props: {
   onOpen(toast: InAppToast): void;
   onAction(toast: InAppToast, target: string): void;
   onReply(toast: InAppToast, option: number | null, text: string): void;
+  onDecide(toast: InAppToast, decision: "allow" | "deny"): void;
 }) {
   return (
     <div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
@@ -131,6 +154,7 @@ export function ToastStack(props: {
             onOpen={() => props.onOpen(toast)}
             onAction={(target) => props.onAction(toast, target)}
             onReply={(option, text) => props.onReply(toast, option, text)}
+            onDecide={(decision) => props.onDecide(toast, decision)}
             onDismiss={() => props.toasts.dismiss(toast.id)}
           />
         )}

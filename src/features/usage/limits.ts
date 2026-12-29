@@ -1,6 +1,7 @@
 import { timeOfDay } from "../../core/clock";
 import { createSignal } from "solid-js";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
+import { has, windowOf, type LimitWindow } from "./windows";
 
 export const WARN_AT = 80;
 
@@ -8,7 +9,7 @@ const DAY = 24 * 60 * 60 * 1000;
 // A reading taken right at the reset can still show the old window; ask again a little after.
 const AFTER_RESET = 5_000;
 
-export const warns = (limit: PlanLimit) => limit.percent >= WARN_AT;
+export const warns = (limit: PlanLimit, at: number) => limit.percent >= at;
 
 const resetTime = (limit: PlanLimit) => (limit.resetsAt ? Date.parse(limit.resetsAt) : Infinity);
 
@@ -18,16 +19,19 @@ export function blockingLimit(usage: PlanUsage | null | undefined, now: number):
   return used.sort((a, b) => resetTime(b) - resetTime(a))[0] ?? null;
 }
 
-export function closestLimit(usage: PlanUsage | null | undefined): PlanLimit | null {
-  const near = (usage?.limits ?? []).filter(warns);
-  return near.sort((a, b) => b.percent - a.percent)[0] ?? null;
-}
+/** Limits at or over the chosen percent, the one with least left first. */
+export const nearLimits = (usage: PlanUsage | null | undefined, now: number, at: number): PlanLimit[] =>
+  (usage?.limits ?? [])
+    .filter((limit) => warns(limit, at) && resetTime(limit) > now)
+    .sort((a, b) => b.percent - a.percent);
 
-export function alert(usage: PlanUsage | null | undefined, now: number): string | null {
+export const fullName = ({ label }: PlanLimit) => (label.endsWith("limit") ? label : `${label} limit`);
+
+export function alert(usage: PlanUsage | null | undefined, now: number, at = WARN_AT): string | null {
   const blocking = blockingLimit(usage, now);
   if (blocking) return `${blocking.label} reached`;
-  const closest = closestLimit(usage);
-  return closest ? `nearly at the ${closest.label}` : null;
+  const [closest] = nearLimits(usage, now, at);
+  return closest ? `nearly at the ${fullName(closest)}` : null;
 }
 
 export function summary(usage: PlanUsage | null | undefined, now: number): string | null {
@@ -98,6 +102,15 @@ export function limitNotice(
   return [{ kind: "limitReached", title: `${blocking.label} reached`, body }, key];
 }
 
+/** What to say about the limits that came near since the last reading. A reached one has its own notice. */
+export const nearNotices = (near: PlanLimit[], announced: LimitWindow[], now: number) =>
+  near
+    .filter((limit) => limit.percent < 100 && !has(announced, windowOf(limit)))
+    .map((limit) => ({
+      title: `${fullName(limit)} at ${Math.floor(limit.percent)}%`,
+      body: limit.resetsAt ? `Resets at ${resetText(limit.resetsAt, now)}` : "",
+    }));
+
 export type PlanState = ReturnType<typeof createPlanUsage>;
 
 export interface UsageCache {
@@ -107,7 +120,7 @@ export interface UsageCache {
 
 // undefined until the first reading arrives; null where plan limits don't apply. The last reading is shown
 // from the cache at launch, so the item doesn't pop in a few seconds later.
-export function createPlanUsage(read: () => Promise<unknown>, cache?: UsageCache) {
+export function createPlanUsage(read: () => Promise<unknown>, cache?: UsageCache, warnAt = () => WARN_AT) {
   const [usage, setUsage] = createSignal<PlanUsage | null | undefined>(cache?.load());
   const [now, setNow] = createSignal(Date.now());
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -141,7 +154,9 @@ export function createPlanUsage(read: () => Promise<unknown>, cache?: UsageCache
       wakeAtReset(next);
     },
     blocking: () => blockingLimit(usage(), now()),
-    alert: () => alert(usage(), now()),
+    warnAt,
+    near: () => nearLimits(usage(), now(), warnAt()),
+    alert: () => alert(usage(), now(), warnAt()),
     summary: () => summary(usage(), now()),
     dispose: () => clearTimeout(timer),
   };

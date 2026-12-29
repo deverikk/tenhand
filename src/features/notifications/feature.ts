@@ -2,23 +2,26 @@ import { sessionFailure, sessionPaused, sessionStatus } from "../session";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
-import { executeCommand, ownWindows, toDisposable, type Feature } from "../../core";
+import { activePage, executeCommand, ownWindows, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
 import type { PermissionRequest } from "../session/protocol";
 import type { RespondPermission } from "../session/feature";
 import { decodeTarget, encodeTarget, type GithubNotification } from "../github/githubEvents";
 import { createInAppToasts, type InAppToast } from "./inApp";
 import { Bell, BellIcon } from "./InboxPanel";
-import { createInbox, type Entry, type NewEntry } from "./inbox";
+import { createInbox, shortAgo, type Entry, type NewEntry } from "./inbox";
 import { NotificationsSection } from "./NotificationsSection";
 import { deliver, preferences } from "./preferences";
+import { createReminders, type Waiting } from "./reminders";
 import { ToastStack } from "./ToastStack";
 import { commandTarget, decodeCommand, type Notice } from "./notice";
 import {
   failedToast,
   finishedToast,
   newRun,
+  groupReminder,
   permissionToast,
+  reminderToast,
   replyInput,
   toastPlace,
   track,
@@ -42,11 +45,16 @@ const ownedByCard = (sessionId: string) =>
 const fixesPull = (sessionId: string) =>
   executeCommand<boolean>("github.speaksForSession", { sessionId }).catch(() => false);
 
+const TICK_MS = 15_000;
+// Stands for the toast that names several sessions, in place of a request.
+const GROUP = "waiting";
+
 export const notificationsFeature: Feature = {
   id: "notifications",
   activate(ctx) {
     const runs = new Map<string, Run>();
     const waiting = new Map<string, PermissionRequest>();
+    const reminders = createReminders();
     const { inApp, inbox } = createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
       return {
@@ -75,7 +83,7 @@ export const notificationsFeature: Feature = {
     async function toast(
       where: ToastPlace,
       sessionId: string,
-      kind: Exclude<InAppToast["kind"], "address" | "github" | "card">,
+      kind: Exclude<InAppToast["kind"], "address" | "github" | "card" | "limit">,
       text: ToastText & Partial<Pick<PermissionToastText, "approvable" | "reply">>,
       from: { requestId?: string; target?: string; actions?: InAppToast["actions"] } = {},
     ) {
@@ -83,7 +91,8 @@ export const notificationsFeature: Feature = {
       const place = deliver(where, preference.delivery);
       if (place === "none") return;
       if (place === "app") {
-        inApp.add({ ...text, sessionId, kind, ...from });
+        const approvable = Boolean(text.approvable) && preferences.value().approveFromToast;
+        inApp.add({ ...text, approvable, sessionId, kind, ...from });
         if (preference.sound) await invoke("play_sound");
       } else {
         const answerable = preferences.value().approveFromToast;
@@ -129,11 +138,71 @@ export const notificationsFeature: Feature = {
       const [place, session] = await lookUp(request.sessionId);
       // The request may have been answered, or its run ended, while the session was looked up.
       if (!waiting.has(request.requestId)) return;
+      reminders.add(request.requestId, request.sessionId, Date.now());
       if (request.toolName === "ExitPlanMode" && (await ownedByCard(request.sessionId))) return;
       const text = permissionToast(session, request);
       inbox.ask({ ...text, requestId: request.requestId, sessionId: request.sessionId, at: Date.now() });
       await toast(place, request.sessionId, "permission", text, { requestId: request.requestId });
     }
+
+    const takeDown = (requestId: string) => {
+      inApp.answered(requestId);
+      return invoke("remove_toast", { requestId });
+    };
+
+    async function remind() {
+      const { remindAfter, events } = preferences.value();
+      const focused = document.hasFocus() || ownWindows.focused() !== null;
+      const { delivery } = events.permission;
+      // Reminders shown only in Tenhand wait until it is in front again.
+      if (!waiting.size || delivery === "off" || (delivery === "app" && !focused)) return;
+      const ids = [...new Set([...waiting.values()].map((request) => request.sessionId))];
+      const seen = await Promise.all(
+        ids.map((sessionId) => executeCommand<boolean>("session.isVisible", { sessionId })),
+      );
+      const looking = (sessionId: string) => focused && Boolean(seen[ids.indexOf(sessionId)]);
+      const due = reminders.due(Date.now(), remindAfter, looking);
+      if (due.length) await bringUp(due, focused ? "app" : "windows");
+    }
+
+    async function bringUp(due: Waiting[], place: ToastPlace) {
+      const sessions = await executeCommand<SessionSummary[]>("session.list");
+      const still = due.filter(({ requestId }) => waiting.has(requestId));
+      if (!still.length) return;
+      const named = still.map(({ sessionId, at }) => ({
+        session: sessions.find((one) => one.id === sessionId) ?? { title: null, folder: null },
+        waited: shortAgo(at, Date.now()),
+      }));
+      const [first] = still;
+      await takeDown(GROUP);
+      if (still.length === 1) {
+        inApp.answered(first.requestId);
+        const text = reminderToast(named[0].session, waiting.get(first.requestId)!, named[0].waited);
+        return toast(place, first.sessionId, "permission", text, { requestId: first.requestId });
+      }
+      const covered = new Set(still.map(({ sessionId }) => sessionId));
+      for (const [requestId, { sessionId }] of waiting) if (covered.has(sessionId)) await takeDown(requestId);
+      await toast(place, first.sessionId, "permission", groupReminder(named), { requestId: GROUP });
+    }
+    const ticking = setInterval(() => report(remind()), TICK_MS);
+    ctx.track(toDisposable(() => clearInterval(ticking)));
+
+    async function near(notice: { title: string; body: string }) {
+      const { delivery, sound } = preferences.value().events.limit;
+      if (delivery === "off") return;
+      const focused = document.hasFocus() || ownWindows.focused() !== null;
+      // The strip above the message box already says it there.
+      const said = focused && activePage.get() === null;
+      const target = commandTarget({ command: "usage.show" });
+      await inbox.add({ sessionId: null, kind: "finished", ...notice, read: said, target });
+      const place = said ? "none" : deliver(focused ? "app" : "windows", delivery);
+      if (place === "none") return;
+      const text = { ...notice, urgent: false, target, actions: [{ label: "Usage", target }] };
+      if (place === "windows") return invoke("show_toast", { toast: { ...text, sound, dismissible: true } });
+      inApp.add({ ...text, sessionId: "", kind: "limit" });
+      if (sound) await invoke("play_sound");
+    }
+    ctx.track(ctx.events.on("plan.near", ({ payload }) => report(Promise.resolve(near(payload)))));
 
     async function finished(sessionId: string, run: Run) {
       if ((await ownedByCard(sessionId)) || (await fixesPull(sessionId))) return;
@@ -242,6 +311,15 @@ export const notificationsFeature: Feature = {
             inApp.dismiss(toast.id);
             report(Promise.resolve(openTarget(target)));
           },
+          onDecide: (toast, decision) =>
+            toast.requestId &&
+            report(
+              executeCommand("session.respondPermission", {
+                sessionId: toast.sessionId,
+                requestId: toast.requestId,
+                decision,
+              } satisfies RespondPermission),
+            ),
           onReply: (toast, option, text) =>
             toast.requestId && report(Promise.resolve(reply(toast.sessionId, toast.requestId, option, text))),
         }),
@@ -295,6 +373,11 @@ export const notificationsFeature: Feature = {
         "comment",
         "merge",
         "conflict",
+        "remind",
+        "waiting",
+        "plan limit",
+        "usage",
+        "percent",
       ],
       component: NotificationsSection,
     });
@@ -356,6 +439,8 @@ export const notificationsFeature: Feature = {
             waiting.delete(event.payload.requestId);
             inApp.answered(event.payload.requestId);
             inbox.settled(event.payload.requestId);
+            reminders.settled(event.payload.requestId);
+            report(takeDown(GROUP));
             break;
           case "session.ended": {
             const { sessionId, reason, error } = event.payload;
@@ -364,6 +449,7 @@ export const notificationsFeature: Feature = {
             for (const [requestId, owner] of waiting) if (owner.sessionId === sessionId) waiting.delete(requestId);
             inApp.ended(sessionId);
             inbox.ended(sessionId);
+            reminders.ended(sessionId);
             if (!run) break;
             // Not done yet when it goes on with a message that was waiting.
             if (reason === "completed" && !sessionStatus(sessionId)) report(finished(sessionId, run));
@@ -375,6 +461,8 @@ export const notificationsFeature: Feature = {
           case "sidecar.exited":
             runs.clear();
             waiting.clear();
+            reminders.clear();
+            report(takeDown(GROUP));
             inApp.dropPermissions();
             inbox.dropAsking();
             break;

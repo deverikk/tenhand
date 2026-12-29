@@ -59,3 +59,28 @@
 .notify-cap {
   margin-top: 24px;
 }
+
+.notify-under:not(:empty) {
+  margin: -4px 0 14px 14px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+
+.notify-under .setting-row {
+  padding: 0;
+  border-top: 0;
+}
+
+.notify-select .menu-trigger {
+  width: 160px;
+}
+
+.notify-select.short .menu-trigger {
+  width: 80px;
+}
+
+.notify-select .menu {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}

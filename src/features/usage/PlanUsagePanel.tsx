@@ -3,6 +3,7 @@ import { executeCommand, type ActivityBarPopupProps } from "../../core";
 import { exitOnClose } from "../../ui/motion";
 import type { PlanLimit } from "../session/protocol";
 import { resetText, warns, type PlanState } from "./limits";
+import { plan } from "./plan";
 import "./PlanUsagePanel.css";
 
 export function GaugeIcon() {
@@ -70,6 +71,22 @@ export function PlanUsagePanel(props: ActivityBarPopupProps & { plan: PlanState 
         class="plan-usage-all"
         onClick={() => {
           props.onClose(false);
+          void executeCommand("settings.open", { section: "notifications" });
+        }}
+      >
+        Warn at
+        <span>
+          {props.plan.warnAt()}%
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m6 3.5 4.5 4.5L6 12.5" />
+          </svg>
+        </span>
+      </button>
+      <button
+        type="button"
+        class="plan-usage-all"
+        onClick={() => {
+          props.onClose(false);
           void executeCommand("usage.show");
         }}
       >
@@ -85,7 +102,10 @@ export function PlanUsagePanel(props: ActivityBarPopupProps & { plan: PlanState 
 export function LimitRow(props: { limit: PlanLimit; now: number }) {
   const fill = () => `translateX(${Math.min(100, Math.max(0, props.limit.percent)) - 100}%)`;
   return (
-    <div class="plan-limit" classList={{ warn: warns(props.limit), reached: props.limit.percent >= 100 }}>
+    <div
+      class="plan-limit"
+      classList={{ warn: warns(props.limit, plan.warnAt()), reached: props.limit.percent >= 100 }}
+    >
       <div class="plan-limit-top">
         <b>{props.limit.label}</b>
         <span>{props.limit.percent}%</span>
@@ -97,8 +117,12 @@ export function LimitRow(props: { limit: PlanLimit; now: number }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.min(100, props.limit.percent)}
+        aria-valuetext={`${props.limit.percent}%, warns at ${plan.warnAt()}%`}
       >
-        <span style={{ transform: fill() }} />
+        <span class="plan-limit-track">
+          <span style={{ transform: fill() }} />
+        </span>
+        <i style={{ left: `${plan.warnAt()}%` }} />
       </div>
       <Show when={props.limit.resetsAt}>
         {(at) => <span class="plan-limit-reset">Resets {resetText(at(), props.now)}</span>}

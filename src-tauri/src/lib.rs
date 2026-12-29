@@ -229,6 +229,7 @@ pub fn run() {
             closing::quit,
             logging::log_interface_error,
             notify::show_toast,
+            notify::remove_toast,
             notify::play_sound,
             notifications::list_notifications,
             notifications::add_notification,

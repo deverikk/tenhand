@@ -97,6 +97,11 @@ export interface PermissionToastText extends ToastText {
 const MAX_BUTTONS = 4;
 const MAX_BUTTON = 18;
 
+const commandOf = (request: PermissionRequest) => {
+  const input = request.input.command;
+  return permissionKind(request.toolName) === "command" && typeof input === "string" ? input.trim() : "";
+};
+
 function questionToast(session: Session, request: PermissionRequest): PermissionToastText {
   const questions = questionsOf(request.input);
   const [{ question, options, multiSelect }] = questions;
@@ -129,13 +134,37 @@ export function replyInput(request: PermissionRequest, option: number | null, te
 
 export function permissionToast(session: Session, request: PermissionRequest): PermissionToastText {
   if (isQuestion(request)) return questionToast(session, request);
-  const input = request.input.command;
-  const command = permissionKind(request.toolName) === "command" && typeof input === "string" && input.trim();
+  const command = commandOf(request);
   return {
     title: `${sessionTitle(session)} needs your OK`,
     body: join(place(session), command ? `Run ${firstLine(command)}` : permissionTitle(request, session.folder ?? "")),
     urgent: true,
     approvable: command ? firstLine(command) === command : false,
+  };
+}
+
+/** The same request again after `waited`, such as "10 min". */
+export function reminderToast(session: Session, request: PermissionRequest, waited: string): PermissionToastText {
+  const first = permissionToast(session, request);
+  const command = commandOf(request);
+  const asks = isQuestion(request)
+    ? firstLine(questionsOf(request.input)[0].question)
+    : command
+      ? `Run ${firstLine(command)}`
+      : permissionTitle(request, session.folder ?? "");
+  return { ...first, title: `Still waiting · ${waited}`, body: `${sessionTitle(session)}\n${asks}` };
+}
+
+const MOST_NAMED = 3;
+
+/** One reminder for several sessions, the longest wait first. */
+export function groupReminder(sessions: { session: Session; waited: string }[]): ToastText {
+  const named = sessions.slice(0, MOST_NAMED).map(({ session, waited }) => `${sessionTitle(session)} · ${waited}`);
+  const more = sessions.length - named.length;
+  return {
+    title: `${sessions.length} sessions are waiting`,
+    body: [...named, more ? `and ${more} more` : ""].filter(Boolean).join("\n"),
+    urgent: true,
   };
 }
 
