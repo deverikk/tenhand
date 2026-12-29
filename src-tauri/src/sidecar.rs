@@ -32,7 +32,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 33;
+const PROTOCOL_VERSION: u64 = 34;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -1121,6 +1121,7 @@ fn record(app: &AppHandle, event: &Event) {
             return import_sessions(app);
         }
         "sessions.listed" => return imported(app, &event.payload),
+        "sessions.pulls" => return crate::session_pulls::found(app, &event.payload),
         "session.text" => return stored(app, &event.payload),
         "session.context" => return crate::context::record(app, &event.payload),
         "session.messagesRead" => return checkpoint_turn(app, &event.payload),

@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -360,6 +360,13 @@ export type FoundSession = Pick<
   "sessionId" | "summary" | "customTitle" | "cwd" | "createdAt" | "lastModified"
 > & { spawned: boolean; parent?: string };
 
+/** A pull request a session's transcript says it opened. */
+export interface FoundPull {
+  sessionId: string;
+  repo: string;
+  number: number;
+}
+
 export type ModelOption = Pick<
   ModelInfo,
   | "value"
@@ -424,6 +431,7 @@ export interface EventPayloads {
   "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
   "plan.usage": { usage: PlanUsage | null };
   "sessions.listed": { sessions: FoundSession[] };
+  "sessions.pulls": { pulls: FoundPull[] };
   "session.text": { sessionId: string; text: string };
   /** The whole summary so far. */
   "handoff.drafted": { requestId: string; text?: string; done?: boolean; error?: string };

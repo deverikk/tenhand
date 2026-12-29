@@ -4,6 +4,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+import type { FoundPull } from "./protocol.ts";
+
 const HEAD_BYTES = 8 * 1024;
 
 export interface Inspected {
@@ -115,6 +117,30 @@ export async function eachLimited<T>(items: T[], limit: number, work: (item: T) 
     while (next < items.length) await work(items[next++]!);
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+// Claude Code notes the pull requests a session opened, over and over, in records the SDK leaves out.
+async function pullsIn(sessionId: string, path: string): Promise<FoundPull[]> {
+  const pulls = new Map<string, FoundPull>();
+  const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!line.includes('"type":"pr-link"')) continue;
+    const { type, prUrl } = records(line)[0] ?? {};
+    if (type !== "pr-link" || typeof prUrl !== "string") continue;
+    const [, repo, number] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(prUrl) ?? [];
+    if (repo && number) pulls.set(prUrl, { sessionId, repo, number: Number(number) });
+  }
+  return [...pulls.values()];
+}
+
+export async function openedPulls(sessionIds: string[]): Promise<FoundPull[]> {
+  const paths = await transcriptPaths();
+  const found: FoundPull[] = [];
+  await eachLimited(sessionIds, OPEN_AT_ONCE, async (sessionId) => {
+    const path = paths.get(sessionId);
+    if (path) found.push(...(await pullsIn(sessionId, path).catch(() => [])));
+  });
+  return found;
 }
 
 export async function inspectSessions(

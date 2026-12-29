@@ -8,6 +8,7 @@ import {
   inAgentScratch,
   inspectSessions,
   launchedFrom,
+  openedPulls,
   startedBySession,
   transcriptCwd,
   windowsPath,
@@ -116,6 +117,18 @@ describe("inspectSessions", () => {
     assert.deepEqual(inspected.get("chat"), { spawned: false, parent: undefined, cwd: "C:\\work\\app" });
     assert.deepEqual(inspected.get("child"), { spawned: false, parent: "p", cwd: "C:\\work\\app" });
     assert.deepEqual(inspected.get("missing"), { spawned: false, parent: undefined, cwd: undefined });
+  });
+
+  it("finds the pull requests a session opened, each once", async () => {
+    const link = (number: number, host = "github.com") =>
+      JSON.stringify({ type: "pr-link", prNumber: number, prUrl: `https://${host}/me/app/pull/${number}` });
+    const quoted = JSON.stringify({ type: "user", message: { content: link(9) } });
+    const lines = [link(7), quoted, link(7), link(5, "git.work.example"), link(8), '{"type":"pr-link","prUrl":'];
+    await writeFile(join(config, "projects", "C--work-app", "opened.jsonl"), lines.join("\n"));
+    assert.deepEqual(await openedPulls(["opened", "chat", "missing"]), [
+      { sessionId: "opened", repo: "me/app", number: 7 },
+      { sessionId: "opened", repo: "me/app", number: 8 },
+    ]);
   });
 
   it("counts a run in an agent's scratch folder", async () => {

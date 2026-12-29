@@ -96,6 +96,7 @@ pub fn link_session_pull(
     database: State<'_, Database>,
 ) -> Result<(), String> {
     link(&database.lock(), &session_id, &repo, number, source)
+        .map(drop)
         .map_err(|error| format!("Couldn't save the pull request: {error}"))
 }
 
@@ -120,13 +121,52 @@ pub fn note_opened(app: &AppHandle, payload: &Value) {
         let database = app.state::<Database>();
         let connection = database.lock();
         opened.iter().try_for_each(|(repo, number)| {
-            link(&connection, session, repo, *number, Source::Opened)
+            link(&connection, session, repo, *number, Source::Opened).map(drop)
         })
     };
     match linked {
         Ok(()) => sidecar::sessions_changed(app),
         Err(error) => log_error!("[pulls] could not link a pull request: {error}"),
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FoundPull {
+    session_id: String,
+    repo: String,
+    number: u32,
+}
+
+/// Links the pull requests that transcripts say their sessions opened, also outside Tenhand.
+pub fn found(app: &AppHandle, payload: &Value) {
+    let linked = serde_json::from_value::<Vec<FoundPull>>(payload["pulls"].clone())
+        .map_err(|error| error.to_string())
+        .and_then(|pulls| {
+            link_found(&app.state::<Database>().lock(), &pulls).map_err(|error| error.to_string())
+        });
+    match linked {
+        Ok(true) => sidecar::sessions_changed(app),
+        Ok(false) => {}
+        Err(error) => log_error!("[pulls] could not link the pull requests found: {error}"),
+    }
+}
+
+/// Whether any of them is new.
+fn link_found(connection: &Connection, pulls: &[FoundPull]) -> rusqlite::Result<bool> {
+    let transaction = connection.unchecked_transaction()?;
+    let mut any = false;
+    for pull in pulls {
+        any |= link(
+            &transaction,
+            &pull.session_id,
+            &pull.repo,
+            pull.number,
+            Source::Opened,
+        )?;
+    }
+    transaction.commit()?;
+    Ok(any)
 }
 
 fn opened_in(message: &Value, opening: &mut HashSet<String>) -> Vec<(String, u32)> {
@@ -216,7 +256,7 @@ fn refresh(app: &AppHandle, folder: &str) -> Result<(), ApiError> {
                     .retain(|other| *other != number);
                 let saved = keep(&connection, &repo, number, &mark, db::now()).and_then(|()| {
                     branches[*branch].iter().try_for_each(|session| {
-                        link(&connection, session, &repo, number, Source::Branch)
+                        link(&connection, session, &repo, number, Source::Branch).map(drop)
                     })
                 });
                 saved.map_err(|error| ApiError::failed(error.to_string()))?;
@@ -423,20 +463,21 @@ fn list(connection: &Connection) -> rusqlite::Result<Vec<SessionPull>> {
         .collect()
 }
 
+/// Whether that changed anything.
 fn link(
     connection: &Connection,
     session: &str,
     repo: &str,
     number: u32,
     source: Source,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<bool> {
     connection
         .execute(
             "INSERT INTO session_pulls (session_id, repo, number, source) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (session_id, repo, number) DO UPDATE SET source = excluded.source WHERE ?5",
             params![session, repo, number, source.name(), source.by_hand()],
         )
-        .map(drop)
+        .map(|changed| changed > 0)
 }
 
 fn keep(
@@ -579,6 +620,28 @@ mod tests {
         assert!(list(&connection).unwrap().is_empty());
         link(&connection, "s1", REPO, 7, Source::Added).unwrap();
         assert_eq!(list(&connection).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn links_what_transcripts_say_once_and_never_a_removed_one() {
+        let connection = with_sessions(&["s1"]);
+        link(&connection, "s1", REPO, 7, Source::Removed).unwrap();
+        let pulls = |numbers: &[u32]| -> Vec<FoundPull> {
+            let found = numbers
+                .iter()
+                .map(|number| json!({ "sessionId": "s1", "repo": REPO, "number": number }))
+                .collect();
+            serde_json::from_value(Value::Array(found)).unwrap()
+        };
+        assert!(!link_found(&connection, &pulls(&[7])).unwrap());
+        assert!(link_found(&connection, &pulls(&[7, 8])).unwrap());
+        assert!(!link_found(&connection, &pulls(&[7, 8])).unwrap());
+        let shown: Vec<u32> = list(&connection)
+            .unwrap()
+            .iter()
+            .map(|pull| pull.number)
+            .collect();
+        assert_eq!(shown, [8]);
     }
 
     #[test]
