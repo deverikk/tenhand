@@ -117,7 +117,7 @@ pub const SCHEME: &str = "artifact";
 /// Folders the app has asked to show pages from, by an unguessable token.
 static FOLDERS: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(Default::default);
 
-fn token() -> String {
+pub(crate) fn token() -> String {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());

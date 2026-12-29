@@ -5,6 +5,7 @@ mod logging;
 mod agents;
 mod approvals;
 mod archive;
+mod artifact_copies;
 mod artifact_versions;
 mod artifacts;
 mod attachments;
@@ -459,6 +460,8 @@ pub fn run() {
             diagnostics::read_diagnostics,
             ports::allocate_port,
             ports::port_range,
+            artifact_copies::open_artifact,
+            artifact_copies::save_artifact,
             artifact_versions::artifact_versions,
             artifact_versions::bring_back_artifact,
             artifacts::list_artifacts,

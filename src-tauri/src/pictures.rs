@@ -6,7 +6,7 @@ use tauri::AppHandle;
 use tauri::ipc::{InvokeBody, Request};
 use tauri_plugin_dialog::DialogExt;
 
-fn file_name(suggested: &str) -> String {
+pub(crate) fn file_name(suggested: &str) -> String {
     let name: String = suggested
         .chars()
         .map(|c| match c {
@@ -100,7 +100,7 @@ fn why(error: &io::Error) -> String {
     }
 }
 
-async fn save_as(
+pub(crate) async fn save_as(
     app: AppHandle,
     name: String,
     extension: String,

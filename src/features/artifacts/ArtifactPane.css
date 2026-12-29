@@ -84,6 +84,36 @@
   transform-origin: top right;
 }
 
+.artifact-more {
+  position: relative;
+  flex: none;
+}
+
+.artifact-more-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  min-width: 232px;
+  transform-origin: top right;
+}
+
+.artifact-more-menu svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.artifact-keys {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
 @container (max-width: 560px) {
   .artifact-words {
     display: none;

@@ -7,7 +7,7 @@ export interface TableCalls {
   sum(args: { column: number; from?: number; to?: number }): ReturnType<Sheet["sum"]>;
   longest(args: { column: number }): string;
   copy(args: { from: number; to: number; columns: [number, number]; headings: boolean }): ReturnType<Sheet["copy"]>;
-  cell(args: { row: number; column: number }): string;
+  formulas(args: object): number;
 }
 
 export type TableAnswer = { id: number; value: unknown } | { id: number; error: string };
@@ -28,7 +28,7 @@ const calls: TableCalls = {
   sum: ({ column, from, to }) => sheet.sum(column, from, to),
   longest: ({ column }) => sheet.longest(column),
   copy: ({ from, to, columns, headings }) => sheet.copy(from, to, columns, headings),
-  cell: ({ row, column }) => sheet.slice(row, row + 1)[0]?.[column] ?? "",
+  formulas: () => sheet.formulas(),
 };
 
 addEventListener("message", ({ data }: MessageEvent<{ id: number; name: keyof TableCalls; args: never }>) => {

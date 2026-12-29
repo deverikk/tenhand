@@ -10,6 +10,8 @@ import type { SessionPlace } from "../session/feature";
 import { ArtifactCompare } from "./ArtifactCompare";
 import { Content, Page } from "./ArtifactContent";
 import { ArtifactIcon } from "./ArtifactIcon";
+import { copyAsPicture, copyText, openInBrowser, saveCopy, type Chosen } from "./copies";
+import { CopyMenu, type CopyAction } from "./CopyMenu";
 import { folderFor, type ArtifactFile, type ArtifactFolder } from "./artifacts";
 import { kindOf } from "./kinds";
 import { bringBack, linesChanged, readVersions, versionBefore, versionTitle, type Version } from "./versions";
@@ -63,6 +65,24 @@ function FolderView(props: { folder: ArtifactFolder; sessionId: string }) {
     </Show>
   );
 }
+
+interface Done {
+  title: string;
+  body?: string;
+  path?: string;
+  failed?: boolean;
+}
+
+const SAID_MS = 3000;
+const FAILED: Record<CopyAction, string> = {
+  browser: "Couldn't open it in your browser",
+  save: "Couldn't save a copy",
+  picture: "Couldn't copy it as a picture",
+  text: "Couldn't copy it",
+  folder: "Couldn't show it in its folder",
+};
+const baseName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+const folderName = (path: string) => path.split(/[\\/]/).at(-2) || path;
 
 /** How long to wait for a file that is still being written. */
 const LOOK_AGAIN_MS = 2500;
@@ -122,8 +142,44 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
     return before ? { before, after: last } : null;
   };
 
+  const [done, setDone] = createSignal<Done | null>(null);
+  const chosen = (): Chosen => {
+    const old = viewed();
+    return { cwd: folder.cwd, name: props.file.name, version: old && { id: old.id, number: old.number } };
+  };
+  const act = async (action: CopyAction) => {
+    setDone(null);
+    try {
+      if (action === "folder") await revealItemInDir(join(folder.cwd, props.file.name));
+      else if (action === "browser") await openInBrowser(chosen());
+      else if (action === "save") {
+        const path = await saveCopy(chosen());
+        if (path) setDone({ title: `Saved ${baseName(path)}`, body: `In ${folderName(path)}`, path });
+      } else {
+        await (action === "picture" ? copyAsPicture : copyText)(chosen());
+        setDone({ title: action === "picture" ? "Copied as a picture" : `Copied ${props.file.name}` });
+      }
+    } catch (error) {
+      const body = error instanceof Error ? error.message : String(error);
+      setDone({ title: FAILED[action], body, failed: true });
+    }
+  };
+  createEffect(
+    on(done, (now) => {
+      if (!now || now.failed || now.path) return;
+      const timer = setTimeout(() => setDone(null), SAID_MS);
+      onCleanup(() => clearTimeout(timer));
+    }),
+  );
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) void act("save");
+  };
+
   const pane = () => (
-    <div class="artifact-pane">
+    <div class="artifact-pane" onKeyDown={onKeyDown}>
       <div class="artifact-bar" role="toolbar" aria-label="Artifact">
         <span class="artifact-kind">{info.label}</span>
         <span class="artifact-file">
@@ -202,19 +258,7 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
             </svg>
           </button>
         </Show>
-        <button
-          type="button"
-          class="artifact-tool"
-          aria-label="Show in folder"
-          data-tip="Show in folder"
-          onClick={() =>
-            void revealItemInDir(join(folder.cwd, props.file.name)).catch(report("could not show the file"))
-          }
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3L8 4.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
-          </svg>
-        </button>
+        <CopyMenu name={props.file.name} onPick={(action) => void act(action)} />
       </div>
       <Show when={viewed()}>
         {(version) => (
@@ -234,6 +278,33 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
             <button type="button" class="strip-button quiet" onClick={toLatest}>
               Latest
             </button>
+          </Strip>
+        )}
+      </Show>
+      <Show when={done()}>
+        {(said) => (
+          <Strip
+            title={said().title}
+            body={said().body}
+            failed={said().failed}
+            icon={
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.5 8.5l3 3 6-7" />
+              </svg>
+            }
+            onDismiss={() => setDone(null)}
+          >
+            <Show when={said().path}>
+              {(path) => (
+                <button
+                  type="button"
+                  class="strip-button"
+                  onClick={() => void revealItemInDir(path()).catch(report("could not show the copy"))}
+                >
+                  Show
+                </button>
+              )}
+            </Show>
           </Strip>
         )}
       </Show>
