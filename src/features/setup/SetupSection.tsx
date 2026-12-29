@@ -4,9 +4,10 @@ import { matchesQuery } from "../../ui/SettingRow";
 import { CheckList } from "./CheckList";
 import { DiagnosticsRow } from "./DiagnosticsRow";
 import { readiness } from "./readiness";
+import { TourRow } from "./TourRow";
 import "./SetupSection.css";
 
-export const SETUP_KEYWORDS = ["setup", "install", "claude code", "sign in", "git", "git bash", "version", "welcome"];
+export const SETUP_KEYWORDS = ["setup", "install", "claude code", "sign in", "git", "git bash", "version"];
 
 export function SetupSection(props: SettingsSectionProps) {
   onMount(() => void readiness.check());
@@ -26,6 +27,7 @@ export function SetupSection(props: SettingsSectionProps) {
         </div>
         <CheckList />
       </Show>
+      <TourRow query={props.query} />
       <DiagnosticsRow query={props.query} />
     </>
   );

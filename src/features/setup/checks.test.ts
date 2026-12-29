@@ -70,7 +70,14 @@ describe("firstRun", () => {
 
 describe("parseSetup", () => {
   it("survives missing and damaged values", () => {
-    expect(parseSetup('{"done":true}')).toEqual({ done: true });
-    for (const raw of [null, "", "null", "{", '{"done":"yes"}']) expect(parseSetup(raw)).toEqual({ done: false });
+    for (const raw of [null, "", "null", "{", '{"done":"yes"}']) {
+      expect(parseSetup(raw)).toEqual({ done: false, welcomed: false });
+    }
+  });
+
+  it("welcomes only people who are new", () => {
+    expect(parseSetup('{"done":true}').welcomed).toBe(true);
+    expect(parseSetup('{"done":true,"welcomed":false}').welcomed).toBe(false);
+    expect(parseSetup('{"done":false,"welcomed":true}').welcomed).toBe(true);
   });
 });
