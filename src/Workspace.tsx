@@ -18,6 +18,7 @@ import {
   forgetLayout,
   loadLayout,
   loadPaneSizes,
+  paneKeeper,
   panes,
   saveLayout,
   savePaneSizes,
@@ -74,7 +75,17 @@ class PaneContent implements IContentRenderer {
   init(params: GroupPanelPartInitParameters) {
     const typeId = this.typeId;
     this.part.mount(() => (
-      <Show when={panes.get(typeId)} fallback={<p class="pane-missing muted">This pane is no longer available.</p>}>
+      <Show
+        when={panes.get(typeId)}
+        fallback={
+          <Show
+            when={paneKeeper()?.keeps(typeId) && paneKeeper()}
+            fallback={<p class="pane-missing muted">This pane is no longer available.</p>}
+          >
+            {(keeper) => <Dynamic component={keeper().component} typeId={typeId} />}
+          </Show>
+        }
+      >
         {(type) => (
           <Dynamic
             component={type().component}
@@ -202,6 +213,7 @@ function openPane(api: DockviewApi, type: PaneType, spot?: PaneSpot) {
     tabComponent: "pane",
     title: type.title,
     params: { type: type.id },
+    renderer: type.staysLoaded ? ("always" as const) : undefined,
     ...(tabWith
       ? { position: { referencePanel: tabWith, direction: "within" as const } }
       : below
@@ -353,7 +365,9 @@ export function Workspace() {
     const types = panes.all();
     if (!api) return;
     for (const type of types) if (type.opensByDefault) openPane(api, type);
-    for (const panel of [...api.panels]) if (!panes.get(panel.id)) panel.api.close();
+    for (const panel of [...api.panels]) {
+      if (!panes.get(panel.id) && !paneKeeper()?.keeps(panel.id)) panel.api.close();
+    }
   });
 
   return <div class="workspace" ref={host} />;

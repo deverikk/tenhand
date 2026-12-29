@@ -4,6 +4,7 @@ export * from "./registry";
 export * from "./events";
 export * from "./commands";
 export * from "./pages";
+export * from "./menus";
 export * from "./panes";
 export * from "./sidebar";
 export * from "./activityBar";

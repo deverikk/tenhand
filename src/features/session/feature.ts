@@ -1159,6 +1159,17 @@ export const sessionFeature: Feature = {
       },
     });
     ctx.registerCommand({
+      id: "session.begin",
+      title: "Start a new session with a message",
+      category: "Session",
+      run: ({ prompt }: { prompt: string }) => {
+        const sessionId = crypto.randomUUID();
+        current.startNew({ id: sessionId, prompt });
+        showPane();
+        return { sessionId };
+      },
+    });
+    ctx.registerCommand({
       id: "session.switch",
       title: "Switch session",
       description: "Hold Ctrl to keep the list open",

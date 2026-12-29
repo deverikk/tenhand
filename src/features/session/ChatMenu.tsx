@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { executeCommand, ownWindow } from "../../core";
+import { addedItems, executeCommand, ownWindow } from "../../core";
 import { chatDetail } from "./chatDetail";
 import { DETAIL_NAMES, DETAILS, type Detail } from "./folding";
 import { SessionMenu } from "./SessionMenu";
@@ -88,6 +88,7 @@ export function ChatMenu(props: { sessionId: string; canExport: boolean; onFind(
                 disabledReason: props.canExport ? undefined : "There is nothing in it yet",
                 run: () => void executeCommand("session.export", { sessionId: props.sessionId }),
               },
+              ...addedItems("chat", { sessionId: props.sessionId }),
             ]}
             onClose={(refocus) => {
               setAt(null);

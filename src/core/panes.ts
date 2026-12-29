@@ -19,11 +19,20 @@ export interface PaneType {
   movable?: boolean;
   // Part of the layout a project starts with.
   opensByDefault?: boolean;
+  staysLoaded?: boolean;
   /** At the far end of the tab strip this pane is in. */
   stripEnd?: Component;
 }
 
 export const panes = new Registry<PaneType>("pane");
+
+/** Keeps the place of panes whose type is gone for now, and says why in it. */
+export interface PaneKeeper {
+  keeps(typeId: string): boolean;
+  component: Component<{ typeId: string }>;
+}
+
+export const [paneKeeper, setPaneKeeper] = createRoot(() => createSignal<PaneKeeper | null>(null));
 
 // Where to open a pane that isn't open yet, in place of its usual spot.
 export interface PaneSpot {

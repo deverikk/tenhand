@@ -69,6 +69,7 @@ export { MOST_LINES } from "./terminalLines";
 export { joined, keptInOwnWindow } from "./windows";
 export { drafts } from "./drafts";
 export { attachText, createTray } from "./attachmentTray";
+export { turnsToExport as sessionTurns } from "./exporting";
 export { AttachmentTray } from "./AttachmentTiles";
 export { pastedName, quotedPath } from "./attachments";
 export { createDrop } from "./fileDrop";
