@@ -3,6 +3,7 @@
 mod logging;
 
 mod account_folder;
+mod account_sign_in;
 mod accounts;
 mod agents;
 mod approvals;
@@ -152,6 +153,7 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(stoppable::Commands::default())
         .manage(connector_login::Logins::default())
+        .manage(account_sign_in::SignIns::default())
         .manage(config_watch::Watching::default())
         .manage(files::Searches::default())
         .manage(files::Watching::default())
@@ -504,6 +506,15 @@ pub fn run() {
             pull_open::draft_pull_description,
             pull_open::open_pull_request,
             readiness::check_readiness,
+            account_sign_in::claude_accounts,
+            account_sign_in::check_claude_accounts,
+            account_sign_in::use_claude_account,
+            account_sign_in::sign_in_claude,
+            account_sign_in::send_sign_in_code,
+            account_sign_in::sign_out_claude,
+            account_sign_in::remove_claude_account,
+            account_sign_in::claude_session_accounts,
+            account_sign_in::set_session_account,
             diagnostics::read_diagnostics,
             ports::allocate_port,
             ports::port_range,

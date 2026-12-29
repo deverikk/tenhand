@@ -33,6 +33,14 @@ pub enum Pipe {
     Errors,
 }
 
+/// What a command gets to read.
+pub enum Input {
+    Nothing,
+    Text(String),
+    /// Whatever is sent, for as long as the command runs.
+    Lines(Receiver<String>),
+}
+
 /// The commands running now, by the id the interface gave them.
 #[derive(Default)]
 pub struct Commands(Mutex<HashMap<String, Arc<Stop>>>);
@@ -60,6 +68,18 @@ impl Commands {
         command: Command,
         limit: Option<Duration>,
         input: Option<String>,
+        output: impl Fn(Pipe, String),
+    ) -> Result<End, String> {
+        let input = input.map_or(Input::Nothing, Input::Text);
+        self.run_fed(id, command, limit, input, output)
+    }
+
+    pub fn run_fed(
+        &self,
+        id: &str,
+        command: Command,
+        limit: Option<Duration>,
+        input: Input,
         output: impl Fn(Pipe, String),
     ) -> Result<End, String> {
         let stop = Arc::new(Stop::default());
@@ -155,15 +175,14 @@ impl Tree {
 fn stream(
     mut command: Command,
     limit: Option<Duration>,
-    input: Option<String>,
+    input: Input,
     stop: &Stop,
     output: impl Fn(Pipe, String),
 ) -> Result<End, String> {
     command
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
+        .stdin(match input {
+            Input::Nothing => Stdio::null(),
+            _ => Stdio::piped(),
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -176,10 +195,18 @@ fn stream(
             return Err(format!("it couldn't be made stoppable: {error}"));
         }
     }
-    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+    if let Some(mut stdin) = child.stdin.take() {
         // A command that doesn't read it would block this.
-        thread::spawn(move || {
-            let _ = stdin.write_all(input.as_bytes());
+        thread::spawn(move || match input {
+            Input::Nothing => {}
+            Input::Text(text) => drop(stdin.write_all(text.as_bytes())),
+            Input::Lines(lines) => {
+                for line in lines {
+                    if stdin.write_all(line.as_bytes()).is_err() {
+                        break;
+                    }
+                }
+            }
         });
     }
     let (sender, lines) = channel();
@@ -292,6 +319,26 @@ mod tests {
         let lines = lines.into_inner().unwrap();
         assert_eq!(lines.len(), 201);
         assert!(lines.contains(&"200".into()) && lines.contains(&"oops".into()));
+    }
+
+    #[test]
+    fn a_command_can_be_answered_while_it_runs() {
+        let (answer, answers) = channel();
+        let said = Mutex::new(Vec::new());
+        let end = Commands::default().run_fed(
+            "a",
+            script("'name?'; $name = [Console]::In.ReadLine(); \"hi $name\""),
+            Some(SOON),
+            Input::Lines(answers),
+            |_, line| {
+                if line == "name?" {
+                    answer.send("sam\n".into()).unwrap();
+                }
+                said.lock().unwrap().push(line);
+            },
+        );
+        assert_eq!(end, Ok(End::Exited { code: 0 }));
+        assert_eq!(said.into_inner().unwrap(), ["name?", "hi sam"]);
     }
 
     #[test]

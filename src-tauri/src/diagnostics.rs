@@ -3,6 +3,7 @@ use std::{env, fmt::Write};
 use tauri::{AppHandle, Manager};
 
 use crate::{
+    accounts::{self, Account},
     logging::{self, HIDDEN},
     readiness::{self, Found, Readiness, Tool},
     stoppable::Commands,
@@ -18,7 +19,8 @@ pub async fn read_diagnostics(settings: String, app: AppHandle) -> Result<String
     tauri::async_runtime::spawn_blocking(move || {
         let home = app.path().home_dir().map_err(|error| error.to_string())?;
         let commands = app.state::<Commands>();
-        let found = readiness::check(&commands, &home);
+        let account = accounts::in_use(&app).unwrap_or_else(|_| Account::main());
+        let found = readiness::check(&commands, &home, &account);
         let windows = readiness::windows_version(&commands, &home);
         let log = match logging::recent(&app, LOG_LINES) {
             Ok(lines) => lines,

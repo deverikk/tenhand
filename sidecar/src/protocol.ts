@@ -477,6 +477,7 @@ export type EventType = keyof EventPayloads;
 export interface HostEventPayloads {
   "sidecar.exited": { code: number | null; error: string | null; restarting: boolean };
   "sessions.changed": Record<string, never>;
+  "accounts.changed": Record<string, never>;
 }
 
 type Envelope<Payloads> = {

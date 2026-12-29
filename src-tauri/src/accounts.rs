@@ -142,7 +142,7 @@ pub fn tidy(app: &AppHandle) {
     }
 }
 
-fn known_ids(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
+pub fn known_ids(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
     connection
         .prepare("SELECT id FROM accounts")?
         .query_map([], |row| row.get(0))?
