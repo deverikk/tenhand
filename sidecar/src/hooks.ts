@@ -1,4 +1,8 @@
-import type { SDKMessage, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  SDKHookResponseMessage as HookResponseMessage,
+  SDKMessage,
+  SessionMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import type { HistoryMessage, HookResponse, MemoryRecall } from "./protocol.ts";
 
 const MOST = 10_000;
@@ -6,6 +10,10 @@ const cut = (text: unknown) => {
   const said = typeof text === "string" ? text : "";
   return said.length > MOST ? `${said.slice(0, MOST)}\n…` : said;
 };
+
+/** The app's own hooks run no command, so they end without a code. */
+const isOwn = ({ hook_event, outcome, exit_code, stdout, stderr }: HookResponseMessage) =>
+  hook_event === "PostToolUse" && outcome === "success" && exit_code === undefined && !stdout && !stderr;
 
 /** Turns Claude Code's reports about hooks into one per hook, with how long it took. */
 export class HookReports {
@@ -22,6 +30,7 @@ export class HookReports {
     if (message.subtype !== "hook_response") return message;
     const since = this.#started.get(message.hook_id);
     this.#started.delete(message.hook_id);
+    if (isOwn(message)) return null;
     return {
       ...message,
       output: "",

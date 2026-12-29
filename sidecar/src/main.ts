@@ -12,7 +12,7 @@ import {
   type Query,
 } from "@anthropic-ai/claude-agent-sdk";
 import { readRule } from "./attachments.ts";
-import { ARTIFACT_TOOL, artifactTool } from "./artifacts.ts";
+import { ARTIFACT_TOOL, artifactRequests, artifactTool, keepVersions } from "./artifacts.ts";
 import { PREVIEW_TOOLS, previewRequests, previewTools } from "./preview.ts";
 import { baseOptions } from "./claude.ts";
 import { fixingEnv, fixingOptions } from "./fixing.ts";
@@ -161,9 +161,13 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
 });
 
 const keptOptions = (
-  { sessionId, cwd, resume, attachmentsFolder }: StartCommand,
+  { sessionId, cwd, resume, attachmentsFolder, fixing }: StartCommand,
   askUser: AskUser,
 ): Partial<Options> => ({
+  hooks: {
+    ...keepVersions(cwd, sessionId, (requestId) => emit("artifacts.written", { sessionId, requestId })),
+    ...(fixing && fixingOptions(fixing.budget).hooks),
+  },
   ...(resume ? { resume: sessionId } : { sessionId }),
   mcpServers: {
     tenhand: createSdkMcpServer({
@@ -212,6 +216,9 @@ async function runSession(command: StartCommand) {
   emit("session.started", { sessionId });
 
   try {
+    const kept = command.trial
+      ? trialOptions(command.trial)
+      : keptOptions(command, askAboutTerminal(sessionId, session));
     const options = {
       ...baseOptions(command.cwd),
       abortController,
@@ -219,7 +226,7 @@ async function runSession(command: StartCommand) {
       includeHookEvents: true,
       forwardSubagentText: true,
       canUseTool: askPermission(sessionId, session),
-      ...(command.trial ? trialOptions(command.trial) : keptOptions(command, askAboutTerminal(sessionId, session))),
+      ...kept,
       ...(command.permissionMode && { permissionMode: command.permissionMode }),
       ...(command.model && { model: command.model }),
       ...(command.effort && { effort: command.effort }),
@@ -229,7 +236,7 @@ async function runSession(command: StartCommand) {
         ...(command.port && { PORT: String(command.port) }),
         ...(command.fixing && fixingEnv(process.env)),
       },
-      ...(command.fixing && fixingOptions(command.fixing.budget)),
+      ...(command.fixing && { ...fixingOptions(command.fixing.budget), hooks: kept.hooks }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
       ...withSettings(
         withSettings(startOptions(command.options, command.spent), suggestOptions(command.suggest)),
@@ -269,6 +276,7 @@ async function runSession(command: StartCommand) {
     session.spending.close();
     denyAll(session);
     previewRequests.cancel(sessionId);
+    artifactRequests.cancel(sessionId);
     terminalRequests.cancel(sessionId);
     sessions.delete(sessionId);
   }
@@ -478,6 +486,9 @@ function handle(command: Command) {
         reason: command.reason,
       });
     }
+    case "artifacts.kept":
+      artifactRequests.answer(command.requestId, {});
+      return;
     case "preview.respond": {
       const { requestId, text, image, error } = command;
       if (!previewRequests.answer(requestId, { text, image, error })) {

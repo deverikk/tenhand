@@ -5,6 +5,7 @@ mod logging;
 mod agents;
 mod approvals;
 mod archive;
+mod artifact_versions;
 mod artifacts;
 mod attachments;
 mod autostart;
@@ -458,6 +459,8 @@ pub fn run() {
             diagnostics::read_diagnostics,
             ports::allocate_port,
             ports::port_range,
+            artifact_versions::artifact_versions,
+            artifact_versions::bring_back_artifact,
             artifacts::list_artifacts,
             artifacts::read_artifact,
             artifacts::stage_artifacts,
@@ -512,6 +515,7 @@ pub fn run() {
             let crashed = sidecar::interrupt_runs(app.handle(), sessions::CutOff::Crash);
             app.manage(sessions::Crashed(Mutex::new(crashed)));
             attachments::sweep(app.handle());
+            artifact_versions::sweep(app.handle());
             trials::sweep(app.handle());
             sidecar::start(app.handle());
             updates::keep_checking(app.handle());

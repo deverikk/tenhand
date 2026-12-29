@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { artifactName, showArtifact } from "./artifacts.ts";
+import { artifactName, artifactRequests, keepVersions, showArtifact } from "./artifacts.ts";
 
 test("artifact names are plain files with an extension for their type", () => {
   assert.equal(artifactName({ name: "notes", type: "markdown", content: "" }), "notes.md");
@@ -33,5 +33,27 @@ test("shows written content and project files, but nothing from outside", async 
   } finally {
     await rm(cwd, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("holds the next step until what was written is kept", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "tenhand-artifacts-"));
+  try {
+    const asked: string[] = [];
+    const [matcher] = keepVersions(cwd, "s1", (requestId) => asked.push(requestId))!.PostToolUse!;
+    const [hook] = matcher!.hooks;
+    const run = () => hook!({} as never, undefined, { signal: new AbortController().signal });
+    assert.deepEqual(await run(), {});
+    assert.equal(asked.length, 0);
+
+    await showArtifact(cwd, { content: "# Hi", name: "notes.md" });
+    let done = false;
+    const held = run().then(() => (done = true));
+    while (!asked.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(done, false);
+    artifactRequests.answer(asked[0]!, {});
+    await held;
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 });

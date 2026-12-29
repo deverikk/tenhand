@@ -83,7 +83,7 @@ pub fn worktree_ports(connection: &Connection) -> rusqlite::Result<Vec<(u16, Str
 
 const TITLE_LENGTH: usize = 60;
 
-fn title_from(prompt: &str) -> Option<String> {
+pub(crate) fn title_from(prompt: &str) -> Option<String> {
     let line = prompt
         .lines()
         .map(str::trim)

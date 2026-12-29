@@ -384,6 +384,25 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE cards ADD COLUMN attachments TEXT;
     ALTER TABLE cards ADD COLUMN links TEXT;
 ",
+    "
+    CREATE TABLE artifact_versions (
+        id INTEGER PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        folder TEXT NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE,
+        number INTEGER NOT NULL,
+        hash TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        message TEXT,
+        restored INTEGER,
+        added INTEGER,
+        removed INTEGER,
+        created_at INTEGER NOT NULL,
+        UNIQUE (folder, name, number)
+    ) STRICT;
+    CREATE INDEX artifact_versions_session ON artifact_versions (session_id, hash);
+",
 ];
 
 const BACKUPS: &str = "backups";

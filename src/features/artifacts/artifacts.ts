@@ -59,7 +59,8 @@ export async function pageUrl(cwd: string, name: string) {
   return `${convertFileSrc("", "artifact")}${token}/${encodeURIComponent(name)}`;
 }
 
-export const readArtifact = (cwd: string, name: string) => invoke<ArrayBuffer>("read_artifact", { cwd, name });
+export const readArtifact = (cwd: string, name: string, version?: number) =>
+  invoke<ArrayBuffer>("read_artifact", { cwd, name, version });
 
 /**
  * Watches one session's `.artifacts` folder and calls `changed` for files written after watching

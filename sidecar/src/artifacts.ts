@@ -1,7 +1,8 @@
 import { copyFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { tool } from "@anthropic-ai/claude-agent-sdk";
+import { tool, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { AppRequests } from "./appRequests.ts";
 
 export const ARTIFACT_TOOL = "mcp__tenhand__show_artifact";
 
@@ -17,6 +18,21 @@ const EXTENSIONS = {
   json: "json",
   text: "txt",
 } as const;
+
+const KEEP_TIMEOUT_MS = 10_000;
+const WRITERS = ["Write", "Edit", "MultiEdit", "Bash", "PowerShell", ARTIFACT_TOOL].join("|");
+
+export const artifactRequests = new AppRequests<{ error?: string }>("The versions took too long.", KEEP_TIMEOUT_MS);
+
+/** Holds Claude's next step until the app has a copy of what the last one wrote. */
+export function keepVersions(cwd: string, sessionId: string, written: (requestId: string) => void): Options["hooks"] {
+  const keep = async () => {
+    const some = await stat(join(cwd, FOLDER)).catch(() => null);
+    if (some?.isDirectory()) await artifactRequests.ask(sessionId, written);
+    return {};
+  };
+  return { PostToolUse: [{ matcher: WRITERS, hooks: [keep] }] };
+}
 
 export type ArtifactType = keyof typeof EXTENSIONS;
 
