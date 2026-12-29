@@ -3,7 +3,9 @@ import { EmptyState } from "../../ui/EmptyState";
 import { Markdown } from "../session/Markdown";
 import { ArtifactIcon } from "./ArtifactIcon";
 import { pageUrl, readArtifact, type ArtifactFile } from "./artifacts";
+import { findCharset } from "./csv";
 import { isKnownText, kindOf } from "./kinds";
+import { TableView } from "./TableView";
 
 /**
  * An HTML artifact on its own origin, sandboxed without same-origin. The server's policy blocks the
@@ -55,7 +57,10 @@ export function Page(props: {
   );
 }
 
-type Loaded = { text: string } | { url: string };
+type Loaded = { text: string } | { url: string } | { bytes: ArrayBuffer };
+
+/** More plain text than this makes the pane slow. */
+const MOST_TEXT = 1024 * 1024;
 
 export function Content(props: { cwd: string; file: ArtifactFile; version?: number }) {
   const info = kindOf(props.file.name);
@@ -66,6 +71,7 @@ export function Content(props: { cwd: string; file: ArtifactFile; version?: numb
     async (): Promise<Loaded> => {
       setFailed(null);
       const bytes = await readArtifact(props.cwd, props.file.name, props.version);
+      if (info.kind === "table") return { bytes };
       if (info.kind === "markdown" || info.kind === "diagram" || info.kind === "text")
         return { text: new TextDecoder().decode(bytes) };
       return { url: URL.createObjectURL(new Blob([bytes], { type: info.mime })) };
@@ -86,6 +92,11 @@ export function Content(props: { cwd: string; file: ArtifactFile; version?: numb
     const value = loaded.latest;
     return value && "text" in value ? value.text : "";
   };
+  const bytes = () => {
+    const value = loaded.latest;
+    return value && "bytes" in value ? value.bytes : new ArrayBuffer(0);
+  };
+  const [asText, setAsText] = createSignal(false);
   const url = () => {
     const value = loaded.latest;
     return value && "url" in value ? value.url : "";
@@ -123,6 +134,20 @@ export function Content(props: { cwd: string; file: ArtifactFile; version?: numb
           </Match>
           <Match when={info.kind === "pdf"}>
             <iframe class="artifact-pdf" src={url()} title={props.file.name} />
+          </Match>
+          <Match when={info.kind === "table" && !asText()}>
+            <TableView bytes={bytes()} name={props.file.name} onText={() => setAsText(true)} />
+          </Match>
+          <Match when={info.kind === "table"}>
+            <div class="artifact-text">
+              <p class="artifact-note">
+                <Show when={bytes().byteLength > MOST_TEXT}>Only the start of this file. </Show>
+                <button type="button" class="strip-button" onClick={() => setAsText(false)}>
+                  Show as a table
+                </button>
+              </p>
+              <pre>{new TextDecoder(findCharset(new Uint8Array(bytes()))).decode(bytes().slice(0, MOST_TEXT))}</pre>
+            </div>
           </Match>
           <Match when={info.kind === "text"}>
             <div class="artifact-text">
