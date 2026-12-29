@@ -1,6 +1,7 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
 import { lineLabel } from "../session/comments";
 import { Markdown } from "../session/Markdown";
+import { PostsAs } from "../session/PostsAs";
 import { CommentComposer } from "../session/ReviewComments";
 import { CheckMarkIcon } from "./icons";
 import { explain } from "./pulls";
@@ -220,7 +221,12 @@ export function ReviewThreadCard(props: {
         <CommentComposer
           action="Reply"
           placeholder="Reply on GitHub"
-          hint="Ctrl+Enter posts it · Esc cancels"
+          hint={
+            <>
+              Ctrl+Enter posts it · Esc cancels
+              <PostsAs repo={props.repo} before=" · " />
+            </>
+          }
           onSave={async (body) => {
             try {
               await props.onReply(body);

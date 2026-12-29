@@ -36,6 +36,7 @@ mod folders;
 mod gate;
 mod git;
 mod github;
+mod github_accounts;
 mod github_api;
 mod github_auth;
 mod github_autofix;
@@ -155,7 +156,11 @@ pub fn run() {
             github_auth::github_device_start,
             github_auth::github_device_wait,
             github_auth::github_device_cancel,
-            github_auth::github_sign_out,
+            github_accounts::github_accounts,
+            github_accounts::github_repo_account,
+            github_accounts::github_who_can,
+            github_accounts::github_use_account,
+            github_accounts::github_sign_out,
             github_pulls::github_pull_requests,
             github_pulls::github_more_pulls,
             github_pulls::github_search_pulls,
@@ -353,6 +358,7 @@ pub fn run() {
             sidecar::read_task_output,
             sidecar::set_model,
             sidecar::set_effort,
+            project_settings::commit_email,
             project_settings::project_defaults,
             project_settings::save_project_defaults,
             project_settings::project_variables,
@@ -511,6 +517,7 @@ pub fn run() {
                 window_place::restore(&window);
             }
             db::init(app.handle())?;
+            github_accounts::load(app.handle());
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
             awake::watch_battery(app.handle());

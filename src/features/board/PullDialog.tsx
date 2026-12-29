@@ -3,6 +3,7 @@ import { createEffect, createResource, createSignal, on, onCleanup, onMount, Sho
 import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
 import "../../ui/Confirm.css";
+import { PostsAs } from "../session/PostsAs";
 import { board, type Card } from "./cards";
 import { DraftOffer } from "./DraftOffer";
 import { BranchIcon } from "./icons";
@@ -244,6 +245,7 @@ function PullDialog(props: { work: PullRequest; onClose(): void }) {
                 </button>
               </Show>
               {plan() ? pushHint(plan()!) : ""}
+              <PostsAs repo={repo()} before=" " after="." />
             </span>
             <button type="button" class="confirm-cancel" onClick={close}>
               Cancel

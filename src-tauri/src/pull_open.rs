@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use tauri::State;
 
 use crate::commit::cap;
+use crate::github_accounts;
 use crate::github_api::{self, ApiError};
 use crate::review::root_of;
 use crate::sidecar::{Command, Sidecar};
@@ -181,12 +182,14 @@ fn shared_templates(repo: &str) -> Vec<Template> {
     let Some((owner, name)) = repo.split_once('/') else {
         return Vec::new();
     };
-    let reply = github_api::graphql(
-        "query($owner: String!, $name: String!) {
+    let ask = || {
+        github_api::graphql(
+            "query($owner: String!, $name: String!) {
            repository(owner: $owner, name: $name) { pullRequestTemplates { filename body } } }",
-        json!({ "owner": owner, "name": name }),
-    )
-    .unwrap_or(Value::Null);
+            json!({ "owner": owner, "name": name }),
+        )
+    };
+    let reply = github_accounts::for_repo(repo, ask).unwrap_or(Value::Null);
     reply["data"]["repository"]["pullRequestTemplates"]
         .as_array()
         .into_iter()
@@ -201,11 +204,10 @@ fn shared_templates(repo: &str) -> Vec<Template> {
 }
 
 fn merged_examples(repo: &str) -> Vec<String> {
-    github_api::get(&format!(
-        "repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=20"
-    ))
-    .map(|reply| examples_from(&reply))
-    .unwrap_or_default()
+    let path = format!("repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=20");
+    github_accounts::for_repo(repo, || github_api::get(&path))
+        .map(|reply| examples_from(&reply))
+        .unwrap_or_default()
 }
 
 fn examples_from(pulls: &Value) -> Vec<String> {
@@ -236,12 +238,12 @@ pub async fn open_pull_request(
         let branch = git(&root, &["branch", "--show-current"])?;
         git(&root, &["push", "--quiet", "-u", "origin", &branch])
             .map_err(|error| format!("Couldn't push {branch}: {error}"))?;
-        let reply = github_api::send(
-            "POST",
-            &format!("repos/{repo}/pulls"),
-            Some(json!({ "title": title, "body": body, "head": branch, "base": base, "draft": draft })),
-        )
-        .map_err(|error| describe(&error))?;
+        let pull =
+            json!({ "title": title, "body": body, "head": branch, "base": base, "draft": draft });
+        let path = format!("repos/{repo}/pulls");
+        let reply =
+            github_accounts::for_repo(&repo, || github_api::send("POST", &path, Some(pull)))
+                .map_err(|error| describe(&error))?;
         opened(&reply)
     })
     .await

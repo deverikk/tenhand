@@ -9,6 +9,7 @@ import { ChevronIcon, ExternalIcon, IssueIcon, MergedIcon, PullIcon } from "./ic
 import { issueStore } from "./issueStore";
 import { commentedAgo, labelColor, openedLine, type IssueComment, type IssueDetail, type LinkedPull } from "./issues";
 import { dismissOnOutside } from "./MergeBox";
+import { PostsAs } from "../session/PostsAs";
 import { pullStore } from "./pullStore";
 import { explain, type ListError } from "./pulls";
 import "./MergeBox.css";
@@ -283,7 +284,10 @@ export function IssuePage() {
                             }}
                           />
                           <div class="iss-compose-foot">
-                            <span class="iss-hint">Ctrl+Enter posts · Markdown works</span>
+                            <span class="iss-hint">
+                              Ctrl+Enter posts · Markdown works
+                              <PostsAs repo={pullStore.repo()} before=" · " />
+                            </span>
                             <Show when={draft()}>
                               <button type="button" class="pr-button quiet" onClick={() => setDraft("")}>
                                 Cancel

@@ -26,17 +26,63 @@
   font-weight: 500;
 }
 
-.account-gh {
-  display: inline-grid;
+.account-tile {
+  display: grid;
+  flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 8px;
-  border-radius: 6px;
-  background: #1d1d1f;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.account-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunk);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.account-more {
+  position: relative;
+  flex: none;
+}
+
+.account-button.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+}
+
+.account-button.icon:hover {
+  background: var(--hover);
+}
+
+.account-button.icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.account-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  width: 210px;
+}
+
+.account-menu .account-out {
+  color: var(--danger);
 }
 
 .account-description,
@@ -49,7 +95,9 @@
   color: var(--text-2);
 }
 
-.account-error {
+.account-error,
+.account-description.account-error {
+  margin: 0;
   color: var(--danger);
 }
 
@@ -61,23 +109,6 @@
   font-family: var(--font-mono);
   font-weight: 600;
   letter-spacing: 0.04em;
-}
-
-.account-ok {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-2);
-  font-size: var(--text-xs);
-}
-
-.account-ok i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--added);
 }
 
 .account-button {

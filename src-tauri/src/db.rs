@@ -403,6 +403,13 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX artifact_versions_session ON artifact_versions (session_id, hash);
 ",
+    "
+    CREATE TABLE github_logins (login TEXT PRIMARY KEY) STRICT;
+    CREATE TABLE github_repos (
+        repo TEXT PRIMARY KEY,
+        login TEXT NOT NULL
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";

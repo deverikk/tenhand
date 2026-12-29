@@ -9,6 +9,7 @@ import { MODE_OPTIONS, modeLabel } from "./modes";
 import { projectSettings, type ProjectDefaults } from "./projectSettings";
 import { projectFor, projectInitials } from "./projects";
 import type { EffortLevel, SessionMode } from "./protocol";
+import { repoAccounts } from "./repoAccounts";
 import type { ShownVariable } from "./variables";
 import { VariablesPanel } from "./VariablesPanel";
 import "../../ui/SettingRow.css";
@@ -41,6 +42,9 @@ export function ProjectSettingsPage(props: { path: string }) {
       () => "The file has a mistake in it",
     ),
   );
+  const [repo] = createResource(() => invoke<string | null>("github_repo", { path: props.path }).catch(() => null));
+  const [email] = createResource(() => invoke<string>("commit_email", { path: props.path }).catch(() => ""));
+  const account = () => repoAccounts.of(repo.latest);
   const attempt = async (work: Promise<unknown>) => {
     setProblem("");
     await work.catch((error) => setProblem(errorText(error)));
@@ -172,6 +176,29 @@ export function ProjectSettingsPage(props: { path: string }) {
             onChange={(value) => change({ place: value })}
           />
         </section>
+
+        <Show when={account()?.login}>
+          {(login) => (
+            <section aria-labelledby="ps-github">
+              <h2 id="ps-github" class="ps-cap">
+                GitHub
+              </h2>
+              <EditRow label="GitHub account" about={`For ${repo.latest}: pull requests, issues and pushing`}>
+                <SelectMenu
+                  label="GitHub account"
+                  value={login()}
+                  text={login()}
+                  options={account()!.accounts.map((one) => ({ value: one, label: one }))}
+                  below
+                  onSelect={(one) => void attempt(repoAccounts.use(repo.latest!, one))}
+                />
+              </EditRow>
+              <EditRow label="Commits as" about="From git, for this project">
+                <span class="ps-value">{email() || "Not set"}</span>
+              </EditRow>
+            </section>
+          )}
+        </Show>
 
         <section aria-labelledby="ps-commands">
           <h2 id="ps-commands" class="ps-cap">

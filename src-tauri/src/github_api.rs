@@ -7,9 +7,9 @@ use serde::Serialize;
 use serde_json::Value;
 use ureq::http::HeaderMap;
 
-use crate::github_auth;
+use crate::github_accounts::{self, Access};
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ApiError {
     SignedOut,
@@ -32,8 +32,11 @@ impl ApiError {
     }
 }
 
-/// Answers kept by URL with their ETag: GitHub doesn't count a "not modified" reply against the limit.
-static KEPT: LazyLock<Mutex<HashMap<String, (String, Value)>>> = LazyLock::new(Default::default);
+type Kept = HashMap<(String, String), (String, Value)>;
+
+/// Answers kept by sign-in and URL with their ETag: GitHub doesn't count a "not modified" reply
+/// against the limit.
+static KEPT: LazyLock<Mutex<Kept>> = LazyLock::new(Default::default);
 const KEEP_AT_MOST: usize = 256;
 
 fn agent() -> ureq::Agent {
@@ -45,7 +48,7 @@ fn agent() -> ureq::Agent {
 }
 
 fn bearer() -> Result<String, ApiError> {
-    let (token, _) = github_auth::token().ok_or(ApiError::SignedOut)?;
+    let (token, _) = github_accounts::token().ok_or(ApiError::SignedOut)?;
     Ok(format!("Bearer {token}"))
 }
 
@@ -101,10 +104,12 @@ pub fn get(path: &str) -> Result<Value, ApiError> {
 /// Like `get`, and also whether the answer changed since the copy kept from last time.
 pub fn get_fresh(path: &str) -> Result<(Value, bool), ApiError> {
     let url = format!("https://api.github.com/{path}");
-    let kept = KEPT.lock().unwrap().get(&url).cloned();
+    let bearer = bearer()?;
+    let key = (bearer.clone(), url.clone());
+    let kept = KEPT.lock().unwrap().get(&key).cloned();
     let mut request = agent()
         .get(&url)
-        .header("Authorization", &bearer()?)
+        .header("Authorization", &bearer)
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "Tenhand");
     if let Some((etag, _)) = &kept {
@@ -133,7 +138,7 @@ pub fn get_fresh(path: &str) -> Result<(Value, bool), ApiError> {
         if kept.len() >= KEEP_AT_MOST {
             kept.clear();
         }
-        kept.insert(url, (etag, value.clone()));
+        kept.insert(key, (etag, value.clone()));
     }
     Ok((value, true))
 }
@@ -287,10 +292,39 @@ pub fn graphql(query: &str, variables: Value) -> Result<Value, ApiError> {
     Ok(read)
 }
 
+/// What an account may do with a repository.
+pub fn access(token: &str, repo: &str) -> Result<Access, ApiError> {
+    let mut reply = agent()
+        .get(&format!("https://api.github.com/repos/{repo}"))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "Tenhand")
+        .call()
+        .map_err(reason)?;
+    let status = reply.status().as_u16();
+    if let Some(error) = limited(status, reply.headers(), now_ms()) {
+        return Err(error);
+    }
+    match status {
+        403 | 404 => Ok(Access::None),
+        400.. => Err(status_error(status)),
+        _ => {
+            let found: Value = reply
+                .body_mut()
+                .read_json()
+                .map_err(|error| ApiError::failed(error.to_string()))?;
+            let write = found["permissions"]["push"] == true;
+            Ok(if write { Access::Write } else { Access::Read })
+        }
+    }
+}
+
+/// Runs calls to GitHub off the main thread, as the account this repository uses.
 pub async fn blocking<T: Send + 'static>(
+    repo: String,
     work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
-    tauri::async_runtime::spawn_blocking(work)
+    tauri::async_runtime::spawn_blocking(move || github_accounts::for_repo(&repo, work))
         .await
         .map_err(|error| ApiError::failed(error.to_string()))?
 }

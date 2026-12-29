@@ -1,7 +1,9 @@
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { currentProject, projectFor, ProjectTile } from "../session";
+import { repoAccounts } from "../session/repoAccounts";
 import { fixLine, stillNeedsYou } from "./autofix";
 import { autofix } from "./autofixStore";
 import { isReady } from "./githubEvents";
@@ -90,6 +92,65 @@ function Problem(props: { text: string; action?: string; onAction?: () => void; 
         </button>
       </Show>
     </div>
+  );
+}
+
+function UseAccount(props: { repo: string; login: string }) {
+  const [busy, setBusy] = createSignal(false);
+  const use = async () => {
+    setBusy(true);
+    await repoAccounts
+      .use(props.repo, props.login)
+      .catch((error) => console.error("[github] could not switch the account", error));
+    setBusy(false);
+  };
+  return (
+    <button type="button" class="pr-button sunk" disabled={busy()} onClick={() => void use()}>
+      Use {props.login}
+    </button>
+  );
+}
+
+function AskAccount(props: { repo: string }) {
+  const ask = () => repoAccounts.of(props.repo)?.ask ?? [];
+  return (
+    <Show when={ask().length}>
+      <div class="pr-problem pr-accounts" role="status">
+        <span>More than one of your accounts can work with {props.repo}. Which one should it use?</span>
+        <For each={ask()}>{(login) => <UseAccount repo={props.repo} login={login} />}</For>
+      </div>
+    </Show>
+  );
+}
+
+function NoAccess(props: { repo: string }) {
+  const login = () => repoAccounts.of(props.repo)?.login;
+  const [others] = createResource(
+    () => ({ repo: props.repo, login: login() }),
+    ({ repo, login }) =>
+      invoke<string[]>("github_who_can", { repo }).then(
+        (found) => found.filter((one) => one !== login),
+        () => [],
+      ),
+  );
+  return (
+    <Show
+      when={others.latest?.length}
+      fallback={
+        <Problem
+          text={`${login() ?? "Your account"} can't see ${props.repo}`}
+          action="GitHub accounts"
+          onAction={openAccount}
+        />
+      }
+    >
+      <div class="pr-problem pr-accounts" role="status">
+        <span>
+          {login()} can't see {props.repo}. {others.latest!.join(" and ")} can.
+        </span>
+        <For each={others.latest}>{(one) => <UseAccount repo={props.repo} login={one} />}</For>
+      </div>
+    </Show>
   );
 }
 
@@ -229,7 +290,7 @@ export function PullSidebar() {
           </div>
         </Match>
         <Match when={error()?.kind === "noAccess"}>
-          <Problem text={`Your account can't see ${store.repo()}`} action="Switch account" onAction={openAccount} />
+          <NoAccess repo={store.repo()!} />
         </Match>
         <Match when={!store.list() && error()}>
           {(failed) => (
@@ -237,6 +298,7 @@ export function PullSidebar() {
           )}
         </Match>
         <Match when={store.list()}>
+          <AskAccount repo={store.repo()!} />
           <div class="pr-views" role="tablist" aria-label="GitHub lists">
             <button type="button" role="tab" aria-selected={!issues()} onClick={() => issueStore.setView("pulls")}>
               <PullIcon />

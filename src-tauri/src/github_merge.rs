@@ -203,7 +203,7 @@ fn delete_branch(repo: &str, branch: &str) -> Result<(), ApiError> {
 
 #[tauri::command]
 pub async fn github_merge_state(repo: String, number: u64) -> Result<MergeState, ApiError> {
-    github_api::blocking(move || fetch(&repo, number)).await
+    github_api::blocking(repo.clone(), move || fetch(&repo, number)).await
 }
 
 /// Merges only the commit you looked at: GitHub refuses if the branch moved since.
@@ -216,7 +216,7 @@ pub async fn github_merge(
     title: Option<String>,
     message: Option<String>,
 ) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let body = merge_body(&method, &sha, title, message);
         github_api::send(
             "PUT",
@@ -230,12 +230,16 @@ pub async fn github_merge(
 
 #[tauri::command]
 pub async fn github_delete_branch(repo: String, branch: String) -> Result<(), ApiError> {
-    github_api::blocking(move || delete_branch(&repo, &branch)).await
+    github_api::blocking(repo.clone(), move || delete_branch(&repo, &branch)).await
 }
 
 #[tauri::command]
-pub async fn github_auto_merge(id: String, method: Option<String>) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+pub async fn github_auto_merge(
+    repo: String,
+    id: String,
+    method: Option<String>,
+) -> Result<(), ApiError> {
+    github_api::blocking(repo, move || {
         let reply = match method {
             Some(method) => github_api::graphql(
                 ENABLE_AUTO_MERGE,
@@ -252,11 +256,12 @@ pub async fn github_auto_merge(id: String, method: Option<String>) -> Result<(),
 /// since `sha`. Returns the branch's new head.
 #[tauri::command]
 pub async fn github_update_branch(
+    repo: String,
     id: String,
     sha: String,
     rebase: bool,
 ) -> Result<String, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo, move || {
         let method = if rebase { "REBASE" } else { "MERGE" };
         let reply = github_api::graphql(
             UPDATE_BRANCH,
