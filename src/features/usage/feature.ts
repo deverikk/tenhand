@@ -1,9 +1,10 @@
 import { createEffect, createRoot, untrack } from "solid-js";
-import { toDisposable, type Feature } from "../../core";
+import { activePage, toDisposable, type ActivityBarPopupProps, type Feature } from "../../core";
 import { limitNotice, type LimitNotice } from "./limits";
 import { plan } from "./plan";
 import { warning } from "./warning";
 import { GaugeIcon, PlanUsagePanel } from "./PlanUsagePanel";
+import { UsagePage } from "./UsagePage";
 
 declare module "../../core/events" {
   interface EventMap {
@@ -11,6 +12,7 @@ declare module "../../core/events" {
   }
 }
 
+const PlanPopup = (props: ActivityBarPopupProps) => PlanUsagePanel({ ...props, plan });
 const ANNOUNCED_KEY = "tenhand.planLimitAnnounced";
 
 export const usageFeature: Feature = {
@@ -34,15 +36,40 @@ export const usageFeature: Feature = {
       });
     });
 
+    let returnTo: string | null = null;
+    const shown = () => activePage.get() === "usage";
+    const toggle = () => {
+      if (shown()) return activePage.set(returnTo);
+      returnTo = activePage.get();
+      activePage.set("usage");
+    };
+    ctx.registerPage({ id: "usage", title: "Usage", component: UsagePage, hidesSidebar: true });
+    ctx.registerCommand({
+      id: "usage.show",
+      title: "Show usage",
+      description: "Your plan limits and what each project costs",
+      category: "Usage",
+      palette: true,
+      icon: GaugeIcon,
+      run: () => {
+        if (!shown()) toggle();
+      },
+    });
+
     ctx.registerActivityBarItem({
       id: "usage",
       title: "Plan usage",
       icon: GaugeIcon,
       placement: "bottom",
-      visible: () => Boolean(plan.usage()),
+      visible: () => plan.usage() !== undefined,
+      active: shown,
       badge: plan.alert,
       hint: plan.summary,
-      popup: (props) => PlanUsagePanel({ ...props, plan }),
+      // Without a plan there are no limits to pop up, so it opens the page.
+      get popup() {
+        return plan.usage() ? PlanPopup : undefined;
+      },
+      run: toggle,
     });
 
     ctx.track(

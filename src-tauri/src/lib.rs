@@ -89,6 +89,7 @@ mod skill_files;
 mod skill_import;
 mod skill_sources;
 mod skills;
+mod spending;
 mod start_over;
 mod stoppable;
 mod sync;
@@ -367,6 +368,7 @@ pub fn run() {
             project_settings::remove_project_variable,
             session_options::save_session_options,
             session_options::usual_cost,
+            spending::read_spending,
             session_pulls::session_pulls,
             session_pulls::link_session_pull,
             session_pulls::refresh_session_pulls,

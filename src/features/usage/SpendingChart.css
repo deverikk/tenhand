@@ -1,0 +1,127 @@
+.spend-chart {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  margin-top: 20px;
+}
+
+.spend-scale,
+.spend-dates {
+  position: relative;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.spend-scale {
+  font-family: var(--font-mono);
+}
+
+.spend-scale span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.spend-plot {
+  position: relative;
+  display: flex;
+  height: 160px;
+  background:
+    linear-gradient(var(--line), var(--line)) top / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) bottom / 100% 1px no-repeat;
+}
+
+.spend-day {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: default;
+}
+
+.spend-day:active {
+  scale: 1;
+}
+
+.spend-day.on {
+  background: var(--hover);
+}
+
+.spend-day:focus-visible {
+  outline-offset: 0;
+}
+
+.spend-day span {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--text) 78%, var(--surface));
+}
+
+.spend-chart.dense .spend-day span {
+  border-radius: 1.5px 1.5px 0 0;
+}
+
+.spend-day.on span {
+  background: var(--text);
+}
+
+.spend-day.zero span {
+  border-radius: 0;
+  background: var(--track);
+}
+
+.spend-day.zero.on span {
+  background: var(--text-2);
+}
+
+.spend-tip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(var(--at) + var(--half) + 6px);
+  display: grid;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--tip);
+  color: var(--tip-text);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.spend-tip.left {
+  right: calc(100% - var(--at) + var(--half) + 6px);
+  left: auto;
+}
+
+.spend-tip b {
+  font-weight: 500;
+}
+
+.spend-dates {
+  grid-column: 2;
+  height: 16px;
+  margin-top: 8px;
+}
+
+.spend-dates span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.spend-dates .last {
+  right: 0;
+  left: auto !important;
+  transform: none;
+}
