@@ -246,6 +246,74 @@ pub fn preview_emulate(app: AppHandle, id: String, zoom: f64, phone: bool) -> Re
     Ok(())
 }
 
+/// How the page is shown, apart from its size.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Look {
+    colours: Colours,
+    speed: Speed,
+    less_motion: bool,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Colours {
+    Windows,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Speed {
+    Full,
+    Slow,
+    VerySlow,
+    Offline,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Look {
+    fn media(self) -> serde_json::Value {
+        let scheme = match self.colours {
+            Colours::Windows => "",
+            Colours::Light => "light",
+            Colours::Dark => "dark",
+        };
+        let motion = if self.less_motion { "reduce" } else { "" };
+        serde_json::json!({ "features": [
+            { "name": "prefers-color-scheme", "value": scheme },
+            { "name": "prefers-reduced-motion", "value": motion },
+        ]})
+    }
+
+    /// The same speeds as the 3G presets in the browser's DevTools.
+    fn network(self) -> serde_json::Value {
+        let (latency, down, up) = match self.speed {
+            Speed::Full | Speed::Offline => (0, -1, -1),
+            Speed::Slow => (563, 180_000, 84_375),
+            Speed::VerySlow => (2_000, 50_000, 50_000),
+        };
+        serde_json::json!({
+            "offline": matches!(self.speed, Speed::Offline),
+            "latency": latency,
+            "downloadThroughput": down,
+            "uploadThroughput": up,
+        })
+    }
+}
+
+/// Changes only this preview, not Windows or the other previews.
+#[tauri::command]
+pub fn preview_look(app: AppHandle, id: String, look: Look) -> Result<(), String> {
+    with_native(&app, &id, move |platform| {
+        #[cfg(windows)]
+        native::look(platform, look);
+        #[cfg(not(windows))]
+        let _ = (platform, look);
+    })
+}
+
 #[cfg(windows)]
 mod native {
     use std::cell::RefCell;
@@ -533,6 +601,13 @@ mod native {
         };
     }
 
+    pub fn look(platform: &PlatformWebview, look: super::Look) {
+        if let Ok(webview) = core(platform) {
+            call(&webview, "Emulation.setEmulatedMedia", look.media());
+            call(&webview, "Network.emulateNetworkConditions", look.network());
+        }
+    }
+
     pub fn emulate(platform: &PlatformWebview, phone: bool) {
         let Ok(webview) = core(platform) else {
             return;
@@ -716,5 +791,17 @@ mod tests {
     #[test]
     fn labels_are_safe_for_tauri() {
         assert_eq!(label("3f2a-91/x y"), "preview-3f2a-91_x_y");
+    }
+
+    #[test]
+    fn a_look_only_changes_what_was_chosen() {
+        let look: Look = serde_json::from_value(serde_json::json!({
+            "colours": "dark", "speed": "verySlow", "lessMotion": false
+        }))
+        .unwrap();
+        assert_eq!(look.media()["features"][0]["value"], "dark");
+        assert_eq!(look.media()["features"][1]["value"], "");
+        assert_eq!(look.network()["latency"], 2_000);
+        assert_eq!(look.network()["offline"], false);
     }
 }

@@ -159,6 +159,78 @@
   max-width: 25%;
 }
 
+.preview-unusual {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--press);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.preview-unusual span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-unusual svg {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+.preview-look {
+  display: grid;
+  gap: 5px;
+  padding: 0 8px 4px;
+}
+
+.preview-look .menu-label {
+  padding-block: 0;
+  padding-inline: 0;
+}
+
+.preview-look-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.preview-look-row.stacked {
+  display: grid;
+  justify-content: stretch;
+  gap: 4px;
+}
+
+.preview-look-row.stacked .segmented button {
+  flex: 1 0 auto;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+.preview-size .menu.below:not(.select-submenu) {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}
+
+.preview-size .select-submenu.left {
+  right: 304px;
+  left: auto;
+  width: 120px;
+}
+
 .preview-size .menu-trigger {
   height: 28px;
   font-size: var(--text-xs);
