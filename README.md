@@ -29,6 +29,16 @@ copies look for `latest.json` in the newest GitHub release.
 The sidecar can also run on its own with Node: `npm start --prefix sidecar`, then send it
 JSON commands, one per line, on stdin.
 
+## Release
+
+1. Raise the version with `npm version <new version> --no-git-tag-version` and merge that into `main`.
+2. Run the **Release** workflow on GitHub. It runs the checks, signs the installer and makes a draft
+   release.
+3. Try the installer from the draft, then publish it. Installed copies find it within a few hours.
+
+The workflow signs with the repository secret `TAURI_SIGNING_PRIVATE_KEY`, the contents of the private
+update key.
+
 ## Layout
 
 ```
@@ -37,6 +47,7 @@ src/            SolidJS frontend
   features/     built-in features; each registers itself into the core
 src-tauri/      Rust core (Tauri); spawns the sidecar and forwards its events
 sidecar/        agent host: JSON commands on stdin, JSON events on stdout
+scripts/        release helpers
 ```
 
 Built-in features register commands, panes and event handlers the same way a
