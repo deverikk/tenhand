@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::commit::cap;
 use crate::github_api::{self, ApiError};
@@ -515,21 +515,25 @@ pub fn redraft_pull_description(
     title: String,
     current: String,
     request_id: String,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let dir = Path::new(&project);
     let (log, diff) = changes_of(dir, number, &base, &head_sha)?;
-    sidecar.send(&Command::PullDraft {
-        request_id,
-        cwd: project,
-        title,
-        task: String::new(),
-        log,
-        diff: cap(diff, MAX_DIFF),
-        examples: Vec::new(),
-        template: None,
-        current: Some(cap(current, MAX_EXAMPLE * 4)),
-    })
+    sidecar.send_as(
+        &crate::accounts::in_use(&app)?,
+        &Command::PullDraft {
+            request_id,
+            cwd: project,
+            title,
+            task: String::new(),
+            log,
+            diff: cap(diff, MAX_DIFF),
+            examples: Vec::new(),
+            template: None,
+            current: Some(cap(current, MAX_EXAMPLE * 4)),
+        },
+    )
 }
 
 fn changes_of(

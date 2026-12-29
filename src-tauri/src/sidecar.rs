@@ -20,6 +20,7 @@ use tauri_plugin_shell::{
 use rusqlite::Connection;
 
 use crate::{
+    accounts::{self, Account},
     artifact_versions,
     attachments::{self, Attachment},
     db::{self, Database},
@@ -341,8 +342,24 @@ pub struct Sidecar {
     last_import: AtomicI64,
 }
 
+#[derive(Serialize)]
+struct As<'a> {
+    account: &'a Account,
+    #[serde(flatten)]
+    command: &'a Command,
+}
+
 impl Sidecar {
     pub fn send(&self, command: &Command) -> Result<(), String> {
+        self.write(command)
+    }
+
+    /// For what starts Claude Code, which then is signed in as this account.
+    pub fn send_as(&self, account: &Account, command: &Command) -> Result<(), String> {
+        self.write(&As { account, command })
+    }
+
+    fn write(&self, command: &impl Serialize) -> Result<(), String> {
         let mut line = serde_json::to_vec(command).map_err(|e| e.to_string())?;
         line.push(b'\n');
         let mut child = self.child.lock().unwrap();
@@ -622,27 +639,31 @@ pub fn start_session(
     without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
     let keys = crate::project_settings::for_session(&app, Path::new(&cwd));
     let without_hooks = crate::project_hooks::hold(&app, Path::new(&cwd));
-    let sent = sidecar.send(&Command::SessionStart {
-        session_id: session_id.clone(),
-        cwd,
-        prompt,
-        attachments,
-        attachments_folder: attachments::session_folder(&app, &session_id).ok(),
-        resume,
-        permission_mode,
-        model,
-        effort,
-        port,
-        resume_at: resume_at.clone(),
-        without_connectors,
-        keys,
-        fixing,
-        without_hooks,
-        spent: options.limit.map(|_| spent),
-        options: Some(options),
-        suggest,
-        trial: None,
-    });
+    let account = accounts::of_session(&app, &session_id)?;
+    let sent = sidecar.send_as(
+        &account,
+        &Command::SessionStart {
+            session_id: session_id.clone(),
+            cwd,
+            prompt,
+            attachments,
+            attachments_folder: attachments::session_folder(&app, &session_id).ok(),
+            resume,
+            permission_mode,
+            model,
+            effort,
+            port,
+            resume_at: resume_at.clone(),
+            without_connectors,
+            keys,
+            fixing,
+            without_hooks,
+            spent: options.limit.map(|_| spent),
+            options: Some(options),
+            suggest,
+            trial: None,
+        },
+    );
     if sent.is_ok() && resume_at.is_some() {
         remember(&database, &session_id, |connection| {
             sessions::set_resume_at(connection, &session_id, None)
@@ -1151,18 +1172,30 @@ fn wire_name(value: impl Serialize) -> String {
 }
 
 #[tauri::command(async)]
-pub fn list_models(sidecar: State<'_, Sidecar>) -> Result<(), String> {
-    sidecar.send(&Command::ModelsList)
+pub fn list_models(app: AppHandle, sidecar: State<'_, Sidecar>) -> Result<(), String> {
+    sidecar.send_as(&accounts::in_use(&app)?, &Command::ModelsList)
 }
 
 #[tauri::command(async)]
-pub fn list_commands(cwd: String, sidecar: State<'_, Sidecar>) -> Result<(), String> {
-    sidecar.send(&Command::CommandsList { cwd })
+pub fn list_commands(
+    cwd: String,
+    app: AppHandle,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send_as(&accounts::in_use(&app)?, &Command::CommandsList { cwd })
 }
 
 #[tauri::command(async)]
-pub fn read_plan_usage(sidecar: State<'_, Sidecar>) -> Result<(), String> {
-    sidecar.send(&Command::PlanUsage)
+pub fn read_plan_usage(
+    account: Option<String>,
+    app: AppHandle,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    let account = match account {
+        Some(id) => accounts::ready(&app, &id)?,
+        None => accounts::in_use(&app)?,
+    };
+    sidecar.send_as(&account, &Command::PlanUsage)
 }
 
 #[tauri::command(async)]

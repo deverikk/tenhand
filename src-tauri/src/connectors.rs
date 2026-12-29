@@ -81,6 +81,7 @@ pub fn list_connectors(folder: Option<PathBuf>, app: AppHandle) -> Result<Connec
     if let Some(folder) = folder.as_ref().filter(|folder| !folder.is_dir()) {
         return Err(format!("{} isn't there anymore.", folder.display()));
     }
+    crate::accounts::share(&app);
     Ok(find(&Homes::of(&app)?, folder.as_deref()))
 }
 
@@ -472,7 +473,7 @@ fn replace(
 }
 
 /// Holds the lock Claude Code itself takes, so neither loses what the other wrote.
-fn edit_state(
+pub fn edit_state(
     path: &Path,
     change: impl FnOnce(&mut Map<String, Value>) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -528,13 +529,16 @@ pub fn ask_connectors(
         }
     }
     let cwd = folder.unwrap_or(home);
-    sidecar.send(&Command::Connectors {
-        request_id,
-        without_connectors: held_back(&app, &cwd),
-        keys: keys(&cwd),
-        cwd: cwd.display().to_string(),
-        ask,
-    })
+    sidecar.send_as(
+        &crate::accounts::in_use(&app)?,
+        &Command::Connectors {
+            request_id,
+            without_connectors: held_back(&app, &cwd),
+            keys: keys(&cwd),
+            cwd: cwd.display().to_string(),
+            ask,
+        },
+    )
 }
 
 pub fn is_secret(name: &str, value: &str) -> bool {

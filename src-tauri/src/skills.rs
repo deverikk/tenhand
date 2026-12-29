@@ -388,12 +388,15 @@ pub fn draft_skill(
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    sidecar.send(&Command::SkillDraft {
-        request_id,
-        cwd: folder.unwrap_or(home).display().to_string(),
-        kind,
-        need,
-    })
+    sidecar.send_as(
+        &crate::accounts::in_use(&app)?,
+        &Command::SkillDraft {
+            request_id,
+            cwd: folder.unwrap_or(home).display().to_string(),
+            kind,
+            need,
+        },
+    )
 }
 
 #[cfg(test)]

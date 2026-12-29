@@ -112,16 +112,20 @@ pub fn read_context(
         (connectors_off(&connection, &session_id), resume_at)
     };
     without_connectors.extend(held_back);
-    sidecar.send(&Command::ContextRead {
-        session_id,
-        cwd,
-        resume,
-        resume_at,
-        model,
-        without_connectors,
-        keys,
-        reconnect,
-    })
+    let account = crate::accounts::of_session(&app, &session_id)?;
+    sidecar.send_as(
+        &account,
+        &Command::ContextRead {
+            session_id,
+            cwd,
+            resume,
+            resume_at,
+            model,
+            without_connectors,
+            keys,
+            reconnect,
+        },
+    )
 }
 
 /// Counts from the session's next message on.

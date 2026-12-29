@@ -11,7 +11,7 @@ use std::{
 use portable_pty::{ChildKiller, CommandBuilder, PtySize, native_pty_system};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
-use crate::connectors;
+use crate::{accounts, connectors};
 
 #[derive(Default)]
 pub struct Logins(Mutex<HashMap<String, Box<dyn ChildKiller + Send + Sync>>>);
@@ -43,7 +43,8 @@ pub async fn sign_in_connector(
         let link = |link| {
             let _ = on_link.send(link);
         };
-        sign_in(&logins, &id, &folder, &name, &[], link)
+        let account = accounts::in_use(&app)?;
+        sign_in(&logins, &id, &folder, &name, &account.env(), link)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -66,7 +67,7 @@ fn sign_in(
     id: &str,
     folder: &Path,
     name: &str,
-    env: &[(&str, &str)],
+    env: &[(&str, &Path)],
     on_link: impl Fn(String) + Send,
 ) -> Result<(), String> {
     let pair = native_pty_system()

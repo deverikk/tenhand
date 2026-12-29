@@ -40,15 +40,19 @@ pub fn draft_handoff(
     if limit.is_some_and(|limit| spent >= limit) {
         return Err("this session has reached its spending limit".into());
     }
-    sidecar.send(&Command::HandoffDraft {
-        request_id,
-        session_id,
-        cwd,
-        model,
-        resume_at,
-        keys,
-        spent,
-    })
+    let account = crate::accounts::of_session(&app, &session_id)?;
+    sidecar.send_as(
+        &account,
+        &Command::HandoffDraft {
+            request_id,
+            session_id,
+            cwd,
+            model,
+            resume_at,
+            keys,
+            spent,
+        },
+    )
 }
 
 #[tauri::command]

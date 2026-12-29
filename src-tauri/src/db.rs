@@ -471,6 +471,18 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (extension, key)
     );
 ",
+    // A session without an account is the main one's.
+    "
+    CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        in_use INTEGER NOT NULL DEFAULT 0,
+        signed_in INTEGER,
+        details TEXT NOT NULL DEFAULT '{}',
+        added_at INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;
+    INSERT INTO accounts (id, in_use) VALUES ('main', 1);
+    ALTER TABLE sessions ADD COLUMN account TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

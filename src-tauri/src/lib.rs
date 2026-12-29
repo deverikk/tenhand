@@ -2,6 +2,8 @@
 #[macro_use]
 mod logging;
 
+mod account_folder;
+mod accounts;
 mod agents;
 mod approvals;
 mod archive;
@@ -558,6 +560,7 @@ pub fn run() {
             }
             db::init(app.handle())?;
             github_accounts::load(app.handle());
+            accounts::tidy(app.handle());
             comments::unsend_all(&app.state::<db::Database>().lock())?;
             tray::create(app.handle())?;
             awake::watch_battery(app.handle());
