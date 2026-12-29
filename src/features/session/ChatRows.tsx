@@ -8,7 +8,7 @@ import { showingHooks } from "./showingHooks";
 
 const DETAIL = "How much the chat shows";
 const DETAIL_NOTE =
-  "Summary is only answers. Everything adds thinking, hooks and each file read. Each session can have its own.";
+  "Summary is only answers. Normal sums up the steps between them in a line. Everything shows each step, thinking and hooks. Each session can have its own.";
 const LABEL = "Show every hook in the chat";
 const NOTE = "Also those that just did their job. One that stops, changes or breaks something always shows.";
 

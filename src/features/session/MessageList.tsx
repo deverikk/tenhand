@@ -7,7 +7,7 @@ import type { ChatReach } from "./FindBar";
 import { foldsAround, PROMPT_BLOCK } from "./findInChat";
 import { HandedOver } from "./HandedOver";
 import { handoffKey, readHandoff } from "./handoffText";
-import type { Detail } from "./folding";
+import { isBackstage, type Detail } from "./folding";
 import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
@@ -45,7 +45,9 @@ const waitsForSubagent = (turn: Turn) =>
 
 const showsProgress = (turn: Turn, detail: Detail) => {
   if (waitsForSubagent(turn)) return true;
-  const last = lastStep(turn.items.filter((item) => item.kind !== "tool" || !isTaskTool(item.name)));
+  const hidden = (item: TurnItem) =>
+    detail === "everything" ? item.kind === "tool" && isTaskTool(item.name) : isBackstage(item);
+  const last = lastStep(turn.items.filter((item) => !hidden(item)));
   return (
     (last?.kind === "tool" && last.status === "running") ||
     (detail === "everything" && last?.kind === "thinking" && last.live)

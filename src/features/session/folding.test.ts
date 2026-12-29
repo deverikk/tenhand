@@ -59,6 +59,53 @@ describe("a summary of a turn", () => {
   });
 });
 
+describe("a run of steps on Normal", () => {
+  const folds = (items: TurnItem[]) => foldsOf(items, "normal").map(({ id, label }) => [id, label]);
+  const plan = (id: string, more: Partial<ToolCall> = {}) => tool(id, "mcp__ccd_turn__update_plan", more);
+  const failed = { status: "failed" } as const;
+
+  it("sums up what was done between two texts", () => {
+    const items = [tool("a", "Bash"), edit("b", "x.ts"), text("Now the tests"), tool("c", "Bash"), tool("d", "Bash")];
+    expect(folds(items)).toEqual([
+      ["a/steps", "Changed 1 file, ran 1 command"],
+      ["c/steps", "Ran 2 commands"],
+    ]);
+  });
+
+  it("leaves a step on its own as it is", () => {
+    expect(folds([plan("p"), tool("a", "Bash"), text("So"), plan("q")])).toEqual([]);
+  });
+
+  it("neither counts nor stops at steps that only keep order", () => {
+    const items = [tool("a", "Bash"), plan("p"), tool("b", "Bash", failed), plan("q"), tool("c", "Bash")];
+    expect(folds(items)).toEqual([["a/steps", "Ran 3 commands · 1 step failed"]]);
+  });
+
+  it("counts one that failed", () => {
+    expect(folds([plan("p", failed), tool("a", "Bash")])).toEqual([
+      ["p/steps", "Ran 1 command, took 1 other step · 1 step failed"],
+    ]);
+  });
+
+  it("keeps a failure nothing came after, what runs, asks or shows pictures", () => {
+    const items = [
+      tool("a", "Read"),
+      tool("p", "Read", { pictures: [{} as never] }),
+      tool("b", "Read"),
+      tool("q", "AskUserQuestion"),
+      tool("c", "Bash", failed),
+    ];
+    expect(folds(items)).toEqual([]);
+    expect(folds([tool("a", "Read"), tool("b", "Bash", { status: "running" })])).toEqual([]);
+  });
+
+  it("takes thinking between two steps along, but not after the last", () => {
+    const thinking = (id: string) => ({ kind: "thinking", id, live: false, text: "" }) as unknown as TurnItem;
+    const [fold] = foldsOf([tool("a", "Read"), thinking("x"), tool("b", "Read"), thinking("y")], "normal");
+    expect(fold.items).toHaveLength(3);
+  });
+});
+
 describe("how much to show", () => {
   it("folds nothing when everything shows", () => {
     expect(foldsOf([tool("a", "Read"), tool("b", "Read")], "everything")).toEqual([]);

@@ -41,6 +41,24 @@ export function cardLabel(name: string): string {
   return [server, tool.join(" ")].map((part) => part.replaceAll("_", " ")).join(" · ");
 }
 
+const DONE_LABELS: Record<string, string> = {
+  Run: "Ran",
+  Edit: "Edited",
+  MultiEdit: "Edited",
+  NotebookEdit: "Edited",
+  Write: "Wrote",
+  Search: "Searched",
+  "Search the web": "Searched the web",
+  "Open skill": "Opened skill",
+};
+
+/** The label as it reads in a line of text. A command Claude described needs none. */
+export function rowLabel({ name, status, input }: ToolCall): string {
+  if (kindOf(name) === "command" && text(input?.description)) return "";
+  const label = cardLabel(name);
+  return status === "running" ? label : (DONE_LABELS[label] ?? label);
+}
+
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const count = (value: unknown) => (typeof value === "number" && value > 0 ? value : null);
 

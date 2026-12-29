@@ -6,7 +6,7 @@ import { SessionMenu } from "./SessionMenu";
 
 const DETAIL_NOTES: Record<Detail, string> = {
   summary: "Answers",
-  normal: "Also edits",
+  normal: "Steps in a line",
   everything: "All steps",
 };
 
