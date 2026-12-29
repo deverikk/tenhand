@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { InAppToast, InAppToasts } from "./inApp";
 import "./ToastStack.css";
 
@@ -6,7 +6,45 @@ interface ToastProps {
   toast: InAppToast;
   onOpen(): void;
   onAction(target: string): void;
+  onReply(option: number | null, text: string): void;
   onDismiss(): void;
+}
+
+function Reply(props: { options: string[]; onReply(option: number | null, text: string): void }) {
+  const [text, setText] = createSignal("");
+  return (
+    <>
+      <Show when={props.options.length}>
+        <div class="toast-actions">
+          <For each={props.options}>
+            {(option, index) => (
+              <button type="button" class="toast-button" onClick={() => props.onReply(index(), "")}>
+                {option}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <form
+        class="toast-reply"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text().trim()) props.onReply(null, text());
+        }}
+      >
+        <input
+          class="toast-input"
+          aria-label="Your reply"
+          placeholder="Type a reply"
+          value={text()}
+          onInput={(e) => setText(e.currentTarget.value)}
+        />
+        <button type="submit" class="toast-button" disabled={!text().trim()}>
+          Send
+        </button>
+      </form>
+    </>
+  );
 }
 
 function Toast(props: ToastProps) {
@@ -37,12 +75,15 @@ function Toast(props: ToastProps) {
       <div class="toast-text">
         <b>{props.toast.title}</b>
         <span>{props.toast.body}</span>
+        <Show when={props.toast.reply}>
+          {(reply) => <Reply options={reply().options} onReply={(option, text) => props.onReply(option, text)} />}
+        </Show>
         <div class="toast-actions">
           <Show
             when={props.toast.actions}
             fallback={
               <button type="button" class="toast-button" onClick={() => props.onOpen()}>
-                {finished() ? "Review" : address() ? "Open preview" : "Open"}
+                {address() ? "Open preview" : "Open"}
               </button>
             }
           >
@@ -79,6 +120,7 @@ export function ToastStack(props: {
   toasts: InAppToasts;
   onOpen(toast: InAppToast): void;
   onAction(toast: InAppToast, target: string): void;
+  onReply(toast: InAppToast, option: number | null, text: string): void;
 }) {
   return (
     <div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
@@ -88,6 +130,7 @@ export function ToastStack(props: {
             toast={toast}
             onOpen={() => props.onOpen(toast)}
             onAction={(target) => props.onAction(toast, target)}
+            onReply={(option, text) => props.onReply(toast, option, text)}
             onDismiss={() => props.toasts.dismiss(toast.id)}
           />
         )}

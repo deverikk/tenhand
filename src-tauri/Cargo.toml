@@ -36,6 +36,7 @@ tauri-plugin-updater = "2"
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
+    "Foundation_Collections",
     "UI_Notifications",
     "Win32_Security",
     "Win32_Graphics_Gdi",

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
 import { executeCommand, ownWindows, toDisposable, type Feature } from "../../core";
 import type { SessionSummary } from "../session/history";
+import type { PermissionRequest } from "../session/protocol";
 import type { RespondPermission } from "../session/feature";
 import { decodeTarget, encodeTarget, type GithubNotification } from "../github/githubEvents";
 import { createInAppToasts, type InAppToast } from "./inApp";
@@ -18,8 +19,10 @@ import {
   finishedToast,
   newRun,
   permissionToast,
+  replyInput,
   toastPlace,
   track,
+  type PermissionToastText,
   type Run,
   type ToastPlace,
   type ToastText,
@@ -43,7 +46,7 @@ export const notificationsFeature: Feature = {
   id: "notifications",
   activate(ctx) {
     const runs = new Map<string, Run>();
-    const waiting = new Map<string, string>();
+    const waiting = new Map<string, PermissionRequest>();
     const { inApp, inbox } = createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
       return {
@@ -73,18 +76,52 @@ export const notificationsFeature: Feature = {
       where: ToastPlace,
       sessionId: string,
       kind: Exclude<InAppToast["kind"], "address" | "github" | "card">,
-      text: ToastText & { approvable?: boolean },
-      requestId?: string,
+      text: ToastText & Partial<Pick<PermissionToastText, "approvable" | "reply">>,
+      from: { requestId?: string; target?: string; actions?: InAppToast["actions"] } = {},
     ) {
       const preference = preferences.value().events[kind];
       const place = deliver(where, preference.delivery);
       if (place === "none") return;
       if (place === "app") {
-        inApp.add({ ...text, sessionId, kind, requestId });
+        inApp.add({ ...text, sessionId, kind, ...from });
         if (preference.sound) await invoke("play_sound");
       } else {
-        const approvable = Boolean(text.approvable) && preferences.value().approveFromToast;
-        await invoke("show_toast", { toast: { ...text, sessionId, requestId, approvable, sound: preference.sound } });
+        const answerable = preferences.value().approveFromToast;
+        await invoke("show_toast", {
+          toast: {
+            ...text,
+            ...from,
+            sessionId,
+            approvable: Boolean(text.approvable) && answerable,
+            reply: answerable ? text.reply : undefined,
+            dismissible: kind === "finished",
+            sound: preference.sound,
+          },
+        });
+      }
+    }
+
+    const reviewOf = (sessionId: string, run: Run) => {
+      const show = commandTarget({ command: "session.show", args: { sessionId } });
+      const review = commandTarget({ command: "session.review", args: { sessionId } });
+      const action = run.changed.size ? { label: "Review", target: review } : { label: "Open", target: show };
+      return { target: show, actions: [action] };
+    };
+
+    async function reply(sessionId: string, requestId: string, option: number | null, text: string) {
+      const request = waiting.get(requestId);
+      const input = request && replyInput(request, option, text);
+      if (!input) return open(sessionId);
+      try {
+        await executeCommand("session.respondPermission", {
+          sessionId,
+          requestId,
+          decision: "allow",
+          input,
+        } satisfies RespondPermission);
+      } catch (error) {
+        await open(sessionId);
+        throw error;
       }
     }
 
@@ -95,7 +132,7 @@ export const notificationsFeature: Feature = {
       if (request.toolName === "ExitPlanMode" && (await ownedByCard(request.sessionId))) return;
       const text = permissionToast(session, request);
       inbox.ask({ ...text, requestId: request.requestId, sessionId: request.sessionId, at: Date.now() });
-      await toast(place, request.sessionId, "permission", text, request.requestId);
+      await toast(place, request.sessionId, "permission", text, { requestId: request.requestId });
     }
 
     async function finished(sessionId: string, run: Run) {
@@ -103,14 +140,14 @@ export const notificationsFeature: Feature = {
       const [place, session] = await lookUp(sessionId);
       const text = finishedToast(session, run);
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
-      await toast(place, sessionId, "finished", text);
+      await toast(place, sessionId, "finished", text, reviewOf(sessionId, run));
     }
 
     async function limited(sessionId: string, run: Run) {
       const [place, session] = await lookUp(sessionId);
       const text = { ...finishedToast(session, run), body: "Stopped at its spending limit. Raise it to go on." };
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
-      await toast(place, sessionId, "finished", text);
+      await toast(place, sessionId, "finished", text, reviewOf(sessionId, run));
     }
 
     async function failed(sessionId: string, error?: string) {
@@ -205,6 +242,8 @@ export const notificationsFeature: Feature = {
             inApp.dismiss(toast.id);
             report(Promise.resolve(openTarget(target)));
           },
+          onReply: (toast, option, text) =>
+            toast.requestId && report(Promise.resolve(reply(toast.sessionId, toast.requestId, option, text))),
         }),
     });
 
@@ -244,6 +283,9 @@ export const notificationsFeature: Feature = {
         "alert",
         "permission",
         "approve",
+        "answer",
+        "question",
+        "reply",
         "finished",
         "failed",
         "in app",
@@ -261,6 +303,12 @@ export const notificationsFeature: Feature = {
     ctx.track(toDisposable(() => void opened.then((stop) => stop())));
     const targeted = listen<string>("notifications://target", ({ payload }) => openTarget(payload));
     ctx.track(toDisposable(() => void targeted.then((stop) => stop())));
+    const answered = listen<{ sessionId: string; requestId: string; option: number | null; text: string }>(
+      "notifications://answer",
+      ({ payload }) =>
+        report(Promise.resolve(reply(payload.sessionId, payload.requestId, payload.option, payload.text))),
+    );
+    ctx.track(toDisposable(() => void answered.then((stop) => stop())));
 
     ctx.track(
       ctx.events.on("plan.limit", ({ payload: notice }) =>
@@ -301,7 +349,7 @@ export const notificationsFeature: Feature = {
             break;
           }
           case "permission.requested":
-            waiting.set(event.payload.requestId, event.payload.sessionId);
+            waiting.set(event.payload.requestId, event.payload);
             report(asked(event.payload));
             break;
           case "permission.settled":
@@ -313,7 +361,7 @@ export const notificationsFeature: Feature = {
             const { sessionId, reason, error } = event.payload;
             const run = runs.get(sessionId);
             runs.delete(sessionId);
-            for (const [requestId, owner] of waiting) if (owner === sessionId) waiting.delete(requestId);
+            for (const [requestId, owner] of waiting) if (owner.sessionId === sessionId) waiting.delete(requestId);
             inApp.ended(sessionId);
             inbox.ended(sessionId);
             if (!run) break;

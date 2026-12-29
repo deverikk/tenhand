@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PermissionRequest, SDKMessage } from "../session/protocol";
-import { failedToast, finishedToast, newRun, permissionToast, toastPlace, track } from "./toasts";
+import { failedToast, finishedToast, newRun, permissionToast, replyInput, toastPlace, track } from "./toasts";
 
 const toolUse = (name: string, input: Record<string, unknown>) =>
   ({
@@ -46,6 +46,26 @@ describe("finishedToast", () => {
       body: "1 file changed",
       urgent: false,
     });
+  });
+
+  const testRun = (id: string, is_error: boolean) => [
+    {
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: "npm test" } }] },
+    },
+    { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error }] } },
+  ];
+
+  it("says how the last tests went, unless files changed after them", () => {
+    const run = newRun();
+    const edit = toolUse("Edit", { file_path: "C:\\work\\a.ts" });
+    track(run, edit);
+    for (const message of testRun("t1", true)) track(run, message as unknown as SDKMessage);
+    expect(finishedToast(project, run).body).toBe("client-portal · 1 file changed · tests failed");
+    for (const message of testRun("t2", false)) track(run, message as unknown as SDKMessage);
+    expect(finishedToast(project, run).body).toBe("client-portal · 1 file changed · tests pass");
+    track(run, edit);
+    expect(finishedToast(project, run).body).toBe("client-portal · 1 file changed");
   });
 
   it("still says something when there is nothing to report", () => {
@@ -95,6 +115,7 @@ describe("permissionToast", () => {
       body: "Invoice export · How should people sign in?",
       urgent: true,
       approvable: false,
+      reply: { options: [] },
     });
   });
 
@@ -138,5 +159,33 @@ describe("notice targets", async () => {
     expect(decodeCommand(target)).toEqual({ command: "board.approvePlan", args: { sessionId: "s1" } });
     expect(decodeCommand(JSON.stringify({ repo: "a/b", number: 1 }))).toBeNull();
     expect(decodeCommand("not json")).toBeNull();
+  });
+});
+
+describe("answering a question", () => {
+  const question = (labels: string[], extra: object = {}) => ({
+    question: "Which folder?",
+    header: "Folder",
+    options: labels.map((label) => ({ label, description: "" })),
+    ...extra,
+  });
+  const ask = (...questions: object[]) => request("AskUserQuestion", { questions });
+
+  it("offers short options as buttons, and names long ones", () => {
+    expect(permissionToast(project, ask(question(["src (Recommended)", "tests"]))).reply).toEqual({
+      options: ["src", "tests"],
+    });
+    const long = permissionToast(project, ask(question(["The folder next to the sources", "tests"])));
+    expect(long.reply).toEqual({ options: [] });
+    expect(long.body).toContain("Which folder? (The folder next to the sources / tests)");
+    expect(permissionToast(project, ask(question(["a", "b"]), question(["c", "d"]))).reply).toBeUndefined();
+  });
+
+  it("sends the picked option or the typed reply", () => {
+    const asking = ask(question(["src (Recommended)", "tests"]));
+    expect(replyInput(asking, 0, "")?.answers).toEqual({ "Which folder?": "src (Recommended)" });
+    expect(replyInput(asking, null, " docs ")?.answers).toEqual({ "Which folder?": "docs" });
+    expect(replyInput(asking, null, " ")).toBeNull();
+    expect(replyInput(asking, 5, "")).toBeNull();
   });
 });
