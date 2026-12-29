@@ -56,6 +56,7 @@ import {
   type SessionState,
 } from "./sessionFilter";
 import { SearchResults } from "./SessionSearch";
+import { SubagentsMark } from "./SubagentOverview";
 import "./SessionList.css";
 
 interface OpenMenu {
@@ -991,6 +992,7 @@ export function SessionList() {
                   <TerminalIcon />
                 </span>
               </Show>
+              <SubagentsMark sessionId={session().id} iconOnly={props.pin} />
               <Show when={drafts.get(session().id) && session().id !== current.id() && !needsYou(session())}>
                 <span class="session-draft">Draft</span>
               </Show>
