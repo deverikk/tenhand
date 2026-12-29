@@ -29,7 +29,6 @@ export const commandStore = createRoot(() => {
   return {
     of: (folder: string): ListedCommand[] => found()[folder]?.commands ?? [],
     problem: (folder: string) => found()[folder]?.problem ?? null,
-    known: (folder: string) => folder in found(),
     look,
     allow: (folder: string, commands: SavedCommand[]) => change("allow_run_commands", { folder, commands }),
     save: (folder: string, was: string | null, command: SavedCommand) =>

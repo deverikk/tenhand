@@ -10,7 +10,7 @@ import { PlayIcon, StopIcon } from "./icons";
 import { commandRuns, startCommand, stopRun } from "./runs";
 import "./RunCommands.css";
 
-/** Start, and the project's other commands, for a session's header. */
+/** Start, and the project's other commands, for a session's header. Nothing until one is saved. */
 export function RunControls(props: { place: SessionPlace }) {
   let more!: HTMLButtonElement;
   const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
@@ -27,21 +27,8 @@ export function RunControls(props: { place: SessionPlace }) {
   };
 
   return (
-    <Show when={commandStore.known(folder())}>
-      <Show
-        when={first()}
-        fallback={
-          <button
-            type="button"
-            class="launch-button"
-            data-tip={commandStore.problem(folder()) ?? "Save this project's commands, then start them here"}
-            onClick={editCommands}
-          >
-            <PlayIcon />
-            Start
-          </button>
-        }
-      >
+    <>
+      <Show when={first()}>
         {(command) => (
           <span class="launch-controls">
             <Show
@@ -103,6 +90,6 @@ export function RunControls(props: { place: SessionPlace }) {
           />
         )}
       </Show>
-    </Show>
+    </>
   );
 }
