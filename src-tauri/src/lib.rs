@@ -44,6 +44,7 @@ mod github_pages;
 mod github_pull_detail;
 mod github_pull_edit;
 mod github_pulls;
+mod github_suggestions;
 mod github_threads;
 mod groups;
 mod handoff;
@@ -182,6 +183,9 @@ pub fn run() {
             github_merge::github_delete_branch,
             github_merge::github_auto_merge,
             github_merge::github_update_branch,
+            github_suggestions::apply_suggestions,
+            github_suggestions::undo_suggestions,
+            github_suggestions::push_suggestions,
             github_threads::github_review_threads,
             github_threads::github_reply_thread,
             github_threads::github_resolve_thread,

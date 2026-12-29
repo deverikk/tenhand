@@ -40,6 +40,7 @@ import {
   type Outcome,
   type Stopped,
   type Trying,
+  pushProblem,
 } from "./autofix";
 import type { OpenedSession } from "../session/feature";
 import { sessionOnBranch, type Worktree } from "./branchSession";
@@ -385,15 +386,6 @@ export const autofix = createRoot(() => {
       ],
     };
   }
-
-  const pushProblem = (error: unknown) => {
-    const known = error as { kind?: string; text?: string } | null;
-    if (known?.kind === "behind") return "The branch on GitHub has newer commits";
-    if (known?.kind === "protected") return "The branch is protected";
-    if (known?.kind === "denied") return "Your account can't push to it";
-    if (known?.kind === "unreachable") return "GitHub can't be reached";
-    return known?.text ?? (error instanceof Error ? error.message : String(error));
-  };
 
   const keyOf = (sessionId: string) => Object.keys(fixes()).find((key) => fixes()[key].trying?.sessionId === sessionId);
 

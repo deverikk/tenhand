@@ -21,6 +21,8 @@ import { SearchIcon } from "./icons";
 import { addPending, asReviewComment, editPending, pendingComments, removePending } from "./pendingReview";
 import type { PullDetail } from "./pulls";
 import { ReviewThreadCard } from "./ReviewThreadCard";
+import { Suggestion } from "./Suggestion";
+import type { Suggestions } from "./suggestionStore";
 import { draftReply, setDraftReply } from "./threadReplies";
 import { openByFile, placedThreads, threadSummary, type ReviewThread, type Threads } from "./threads";
 import "../session/ReviewPage.css";
@@ -34,6 +36,9 @@ export function PullFiles(props: {
   onResolve(thread: ReviewThread, resolved: boolean): Promise<void>;
   onSend(threads: ReviewThread[]): Promise<void>;
   canComment: boolean;
+  suggestions: Suggestions;
+  /** Why suggested changes can't be applied from here. */
+  blocked: string | null;
 }) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
@@ -169,6 +174,15 @@ export function PullFiles(props: {
         viewer={props.threads!.viewer}
         repo={props.repo}
         unfolded={unfolded().has(found.id)}
+        suggestion={(pick) => (
+          <Suggestion
+            pick={pick}
+            store={props.suggestions}
+            blocked={props.blocked}
+            open={!found.resolved && !props.pull.merged && !props.pull.closed}
+            onAskClaude={() => void props.onSend([found])}
+          />
+        )}
         onUnfold={(on) => unfold(found.id, on)}
         draft={draftReply(props.repo, props.pull.number, found.id)}
         onDraft={(text) => setDraftReply(props.repo, props.pull.number, found.id, text)}

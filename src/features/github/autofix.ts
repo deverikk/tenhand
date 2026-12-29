@@ -579,3 +579,13 @@ export function watchLine(fix: AutoFix) {
   const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   return `Watching ${all}. Used ${money(fix.spent)} of ${money(fix.budget)}.`;
 }
+
+/** Why git's push was refused, for the end of a sentence or a line of its own. */
+export const pushProblem = (error: unknown) => {
+  const known = error as { kind?: string; text?: string } | null;
+  if (known?.kind === "behind") return "The branch on GitHub has newer commits";
+  if (known?.kind === "protected") return "The branch is protected";
+  if (known?.kind === "denied") return "Your account can't push to it";
+  if (known?.kind === "unreachable") return "GitHub can't be reached";
+  return known?.text ?? (error instanceof Error ? error.message : String(error));
+};

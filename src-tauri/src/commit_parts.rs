@@ -83,7 +83,7 @@ fn look(root: &Path, file: &str) -> Result<Option<Found>, String> {
 }
 
 /// The mode and blob the last commit has for a plain file.
-fn committed(root: &Path, file: &str) -> Result<Option<(String, String)>, String> {
+pub(crate) fn committed(root: &Path, file: &str) -> Result<Option<(String, String)>, String> {
     let args = ["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", file];
     let Ok(listed) = git_bytes(root, &args) else {
         return Ok(None);
@@ -99,7 +99,7 @@ fn committed(root: &Path, file: &str) -> Result<Option<(String, String)>, String
 }
 
 /// Git keeps something else than the text for these, such as a pointer to a large file.
-fn is_filtered(root: &Path, file: &str) -> Result<bool, String> {
+pub(crate) fn is_filtered(root: &Path, file: &str) -> Result<bool, String> {
     let found = git_bytes(root, &["check-attr", "-z", "filter", "--", file])?;
     let found = String::from_utf8_lossy(&found);
     let value = found.split('\0').nth(2).unwrap_or("unspecified");

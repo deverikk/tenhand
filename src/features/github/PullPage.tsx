@@ -29,6 +29,8 @@ import { PullReviewers } from "./PullReviewers";
 import { askConfirm } from "../../ui/confirm";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
+import { createSuggestions } from "./suggestionStore";
+import { SuggestionBar } from "./SuggestionBar";
 import { draftReply, setDraftReply } from "./threadReplies";
 import { explain, mergeLine, stateOf, type ListError, type PullDetail } from "./pulls";
 import "./PullPage.css";
@@ -188,6 +190,32 @@ export function PullPage() {
   };
   const afterMerge = async () => {
     await Promise.all([refetch(), refetchPeople(), pullStore.refresh()]);
+  };
+
+  const suggestions = createSuggestions(
+    () => {
+      const full = shown();
+      const repo = pullStore.repo();
+      const project = currentProject.folder();
+      return full && repo && project
+        ? { repo, number: full.number, project, head: full.head, headSha: full.headSha }
+        : null;
+    },
+    {
+      async pushed(ids) {
+        for (const thread of shownThreads()?.threads ?? [])
+          if (ids.includes(thread.id) && thread.canResolve && !thread.resolved)
+            await resolveThread(thread, true).catch((error) => console.error("[github] could not resolve", error));
+        await Promise.all([afterMerge(), refetchChecks(), refetchThreads()]);
+      },
+    },
+  );
+  /** Why suggested changes can't be applied to this pull request, if they can't. */
+  const cantApply = () => {
+    const full = shown();
+    if (!full?.sameRepo) return "You can't apply this one. Its branch is in another repository.";
+    if (!shownPeople()?.canEdit) return "Only the author and maintainers can apply this.";
+    return null;
   };
 
   const [started, setStarted] = createSignal(false);
@@ -699,6 +727,8 @@ export function PullPage() {
                         onResolve={resolveThread}
                         onSend={sendToClaude}
                         canComment={canReview()}
+                        suggestions={suggestions}
+                        blocked={cantApply()}
                       />
                     </Show>
                   )}
@@ -722,6 +752,7 @@ export function PullPage() {
                 </Match>
               </Switch>
             </div>
+            <SuggestionBar store={suggestions} canApply={!cantApply() && !pull().merged} />
           </Show>
         )}
       </Show>

@@ -14,6 +14,12 @@
   border-top: 1px solid var(--line);
 }
 
+.rt-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
 .rt-body .markdown {
   font-size: 12.5px;
   line-height: 1.5;

@@ -106,7 +106,7 @@ pub fn fix_place(path: String, branch: String) -> Result<FixPlace, String> {
     place(&root_of(Path::new(&path))?, &branch)
 }
 
-fn fetch(root: &Path, branch: &str) -> Result<String, String> {
+pub(crate) fn fetch(root: &Path, branch: &str) -> Result<String, String> {
     git(root, &["check-ref-format", "--branch", branch])
         .map_err(|_| format!("{branch} isn't a branch name."))?;
     let remote = remote_of(root, branch).ok_or("This project has no remote.")?;
@@ -125,7 +125,7 @@ fn fetch(root: &Path, branch: &str) -> Result<String, String> {
     Ok(copy)
 }
 
-fn on_branch(root: &Path, branch: &str) -> Result<(), String> {
+pub(crate) fn on_branch(root: &Path, branch: &str) -> Result<(), String> {
     if git(root, &["branch", "--show-current"])? != branch {
         return Err(format!("The worktree isn't on {branch} anymore."));
     }
@@ -256,7 +256,7 @@ pub fn fix_push(path: String, branch: String, sha: String) -> Result<(), SyncErr
     push(&root_of(Path::new(&path))?, &branch, &sha)
 }
 
-fn push(root: &Path, branch: &str, sha: &str) -> Result<(), SyncError> {
+pub(crate) fn push(root: &Path, branch: &str, sha: &str) -> Result<(), SyncError> {
     on_branch(root, branch)?;
     if sha.len() < 40 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("That isn't a commit.".to_string().into());

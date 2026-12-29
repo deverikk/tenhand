@@ -1,10 +1,11 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, type JSX } from "solid-js";
 import { lineLabel } from "../session/comments";
 import { Markdown } from "../session/Markdown";
 import { CommentComposer } from "../session/ReviewComments";
 import { CheckMarkIcon } from "./icons";
 import { explain } from "./pulls";
-import { firstLine, initial, personName, type ReviewThread } from "./threads";
+import { bodyParts, pickOf, type Pick } from "./suggestions";
+import { firstLine, initial, personName, type ReviewThread, type ThreadComment } from "./threads";
 import "./ReviewThread.css";
 
 export function ReviewThreadCard(props: {
@@ -13,6 +14,8 @@ export function ReviewThreadCard(props: {
   repo: string;
   unfolded: boolean;
   draft?: string;
+  /** Draws a change someone suggested. Without it, it stays a code block. */
+  suggestion?(pick: Pick): JSX.Element;
   onUnfold(unfolded: boolean): void;
   onSend(): Promise<void>;
   onDraft(text: string | null): void;
@@ -25,6 +28,23 @@ export function ReviewThreadCard(props: {
   const [error, setError] = createSignal<string>();
   const first = () => props.thread.comments[0];
   const name = (login: string) => personName(login, props.viewer);
+
+  const Body = (body: { comment: ThreadComment }) => (
+    <Show
+      when={props.suggestion && props.thread.side === "new" && !props.thread.outdated}
+      fallback={<Markdown text={body.comment.body} repo={props.repo} chips />}
+    >
+      <For each={bodyParts(body.comment.body)}>
+        {(part) =>
+          part.kind === "text" ? (
+            <Markdown text={part.text} repo={props.repo} chips />
+          ) : (
+            props.suggestion!(pickOf(props.thread, body.comment, part.index, part.lines))
+          )
+        }
+      </For>
+    </Show>
+  );
 
   const resolve = (resolved: boolean) =>
     act(async () => {
@@ -93,7 +113,7 @@ export function ReviewThreadCard(props: {
                 </Show>
               </header>
               <div class="rt-body">
-                <Markdown text={comment.body} repo={props.repo} chips />
+                <Body comment={comment} />
               </div>
             </div>
           )}

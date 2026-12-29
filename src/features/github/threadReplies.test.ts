@@ -15,13 +15,21 @@ const thread = (id: string, line: number, comments: [string, string][]): ReviewT
   path: "src/toast.ts",
   side: "new",
   line,
+  startLine: 1,
+  code: null,
   outdated: false,
   resolved: false,
   resolvedBy: null,
   canReply: true,
   canResolve: true,
   canUnresolve: false,
-  comments: comments.map(([author, body], index) => ({ id: `${id}${index}`, author, body, createdAt: "" })),
+  comments: comments.map(([author, body], index) => ({
+    id: `${id}${index}`,
+    author,
+    credit: null,
+    body,
+    createdAt: "",
+  })),
 });
 
 describe("sending review threads to Claude", () => {
