@@ -123,7 +123,7 @@ fn save(folder: &Path, name: &str, text: &str) -> io::Result<()> {
     unreachable!()
 }
 
-fn file_stem(name: &str) -> String {
+pub fn file_stem(name: &str) -> String {
     let lower = name.to_lowercase();
     let words: Vec<&str> = lower
         .split(|letter: char| !letter.is_alphanumeric())

@@ -1,0 +1,60 @@
+.make-style {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 20px 0;
+  overflow-y: auto;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.make-style label,
+.make-style-who {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.make-style :is(input, textarea) {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  resize: vertical;
+}
+
+.make-style :is(input, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--focus);
+}
+
+.make-style [aria-invalid="true"]:not(:focus-visible) {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.make-style-hint {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.make-style-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.make-style-switch > span {
+  display: grid;
+}
+
+.confirm .make-style-error {
+  margin-top: -6px;
+  padding: 0;
+  color: var(--danger);
+}

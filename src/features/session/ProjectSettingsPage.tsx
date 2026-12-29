@@ -1,16 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createResource, createSignal, Show, type JSX } from "solid-js";
+import { createResource, createSignal, onMount, Show, type JSX } from "solid-js";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { current } from "./current";
 import { defaultEffort, effortLevels, effortMenuOptions } from "./effort";
 import { createModelList } from "./modelList";
 import { modelLabel, modelMenuOptions } from "./models";
 import { MODE_OPTIONS, modeLabel } from "./modes";
+import { outputStyles, resolveStyle, styleLabel, stylesOf, styleSettings } from "./outputStyles";
 import { projectSettings, type ProjectDefaults } from "./projectSettings";
 import { projectFor, projectInitials } from "./projects";
 import type { EffortLevel, SessionMode } from "./protocol";
 import { repoAccounts } from "./repoAccounts";
 import type { ShownVariable } from "./variables";
+import { goneNote } from "./StyleRow";
 import { VariablesPanel } from "./VariablesPanel";
 import "../../ui/SettingRow.css";
 import "./ProjectHome.css";
@@ -59,6 +61,10 @@ export function ProjectSettingsPage(props: { path: string }) {
     modelMenuOptions(models()).map((option) => ({ ...option, value: option.alias ?? option.value }));
   // Tenhand's own default goes by the name of the model it stands for, so picking that keeps to it.
   const usualModel = () => modelOptions().find((option) => option.isDefault)?.value ?? "default";
+  const styles = () => outputStyles.of(props.path);
+  const style = () => resolveStyle(own().outputStyle ?? styleSettings.value().style, styles());
+  const goneStyle = () => (own().outputStyle ? style().gone : null);
+  onMount(() => void outputStyles.read(props.path));
   const variablesText = () => {
     const count = variables.latest?.length;
     if (count === undefined) return "Given to sessions, checks and the setup script";
@@ -70,6 +76,7 @@ export function ProjectSettingsPage(props: { path: string }) {
     own: T | null;
     usual: T;
     text: string;
+    note?: string | null;
     options: SelectOption<T>[];
     onChange(value: T | null): void;
   }) {
@@ -77,7 +84,9 @@ export function ProjectSettingsPage(props: { path: string }) {
       <div class="setting-row">
         <span class="setting-text">
           <span class="setting-label">{row.label}</span>
-          <span class="setting-description">{row.own === null ? "Tenhand's default" : "Changed for this project"}</span>
+          <span class="setting-description">
+            {row.note ?? (row.own === null ? "Tenhand's default" : "Changed for this project")}
+          </span>
         </span>
         <Show when={row.own !== null}>
           <button
@@ -159,6 +168,19 @@ export function ProjectSettingsPage(props: { path: string }) {
               onChange={(value) => change({ effort: value })}
             />
           </Show>
+          <Row
+            label="Style"
+            own={own().outputStyle ? style().name : null}
+            usual={style().name}
+            text={styleLabel(style().name)}
+            note={goneStyle() ? goneNote(goneStyle()!) : null}
+            options={stylesOf(styles()).map(({ name, description }) => ({
+              value: name,
+              label: styleLabel(name),
+              detail: description ?? undefined,
+            }))}
+            onChange={(value) => change({ outputStyle: value })}
+          />
           <Row<SessionMode>
             label="Permissions"
             own={own().permissionMode}

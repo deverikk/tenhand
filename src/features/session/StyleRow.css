@@ -1,0 +1,6 @@
+.settings-select.style-select .menu {
+  right: 0;
+  left: auto;
+  width: 290px;
+  transform-origin: top right;
+}

@@ -6,26 +6,28 @@ import type { SessionOptions } from "./protocol.ts";
 
 type FlagSettings = Parameters<Query["applyFlagSettings"]>[0];
 
-const NONE: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: null };
+const NONE: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: null, outputStyle: null };
 
 /**
  * Passed as settings rather than options of their own, which Claude Code would put above any
  * change made while it runs.
  */
-export const flagSettings = ({ folders, fallbackModel, fastMode }: SessionOptions) =>
+export const flagSettings = ({ folders, fallbackModel, fastMode, outputStyle }: SessionOptions) =>
   ({
     permissions: { additionalDirectories: folders },
     fallbackModel: fallbackModel ? [fallbackModel] : null,
     fastMode,
+    outputStyle,
   }) satisfies FlagSettings;
 
 /** What a session starts with, and only what differs from having no options. */
 export function startOptions(options: SessionOptions = NONE, spent = 0): Partial<Options> {
-  const { folders, fallbackModel, fastMode, limit } = options;
+  const { folders, fallbackModel, fastMode, limit, outputStyle } = options;
   const settings: Options["settings"] = {
     ...(folders.length && { permissions: { additionalDirectories: folders } }),
     ...(fallbackModel && { fallbackModel: [fallbackModel] }),
     ...(fastMode && { fastMode }),
+    ...(outputStyle && { outputStyle }),
   };
   return {
     ...(Object.keys(settings).length && { settings, settingsDelivery: "argv" as const }),

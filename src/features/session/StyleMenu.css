@@ -1,0 +1,74 @@
+.session-options .options-flyout.style-flyout {
+  max-height: min(480px, calc(100vh - 16px));
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.style-list {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.style-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.style-list .options-item {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.style-list .options-stack {
+  min-width: 0;
+}
+
+.style-name {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.style-name .options-tag {
+  flex: none;
+  max-width: 110px;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.style-edit {
+  flex: none;
+}
+
+.style-follow {
+  padding-bottom: 4px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.style-foot {
+  display: grid;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.options-label {
+  display: inline-block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.style-tag {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

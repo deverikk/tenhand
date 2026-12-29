@@ -109,6 +109,9 @@ import { offerCommands } from "./sideCommands";
 import { SplitView } from "./SplitView";
 import { ProjectHome } from "./ProjectHome";
 import { projectSettings } from "./projectSettings";
+import { MakeStyle } from "./MakeStyle";
+import { outputStyles, resolveStyle, styleLabel, styleSettings } from "./outputStyles";
+import { styleChoice } from "./styleChoice";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
@@ -226,6 +229,9 @@ const HeaderTile = (props: { project: Project }) => (
 
 const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
 
+/** The sessions that have been told their style is gone. */
+const goneToldFor = new Set<string>();
+
 function SessionPane(props: {
   sessionId: string;
   /** Whether it is the one on screen, or of two the one being typed in. */
@@ -284,7 +290,7 @@ function SessionPane(props: {
   };
   const settings = () => sessionSettings.of(sessionId);
   const spent = () => run()?.spent ?? 0;
-  let openLimit = () => {};
+  let openOptions = (_row: "limit" | "style") => {};
   const [folderNote, setFolderNote] = createSignal<(FolderProblem & { again?: boolean }) | null>(null);
   const [reopened, setReopened] = createSignal<{ id: string; questions: Question[] } | null>(null);
   const canAnswerLate = () => !running() && !readOnly() && !opened()?.worktreeGone;
@@ -332,6 +338,13 @@ function SessionPane(props: {
       setModeKnown(next !== null);
     },
     place: (next) => setWhere(next ?? "worktree"),
+    outputStyle(next) {
+      const outputStyle = next ?? styleSettings.value().style;
+      untrack(() => {
+        sessionSettings.prepare(sessionId);
+        sessionSettings.load(sessionId, { ...settings(), outputStyle });
+      });
+    },
   });
   const canFollow = () => !locked() && !!folder();
   const chooseWhere = (next: Where) => {
@@ -858,6 +871,31 @@ function SessionPane(props: {
     };
   };
 
+  const goneStyle = () => resolveStyle(settings().outputStyle, outputStyles.of(sessionPath())).gone;
+  const [styledAt, setStyledAt] = createSignal<number | null>(null);
+  const [makingStyle, setMakingStyle] = createSignal(false);
+  const [goneSeen, setGoneSeen] = createSignal(goneToldFor.has(sessionId));
+  const dismissGone = () => {
+    goneToldFor.add(sessionId);
+    setGoneSeen(true);
+  };
+  const pickStyle = (name: string) => {
+    project.chose("outputStyle");
+    setStyledAt(running() ? turns().length : null);
+    void changeSettings({ outputStyle: name });
+  };
+  const ownStyle = () =>
+    styleChoice({
+      chosen: settings().outputStyle,
+      folder: sessionPath(),
+      project,
+      canFollow: canFollow(),
+      later: running() && styledAt() === turns().length,
+      onPick: pickStyle,
+      onMake: () => setMakingStyle(true),
+      onProblem: sessionFailed,
+    });
+
   const revealFolder = () => void executeCommand("session.revealFolder", { path: sessionPath() });
   const copyFolder = () => navigator.clipboard.writeText(sessionPath());
 
@@ -1095,6 +1133,7 @@ function SessionPane(props: {
       project.chose("effort");
       setEffort(start.effort);
     }
+    if (start.outputStyle) pickStyle(start.outputStyle);
     setDraft(start.prompt);
     if (start.attachments) tray.restore(start.attachments);
     void send();
@@ -1424,7 +1463,17 @@ function SessionPane(props: {
       palette: true,
       icon: EffortIcon,
       enabled: () => !readOnly() && !opened()?.worktreeGone && !firstLaunch(),
-      run: () => openLimit(),
+      run: () => openOptions("limit"),
+    },
+    {
+      id: "session.current.style",
+      title: "Change style",
+      description: "How Claude writes in this session",
+      category: "Session",
+      palette: true,
+      icon: EffortIcon,
+      enabled: () => !readOnly() && !opened()?.worktreeGone && !firstLaunch(),
+      run: () => openOptions("style"),
     },
     {
       id: "session.current.context",
@@ -1766,6 +1815,24 @@ function SessionPane(props: {
               {(limit) => <LimitBanner limit={limit()} now={plan.now()} />}
             </Show>
             <LimitWarning />
+            <Show when={!goneSeen() && goneStyle()}>
+              {(gone) => (
+                <Strip
+                  icon={
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M2.5 3.5h11v7.5H7L4 13.5V11H2.5z" />
+                    </svg>
+                  }
+                  title={`“${styleLabel(gone())}” is gone`}
+                  body="Its file isn't here. Claude uses Default for now."
+                  onDismiss={dismissGone}
+                >
+                  <button type="button" class="strip-button" onClick={() => openOptions("style")}>
+                    Pick another
+                  </button>
+                </Strip>
+              )}
+            </Show>
             <HandedOffStrip sessionId={sessionId} />
             <WaitStrips
               sessionId={sessionId}
@@ -1783,7 +1850,7 @@ function SessionPane(props: {
                 spent={spent()}
                 running={running()}
                 onLimit={(limit) => void changeSettings({ limit })}
-                onChange={() => openLimit()}
+                onChange={() => openOptions("limit")}
               />
               <Show when={fastPaused()}>
                 <Strip
@@ -2104,7 +2171,8 @@ function SessionPane(props: {
                       }
                       usage={usage()}
                       extras={extras()}
-                      onReady={(open) => (openLimit = open)}
+                      onReady={(open) => (openOptions = open)}
+                      style={ownStyle()}
                       modelNote={(other) => {
                         const reading = context.started() && context.reading();
                         return reading ? modelNote(reading.used, reading.max, windowOf(other)) : null;
@@ -2121,6 +2189,14 @@ function SessionPane(props: {
         <DropOverlay dragged={dragged()} />
       </section>
       <AttachmentViewer />
+      <Show when={makingStyle()}>
+        {/* A new worktree wouldn't have a file that was only just added to the project. */}
+        <MakeStyle
+          folder={inWorktree() ? "" : sessionPath()}
+          onMade={pickStyle}
+          onClose={() => setMakingStyle(false)}
+        />
+      </Show>
       <Show when={showCheckpoints() && checkpoints.latest}>
         {(found) => (
           <CheckpointsPanel

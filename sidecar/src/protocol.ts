@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 35;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -38,6 +38,8 @@ export interface SessionOptions {
   fastMode: boolean;
   /** In US dollars, for everything the session has cost since its first message. */
   limit: number | null;
+  /** How Claude writes. Null is what Claude Code's own settings say. */
+  outputStyle: string | null;
 }
 
 export type Command =
@@ -709,10 +711,11 @@ function requireEffort(effort: unknown) {
 
 function requireOptions(options: unknown) {
   if (!isObject(options)) throw new Error("options must be an object");
-  const { folders, fallbackModel, fastMode, limit } = options as SessionOptions;
+  const { folders, fallbackModel, fastMode, limit, outputStyle } = options as SessionOptions;
   if (!Array.isArray(folders) || !folders.every(isText)) throw new Error("folders must be a list of paths");
   if (fallbackModel !== null && !isText(fallbackModel)) throw new Error("fallbackModel must be a model or null");
   if (typeof fastMode !== "boolean") throw new Error("fastMode must be true or false");
+  if (outputStyle !== null && !isText(outputStyle)) throw new Error("outputStyle must be a style or null");
   if (limit !== null && !(typeof limit === "number" && limit > 0)) throw new Error("limit must be above 0 or null");
 }
 

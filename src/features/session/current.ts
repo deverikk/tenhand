@@ -12,6 +12,7 @@ export interface SessionStart {
   mode?: SessionMode;
   model?: string;
   effort?: EffortChoice;
+  outputStyle?: string;
 }
 
 export interface ContinueFrom {

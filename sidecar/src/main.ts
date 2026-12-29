@@ -373,8 +373,11 @@ function handle(command: Command) {
       // A folder taken back stays open to Claude Code until this run ends.
       session.folders.push(...options.folders);
       if (options.limit !== session.spending.limit) session.spending.change(options.limit);
-      return void session.query
-        ?.applyFlagSettings(flagSettings(options))
+      const live = session.query;
+      // It may have been written a moment ago, and Claude Code only knows the styles it started with.
+      const known = options.outputStyle && live?.reloadOutputStyles().catch(() => {});
+      return void Promise.resolve(known)
+        .then(() => live?.applyFlagSettings(flagSettings(options)))
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.history": {

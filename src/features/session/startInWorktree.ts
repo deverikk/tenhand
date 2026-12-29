@@ -49,7 +49,7 @@ export async function startInWorktree(start: StartInWorktree) {
     const attachments =
       start.attachments && (await relocate(sessionId, start.attachments, { cwd: made.path, project: repo }));
     if (attachments) runs.setAttachments(sessionId, attachments);
-    await sessionSettings.begin(sessionId);
+    await sessionSettings.begin(sessionId, defaults.outputStyle);
     // The branch can be checked out in the project's own folder, which needs no setting up.
     const own = start.checkout && samePath(made.path, repo);
     const port = own

@@ -445,6 +445,9 @@ const MIGRATIONS: &[&str] = &[
     "
     UPDATE sessions SET indexed_at = NULL;
 ",
+    "
+    ALTER TABLE session_options ADD COLUMN output_style TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";
