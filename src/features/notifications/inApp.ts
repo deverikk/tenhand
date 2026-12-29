@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { ToastText } from "./toasts";
+import type { ToastReply, ToastText } from "./toasts";
 
 const MAX_SHOWN = 3;
 
@@ -11,6 +11,7 @@ export interface InAppToast extends ToastText {
   url?: string;
   target?: string;
   actions?: { label: string; target: string }[];
+  reply?: ToastReply;
 }
 
 export function createInAppToasts() {

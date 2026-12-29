@@ -73,11 +73,11 @@ export function NotificationsSection(props: SettingsSectionProps) {
       </For>
       <SettingRow
         query={props.query}
-        label="Approve from the toast"
-        description="Only for actions shown in full, like one command"
+        label="Answer from the toast"
+        description="Approve a command shown in full, or reply to a question"
       >
         <Switch
-          label="Approve from the toast"
+          label="Answer from the toast"
           checked={value().approveFromToast}
           onChange={(approveFromToast) => preferences.update({ approveFromToast })}
         />

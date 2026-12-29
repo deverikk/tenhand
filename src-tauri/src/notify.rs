@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Mutex};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -8,9 +8,13 @@ use crate::sidecar::{Command, PermissionDecision, Sidecar};
 
 const OPEN_CHANNEL: &str = "notifications://open";
 const TARGET_CHANNEL: &str = "notifications://target";
+const ANSWER_CHANNEL: &str = "notifications://answer";
 const APPROVE: &str = "approve";
 const DENY: &str = "deny";
 const OPEN: &str = "open";
+const SEND: &str = "send";
+const OPTION: &str = "option:";
+const DISMISS: &str = "dismiss";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +34,25 @@ pub struct ToastText {
     /// Buttons of a toast with a target; each opens its own target.
     #[serde(default)]
     actions: Vec<ToastAction>,
+    /// A question that can be answered in the toast.
+    #[serde(default)]
+    reply: Option<ToastReply>,
+    #[serde(default)]
+    dismissible: bool,
+}
+
+#[derive(Deserialize)]
+pub struct ToastReply {
+    options: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Answer {
+    session_id: String,
+    request_id: String,
+    option: Option<usize>,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -39,18 +62,44 @@ pub struct ToastAction {
 }
 
 impl ToastText {
-    fn buttons(&self) -> Vec<(&str, &str)> {
-        if self.target.is_some() {
-            return self
-                .actions
+    fn buttons(&self) -> Vec<(&str, String)> {
+        let mut buttons: Vec<(&str, String)> = if self.target.is_some() {
+            self.actions
                 .iter()
-                .map(|action| (action.label.as_str(), action.target.as_str()))
+                .map(|action| (action.label.as_str(), action.target.clone()))
+                .collect()
+        } else {
+            self.answers()
+        };
+        if self.dismissible {
+            buttons.push(("Dismiss", DISMISS.into()));
+        }
+        buttons
+    }
+
+    fn answers(&self) -> Vec<(&str, String)> {
+        if let Some(reply) = &self.reply {
+            let mut buttons: Vec<(&str, String)> = reply
+                .options
+                .iter()
+                .enumerate()
+                .map(|(index, name)| (name.as_str(), format!("{OPTION}{index}")))
                 .collect();
+            buttons.push(("Send", SEND.into()));
+            // Windows shows five at most; clicking the toast itself opens the session too.
+            if buttons.len() < 5 {
+                buttons.push(("Open", OPEN.into()));
+            }
+            return buttons;
         }
         match (&self.request_id, self.approvable) {
             (None, _) => vec![],
-            (Some(_), false) => vec![("Open", OPEN)],
-            (Some(_), true) => vec![("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)],
+            (Some(_), false) => vec![("Open", OPEN.into())],
+            (Some(_), true) => vec![
+                ("Approve", APPROVE.into()),
+                ("Deny", DENY.into()),
+                ("Open", OPEN.into()),
+            ],
         }
     }
 }
@@ -136,7 +185,35 @@ fn open_target(app: &AppHandle, target: &str) {
     }
 }
 
-fn activated(app: &AppHandle, session_id: &str, request_id: Option<&str>, action: Option<&str>) {
+fn answer(session_id: &str, request_id: &str, action: &str, text: String) -> Option<Answer> {
+    let option = match action.strip_prefix(OPTION) {
+        Some(index) => Some(index.parse().ok()?),
+        None if action == SEND => None,
+        None => return None,
+    };
+    Some(Answer {
+        session_id: session_id.into(),
+        request_id: request_id.into(),
+        option,
+        text,
+    })
+}
+
+fn activated(
+    app: &AppHandle,
+    session_id: &str,
+    request_id: Option<&str>,
+    action: Option<&str>,
+    text: String,
+) {
+    if let (Some(request_id), Some(action)) = (request_id, action)
+        && let Some(answer) = answer(session_id, request_id, action, text)
+    {
+        if let Err(error) = app.emit(ANSWER_CHANNEL, answer) {
+            log_error!("[notify] could not answer {request_id}: {error}");
+        }
+        return;
+    }
     let decision = match action {
         Some(APPROVE) => PermissionDecision::Allow,
         Some(DENY) => PermissionDecision::Deny,
@@ -182,13 +259,14 @@ fn show(app: &AppHandle, text: ToastText) -> Result<(), String> {
     let session_id = text.session_id.clone();
     let request_id = text.request_id.clone();
     let target = text.target.clone();
-    toast::show(&app_id(app), &text, move |action| match &target {
+    toast::show(&app_id(app), &text, move |action, reply| match &target {
         Some(target) => open_target(&handle, action.as_deref().unwrap_or(target)),
         None => activated(
             &handle,
             &session_id,
             request_id.as_deref(),
             action.as_deref(),
+            reply,
         ),
     })
     .map_err(|error| format!("Couldn't show the notification: {error}"))
@@ -213,19 +291,20 @@ fn remove(_app: &AppHandle, _request_id: &str) {}
 mod toast {
     use windows::{
         Data::Xml::Dom::{XmlDocument, XmlElement},
-        Foundation::TypedEventHandler,
+        Foundation::{IPropertyValue, TypedEventHandler},
         UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager},
         core::{HSTRING, IInspectable, Interface, Result, h},
     };
 
-    use super::ToastText;
+    use super::{DISMISS, SEND, ToastText};
 
     const GROUP: &str = "permission";
+    const REPLY: &str = "reply";
 
     pub fn show(
         app_id: &str,
         text: &ToastText,
-        activated: impl Fn(Option<String>) + Send + 'static,
+        activated: impl Fn(Option<String>, String) + Send + 'static,
     ) -> Result<()> {
         let xml = XmlDocument::new()?;
         let toast = xml.CreateElement(h!("toast"))?;
@@ -259,7 +338,14 @@ mod toast {
 
         if !buttons.is_empty() {
             let actions = xml.CreateElement(h!("actions"))?;
-            for (label, action) in buttons {
+            if text.reply.is_some() {
+                let input = xml.CreateElement(h!("input"))?;
+                input.SetAttribute(h!("id"), &HSTRING::from(REPLY))?;
+                input.SetAttribute(h!("type"), h!("text"))?;
+                input.SetAttribute(h!("placeHolderContent"), h!("Type a reply"))?;
+                actions.AppendChild(&input)?;
+            }
+            for (label, action) in &buttons {
                 actions.AppendChild(&button(&xml, label, action)?)?;
             }
             toast.AppendChild(&actions)?;
@@ -273,13 +359,15 @@ mod toast {
         }
         notification.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
             move |_, args| {
-                let action = args
+                let args = args
                     .as_ref()
-                    .and_then(|args| args.cast::<ToastActivatedEventArgs>().ok())
+                    .and_then(|args| args.cast::<ToastActivatedEventArgs>().ok());
+                let reply = args.as_ref().and_then(|args| typed(args).ok());
+                let action = args
                     .and_then(|args| args.Arguments().ok())
                     .map(|arguments| arguments.to_string())
                     .filter(|arguments| !arguments.is_empty());
-                activated(action);
+                activated(action, reply.unwrap_or_default());
                 Ok(())
             },
         ))?;
@@ -287,10 +375,20 @@ mod toast {
             .Show(&notification)
     }
 
+    fn typed(args: &ToastActivatedEventArgs) -> Result<String> {
+        let value = args.UserInput()?.Lookup(&HSTRING::from(REPLY))?;
+        Ok(value.cast::<IPropertyValue>()?.GetString()?.to_string())
+    }
+
     fn button(xml: &XmlDocument, label: &str, action: &str) -> Result<XmlElement> {
         let element = xml.CreateElement(h!("action"))?;
         element.SetAttribute(h!("content"), &HSTRING::from(label))?;
         element.SetAttribute(h!("arguments"), &HSTRING::from(action))?;
+        match action {
+            DISMISS => element.SetAttribute(h!("activationType"), h!("system"))?,
+            SEND => element.SetAttribute(h!("hint-inputId"), &HSTRING::from(REPLY))?,
+            _ => {}
+        }
         Ok(element)
     }
 
@@ -382,13 +480,49 @@ mod tests {
             request_id: request_id.map(Into::into),
             approvable,
             actions: Vec::new(),
+            reply: None,
+            dismissible: false,
         };
         assert!(toast(None, false).buttons().is_empty());
-        assert_eq!(toast(Some("r1"), false).buttons(), [("Open", OPEN)]);
+        assert_eq!(
+            toast(Some("r1"), false).buttons(),
+            [("Open", OPEN.to_string())]
+        );
         assert_eq!(
             toast(Some("r1"), true).buttons(),
-            [("Approve", APPROVE), ("Deny", DENY), ("Open", OPEN)]
+            [
+                ("Approve", APPROVE.to_string()),
+                ("Deny", DENY.to_string()),
+                ("Open", OPEN.to_string())
+            ]
         );
+    }
+
+    #[test]
+    fn a_question_offers_its_options_and_a_reply() {
+        let labels = |options: &[&str]| {
+            let toast: ToastText = serde_json::from_value(json!({
+                "sessionId": "a", "requestId": "r1", "title": "", "body": "", "urgent": true, "sound": true,
+                "reply": { "options": options }
+            }))
+            .unwrap();
+            toast
+                .buttons()
+                .iter()
+                .map(|(label, _)| label.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&["Yes", "No"]), ["Yes", "No", "Send", "Open"]);
+        assert_eq!(labels(&["A", "B", "C", "D"]), ["A", "B", "C", "D", "Send"]);
+    }
+
+    #[test]
+    fn reads_the_answer_from_the_button() {
+        let picked = answer("a", "r1", "option:1", String::new()).unwrap();
+        assert_eq!(picked.option, Some(1));
+        let typed = answer("a", "r1", SEND, "Use src".into()).unwrap();
+        assert_eq!((typed.option, typed.text.as_str()), (None, "Use src"));
+        assert!(answer("a", "r1", OPEN, String::new()).is_none());
     }
 
     #[test]
@@ -401,7 +535,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             toast.buttons(),
-            [("Approve plan", "approve"), ("Open", "open")]
+            [
+                ("Approve plan", "approve".to_string()),
+                ("Open", "open".to_string())
+            ]
         );
     }
 
