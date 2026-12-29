@@ -20,10 +20,12 @@ import { picturesIn } from "./pictures";
 import { plansIn } from "./plan";
 import { SubagentsLeft } from "./SubagentsLeft";
 import { isSubagent, statusOf, withSubagents } from "./subagents";
+import { clearedTasks } from "./clearedTasks";
 import { CopyReply } from "./CopyReply";
 import { replyOf } from "./replyCopy";
-import { finishedLists, isTaskTool, type Task } from "./taskList";
-import { TasksDone } from "./TasksDone";
+import { TaskCard } from "./TaskCard";
+import { taskCards } from "./taskCards";
+import { finishedLists, isTaskTool, taskLine, type Task, type TaskLine } from "./taskList";
 import { touchedPaths } from "./touched";
 import type { ToolCall } from "./ToolCard";
 import { cardLabel } from "./toolFacts";
@@ -76,6 +78,9 @@ interface TurnViewProps {
   onAnswerNow?(tool: ToolCall): void;
   planNumber(id: string): number;
   tasksDone?: Task[];
+  /** The list Claude is still on, or stopped partway through. */
+  tasksNow?: TaskLine | null;
+  scroller(): HTMLElement | undefined;
   wait: Wait | null;
   withoutFiles?: boolean;
   sessionId?: string;
@@ -171,9 +176,39 @@ function TurnView(props: TurnViewProps) {
         </Show>
         <Show when={props.tasksDone}>
           {(tasks) => {
-            const id = () => `${props.turn.id}/tasks`;
-            const open = () => props.expanded.get(id()) ?? false;
-            return <TasksDone tasks={tasks()} open={open()} onToggle={() => props.onToggle(id(), !open())} />;
+            const id = `${props.turn.id}/tasks`;
+            return (
+              <TaskCard
+                id={id}
+                tasks={tasks()}
+                state="finished"
+                cwd={props.cwd}
+                open={props.expanded.get(id) ?? false}
+                onOpen={(open) => props.onToggle(id, open)}
+                isOpen={(row) => props.expanded.get(row) ?? false}
+                onToggle={props.onToggle}
+              />
+            );
+          }}
+        </Show>
+        <Show when={props.tasksNow}>
+          {(list) => {
+            const card = props.sessionId ?? props.turn.id;
+            return (
+              <TaskCard
+                id={`${props.turn.id}/tasks`}
+                tasks={list().tasks}
+                state={list().state}
+                cwd={props.cwd}
+                open={!taskCards.folded(card)}
+                onOpen={(open) => taskCards.fold(card, !open)}
+                isOpen={(row) => props.expanded.get(row) ?? false}
+                onToggle={props.onToggle}
+                onClear={list().state === "stopped" ? () => clearedTasks.add(list().key) : undefined}
+                scroller={props.scroller}
+                onSeen={(seen) => taskCards.see(card, seen)}
+              />
+            );
           }}
         </Show>
         <Show when={!props.withoutFiles}>
@@ -262,6 +297,10 @@ export function MessageList(props: MessageListProps) {
   });
 
   const finished = createMemo(() => finishedLists(props.turns));
+  const tasksNow = createMemo(() => {
+    const list = taskLine(props.turns);
+    return list?.state === "stopped" && clearedTasks.has(list.key) ? null : list;
+  });
 
   const virtualizer = createVirtualizer({
     get count() {
@@ -385,6 +424,8 @@ export function MessageList(props: MessageListProps) {
                       editor={row.index === editedIndex() ? props.editing!.editor() : undefined}
                       ending={row.index === props.turns.length - 1 ? props.ending?.(turn) : undefined}
                       tasksDone={finished().get(turn.id)}
+                      tasksNow={row.index === props.turns.length - 1 ? tasksNow() : null}
+                      scroller={props.scroller}
                       planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
                       onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
                     />

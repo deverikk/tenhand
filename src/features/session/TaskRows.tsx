@@ -3,9 +3,9 @@ import { Spinner } from "../../ui/Spinner";
 import { listRows, type Task } from "./taskList";
 import "./TaskRows.css";
 
-export const DoneIcon = () => (
-  <svg class="task-icon done" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M3.5 8.5l3 3 6-7" />
+export const DoneIcon = (props: { draw?: boolean }) => (
+  <svg class="task-icon done" classList={{ draw: props.draw }} viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 8.5l3 3 6-7" pathLength="1" />
   </svg>
 );
 
@@ -47,10 +47,10 @@ function Row(props: { task: Task; working: boolean }) {
   );
 }
 
-export function TaskRows(props: { tasks: Task[]; working?: boolean; whole?: boolean; height?: number }) {
+export function TaskRows(props: { tasks: Task[]; working?: boolean; height?: number }) {
   let list!: HTMLUListElement;
   const [all, setAll] = createSignal(false);
-  const shown = () => (props.whole ? { folded: 0, rows: props.tasks, more: 0 } : listRows(props.tasks, all()));
+  const shown = () => listRows(props.tasks, all());
   const keepCurrent = () => {
     const row = list.querySelector<HTMLElement>('[data-status="doing"], [data-status="unfinished"]');
     if (!row) return;

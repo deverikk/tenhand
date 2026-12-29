@@ -16,7 +16,7 @@ import {
 } from "./turnFiles";
 import "./FilesCard.css";
 
-const openDiff = (path?: string) =>
+export const openDiff = (path?: string) =>
   void executeCommand("session.review", path ? { path } : undefined).catch((error) =>
     console.error("[session] could not open the diff", error),
   );
@@ -29,7 +29,7 @@ function Bar(props: { added: number | null; removed: number | null; biggest: num
   );
 }
 
-function Counts(props: { added: number | null; removed: number | null }) {
+export function Counts(props: { added: number | null; removed: number | null }) {
   return (
     <Show when={props.added !== null}>
       <span class="files-num">

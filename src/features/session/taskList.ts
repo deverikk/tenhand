@@ -10,6 +10,10 @@ export interface Task {
   doing: string;
   status: TaskStatus;
   isNew: boolean;
+  work: ToolCall[];
+  /** Set while the clock runs. Tasks from before the app was opened have no times. */
+  startedAt?: number;
+  ms?: number;
 }
 
 /** The task list as it stood when a turn ended, or stands now. */
@@ -45,6 +49,8 @@ function written(tasks: Task[], todos: unknown[], added: boolean): Task[] {
     const [old] = known < 0 ? [] : before.splice(known, 1);
     return [
       {
+        ...old,
+        work: [],
         id: old?.id ?? text(content),
         text: text(content),
         doing: text(activeForm) || text(content),
@@ -65,7 +71,7 @@ function created(tasks: Task[], tool: ToolCall, added: boolean): Task[] {
   if (!subject) return tasks;
   const id = /#(\d+)/.exec(tool.output ?? "")?.[1] ?? tool.id;
   const doing = text(tool.input?.activeForm) || subject;
-  return [...tasks, { id, text: subject, doing, status: "pending", isNew: added }];
+  return [...tasks, { id, text: subject, doing, status: "pending", isNew: added, work: [] }];
 }
 
 function updated(tasks: Task[], input: Record<string, unknown>): Task[] {
@@ -85,12 +91,30 @@ function updated(tasks: Task[], input: Record<string, unknown>): Task[] {
   ];
 }
 
+const stopClock = ({ startedAt, ...task }: Task, at: number | undefined): Task =>
+  startedAt === undefined || at === undefined ? task : { ...task, ms: (task.ms ?? 0) + Math.max(0, at - startedAt) };
+
+function timed(before: readonly Task[], after: Task[], at: number | undefined): Task[] {
+  const was = new Map(before.map((task) => [task.id, task.status]));
+  return after.map((task) => {
+    if (task.status !== "doing") return stopClock(task, at);
+    return was.get(task.id) === "doing" ? task : { ...task, startedAt: at };
+  });
+}
+
 /** The list after each turn, from the steps Claude keeps it with. */
 export function tasksByTurn(turns: readonly Turn[]): TurnTasks[] {
   let tasks: Task[] = [];
+  let work = new Map<string, ToolCall[]>();
   return turns.map((turn) => {
     tasks = tasks.some(isOpen) ? tasks.filter(({ status }) => status !== "dropped") : [];
-    tasks = tasks.map((task) => ({ ...task, isNew: false }));
+    if (!tasks.length) work = new Map();
+    tasks = tasks.map((task) => ({
+      ...task,
+      isNew: false,
+      ...(task.status === "doing" && task.ms !== undefined && { startedAt: turn.startedAt }),
+    }));
+    let on = tasks.find(({ status }) => status === "doing")?.id;
     let changedBy: string | null = null;
     // Tasks added together to an empty list are the list, not news.
     let added = tasks.length > 0;
@@ -99,15 +123,23 @@ export function tasksByTurn(turns: readonly Turn[]): TurnTasks[] {
       if (!isTaskTool(item.name)) {
         if (tasks.some(({ isNew }) => isNew)) tasks = tasks.map((task) => ({ ...task, isNew: false }));
         added = tasks.length > 0;
+        if (on !== undefined) work.set(on, [...(work.get(on) ?? []), item]);
         continue;
       }
       if (item.status === "failed" || !item.input) continue;
+      const before = tasks;
       if (item.name === "TodoWrite" && Array.isArray(item.input.todos)) tasks = written(tasks, item.input.todos, added);
       else if (item.name === "TaskCreate") tasks = created(tasks, item, added);
       else if (item.name === "TaskUpdate") tasks = updated(tasks, item.input);
       else continue;
       changedBy = item.id;
+      tasks = timed(before, tasks, item.startedAt);
+      const doing = tasks.filter(({ status }) => status === "doing");
+      const started = doing.find(({ id }) => before.find((task) => task.id === id)?.status !== "doing");
+      on = (started ?? doing.find(({ id }) => id === on) ?? doing[0])?.id;
     }
+    if (turn.status !== "running") tasks = tasks.map((task) => stopClock(task, turn.endedAt));
+    tasks = tasks.map((task) => ({ ...task, work: work.get(task.id) ?? [] }));
     return { turnId: turn.id, tasks, changedBy };
   });
 }
@@ -155,8 +187,18 @@ export function finishedLists(turns: readonly Turn[]): Map<string, Task[]> {
 
 export const doneText = (count: number) => `${count} ${count === 1 ? "task" : "tasks"} done`;
 
+/** How long the tasks took together, or null when a finished one has no time. */
+export function timeSpent(tasks: readonly Task[], now: number): number | null {
+  if (tasks.some(({ status, ms }) => status === "done" && ms === undefined)) return null;
+  const spent = tasks.flatMap((task) => taskTime(task, now) ?? []);
+  return spent.length ? spent.reduce((sum, ms) => sum + ms, 0) : null;
+}
+
+export const taskTime = ({ ms, startedAt }: Task, now: number): number | null =>
+  startedAt === undefined ? (ms ?? null) : (ms ?? 0) + Math.max(0, now - startedAt);
+
 const SHOWN_DONE = 3;
-const SHORT_LIST = 8;
+export const SHORT_LIST = 8;
 const SHOWN_OPEN = 4;
 
 /** Which rows of an open list to show: finished ones fold together, and a long rest is cut. */
