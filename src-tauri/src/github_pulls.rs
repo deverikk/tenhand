@@ -266,7 +266,7 @@ fn fetch(repo: &str, count: usize) -> Result<PullList, ApiError> {
 /// The newest `count` open pull requests, and the newest merged ones.
 #[tauri::command]
 pub async fn github_pull_requests(repo: String, count: usize) -> Result<PullList, ApiError> {
-    github_api::blocking(move || fetch(&repo, count)).await
+    github_api::blocking(repo.clone(), move || fetch(&repo, count)).await
 }
 
 #[tauri::command]
@@ -275,7 +275,7 @@ pub async fn github_more_pulls(
     merged: bool,
     after: String,
 ) -> Result<Page<PullRequest>, ApiError> {
-    github_api::blocking(move || more(&repo, merged, PAGE, &after)).await
+    github_api::blocking(repo.clone(), move || more(&repo, merged, PAGE, &after)).await
 }
 
 fn search_for(repo: &str, filter: &str, text: &str) -> String {
@@ -308,7 +308,7 @@ pub async fn github_search_pulls(
     filter: String,
     text: String,
 ) -> Result<FoundPulls, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let number = typed_number(&text);
         let data = query(
             SEARCH,
@@ -331,7 +331,7 @@ pub async fn github_search_pulls(
 /// so this can run often; it misses checks finishing, which polling covers separately.
 #[tauri::command]
 pub async fn github_pulls_changed(repo: String) -> Result<bool, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         github_api::get_fresh(&format!(
             "repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=30"
         ))

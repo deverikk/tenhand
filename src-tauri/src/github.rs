@@ -37,10 +37,11 @@ fn unknown(reason: String) -> LinkState {
     }
 }
 
-fn gh(args: &[&str]) -> Result<Value, String> {
+fn gh(slug: &str, args: &[&str]) -> Result<Value, String> {
     let mut command = Command::new("gh");
     command.args(args);
-    if let Some(token) = crate::github_auth::stored_token() {
+    if let Some((token, _)) = crate::github_accounts::for_repo(slug, crate::github_accounts::token)
+    {
         command.env("GH_TOKEN", token);
     }
     #[cfg(windows)]
@@ -147,15 +148,18 @@ fn commit_state(commit: &Value) -> LinkState {
 }
 
 fn read_pull(slug: &str, id: &str) -> Result<LinkState, String> {
-    let pull = gh(&["api", &format!("repos/{slug}/pulls/{id}")])?;
+    let pull = gh(slug, &["api", &format!("repos/{slug}/pulls/{id}")])?;
     let mut state = pull_state(&pull);
     // Checks only matter while the pull request can still change.
     let sha = pull["head"]["sha"].as_str();
     if let (true, Some(sha)) = (matches!(state.state.as_str(), "open" | "draft"), sha) {
-        let runs = gh(&[
-            "api",
-            &format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"),
-        ]);
+        let runs = gh(
+            slug,
+            &[
+                "api",
+                &format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"),
+            ],
+        );
         state.checks = runs.ok().map(|runs| checks_of(&runs));
     }
     Ok(state)
@@ -163,7 +167,7 @@ fn read_pull(slug: &str, id: &str) -> Result<LinkState, String> {
 
 /// A bare #123 may be either, and GitHub numbers issues and pull requests together.
 fn read_issue(slug: &str, id: &str) -> Result<LinkState, String> {
-    let issue = gh(&["api", &format!("repos/{slug}/issues/{id}")])?;
+    let issue = gh(slug, &["api", &format!("repos/{slug}/issues/{id}")])?;
     if issue["pull_request"].is_object() {
         return read_pull(slug, id);
     }
@@ -175,9 +179,8 @@ fn read(owner: &str, repo: &str, kind: &str, id: &str) -> LinkState {
     let found = match kind {
         "pull" => read_pull(&slug, id),
         "issue" => read_issue(&slug, id),
-        "commit" => {
-            gh(&["api", &format!("repos/{slug}/commits/{id}")]).map(|commit| commit_state(&commit))
-        }
+        "commit" => gh(&slug, &["api", &format!("repos/{slug}/commits/{id}")])
+            .map(|commit| commit_state(&commit)),
         _ => Err(format!("Unknown link kind {kind}")),
     };
     found.unwrap_or_else(|error| unknown(explain(&error, &slug)))

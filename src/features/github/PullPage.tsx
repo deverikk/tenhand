@@ -103,7 +103,7 @@ export function PullPage() {
     await refetchThreads();
   };
   const resolveThread = async (thread: ReviewThread, resolved: boolean) => {
-    await invoke("github_resolve_thread", { id: thread.id, resolved });
+    await invoke("github_resolve_thread", { repo: pullStore.repo(), id: thread.id, resolved });
     const current = threads.latest;
     if (current)
       setThreads({
@@ -436,7 +436,6 @@ export function PullPage() {
                             commit={full().headSha}
                             onClose={() => setReviewing(false)}
                             onSubmitted={() => void afterReview()}
-                            viewer={pullStore.list()?.viewer}
                           />
                         </Show>
                       </span>

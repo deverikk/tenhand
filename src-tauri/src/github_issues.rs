@@ -223,7 +223,7 @@ pub async fn github_issues(
     closed: bool,
     count: usize,
 ) -> Result<IssueList, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let (viewer, page) = read(&repo, closed, count.clamp(1, LARGEST_PAGE), None)?;
         let page = read_up_to(page, count, LARGEST_PAGE, |first, after| {
             read(&repo, closed, first, Some(after)).map(|(_, page)| page)
@@ -244,8 +244,10 @@ pub async fn github_more_issues(
     closed: bool,
     after: String,
 ) -> Result<Page<Issue>, ApiError> {
-    github_api::blocking(move || read(&repo, closed, PAGE, Some(&after)).map(|(_, page)| page))
-        .await
+    github_api::blocking(repo.clone(), move || {
+        read(&repo, closed, PAGE, Some(&after)).map(|(_, page)| page)
+    })
+    .await
 }
 
 fn search_for(repo: &str, closed: bool, filter: &str, text: &str) -> String {
@@ -283,7 +285,7 @@ pub async fn github_search_issues(
     filter: String,
     text: String,
 ) -> Result<FoundIssues, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let number = typed_number(&text);
         let data = query(
             SEARCH,
@@ -304,7 +306,7 @@ pub async fn github_search_issues(
 
 #[tauri::command]
 pub async fn github_issue(repo: String, number: u64) -> Result<IssueDetail, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let data = query(DETAIL, &repo, json!({ "number": number }))?;
         let node = &data["repository"]["issue"];
         if node.is_null() {
@@ -321,7 +323,7 @@ pub async fn github_comment_on_issue(
     number: u64,
     body: String,
 ) -> Result<IssueComment, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let reply = github_api::send(
             "POST",
             &format!("repos/{repo}/issues/{number}/comments"),
@@ -359,7 +361,7 @@ pub async fn github_set_issue_state(
     open: bool,
     reason: Option<String>,
 ) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let body = state_body(open, reason.as_deref())?;
         github_api::send(
             "PATCH",

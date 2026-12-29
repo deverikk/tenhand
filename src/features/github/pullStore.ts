@@ -152,6 +152,13 @@ export const pullStore = createRoot(() => {
     await refresh();
   }
 
+  /** Starts over, as the project is read as someone else from now on. */
+  function reopen() {
+    const folder = openedFolder;
+    openedFolder = null;
+    if (folder) void open(folder);
+  }
+
   /** Checks GitHub whenever the next check is due; returns a function that stops it. */
   function keepChecking() {
     const timer = setInterval(() => {
@@ -196,6 +203,7 @@ export const pullStore = createRoot(() => {
     banner,
     setBanner,
     open,
+    reopen,
     refresh,
     poll,
   };

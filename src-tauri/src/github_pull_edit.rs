@@ -419,7 +419,7 @@ fn save(
 
 #[tauri::command]
 pub async fn github_pull_people(repo: String, number: u64) -> Result<People, ApiError> {
-    github_api::blocking(move || people(&repo, number)).await
+    github_api::blocking(repo.clone(), move || people(&repo, number)).await
 }
 
 #[tauri::command]
@@ -428,7 +428,7 @@ pub async fn github_reviewer_choices(
     number: u64,
     files: Vec<String>,
 ) -> Result<Choices, ApiError> {
-    github_api::blocking(move || choices(&repo, number, files)).await
+    github_api::blocking(repo.clone(), move || choices(&repo, number, files)).await
 }
 
 #[tauri::command]
@@ -438,7 +438,10 @@ pub async fn github_change_reviewers(
     ask: Vec<Asked>,
     take_back: Vec<Asked>,
 ) -> Result<Vec<Refused>, ApiError> {
-    github_api::blocking(move || Ok(change_reviewers(&repo, number, ask, take_back))).await
+    github_api::blocking(repo.clone(), move || {
+        Ok(change_reviewers(&repo, number, ask, take_back))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -448,12 +451,12 @@ pub async fn github_save_pull(
     before: Written,
     after: Written,
 ) -> Result<Option<Written>, ApiError> {
-    github_api::blocking(move || save(&repo, number, before, after)).await
+    github_api::blocking(repo.clone(), move || save(&repo, number, before, after)).await
 }
 
 #[tauri::command]
-pub async fn github_set_draft(id: String, draft: bool) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+pub async fn github_set_draft(repo: String, id: String, draft: bool) -> Result<(), ApiError> {
+    github_api::blocking(repo, move || {
         let reply = github_api::graphql(if draft { DRAFT } else { READY }, json!({ "id": id }))?;
         github_api::graphql_error(&reply).map_or(Ok(()), Err)
     })
@@ -462,7 +465,7 @@ pub async fn github_set_draft(id: String, draft: bool) -> Result<(), ApiError> {
 
 #[tauri::command]
 pub async fn github_close_pull(repo: String, number: u64) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let path = format!("repos/{repo}/pulls/{number}");
         github_api::send("PATCH", &path, Some(json!({ "state": "closed" }))).map(drop)
     })
@@ -471,7 +474,7 @@ pub async fn github_close_pull(repo: String, number: u64) -> Result<(), ApiError
 
 #[tauri::command]
 pub async fn github_change_base(repo: String, number: u64, base: String) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let path = format!("repos/{repo}/pulls/{number}");
         github_api::send("PATCH", &path, Some(json!({ "base": base }))).map(drop)
     })
@@ -481,7 +484,7 @@ pub async fn github_change_base(repo: String, number: u64, base: String) -> Resu
 /// The branches on GitHub that match what was typed, up to a hundred.
 #[tauri::command]
 pub async fn github_branch_names(repo: String, typed: String) -> Result<Vec<String>, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let (owner, name) = split(&repo)?;
         let reply = github_api::graphql(
             r#"query($owner: String!, $name: String!, $typed: String!) {

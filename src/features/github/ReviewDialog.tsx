@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { PostsAs } from "../session/PostsAs";
 import { fileName } from "../session/review";
 import { cantSubmit, editPending, pendingComments, removeSent, sendsLine, type Verdict } from "./pendingReview";
 import "./ReviewDialog.css";
@@ -19,7 +20,6 @@ export function ReviewDialog(props: {
   number: number;
   author: string | null;
   commit: string;
-  viewer?: string;
   onClose(): void;
   onSubmitted(): void;
 }) {
@@ -176,7 +176,7 @@ export function ReviewDialog(props: {
       <div class="rw-foot">
         <span class="rw-hint">
           {sendsLine(chosen().length)}
-          <Show when={props.viewer}>{(name) => ` Posts as ${name()}.`}</Show>
+          <PostsAs repo={props.repo} before=" " after="." />
         </span>
         <button
           type="button"

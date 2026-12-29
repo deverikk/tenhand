@@ -19,8 +19,8 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::{
     db::Database,
+    github_accounts,
     github_api::limited,
-    github_auth,
     import_kinds::{Kind, is_setup, others, setups, text_kind},
     instructions::config_folder,
     skill_files, skill_sources,
@@ -286,7 +286,7 @@ impl Fetcher {
     /// Public repositories need no sign-in, and with one the private ones open too.
     pub fn for_github() -> Self {
         Self {
-            token: github_auth::token().map(|(token, _)| token),
+            token: github_accounts::token().map(|(token, _)| token),
             ..Self::new()
         }
     }

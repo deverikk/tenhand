@@ -39,7 +39,7 @@ fn can_write(answer: &Value) -> bool {
 /// Which of these people can push to the repository.
 #[tauri::command]
 pub async fn github_writers(repo: String, logins: Vec<String>) -> Result<Vec<String>, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let mut writers = Vec::new();
         for login in logins.into_iter().filter(|login| is_login(login)) {
             let path = format!("repos/{repo}/collaborators/{login}/permission");
@@ -76,7 +76,7 @@ fn failing(reply: &Value) -> Vec<String> {
 /// The checks that fail on the branch itself, which a pull request into it can't be blamed for.
 #[tauri::command]
 pub async fn github_branch_failures(repo: String, branch: String) -> Result<Vec<String>, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
         let reply = github_api::graphql(
             BASE_QUERY,

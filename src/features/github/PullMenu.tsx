@@ -47,8 +47,11 @@ export function PullMenu(props: { repo: string; pull: PullDetail; id: string; on
   };
   const toDraft = () => {
     setOpen(false);
-    const id = props.id;
-    props.onWork({ failed: "Couldn't make it a draft", run: () => invoke("github_set_draft", { id, draft: true }) });
+    const { repo, id } = props;
+    props.onWork({
+      failed: "Couldn't make it a draft",
+      run: () => invoke("github_set_draft", { repo, id, draft: true }),
+    });
   };
   const changeBase = async (base: string) => {
     setPicking(false);

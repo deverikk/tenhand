@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::{
     db::{self, Database},
-    github,
+    github, github_accounts,
     github_api::{self, ApiError},
     github_pulls::checks_of,
     sidecar,
@@ -101,7 +101,7 @@ pub fn link_session_pull(
 
 #[tauri::command]
 pub async fn refresh_session_pulls(folder: String, app: AppHandle) -> Result<(), ApiError> {
-    github_api::blocking(move || refresh(&app, &folder)).await
+    github_api::blocking(String::new(), move || refresh(&app, &folder)).await
 }
 
 /// The steps that are opening a pull request, until their result says which.
@@ -254,7 +254,9 @@ fn ask(
            repository(owner: $owner, name: $name) {{ {fields} }}
          }}{FIELDS}"
     );
-    let reply = github_api::graphql(&query, Value::Object(variables))?;
+    let reply = github_accounts::for_repo(repo, || {
+        github_api::graphql(&query, Value::Object(variables))
+    })?;
     let found = &reply["data"]["repository"];
     if found.is_null() {
         return Err(github_api::graphql_error(&reply).unwrap_or(ApiError::NoAccess));

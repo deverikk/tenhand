@@ -523,3 +523,12 @@
 .pr-views-count:empty {
   display: none;
 }
+
+.pr-problem.pr-accounts {
+  flex-wrap: wrap;
+}
+
+.pr-problem.pr-accounts span {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}

@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::github_accounts;
+
 /// Tenhand's GitHub OAuth App, with device flow enabled. Not a secret.
 const CLIENT_ID: &str = "";
 const SCOPES: &str = "repo read:org workflow";
 const KEYRING_SERVICE: &str = "Tenhand";
-const KEYRING_USER: &str = "github";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,48 +24,72 @@ pub enum Source {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Account {
-    pub login: String,
-    pub name: Option<String>,
-    pub source: Source,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub account: Option<Account>,
+    /// Whether anyone is signed in.
+    pub account: Option<String>,
     pub device_flow: bool,
     /// Why no account could be used, when a token was found but GitHub refused it.
     pub reason: Option<String>,
 }
 
-fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|error| error.to_string())
+fn entry(login: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYRING_SERVICE, &format!("github/{login}"))
+        .map_err(|error| error.to_string())
 }
 
-pub fn stored_token() -> Option<String> {
-    entry().ok()?.get_password().ok()
+pub fn stored_token(login: &str) -> Option<String> {
+    entry(login).ok()?.get_password().ok()
 }
 
-fn gh_token() -> Option<String> {
+pub fn store_token(login: &str, token: &str) -> Result<(), String> {
+    entry(login)?
+        .set_password(token)
+        .map_err(|error| error.to_string())
+}
+
+pub fn forget_token(login: &str) -> Result<(), String> {
+    match entry(login)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn gh(args: &[&str]) -> std::io::Result<std::process::Output> {
     let mut command = Command::new("gh");
-    command.args(["auth", "token"]);
+    command.args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command.output().ok()?;
+    command.output()
+}
+
+/// The sign-in gh keeps for an account, or for the one it uses when none is named.
+pub fn gh_token(login: Option<&str>) -> Option<String> {
+    let mut args = vec!["auth", "token", "--hostname", "github.com"];
+    args.extend(login.into_iter().flat_map(|login| ["--user", login]));
+    let output = gh(&args).ok()?;
     let token = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (output.status.success() && !token.is_empty()).then_some(token)
 }
 
-/// A Tenhand sign-in wins over gh's, since the user chose it here.
-pub fn token() -> Option<(String, Source)> {
-    stored_token()
-        .map(|token| (token, Source::Tenhand))
-        .or_else(|| gh_token().map(|token| (token, Source::Gh)))
+/// Signs an account out of gh, which the terminal uses too.
+pub fn gh_sign_out(login: &str) -> Result<(), String> {
+    let args = [
+        "auth",
+        "logout",
+        "--hostname",
+        "github.com",
+        "--user",
+        login,
+    ];
+    let output = gh(&args).map_err(|error| format!("Couldn't run gh: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
 fn agent() -> ureq::Agent {
@@ -74,7 +99,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn whoami(token: &str) -> Result<(String, Option<String>), String> {
+pub fn whoami(token: &str) -> Result<(String, Option<String>), String> {
     let user: Value = agent()
         .get("https://api.github.com/user")
         .header("Authorization", &format!("Bearer {token}"))
@@ -95,7 +120,7 @@ fn whoami(token: &str) -> Result<(String, Option<String>), String> {
 
 fn status() -> Status {
     let device_flow = !CLIENT_ID.is_empty();
-    let Some((token, source)) = token() else {
+    let Some((token, _)) = github_accounts::token() else {
         return Status {
             account: None,
             device_flow,
@@ -103,12 +128,8 @@ fn status() -> Status {
         };
     };
     match whoami(&token) {
-        Ok((login, name)) => Status {
-            account: Some(Account {
-                login,
-                name,
-                source,
-            }),
+        Ok((login, _)) => Status {
+            account: Some(login),
             device_flow,
             reason: None,
         },
@@ -241,9 +262,8 @@ fn wait(flow: &DeviceFlow) -> Result<Status, String> {
         )?;
         match poll_reply(&reply) {
             Poll::Done(token) => {
-                entry()?
-                    .set_password(&token)
-                    .map_err(|error| error.to_string())?;
+                let (login, _) = whoami(&token)?;
+                github_accounts::add(&login, &token)?;
                 return Ok(status());
             }
             Poll::Wait { slower } => interval += if slower { 5 } else { 0 },
@@ -280,16 +300,6 @@ pub async fn github_device_wait(app: tauri::AppHandle) -> Result<Status, String>
 #[tauri::command]
 pub fn github_device_cancel(flow: tauri::State<DeviceFlow>) {
     flow.cancelled.store(true, Ordering::SeqCst);
-}
-
-/// Forgets Tenhand's own sign-in; gh's is left alone.
-#[tauri::command]
-pub async fn github_sign_out() -> Result<Status, String> {
-    blocking(|| match entry()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(status()),
-        Err(error) => Err(error.to_string()),
-    })
-    .await?
 }
 
 #[cfg(test)]

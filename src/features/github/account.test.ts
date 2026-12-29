@@ -1,25 +1,35 @@
-import { describe as group, expect, it } from "vitest";
-import { describe, type Status } from "./account";
+import { describe as group, expect, it, vi } from "vitest";
+import type { Account } from "./account";
 
-const status = (patch: Partial<Status>): Status => ({ account: null, deviceFlow: true, reason: null, ...patch });
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const { describe, signOutWarning } = await import("./account");
+
+const account = (patch: Partial<Account>): Account => ({
+  login: "octo",
+  name: null,
+  source: "gh",
+  trouble: null,
+  newProjects: false,
+  repos: [],
+  ...patch,
+});
 
 group("describe", () => {
-  it("names the account and where its sign-in came from", () => {
-    expect(describe(status({ account: { login: "octo", name: null, source: "gh" } }))).toBe(
-      "Signed in as octo through the gh command, for pull requests and checks",
+  it("says how an account is signed in and what uses it", () => {
+    expect(describe(account({}))).toBe("Signed in through gh · No projects yet");
+    expect(describe(account({ source: "tenhand", repos: ["acme/api", "acme/web"] }))).toBe(
+      "Signed in with a code · acme/api, acme/web",
     );
-    expect(describe(status({ account: { login: "octo", name: null, source: "tenhand" } }))).toContain("from Tenhand");
-  });
-
-  it("points to gh when Tenhand can't sign in itself", () => {
-    expect(describe(status({ deviceFlow: false }))).toContain("gh auth login");
-    expect(describe(status({}))).toBe("Not connected. Sign in to see pull requests and checks");
-  });
-
-  it("shows why a found sign-in was refused", () => {
-    expect(describe(status({ reason: "GitHub no longer accepts this sign-in." }))).toBe(
+    expect(describe(account({ repos: ["a/a", "a/b", "a/c"] }))).toContain("3 projects");
+    expect(describe(account({ trouble: "GitHub no longer accepts this sign-in." }))).toBe(
       "GitHub no longer accepts this sign-in.",
     );
-    expect(describe(undefined)).toBe("Checking…");
+  });
+
+  it("names what signing out takes away", () => {
+    expect(signOutWarning(account({ repos: ["acme/api"] }))).toBe(
+      "Tenhand can't use it for acme/api anymore. It's signed out of gh too, so your terminal can't use it either. Nothing on this computer is changed.",
+    );
+    expect(signOutWarning(account({ source: "tenhand" }))).toBe("Nothing on this computer is changed.");
   });
 });

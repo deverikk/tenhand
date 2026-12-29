@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onMount, Show, type JSX } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import { lineLabel, STATUS_LABEL, type CommentTarget, type ReviewComment } from "./comments";
 import { SessionMenu } from "./SessionMenu";
@@ -27,7 +27,7 @@ export function CommentComposer(props: {
   initial?: string;
   action: string;
   placeholder?: string;
-  hint?: string;
+  hint?: JSX.Element;
   onSave(body: string): Promise<void>;
   onCancel(): void;
 }) {

@@ -178,7 +178,7 @@ export function MergeBox(props: {
 
   const autoMerge = (on: boolean) =>
     act(on ? "Turning on…" : "Turning off…", async () => {
-      await invoke("github_auto_merge", { id: shown()!.id, method: on ? method() : null });
+      await invoke("github_auto_merge", { repo: props.repo, id: shown()!.id, method: on ? method() : null });
       await refetch();
     });
 
@@ -189,7 +189,12 @@ export function MergeBox(props: {
     if (!current) return;
     void act(rebase ? "Rebasing…" : "Updating…", async () => {
       const oldSha = current.headSha;
-      const newSha = await invoke<string>("github_update_branch", { id: current.id, sha: oldSha, rebase });
+      const newSha = await invoke<string>("github_update_branch", {
+        repo: props.repo,
+        id: current.id,
+        sha: oldSha,
+        rebase,
+      });
       const done: Updated = { base: current.base, rebase, pulled: null };
       if (current.sameRepo && newSha && newSha !== oldSha) {
         try {
@@ -277,7 +282,7 @@ export function MergeBox(props: {
 
   const ready = () =>
     void act("Saving on GitHub…", async () => {
-      await invoke("github_set_draft", { id: shown()!.id, draft: false });
+      await invoke("github_set_draft", { repo: props.repo, id: shown()!.id, draft: false });
       await refetch();
       props.onUpdated();
     });

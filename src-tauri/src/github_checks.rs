@@ -394,12 +394,12 @@ fn job_log(repo: &str, id: u64) -> Result<Option<JobLog>, ApiError> {
 
 #[tauri::command]
 pub async fn github_job_log(repo: String, id: u64) -> Result<Option<JobLog>, ApiError> {
-    github_api::blocking(move || job_log(&repo, id)).await
+    github_api::blocking(repo.clone(), move || job_log(&repo, id)).await
 }
 
 #[tauri::command]
 pub async fn github_rerun_failed(repo: String, runs: Vec<u64>) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         for run in runs {
             github_api::post(&format!(
                 "repos/{repo}/actions/runs/{run}/rerun-failed-jobs"
@@ -412,12 +412,12 @@ pub async fn github_rerun_failed(repo: String, runs: Vec<u64>) -> Result<(), Api
 
 #[tauri::command]
 pub async fn github_pull_checks(repo: String, number: u64) -> Result<PullChecks, ApiError> {
-    github_api::blocking(move || fetch(&repo, number)).await
+    github_api::blocking(repo.clone(), move || fetch(&repo, number)).await
 }
 
 #[tauri::command]
 pub async fn github_job(repo: String, id: u64) -> Result<JobDetail, ApiError> {
-    github_api::blocking(move || job(&repo, id)).await
+    github_api::blocking(repo.clone(), move || job(&repo, id)).await
 }
 
 #[cfg(test)]

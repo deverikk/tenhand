@@ -168,7 +168,7 @@ fn file_versions(
 
 #[tauri::command]
 pub async fn github_pull_detail(repo: String, number: u64) -> Result<PullDetail, ApiError> {
-    github_api::blocking(move || detail(&repo, number)).await
+    github_api::blocking(repo.clone(), move || detail(&repo, number)).await
 }
 
 #[tauri::command]
@@ -180,7 +180,7 @@ pub async fn github_file_versions(
     old_file: Option<String>,
     status: String,
 ) -> Result<FileVersions, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         file_versions(&repo, &before, &after, &file, old_file.as_deref(), &status)
     })
     .await

@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createRoot, on } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
 import { currentProject } from "../session";
+import { repoAccounts } from "../session/repoAccounts";
 import { endedNotice, type ClaudeReviewState } from "../session/findings";
 import { pullOfReview } from "./pullReview";
 import { AccountSection } from "./AccountSection";
@@ -101,6 +102,7 @@ export const githubFeature: Feature = {
     createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
       createEffect(on(currentProject.folder, (folder) => void pullStore.open(folder)));
+      createEffect(on(repoAccounts.changes, () => pullStore.reopen(), { defer: true }));
     });
     ctx.track(toDisposable(pullStore.keepChecking()));
     ctx.track(toDisposable(autofix.run()));

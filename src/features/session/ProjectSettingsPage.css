@@ -275,3 +275,10 @@
   opacity: 0.45;
   cursor: default;
 }
+
+.ps-value {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}

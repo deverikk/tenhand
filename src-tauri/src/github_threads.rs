@@ -153,7 +153,7 @@ fn threads_of(reply: &Value) -> Threads {
 
 #[tauri::command]
 pub async fn github_review_threads(repo: String, number: u64) -> Result<Threads, ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let (owner, name) = repo.split_once('/').ok_or(ApiError::NoAccess)?;
         let reply = github_api::graphql(
             QUERY,
@@ -175,7 +175,7 @@ pub async fn github_reply_thread(
     comment_id: String,
     body: String,
 ) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         if !comment_id.chars().all(|c| c.is_ascii_digit()) || comment_id.is_empty() {
             return Err(ApiError::failed("That comment can't be replied to."));
         }
@@ -190,8 +190,12 @@ pub async fn github_reply_thread(
 }
 
 #[tauri::command]
-pub async fn github_resolve_thread(id: String, resolved: bool) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+pub async fn github_resolve_thread(
+    repo: String,
+    id: String,
+    resolved: bool,
+) -> Result<(), ApiError> {
+    github_api::blocking(repo, move || {
         let reply = github_api::graphql(
             if resolved { RESOLVE } else { UNRESOLVE },
             json!({ "id": id }),
@@ -272,7 +276,7 @@ pub async fn github_submit_review(
     body: String,
     comments: Vec<LineComment>,
 ) -> Result<(), ApiError> {
-    github_api::blocking(move || {
+    github_api::blocking(repo.clone(), move || {
         let review = review_body(&commit, &verdict, &body, &comments)?;
         github_api::send(
             "POST",

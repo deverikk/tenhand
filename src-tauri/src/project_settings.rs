@@ -81,6 +81,12 @@ pub fn project_variables(
         .collect())
 }
 
+/// The address git puts on commits made in this project.
+#[tauri::command(async)]
+pub fn commit_email(path: PathBuf) -> Result<String, String> {
+    crate::worktree::git(&path, &["config", "user.email"])
+}
+
 /// One value, for the eye button.
 #[tauri::command(async)]
 pub fn project_variable(folder: PathBuf, name: String) -> Result<String, String> {

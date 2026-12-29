@@ -382,6 +382,7 @@ pub(crate) fn git_output(dir: &Path, args: &[&str]) -> Result<std::process::Outp
 fn git_command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
+    crate::github_accounts::sign_in_git(&mut command, dir, args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
