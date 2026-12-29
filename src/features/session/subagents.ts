@@ -278,6 +278,8 @@ const firstLine = (reason: string) =>
     .split("\n")[0]
     .replace(/\.$/, "");
 
+const CARRIED_ON = " · the session carried on";
+
 /** What stands under a subagent's name. */
 export function subagentLine(tool: ToolCall, now: number, cwd: string, request?: PermissionRequest): string {
   const { agent } = tool;
@@ -294,7 +296,7 @@ export function subagentLine(tool: ToolCall, now: number, cwd: string, request?:
       return ["Stopped", agent?.stopping && "by you", took && `after ${took}`].filter(Boolean).join(" ");
     case "failed": {
       const reason = firstLine(agent?.error ?? "");
-      return reason ? `Failed: ${reason} · the session carried on` : ["Failed", took].filter(Boolean).join(" · ");
+      return reason ? `Failed: ${reason}${CARRIED_ON}` : ["Failed", took].filter(Boolean).join(" · ");
     }
     case "done":
       if (agent?.lost) return "Result saved, steps weren't";
@@ -366,3 +368,53 @@ export function endedText(tools: ToolCall[]): string {
     .filter(Boolean)
     .join(" · ");
 }
+
+export interface OverviewRow {
+  tool: ToolCall;
+  depth: number;
+  request?: PermissionRequest;
+}
+
+export interface Overview {
+  asking: OverviewRow[];
+  working: OverviewRow[];
+  ended: OverviewRow[];
+}
+
+function familyOf(tool: ToolCall, requests: readonly PermissionRequest[], depth = 0): OverviewRow[] {
+  const taskId = statusOf(tool) === "running" ? tool.agent?.taskId : undefined;
+  const request = taskId ? requests.find((one) => one.taskId === taskId) : undefined;
+  return [{ tool, depth, request }, ...helpersOf(tool).flatMap((helper) => familyOf(helper, requests, depth + 1))];
+}
+
+/** Every subagent of a session, each family kept together under what matters most in it. */
+export function overviewOf(turns: readonly Turn[], requests: readonly PermissionRequest[]): Overview {
+  const overview: Overview = { asking: [], working: [], ended: [] };
+  for (const tool of turns.flatMap((turn) => turn.items.filter(isSubagent))) {
+    const family = familyOf(tool, requests);
+    const place = family.some(({ request }) => request)
+      ? "asking"
+      : family.some((row) => statusOf(row.tool) === "running")
+        ? "working"
+        : "ended";
+    overview[place].push(...family);
+  }
+  return overview;
+}
+
+export function overviewText({ asking, working, ended }: Overview): { count: string; rest: string } {
+  const all = [...asking, ...working, ...ended];
+  const count = subagentCount(all.length);
+  if (all.length < 2) return { count, rest: "" };
+  const needs = all.filter(({ request }) => request).length;
+  const busy = all.filter(({ tool, request }) => statusOf(tool) === "running" && !request).length;
+  if (!needs && !busy) return { count, rest: ` · ${endedText(all.map(({ tool }) => tool))}` };
+  return { count, rest: `${busy ? ` · ${busy} working` : ""}${needText(needs)}` };
+}
+
+export const overviewLine = (...about: Parameters<typeof subagentLine>) =>
+  subagentLine(...about).replace(CARRIED_ON, "");
+
+const needText = (count: number) => (count ? ` · ${count} ${count === 1 ? "needs" : "need"} you` : "");
+
+export const workingLabel = (working: number, asking: number) => `${subagentCount(working)}${needText(asking)}`;

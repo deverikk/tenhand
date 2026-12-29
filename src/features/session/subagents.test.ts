@@ -6,6 +6,9 @@ import {
   askedBy,
   endedText,
   endSubagents,
+  overviewLine,
+  overviewOf,
+  overviewText,
   reportOf,
   requestOf,
   savedTurns,
@@ -259,5 +262,58 @@ describe("a session opened again", () => {
     );
     expect(line(turns)).toBe("Result saved, steps weren't");
     expect(reportOf(subagentsIn(turns)[0])).toBe("All good.");
+  });
+});
+
+describe("the overview of a session's subagents", () => {
+  const names = (rows: { tool: { summary: string }; depth: number }[]) =>
+    rows.map(({ tool, depth }) => "-".repeat(depth) + tool.summary);
+
+  it("puts who needs you first, then who works, then who is done, across turns", () => {
+    const turns = [newTurn("One")];
+    play(turns, call("t1", "Agent", { description: "Old" }), result("t1", "Found it"));
+    turns.push(newTurn("Two"));
+    play(
+      turns,
+      call("t2", "Agent", { description: "Works" }),
+      call("t3", "Agent", { description: "Asks" }),
+      task("task_started", { task_id: "a3", tool_use_id: "t3" }),
+    );
+    const requests = [{ requestId: "p1", toolName: "Bash", input: {}, taskId: "a3" }] as unknown as PermissionRequest[];
+    const { asking, working, ended } = overviewOf(turns, requests);
+    expect([asking, working, ended].map(names)).toEqual([["Asks"], ["Works"], ["Old"]]);
+  });
+
+  it("says how they ended once none is at work", () => {
+    const turns = [newTurn("")];
+    play(turns, call("t1", "Agent", { description: "Alone" }), result("t1", "Found it"));
+    expect(overviewText(overviewOf(turns, []))).toEqual({ count: "1 subagent", rest: "" });
+    play(
+      turns,
+      call("t2", "Agent", { description: "Fails" }),
+      task("task_started", { task_id: "a2", tool_use_id: "t2" }),
+      task("task_notification", { task_id: "a2", status: "failed", summary: "Ran out of turns" }),
+    );
+    expect(overviewText(overviewOf(turns, []))).toEqual({ count: "2 subagents", rest: " · 1 done · 1 failed" });
+    expect(overviewLine(subagentsIn(turns)[1], 0, cwd)).toBe("Failed: Ran out of turns");
+  });
+
+  it("keeps helpers under the one that started them, and only marks the one that asks", () => {
+    const turns = [newTurn("")];
+    play(
+      turns,
+      call("t1", "Agent", { description: "Review" }),
+      task("task_started", { task_id: "a1", tool_use_id: "t1" }),
+      call("h1", "Agent", { description: "Check pages" }, "t1"),
+      task("task_started", { task_id: "a2", tool_use_id: "h1" }),
+    );
+    const requests = [{ requestId: "p1", toolName: "Bash", input: {}, taskId: "a2" }] as unknown as PermissionRequest[];
+    const { asking } = overviewOf(turns, requests);
+    expect(names(asking)).toEqual(["Review", "-Check pages"]);
+    expect(asking.map(({ request }) => !!request)).toEqual([false, true]);
+    expect(overviewText(overviewOf(turns, requests))).toEqual({
+      count: "2 subagents",
+      rest: " · 1 working · 1 needs you",
+    });
   });
 });

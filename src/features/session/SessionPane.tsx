@@ -115,7 +115,7 @@ import { PermissionMenu, SessionOptions } from "./SessionOptions";
 import { rememberStart, resumeSession, sendTurn } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
-import { SubagentsChip } from "./SubagentsLeft";
+import { SubagentsChip } from "./SubagentOverview";
 import { askedBy, type SavedHistory } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";

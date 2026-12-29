@@ -3,8 +3,7 @@ import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { listedTasks } from "./backgroundTasks";
 import { runs } from "./runs";
-import { requestsOf } from "./SubagentCard";
-import { requestOf, subagentCount, subagentsIn, workingIn } from "./subagents";
+import { subagentCount, subagentsIn, workingIn } from "./subagents";
 import type { ToolCall } from "./ToolCard";
 import "./LinkCard.css";
 import "./SubagentCard.css";
@@ -42,35 +41,6 @@ export function SubagentsLeft(props: { sessionId: string; fallback: JSX.Element 
             Show
           </button>
         </div>
-      )}
-    </Show>
-  );
-}
-
-/** How many are at work, in the session's header. */
-export function SubagentsChip(props: { sessionId: string }) {
-  const working = createMemo(() => workingIn(runs.get(props.sessionId)?.turns ?? []));
-  const asking = createMemo(() => working().filter((tool) => requestOf(tool, requestsOf(props.sessionId))));
-  const needs = () => (asking().length ? ` · ${asking().length} ${asking().length === 1 ? "needs" : "need"} you` : "");
-  const label = () => `${subagentCount(working().length)}${needs()}`;
-  return (
-    <Show when={asking()[0] ?? working()[0]}>
-      {(first) => (
-        <button
-          type="button"
-          class="header-chip subagents-chip"
-          aria-label={label()}
-          data-tip={label()}
-          onClick={() => show(first())}
-        >
-          <Show when={asking().length} fallback={<Spinner />}>
-            <span class="subagent-asks" />
-          </Show>
-          <b>
-            {working().length}
-            <span class="subagents-word">{label().replace(/^\S+/, "")}</span>
-          </b>
-        </button>
       )}
     </Show>
   );

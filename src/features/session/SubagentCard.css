@@ -232,17 +232,3 @@
   font-size: var(--text-xs);
   color: var(--text-2);
 }
-
-.header-chip.subagents-chip b {
-  font-family: inherit;
-}
-
-@container chat (max-width: 480px) {
-  .header-chip.subagents-chip {
-    display: inline-flex;
-  }
-
-  .subagents-word {
-    display: none;
-  }
-}
