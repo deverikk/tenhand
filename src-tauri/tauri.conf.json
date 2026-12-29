@@ -25,16 +25,16 @@
       "csp": {
         "default-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost",
-        "img-src": "'self' data: blob:",
-        "frame-src": "blob: http://artifact.localhost https://artifact.localhost artifact:",
+        "img-src": "'self' data: blob: http://extension.localhost https://extension.localhost extension:",
+        "frame-src": "blob: http://artifact.localhost https://artifact.localhost artifact: http://extension.localhost https://extension.localhost extension:",
         "style-src": "'self' 'unsafe-inline'",
         "frame-ancestors": "'none'"
       },
       "devCsp": {
         "default-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost ws://localhost:1420",
-        "img-src": "'self' data: blob:",
-        "frame-src": "blob: http://artifact.localhost https://artifact.localhost artifact:",
+        "img-src": "'self' data: blob: http://extension.localhost https://extension.localhost extension:",
+        "frame-src": "blob: http://artifact.localhost https://artifact.localhost artifact: http://extension.localhost https://extension.localhost extension:",
         "style-src": "'self' 'unsafe-inline'",
         "frame-ancestors": "'none'"
       }

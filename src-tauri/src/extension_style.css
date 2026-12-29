@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--th-surface);
+  color: var(--th-text);
+  font: 0.8125rem/1.5 var(--th-font-ui);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+h2,
+h3 {
+  font-size: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--th-radius-sm);
+  background: var(--th-hover);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--th-selected);
+}
+
+button.primary {
+  background: var(--th-primary);
+  color: var(--th-on-primary);
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  padding: 5px 10px;
+  border: 1px solid var(--th-line-strong);
+  border-radius: var(--th-radius-sm);
+  background: var(--th-surface);
+}
+
+:focus-visible {
+  outline: 2px solid var(--th-focus);
+  outline-offset: 1px;
+}
+
+code,
+pre {
+  font-family: var(--th-font-mono);
+}
+
+.muted {
+  color: var(--th-text-2);
+}

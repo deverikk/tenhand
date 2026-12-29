@@ -30,6 +30,12 @@ mod diagnostics;
 mod discard;
 mod drafts;
 mod editors;
+mod extension_files;
+mod extension_manifest;
+mod extension_net;
+mod extension_pages;
+mod extension_starter;
+mod extensions;
 mod file_links;
 mod files;
 mod folders;
@@ -123,6 +129,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol(artifacts::SCHEME, artifacts::protocol)
+        .register_asynchronous_uri_scheme_protocol(
+            extension_pages::SCHEME,
+            extension_pages::protocol,
+        )
+        .manage(extensions::Looking::default())
+        .manage(extensions::Watching::default())
         .manage(skill_import::Import::default())
         .manage(skill_sources::Updates::default())
         .manage(sidecar::Sidecar::default())
@@ -147,6 +159,26 @@ pub fn run() {
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
             clock::clock_24h,
+            extensions::list_extensions,
+            extensions::look_in_extension,
+            extensions::look_in_extension_folder,
+            extensions::look_for_extension_update,
+            extensions::add_extension,
+            extensions::load_extension_folder,
+            extensions::remove_extension,
+            extensions::turn_extension,
+            extensions::allow_extension,
+            extensions::extension_data,
+            extensions::save_extension_data,
+            extensions::watch_extension,
+            extensions::unwatch_extension,
+            extension_starter::make_extension,
+            extension_pages::stage_extension,
+            extension_net::extension_fetch,
+            extension_net::extension_keys,
+            extension_net::save_extension_key,
+            extension_files::list_extension_files,
+            extension_files::read_extension_file,
             autostart::show_drawn,
             autostart::starts_with_windows,
             autostart::set_start_with_windows,

@@ -448,6 +448,29 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE session_options ADD COLUMN output_style TEXT;
 ",
+    "
+    CREATE TABLE extensions (
+        id TEXT PRIMARY KEY,
+        folder TEXT NOT NULL,
+        linked INTEGER NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        source TEXT NOT NULL,
+        place TEXT,
+        added_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE TABLE extension_grants (
+        extension TEXT NOT NULL,
+        permission TEXT NOT NULL,
+        allowed INTEGER NOT NULL,
+        PRIMARY KEY (extension, permission)
+    );
+    CREATE TABLE extension_data (
+        extension TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (extension, key)
+    );
+",
 ];
 
 const BACKUPS: &str = "backups";
