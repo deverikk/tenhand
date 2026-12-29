@@ -152,6 +152,13 @@ fn list(
     })
 }
 
+pub(crate) fn listed_files(cwd: &Path) -> Vec<String> {
+    known_files(cwd)
+        .map(|(files, _)| files)
+        .filter(|files| !files.is_empty())
+        .unwrap_or_else(|| walk(cwd))
+}
+
 /// Every file git knows or would add, sorted, and which of them are new to it.
 fn known_files(cwd: &Path) -> Option<(Vec<String>, Vec<String>)> {
     let args = ["ls-files", "-t", "-c", "-o", "--exclude-standard", "-z"];
@@ -348,10 +355,7 @@ fn search(
     if !cwd.is_dir() {
         return Err(GONE.into());
     }
-    let files = known_files(cwd)
-        .map(|(files, _)| files)
-        .filter(|files| !files.is_empty())
-        .unwrap_or_else(|| walk(cwd));
+    let files = listed_files(cwd);
     let threads = thread::available_parallelism().map_or(1, |count| count.get().min(MOST_THREADS));
     let too_big = AtomicUsize::new(0);
     let folders = Mutex::new(HashMap::new());

@@ -157,7 +157,7 @@ pub(crate) fn decode(segment: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn mime(name: &str) -> &'static str {
+pub(crate) fn mime(name: &str) -> &'static str {
     let ext = name
         .rsplit_once('.')
         .map_or("", |(_, ext)| ext)
@@ -188,7 +188,7 @@ fn mime(name: &str) -> &'static str {
 
 /// The page's own files load; nothing else does: no network, no frames, no forms, and only
 /// Tenhand may embed it. The `sandbox` directive keeps it sandboxed even if opened directly.
-fn policy(origin: &str, app: &[String]) -> String {
+pub(crate) fn policy(origin: &str, app: &[String]) -> String {
     let own = format!("'self' {origin} data: blob:");
     format!(
         "default-src 'none'; script-src {own} 'unsafe-inline' 'unsafe-eval'; \
@@ -199,7 +199,12 @@ fn policy(origin: &str, app: &[String]) -> String {
     )
 }
 
-fn respond(status: StatusCode, mime: &str, csp: &str, body: Vec<u8>) -> HttpResponse<Vec<u8>> {
+pub(crate) fn respond(
+    status: StatusCode,
+    mime: &str,
+    csp: &str,
+    body: Vec<u8>,
+) -> HttpResponse<Vec<u8>> {
     HttpResponse::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
@@ -291,6 +296,19 @@ fn serve(
     respond(StatusCode::OK, mime(&name), &csp, body)
 }
 
+/// Where Tenhand's own pages come from, which alone may embed these.
+pub(crate) fn app_origins<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let mut origins = vec![
+        "http://tauri.localhost".to_string(),
+        "https://tauri.localhost".to_string(),
+        "tauri://localhost".to_string(),
+    ];
+    if let Some(dev) = &app.config().build.dev_url {
+        origins.push(dev.origin().ascii_serialization());
+    }
+    origins
+}
+
 /// Serves staged artifact pages to the app's own webview only; the preview never gets them.
 pub fn protocol<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
@@ -309,14 +327,7 @@ pub fn protocol<R: Runtime>(
         responder.respond(respond(StatusCode::FORBIDDEN, "text/plain", "", Vec::new()));
         return;
     }
-    let mut app = vec![
-        "http://tauri.localhost".to_string(),
-        "https://tauri.localhost".to_string(),
-        "tauri://localhost".to_string(),
-    ];
-    if let Some(dev) = &ctx.app_handle().config().build.dev_url {
-        app.push(dev.origin().ascii_serialization());
-    }
+    let app = app_origins(ctx.app_handle());
     let handle = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let kept = |cwd: &str, name: &str, version: i64| {

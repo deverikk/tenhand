@@ -705,6 +705,14 @@ pub struct Fresh {
 }
 
 pub fn fetch(place: &Place) -> Result<Fresh, ImportError> {
+    let fresh = fetch_files(place)?;
+    if !fresh.files.iter().any(|(name, ..)| name == SKILL_FILE) {
+        return Err(ImportError::NoSkill);
+    }
+    Ok(fresh)
+}
+
+pub fn fetch_files(place: &Place) -> Result<Fresh, ImportError> {
     let fresh = match place {
         Place::File { url } => {
             let text = Fetcher::new().get(url, MAX_FILE_BYTES)?;
@@ -752,10 +760,47 @@ pub fn fetch(place: &Place) -> Result<Fresh, ImportError> {
             }
         }
     };
-    if !fresh.files.iter().any(|(name, ..)| name == SKILL_FILE) {
-        return Err(ImportError::NoSkill);
-    }
     Ok(fresh)
+}
+
+/// The folders in a GitHub link, or in a folder or .zip on this computer, that hold a file named `marker`.
+pub fn places_with(from: &str, marker: &str) -> Result<Vec<Place>, ImportError> {
+    let holding = |files: &[Entry], under: &str| -> Vec<String> {
+        files
+            .iter()
+            .filter(|file| !file.special && is_under(&file.path, under))
+            .filter(|file| file.path.rsplit('/').next() == Some(marker))
+            .map(|file| parent(&file.path).to_owned())
+            .collect()
+    };
+    let disk = PathBuf::from(from);
+    if disk.is_absolute() {
+        let folders = holding(&skill_files::list(&disk)?, "");
+        let place = |path| Place::Disk {
+            file: disk.clone(),
+            path,
+        };
+        return Ok(folders.into_iter().map(place).collect());
+    }
+    let Some(Link::GitHub { owner, repo, rest }) = parse(from) else {
+        return Err(ImportError::BadLink);
+    };
+    let fetcher = Fetcher::for_github();
+    let full = format!("{owner}/{repo}");
+    let (branch, commit, path) = locate(&rest, |branch| fetcher.commit(&full, branch))?;
+    let folder = match path.rsplit('/').next() {
+        Some(file) if file == marker => parent(&path),
+        _ => &path,
+    };
+    let (files, _) = fetcher.tree(&full, &commit, folder)?;
+    let place = |path| Place::GitHub {
+        owner: owner.clone(),
+        repo: repo.clone(),
+        branch: branch.clone(),
+        commit: commit.clone(),
+        path,
+    };
+    Ok(holding(&files, folder).into_iter().map(place).collect())
 }
 
 /// The same place as it is now.

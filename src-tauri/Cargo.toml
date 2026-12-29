@@ -23,12 +23,13 @@ tauri-plugin-dialog = "2"
 rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 portable-pty = "0.9"
 keyring = { version = "3", features = ["windows-native"] }
-ureq = { version = "3", features = ["json"] }
+ureq = { version = "3", features = ["json", "platform-verifier"] }
 tauri-plugin-single-instance = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.11"
 notify = "9.0.1"
 sha1 = "0.11.0"
+base64 = "0.22"
 regex = "1"
 tauri-plugin-updater = "2"
 
