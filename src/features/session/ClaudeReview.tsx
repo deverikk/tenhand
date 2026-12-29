@@ -96,11 +96,10 @@ export function InlineFinding(props: { finding: Finding; placed: Placed; busy: b
 function FindingCard(props: {
   finding: Finding;
   placed: Placed;
-  comments: readonly ReviewComment[];
+  decided: { text: string; undo: boolean };
   busy: boolean;
   actions: FindingActions;
 }) {
-  const decided = () => decidedText(props.finding, props.comments);
   return (
     <li class="claude-card" classList={{ dismissed: props.finding.status === "dismissed" }}>
       <b>{props.finding.title}</b>
@@ -116,8 +115,8 @@ function FindingCard(props: {
         when={props.finding.status === "open"}
         fallback={
           <div class="claude-decided">
-            <span>{decided().text}</span>
-            <Show when={decided().undo}>
+            <span>{props.decided.text}</span>
+            <Show when={props.decided.undo}>
               <button
                 type="button"
                 class="comment-button quiet"
@@ -231,7 +230,9 @@ function Ended(props: { outcome: ReviewOutcome; offReason?: string; onContinue(f
 export function ClaudeReviewPanel(props: {
   state: ClaudeReviewState;
   placed(finding: Finding): Placed;
-  comments: readonly ReviewComment[];
+  comments?: readonly ReviewComment[];
+  /** What became of a comment, where it isn't one of a session's. */
+  decided?(finding: Finding): { text: string; undo: boolean };
   busy: boolean;
   stopping: boolean;
   offReason?: string;
@@ -241,6 +242,7 @@ export function ClaudeReviewPanel(props: {
   onContinue(files: string[]): void;
   onClose(): void;
 }) {
+  const summary = () => props.state.running?.summary ?? props.state.outcome?.summary;
   return (
     <aside class="claude-review" aria-label="Claude's review">
       <header>
@@ -273,6 +275,14 @@ export function ClaudeReviewPanel(props: {
             />
           )}
         </Show>
+        <Show when={summary()}>
+          {(text) => (
+            <div class="claude-sum">
+              <p>{text().does}</p>
+              <p>{text().start}</p>
+            </div>
+          )}
+        </Show>
         <Show when={foundNothing(props.state) && props.state.outcome}>
           {(outcome) => (
             <EmptyState
@@ -291,7 +301,7 @@ export function ClaudeReviewPanel(props: {
                     <FindingCard
                       finding={finding()}
                       placed={props.placed(finding())}
-                      comments={props.comments}
+                      decided={props.decided?.(finding()) ?? decidedText(finding(), props.comments ?? [])}
                       busy={props.busy}
                       actions={props.canShow(finding()) ? props.actions : { ...props.actions, show: undefined }}
                     />
@@ -324,6 +334,9 @@ export function AskClaudeReview(props: {
   all: string[];
   unviewed: string[];
   onBranch: boolean;
+  /** Said instead of what holds for the session's own changes. */
+  lead?: string;
+  everything?: string;
   model: string | null;
   onClose(): void;
   onStart(files: string[], lookFor: string): void;
@@ -336,7 +349,7 @@ export function AskClaudeReview(props: {
   const someViewed = () => props.unviewed.length > 0 && props.unviewed.length < props.all.length;
   const choices = () => [
     {
-      label: props.onBranch ? "Everything on this branch" : "Everything not committed yet",
+      label: props.everything ?? (props.onBranch ? "Everything on this branch" : "Everything not committed yet"),
       files: props.all,
       unviewed: false,
     },
@@ -379,8 +392,8 @@ export function AskClaudeReview(props: {
         >
           <h3>Ask Claude to review</h3>
           <p class="claude-lead">
-            A fresh Claude reads the changes without having seen the chat. It only reads, and nothing is sent until you
-            accept it.
+            {props.lead ??
+              "A fresh Claude reads the changes without having seen the chat. It only reads, and nothing is sent until you accept it."}
           </p>
           <div class="rewind-options" role="radiogroup" aria-label="What to review">
             <For each={choices()}>

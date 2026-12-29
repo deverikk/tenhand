@@ -131,6 +131,8 @@ export type Command =
       known: { file: string; line: number; title: string }[];
       lookFor?: string;
       model?: string;
+      /** What a pull request from someone else says about itself. */
+      about?: { title: string; body: string };
     }
   | { type: "review.stop"; sessionId: string }
   | {
@@ -425,6 +427,8 @@ export interface EventPayloads {
   "commit.drafted": { requestId: string; message?: string; error?: string };
   "skill.drafted": { requestId: string; text?: string; error?: string };
   "review.progress": { sessionId: string; reading: string | null; done: string[]; usd?: number };
+  /** What a pull request does, and where to start reading it. */
+  "review.summary": { sessionId: string; summary: { does: string; start: string } };
   "review.comment": { sessionId: string; comment: ReviewRemark };
   /** `misplaced` counts comments that fit no changed line. `resetsAt` is in milliseconds. */
   "review.ended": {
@@ -573,6 +577,9 @@ export function parseCommand(line: string): Command {
         !command.known.every((one) => isObject(one) && isText(one.file) && isText(one.title))
       ) {
         throw new Error("known must be a list with a file, line and title");
+      }
+      if (command.about !== undefined && !(isObject(command.about) && isText(command.about.title))) {
+        throw new Error("about must have a title and body");
       }
       if (command.lookFor !== undefined) requireString(command, "lookFor");
       if (command.model !== undefined) requireString(command, "model");

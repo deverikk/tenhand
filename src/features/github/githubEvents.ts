@@ -1,7 +1,13 @@
 import type { Pull, PullList } from "./pulls";
 
 export type GithubEvent =
-  "checksFailed" | "reviewRequested" | "changesRequested" | "newComment" | "readyToMerge" | "conflict";
+  | "checksFailed"
+  | "reviewRequested"
+  | "changesRequested"
+  | "newComment"
+  | "readyToMerge"
+  | "conflict"
+  | "claudeReviewed";
 
 export const GITHUB_EVENTS: GithubEvent[] = [
   "checksFailed",
@@ -10,6 +16,7 @@ export const GITHUB_EVENTS: GithubEvent[] = [
   "newComment",
   "readyToMerge",
   "conflict",
+  "claudeReviewed",
 ];
 
 export type PullTab = "conversation" | "files" | "checks";

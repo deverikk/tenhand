@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { cantSubmit, clearPending, pendingComments, sendsLine, type Verdict } from "./pendingReview";
+import { fileName } from "../session/review";
+import { cantSubmit, editPending, pendingComments, removeSent, sendsLine, type Verdict } from "./pendingReview";
 import "./ReviewDialog.css";
 
 const VERDICTS: { id: Verdict; label: string; note: string }[] = [
@@ -18,6 +19,7 @@ export function ReviewDialog(props: {
   number: number;
   author: string | null;
   commit: string;
+  viewer?: string;
   onClose(): void;
   onSubmitted(): void;
 }) {
@@ -28,10 +30,20 @@ export function ReviewDialog(props: {
   const [sending, setSending] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const pending = () => pendingComments(props.repo, props.number);
-  const blocked = () => cantSubmit(verdict(), body(), pending().length);
+  const [left, setLeft] = createSignal<ReadonlySet<number>>(new Set<number>());
+  const [editing, setEditing] = createSignal<number>();
+  const chosen = () => pending().filter((comment) => !left().has(comment.id) && comment.body.trim());
+  const choose = (id: number, on: boolean) => {
+    const next = new Set(left());
+    if (on) next.delete(id);
+    else next.add(id);
+    setLeft(next);
+  };
+  const blocked = () => cantSubmit(verdict(), body(), chosen().length);
 
   const submit = async () => {
     if (sending() || blocked()) return;
+    const sent = chosen();
     setSending(true);
     setError(undefined);
     try {
@@ -41,9 +53,9 @@ export function ReviewDialog(props: {
         commit: props.commit,
         verdict: verdict(),
         body: body(),
-        comments: pending().map(({ path, side, line, endLine, body }) => ({ path, side, line, endLine, body })),
+        comments: sent.map(({ path, side, line, endLine, body }) => ({ path, side, line, endLine, body })),
       });
-      clearPending(props.repo, props.number);
+      removeSent(props.repo, props.number, sent);
       props.onSubmitted();
     } catch (reason) {
       setError(explain(reason));
@@ -79,6 +91,52 @@ export function ReviewDialog(props: {
         Review #{props.number}
         <Show when={props.author}> by {props.author}</Show>
       </h3>
+      <Show when={pending().length}>
+        <ul class="rw-comments" aria-label="Your comments">
+          <For each={pending().map((comment) => comment.id)}>
+            {(id) => (
+              <Show when={pending().find((comment) => comment.id === id)}>
+                {(comment) => (
+                  <li classList={{ off: left().has(id) }}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!left().has(id)}
+                        onChange={(event) => choose(id, event.currentTarget.checked)}
+                      />
+                      <span class="rw-place" data-tip={`${comment().path}:${comment().line}`}>
+                        {fileName(comment().path)}:{comment().line}
+                      </span>
+                    </label>
+                    <Show
+                      when={editing() === id}
+                      fallback={
+                        <button
+                          type="button"
+                          class="rw-text"
+                          aria-label={`Edit: ${comment().body}`}
+                          onClick={() => setEditing(id)}
+                        >
+                          {comment().body}
+                        </button>
+                      }
+                    >
+                      <textarea
+                        class="rw-input"
+                        rows={4}
+                        aria-label="Your comment"
+                        value={comment().body}
+                        ref={(field) => queueMicrotask(() => field.focus())}
+                        onInput={(event) => editPending(props.repo, props.number, id, event.currentTarget.value)}
+                      />
+                    </Show>
+                  </li>
+                )}
+              </Show>
+            )}
+          </For>
+        </ul>
+      </Show>
       <textarea
         ref={input}
         class="rw-input"
@@ -116,7 +174,10 @@ export function ReviewDialog(props: {
         )}
       </Show>
       <div class="rw-foot">
-        <span class="rw-hint">{sendsLine(pending().length)}</span>
+        <span class="rw-hint">
+          {sendsLine(chosen().length)}
+          <Show when={props.viewer}>{(name) => ` Posts as ${name()}.`}</Show>
+        </span>
         <button
           type="button"
           class="pr-button primary"

@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -12,6 +12,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::{
     comments::{self, Side},
     db::{self, Database},
+    pull_review::{About, Copy},
     review::{ChangedFile, changes, is_binary, root_of},
     sidecar::{Command, Sidecar},
     worktree::git_bytes,
@@ -37,6 +38,13 @@ pub struct Known {
     title: String,
 }
 
+/// What a pull request does, for the person who has to decide on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Summary {
+    does: String,
+    start: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Running {
@@ -47,6 +55,11 @@ pub struct Running {
     reading: Option<String>,
     done: Vec<String>,
     usd: Option<f64>,
+    /// The pull request's last commit when it was read.
+    head: Option<String>,
+    summary: Option<Summary>,
+    #[serde(skip)]
+    _copy: Option<Arc<Copy>>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -60,6 +73,10 @@ pub struct Outcome {
     unfit: Vec<String>,
     misplaced: u64,
     usd: Option<f64>,
+    #[serde(default)]
+    head: Option<String>,
+    #[serde(default)]
+    summary: Option<Summary>,
     at: i64,
 }
 
@@ -125,12 +142,44 @@ pub fn start_claude_review(ask: Ask, app: AppHandle) -> Result<(), String> {
     let root = root_of(Path::new(&ask.path))?;
     let found = changes(&root, ask.base.as_deref(), ask.branch.as_deref())?;
     let wanted: HashSet<&str> = ask.files.iter().map(String::as_str).collect();
-    let files: Vec<&ChangedFile> = found
+    let files = found
         .files
         .iter()
         .filter(|file| wanted.contains(file.path.as_str()))
         .collect();
-    let gathered = gather(&root, &found.commit, &files, MAX_CHANGES)?;
+    begin(
+        &app,
+        Begin {
+            key: ask.session_id,
+            root: &root,
+            revisions: &[&found.commit],
+            files,
+            copy: None,
+            about: None,
+            head: None,
+            look_for: ask.look_for,
+            model: ask.model,
+        },
+    )
+}
+
+pub struct Begin<'a> {
+    /// The session, or what stands for a pull request.
+    pub key: String,
+    pub root: &'a Path,
+    /// What the files are compared with, and a second commit when they aren't on disk.
+    pub revisions: &'a [&'a str],
+    pub files: Vec<&'a ChangedFile>,
+    /// Makes the folder Claude reads in, when that isn't the project.
+    pub copy: Option<&'a dyn Fn() -> Result<Copy, String>>,
+    pub about: Option<About>,
+    pub head: Option<String>,
+    pub look_for: Option<String>,
+    pub model: Option<String>,
+}
+
+pub fn begin(app: &AppHandle, ask: Begin) -> Result<(), String> {
+    let gathered = gather(ask.root, ask.revisions, &ask.files, MAX_CHANGES)?;
     if gathered.patches.is_empty() {
         return Err(if gathered.unfit.is_empty() {
             "There are no changes to review.".into()
@@ -141,11 +190,11 @@ pub fn start_claude_review(ask: Ask, app: AppHandle) -> Result<(), String> {
     let reviews = app.state::<Reviews>();
     {
         let mut running = reviews.lock();
-        if running.contains_key(&ask.session_id) {
+        if running.contains_key(&ask.key) {
             return Err("Claude is already reviewing these changes.".into());
         }
         running.insert(
-            ask.session_id.clone(),
+            ask.key.clone(),
             Running {
                 started_at: db::now(),
                 files: gathered
@@ -155,33 +204,41 @@ pub fn start_claude_review(ask: Ask, app: AppHandle) -> Result<(), String> {
                     .collect(),
                 later: gathered.later,
                 unfit: gathered.unfit,
+                head: ask.head.clone(),
                 ..Default::default()
             },
         );
     }
-    let sent = send(&app, &root, gathered.patches, &ask);
+    let key = ask.key.clone();
+    let sent = send(app, gathered.patches, ask);
     if sent.is_err() {
-        reviews.lock().remove(&ask.session_id);
+        reviews.lock().remove(&key);
     }
     sent
 }
 
-fn send(app: &AppHandle, root: &Path, files: Vec<Patch>, ask: &Ask) -> Result<(), String> {
+fn send(app: &AppHandle, files: Vec<Patch>, ask: Begin) -> Result<(), String> {
+    let copy = ask.copy.map(|make| make()).transpose()?.map(Arc::new);
+    let root = copy.as_ref().map_or(ask.root, |copy| copy.path());
+    let cwd = root.display().to_string();
     let known = {
         let database = app.state::<Database>();
         let mut connection = database.lock();
-        known(&connection, &ask.session_id, root)
-            .and_then(|known| put_away(&mut connection, &ask.session_id).map(|()| known))
+        known(&connection, &ask.key, root)
+            .and_then(|known| put_away(&mut connection, &ask.key).map(|()| known))
             .map_err(|error| format!("Couldn't read the earlier comments: {error}"))?
     };
-    let look_for = ask.look_for.clone();
+    if let Some(running) = app.state::<Reviews>().lock().get_mut(&ask.key) {
+        running._copy = copy;
+    }
     app.state::<Sidecar>().send(&Command::ReviewStart {
-        session_id: ask.session_id.clone(),
-        cwd: root.display().to_string(),
+        session_id: ask.key,
+        cwd,
         files,
         known,
-        look_for: look_for.filter(|text| !text.trim().is_empty()),
-        model: ask.model.clone(),
+        look_for: ask.look_for.filter(|text| !text.trim().is_empty()),
+        model: ask.model,
+        about: ask.about,
     })
 }
 
@@ -257,6 +314,11 @@ pub fn record(app: &AppHandle, kind: &str, payload: &Value) {
                 running.usd = payload["usd"].as_f64().or(running.usd);
             }
         }
+        "review.summary" => {
+            if let Some(running) = reviews.lock().get_mut(session_id) {
+                running.summary = serde_json::from_value(payload["summary"].clone()).ok();
+            }
+        }
         "review.comment" => {
             let saved = serde_json::from_value::<Remark>(payload["comment"].clone())
                 .map_err(|error| error.to_string())
@@ -325,6 +387,8 @@ fn ended(running: Running, payload: &Value, now: i64) -> Outcome {
         unfit: running.unfit,
         misplaced: payload["misplaced"].as_u64().unwrap_or_default(),
         usd: payload["usd"].as_f64().or(running.usd),
+        head: running.head,
+        summary: running.summary,
         at: now,
     }
 }
@@ -338,20 +402,21 @@ struct Gathered {
 
 fn gather(
     root: &Path,
-    commit: &str,
+    revisions: &[&str],
     files: &[&ChangedFile],
     max: usize,
 ) -> Result<Gathered, String> {
     let mut found = Gathered::default();
     let mut size = 0;
-    let mut tracked = patches(root, commit)?;
+    let mut tracked = patches(root, revisions)?;
     for file in files {
         let patch = if file.added.is_none() {
             None
         } else {
             match tracked.remove(&file.path) {
                 Some(patch) => Some(patch),
-                None => new_file(root, &file.path),
+                None if revisions.len() == 1 => new_file(root, &file.path),
+                None => None,
             }
         };
         match patch {
@@ -376,16 +441,18 @@ fn gather(
 
 /// Every changed file git knows with its patch. A file that became a link, or the other way
 /// around, has two patches, so it is left out.
-fn patches(root: &Path, commit: &str) -> Result<HashMap<String, String>, String> {
+fn patches(root: &Path, revisions: &[&str]) -> Result<HashMap<String, String>, String> {
     let diff = |args: &[&str]| {
         let mut all = vec!["diff", "-M", "--diff-filter=ACDMR", "--no-ext-diff"];
         all.extend(args);
-        all.push(commit);
+        all.extend(revisions);
         git_bytes(root, &all)
     };
     let names = diff(&["--name-status", "-z"])?;
     let names = crate::review::parse_name_status(&String::from_utf8_lossy(&names));
-    let text = diff(&["--no-color", "--no-textconv", "-p", "-U5"])?;
+    // GitHub takes comments only on the lines it shows, which are three around a change.
+    let context = if revisions.len() == 1 { "-U5" } else { "-U3" };
+    let text = diff(&["--no-color", "--no-textconv", "-p", context])?;
     let texts = split_patches(&String::from_utf8_lossy(&text));
     if names.len() != texts.len() {
         return Err("The files changed while they were read. Try again.".into());
@@ -495,7 +562,7 @@ fn add(
             "INSERT INTO review_findings
              (session_id, file, side, line, end_line, snippet, title, detail, importance, created_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-             WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?1)
+             WHERE (?1 LIKE 'pull:%' OR EXISTS (SELECT 1 FROM sessions WHERE id = ?1))
              AND NOT EXISTS (SELECT 1 FROM review_findings WHERE session_id = ?1
                  AND file = ?2 AND side = ?3 AND snippet = ?6 AND title = ?7)",
             params![
@@ -605,7 +672,7 @@ fn save_outcome(
     connection
         .execute(
             "INSERT OR REPLACE INTO review_outcomes (session_id, outcome)
-             SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?1)",
+             SELECT ?1, ?2 WHERE ?1 LIKE 'pull:%' OR EXISTS (SELECT 1 FROM sessions WHERE id = ?1)",
             params![session_id, serde_json::to_string(outcome).unwrap()],
         )
         .map(drop)
@@ -692,6 +759,21 @@ mod tests {
     }
 
     #[test]
+    fn keeps_a_pull_requests_review_without_a_session() {
+        let connection = db::in_memory();
+        add(&connection, "pull:acme/app#4", &remark("Wrong", "high"), 1).unwrap();
+        assert_eq!(list(&connection, "pull:acme/app#4").unwrap().len(), 1);
+        let running = Running {
+            head: Some("abc".into()),
+            ..Default::default()
+        };
+        let outcome = ended(running, &json!({ "reason": "completed", "done": [] }), 5);
+        save_outcome(&connection, "pull:acme/app#4", &outcome).unwrap();
+        let kept = super::outcome(&connection, "pull:acme/app#4").unwrap();
+        assert_eq!(kept.unwrap().head.as_deref(), Some("abc"));
+    }
+
+    #[test]
     fn a_dismissed_comment_never_reaches_the_users_own() {
         let mut connection = with_session();
         add(&connection, "s", &remark("Wrong", "high"), 1).unwrap();
@@ -753,7 +835,7 @@ mod tests {
 
         let found = changes(&root, None, None).unwrap();
         let files: Vec<_> = found.files.iter().collect();
-        let gathered = gather(&root, &found.commit, &files, 900).unwrap();
+        let gathered = gather(&root, &[&found.commit], &files, 900).unwrap();
         let of = |path: &str| gathered.patches.iter().find(|one| one.path == path);
         assert!(of("a b.ts").unwrap().patch.contains("+diff --git a/x b/x"));
         assert_eq!(of("ėnew.ts").unwrap().old_path.as_deref(), Some("old.ts"));

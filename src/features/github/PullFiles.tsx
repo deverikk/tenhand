@@ -1,10 +1,17 @@
-import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { CommentTarget, Thread } from "../session/comments";
+import { threadKey, type CommentTarget, type Thread } from "../session/comments";
 import { CommentCard, CommentComposer, type CommentActions } from "../session/ReviewComments";
 import { commentStops, createDiffNav } from "../session/diffNav";
 import { DiffKeys } from "../session/DiffPosition";
-import { CommentIcon, Counts, createDiffLayout, FileDiffPane, ViewedBox } from "../session/ReviewPage";
+import {
+  CommentIcon,
+  Counts,
+  createDiffLayout,
+  createNarrow,
+  FileDiffPane,
+  REVIEW_BESIDE_WIDTH,
+  ViewedBox,
+} from "../session/ReviewPage";
 import {
   fileKey,
   fileName,
@@ -15,12 +22,14 @@ import {
   setViewed,
   viewedFiles,
   type ChangedFile,
-  type FileVersions,
 } from "../session/review";
 import { SearchIcon } from "./icons";
 import { addPending, asReviewComment, editPending, pendingComments, removePending } from "./pendingReview";
 import type { PullDetail } from "./pulls";
 import { ReviewThreadCard } from "./ReviewThreadCard";
+import { ClaudeReviewPanel, InlineFinding, type FindingActions } from "../session/ClaudeReview";
+import { findingKey, findingThread } from "../session/findings";
+import { pullFileVersions, type PullReview } from "./pullReview";
 import { Suggestion } from "./Suggestion";
 import type { Suggestions } from "./suggestionStore";
 import { draftReply, setDraftReply } from "./threadReplies";
@@ -37,11 +46,13 @@ export function PullFiles(props: {
   onSend(threads: ReviewThread[]): Promise<void>;
   canComment: boolean;
   suggestions: Suggestions;
+  review: PullReview;
   /** Why suggested changes can't be applied from here. */
   blocked: string | null;
 }) {
   let root!: HTMLDivElement;
   const layout = createDiffLayout(() => root);
+  const stacked = createNarrow(() => root, REVIEW_BESIDE_WIDTH);
   const place = () => `github:${props.repo}#${props.pull.number}`;
   const [filter, setFilter] = createSignal("");
   const [selected, setSelected] = createSignal(props.focus ?? props.pull.files[0]?.path ?? null);
@@ -57,14 +68,7 @@ export function PullFiles(props: {
     setMarks(viewedFiles(place(), props.pull.files));
   };
   const load = (file: ChangedFile) =>
-    invoke<FileVersions>("github_file_versions", {
-      repo: props.repo,
-      before: props.pull.mergeBase,
-      after: props.pull.headSha,
-      file: file.path,
-      oldFile: file.oldPath,
-      status: file.status,
-    }).catch((error: unknown) => {
+    pullFileVersions(props.repo, props.pull, file).catch((error: unknown) => {
       throw new Error(
         typeof error === "object" && error && "message" in error
           ? String(error.message)
@@ -138,6 +142,10 @@ export function PullFiles(props: {
   };
   const threadsFor = (path: string): Thread[] => [
     ...placedThreads(allThreads(), path),
+    ...props.review
+      .open()
+      .filter((finding) => finding.file === path)
+      .map((finding) => findingThread(finding, props.review.placed(finding))),
     ...pending()
       .filter((comment) => comment.path === path)
       .map((comment): Thread => ({ kind: "comment", comment: asReviewComment(comment) })),
@@ -156,6 +164,13 @@ export function PullFiles(props: {
     markViewed,
     comments: createMemo(() => commentStops(order(), openThreadsFor)),
   });
+  const findingActions: FindingActions = {
+    ...props.review.actions,
+    show: (finding) => {
+      setFilter("");
+      nav.show({ key: threadKey(findingThread(finding, props.review.placed(finding))), file: finding.file });
+    },
+  };
   const showThread = (thread: Thread) => {
     if (thread.kind === "comment") return <CommentCard comment={thread.comment} actions={pendingActions} />;
     if (thread.kind === "draft")
@@ -166,6 +181,19 @@ export function PullFiles(props: {
           onSave={(body) => pendingActions.add(thread.target, body)}
           onCancel={pendingActions.cancelDraft}
         />
+      );
+    if (thread.key.startsWith("claude-"))
+      return (
+        <Show when={props.review.open().find((finding) => findingKey(finding) === thread.key)}>
+          {(finding) => (
+            <InlineFinding
+              finding={finding()}
+              placed={props.review.placed(finding())}
+              busy={props.review.busy()}
+              actions={findingActions}
+            />
+          )}
+        </Show>
       );
     const found = allThreads().find((candidate) => candidate.id === thread.key);
     return found ? (
@@ -194,7 +222,11 @@ export function PullFiles(props: {
   };
 
   return (
-    <div class="review-body pr-files" ref={root}>
+    <div
+      class="review-body pr-files"
+      classList={{ "with-claude": props.review.shown(), stacked: stacked() }}
+      ref={root}
+    >
       <aside class="review-files" aria-label="Changed files">
         <label class="review-filter">
           <SearchIcon />
@@ -253,6 +285,23 @@ export function PullFiles(props: {
             onComment={(target) => {
               if (props.canComment) setDraft({ ...target, file: file.path });
             }}
+          />
+        )}
+      </Show>
+      <Show when={props.review.shown() && props.review.state()}>
+        {(state) => (
+          <ClaudeReviewPanel
+            state={state()}
+            placed={props.review.placed}
+            decided={props.review.decided}
+            busy={props.review.busy()}
+            stopping={props.review.stopping()}
+            offReason={props.canComment ? undefined : "This pull request is closed"}
+            actions={findingActions}
+            canShow={(finding) => props.pull.files.some((file) => file.path === finding.file)}
+            onStop={() => void props.review.stop()}
+            onContinue={(files) => void props.review.start(files)}
+            onClose={props.review.close}
           />
         )}
       </Show>

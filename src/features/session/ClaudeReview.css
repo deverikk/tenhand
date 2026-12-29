@@ -62,6 +62,22 @@
   line-height: 1.5;
 }
 
+.claude-sum {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.claude-sum p {
+  margin: 0;
+}
+
+.claude-sum p + p {
+  color: var(--text-2);
+}
+
 .claude-list,
 .claude-files {
   display: grid;

@@ -196,7 +196,7 @@ pub async fn github_link(
 }
 
 /// owner/name of the folder's origin on GitHub, so links to it can drop the owner.
-fn parse_remote(url: &str) -> Option<String> {
+pub(crate) fn parse_remote(url: &str) -> Option<String> {
     let rest = url
         .trim()
         .strip_prefix("https://github.com/")

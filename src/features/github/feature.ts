@@ -1,7 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createRoot, on } from "solid-js";
 import { activePage, toDisposable, type Feature } from "../../core";
 import { currentProject } from "../session";
+import { endedNotice, type ClaudeReviewState } from "../session/findings";
+import { pullOfReview } from "./pullReview";
 import { AccountSection } from "./AccountSection";
 import { isHandled, stillNeedsYou } from "./autofix";
 import { autofix } from "./autofixStore";
@@ -27,6 +30,25 @@ export const githubFeature: Feature = {
         if (event.type !== "session.message") return;
         const { message } = event.payload;
         if (message.type === "result" && message.subtype === "success") takeReplies(message.result);
+      }),
+    );
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type !== "review.ended" || event.payload.reason === "stopped") return;
+        const pull = pullOfReview(event.payload.sessionId);
+        if (!pull) return;
+        const here = pullStore.repo();
+        const repo = here?.toLowerCase() === pull.repo ? here : pull.repo;
+        const viewing = shown() && here === repo && pullStore.selected() === pull.number && document.hasFocus();
+        void invoke<ClaudeReviewState>("read_claude_review", { sessionId: event.payload.sessionId }).then((state) =>
+          ctx.events.emit("github.notify", {
+            kind: "claudeReviewed",
+            title: `Claude read #${pull.number}`,
+            body: endedNotice(state),
+            target: { repo, number: pull.number, tab: "files" },
+            viewing,
+          }),
+        );
       }),
     );
     ctx.registerSettingsSection({

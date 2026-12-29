@@ -43,13 +43,14 @@ export function announceClaudeReviews(ctx: FeatureContext) {
   ctx.track(
     ctx.events.on("sidecar.event", ({ payload: event }) => {
       if (event.type !== "review.ended" || event.payload.reason === "stopped") return;
+      if (event.payload.sessionId.startsWith("pull:")) return;
       const { sessionId, reason } = event.payload;
       announce(sessionId, reason === "completed").catch((error: unknown) => console.error("[review]", error));
     }),
   );
 }
 
-const NEWS = new Set(["review.progress", "review.comment", "review.ended", "sidecar.exited"]);
+const NEWS = new Set(["review.progress", "review.comment", "review.summary", "review.ended", "sidecar.exited"]);
 
 export function createClaudeReview(sessionId: () => string) {
   const [state, { refetch, mutate }] = createResource(sessionId, (id) =>
@@ -74,6 +75,7 @@ export function createClaudeReview(sessionId: () => string) {
     outcome: () => state.latest?.outcome ?? null,
     findings: () => state.latest?.findings ?? [],
     state: () => state.latest ?? null,
+    refresh: refetch,
     ask: (ask: AskClaudeReview) => act("review.askClaude", ask),
     stop: () => act("review.stopClaude", { sessionId: sessionId() }),
     accept: (id: number, line: number, endLine: number) => act("review.acceptFinding", { id, line, endLine }),

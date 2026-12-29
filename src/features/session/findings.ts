@@ -19,6 +19,12 @@ export interface Finding {
   commentId: number | null;
 }
 
+/** What a pull request does, for the person who has to decide on it. */
+export interface ReviewSummary {
+  does: string;
+  start: string;
+}
+
 export interface RunningReview {
   startedAt: number;
   files: string[];
@@ -27,6 +33,9 @@ export interface RunningReview {
   reading: string | null;
   done: string[];
   usd: number | null;
+  /** The pull request's last commit when it was read. */
+  head?: string | null;
+  summary?: ReviewSummary | null;
 }
 
 export interface ReviewOutcome {
@@ -38,6 +47,8 @@ export interface ReviewOutcome {
   unfit: string[];
   misplaced: number;
   usd: number | null;
+  head?: string | null;
+  summary?: ReviewSummary | null;
   at: number;
 }
 

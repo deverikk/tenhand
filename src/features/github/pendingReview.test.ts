@@ -6,7 +6,7 @@ vi.stubGlobal("localStorage", {
   setItem: (key: string, value: string) => stored.set(key, value),
 });
 
-const { addPending, cantSubmit, clearPending, editPending, pendingComments, removePending, sendsLine } =
+const { addPending, cantSubmit, editPending, pendingComments, removePending, removeSent, sendsLine } =
   await import("./pendingReview");
 
 const target = { side: "new" as const, line: 23, endLine: 24, snippet: "const actions" };
@@ -38,7 +38,11 @@ describe("pending review comments", () => {
     removePending("deverikk/tenhand", 116, second.id);
     expect(pendingComments("deverikk/tenhand", 116).map((comment) => comment.body)).toEqual(["Swap the buttons."]);
 
-    clearPending("deverikk/tenhand", 116);
+    addPending("deverikk/tenhand", 116, "src/tray.ts", target, "Not yet.", 9);
+    removeSent("deverikk/tenhand", 116, [pendingComments("deverikk/tenhand", 116)[0]]);
+    const [left] = pendingComments("deverikk/tenhand", 116);
+    expect([left.body, left.finding]).toEqual(["Not yet.", 9]);
+    removeSent("deverikk/tenhand", 116, [left]);
     expect(pendingComments("deverikk/tenhand", 116)).toEqual([]);
     expect(Object.keys(JSON.parse(stored.get("tenhand.github.pendingReview")!))).toEqual(["deverikk/tenhand#117"]);
   });
