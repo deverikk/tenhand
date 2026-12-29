@@ -130,7 +130,7 @@ function StartOverDialog(props: { card: Card; onEdit(): void; onClose(): void })
           <p id="start-over-body">
             <Show when={working()}>The agent is still working and is stopped first. </Show>
             {working() ? "Then it" : "The agent"} begins again from {card.base ?? "your current branch"}, with the same
-            task. {lost()}
+            task. This conversation is archived, and anything you asked for later in it isn't passed on. {lost()}
           </p>
           <div class="start-over-options">
             <Show when={hasWork()}>

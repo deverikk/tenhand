@@ -19,6 +19,7 @@ const session = (change: Partial<SessionSummary> = {}): SessionSummary => ({
   folder: null,
   outcome: null,
   limitReached: false,
+  onBoard: false,
   pinned: false,
   unread: false,
   group: null,

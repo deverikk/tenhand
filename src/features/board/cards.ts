@@ -110,6 +110,11 @@ export const board = createRoot(() => {
       mutate((all) => [...(all ?? []), card]);
       return card;
     },
+    /** Makes a card for a session that already works in its own worktree. */
+    async addSession(sessionId: string, title: string, prompt: string, status: ColumnId) {
+      await invoke("card_from_session", { sessionId, draft: { title, prompt }, status });
+      changed();
+    },
     async update(id: number, draft: Draft) {
       replace(await invoke<Card>("update_card", { id, draft }));
       changed();
@@ -184,6 +189,7 @@ export const board = createRoot(() => {
       return card;
     },
     reload: () => void refetch(),
+    refresh: async () => void (await refetch()),
     async follow(sessionId: string, status: ColumnId) {
       const moved = await invoke<Card | null>("follow_session_card", { sessionId, status });
       if (moved) replaceIfShown(moved);

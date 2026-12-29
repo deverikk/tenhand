@@ -9,6 +9,7 @@ import {
   sessionLimit,
   sessionPhaseOf,
   sessionPulls,
+  type SessionSummary,
 } from "../session";
 import { board, type Card } from "./cards";
 import { createAutoStart, type ReadyCard } from "./autoStart";
@@ -20,6 +21,8 @@ import { canOpenPull, setOpeningPull, type PullRequest } from "./pull";
 import { openPullFor, PullOverlay } from "./PullDialog";
 import { setStartingIssue, type IssueToStart } from "./issue";
 import { IssueOverlay } from "./IssueDialog";
+import { MoveSessionOverlay } from "./MoveSessionDialog";
+import { setMovingSession } from "./moveSession";
 import type { Notice } from "../notifications/notice";
 import { queue } from "./queue";
 import { retryStart, startQueued, stopCard, type QueueNews } from "./startCard";
@@ -258,6 +261,13 @@ export const boardFeature: Feature = {
       run: (issue: IssueToStart) => setStartingIssue(issue),
     });
     ctx.registerOverlay({ id: "board.issue", component: IssueOverlay });
+    ctx.registerCommand({
+      id: "board.moveSession",
+      title: "Make a task of a session",
+      category: "Board",
+      run: (session: SessionSummary) => setMovingSession(session),
+    });
+    ctx.registerOverlay({ id: "board.moveSession", component: () => MoveSessionOverlay({ settle: follow }) });
     ctx.registerOverlay({ id: "board.startOver", component: StartOverOverlay });
     ctx.registerCommand({
       id: "board.editChecks",

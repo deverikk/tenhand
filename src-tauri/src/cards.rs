@@ -1,11 +1,12 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use std::path::Path;
 
 use crate::db::{self, Database};
-use crate::review;
+use crate::worktree::git;
+use crate::{review, sessions, sidecar};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +180,30 @@ pub fn create_card(
     check_wait(&connection, &key, None, draft.waits_for)?;
     create(&connection, &project, draft, db::now())
         .map_err(|error| format!("Couldn't add the task: {error}"))
+}
+
+/// Makes a card for a session that already works in its own worktree; the session goes on as it is.
+#[tauri::command(async)]
+pub fn card_from_session(
+    session_id: String,
+    draft: Draft,
+    status: String,
+    app: AppHandle,
+    database: State<'_, Database>,
+) -> Result<Card, String> {
+    check(&draft)?;
+    let saved = sessions::saved(&database.lock(), &session_id)
+        .map_err(|error| error.to_string())?
+        .ok_or("This session isn't saved anymore.")?;
+    let (project, worktree) = place_of(session_id, saved)?;
+    let card = {
+        let connection = database.lock();
+        check_free(&connection, &worktree)?;
+        adopt(&connection, &project, draft, &worktree, &status, db::now())
+            .map_err(|error| format!("Couldn't move the session to the board: {error}"))?
+    };
+    sidecar::sessions_changed(&app);
+    Ok(card)
 }
 
 #[tauri::command(async)]
@@ -380,18 +405,23 @@ pub fn reset_card(id: i64, prompt: String, database: State<'_, Database>) -> Res
 }
 
 #[tauri::command(async)]
-pub fn delete_card(id: i64, database: State<'_, Database>) -> Result<(), String> {
-    delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))
+pub fn delete_card(id: i64, app: AppHandle, database: State<'_, Database>) -> Result<(), String> {
+    delete(&database.lock(), id).map_err(|error| format!("Couldn't delete the task: {error}"))?;
+    sidecar::sessions_changed(&app);
+    Ok(())
 }
 
 #[tauri::command(async)]
 pub fn restore_card(
     project: String,
     card: Card,
+    app: AppHandle,
     database: State<'_, Database>,
 ) -> Result<(), String> {
     restore(&database.lock(), &project, &card)
-        .map_err(|error| format!("Couldn't bring the task back: {error}"))
+        .map_err(|error| format!("Couldn't bring the task back: {error}"))?;
+    sidecar::sessions_changed(&app);
+    Ok(())
 }
 
 /// A card may wait for another card of its own project, as long as nothing ends up waiting for itself.
@@ -429,6 +459,54 @@ fn check_wait(
             .map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+fn place_of(session_id: String, saved: sessions::Saved) -> Result<(String, Worktree), String> {
+    let (Some(project), Some(path)) = (saved.folder, saved.worktree) else {
+        return Err("This session doesn't work in a worktree of its own.".into());
+    };
+    if !Path::new(&path).is_dir() {
+        return Err("This session's worktree is gone.".into());
+    }
+    let branch_in = |folder: &str| {
+        git(Path::new(folder), &["branch", "--show-current"])
+            .ok()
+            .filter(|branch| !branch.is_empty())
+    };
+    let branch = saved
+        .worktree_branch
+        .or_else(|| branch_in(&path))
+        .ok_or("This session's worktree isn't on a branch.")?;
+    let base = saved
+        .worktree_base
+        .or_else(|| branch_in(&project))
+        .ok_or("Tenhand can't tell which branch this session started from.")?;
+    let worktree = Worktree {
+        session_id,
+        branch,
+        path,
+        base,
+        by_itself: false,
+    };
+    Ok((project, worktree))
+}
+
+/// Starting a card over throws its worktree away, so no two cards share one.
+fn check_free(connection: &Connection, worktree: &Worktree) -> Result<(), String> {
+    let taken: Option<String> = connection
+        .query_row(
+            "SELECT title FROM cards WHERE session_id = ?1 OR folder_key(worktree) = folder_key(?2)",
+            [&worktree.session_id, &worktree.path],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    match taken {
+        Some(title) => Err(format!(
+            "“{title}” on the board already works in this worktree."
+        )),
+        None => Ok(()),
+    }
 }
 
 fn clean(draft: &Draft) -> (String, String) {
@@ -733,6 +811,36 @@ pub fn start(
         .ok_or(rusqlite::Error::QueryReturnedNoRows)
 }
 
+fn adopt(
+    connection: &Connection,
+    project: &str,
+    draft: Draft,
+    worktree: &Worktree,
+    status: &str,
+    now: i64,
+) -> rusqlite::Result<Card> {
+    let transaction = connection.unchecked_transaction()?;
+    let card = create(&transaction, project, draft, now)?;
+    start(&transaction, card.id, worktree, now)?;
+    follow_session(&transaction, &worktree.session_id, status, now)?;
+    transaction.execute(
+        "UPDATE cards SET (cost_usd, model, effort) =
+             (SELECT cost_usd, model, effort FROM sessions WHERE id = ?2)
+         WHERE id = ?1 AND EXISTS (SELECT 1 FROM sessions WHERE id = ?2)",
+        params![card.id, worktree.session_id],
+    )?;
+    transaction.execute(
+        "UPDATE cards SET (pull_repo, pull_number) =
+             (SELECT repo, number FROM session_pulls
+              WHERE session_id = ?2 AND source <> 'removed' ORDER BY number DESC LIMIT 1)
+         WHERE id = ?1",
+        params![card.id, worktree.session_id],
+    )?;
+    let card = get(&transaction, card.id)?;
+    transaction.commit()?;
+    Ok(card)
+}
+
 /// Moves the card working in this session to the bottom of `status`; None when no card is in it
 /// or the card is already there.
 pub fn follow_session(
@@ -951,6 +1059,59 @@ mod tests {
             links: None,
             issue: None,
         }
+    }
+
+    #[test]
+    fn a_session_under_way_becomes_a_card_with_its_cost_and_pull_request() {
+        let connection = db::in_memory();
+        connection
+            .execute_batch(
+                "INSERT INTO sessions (id, title, folder, model, created_at, updated_at, cost_usd)
+                     VALUES ('s1', 'Toasts', 'C:/app', 'opus', 1, 1, 0.5);
+                 INSERT INTO session_pulls VALUES ('s1', 'me/app', 7, 'opened'), ('s1', 'me/app', 9, 'removed');",
+            )
+            .unwrap();
+        let worktree = Worktree {
+            session_id: "s1".into(),
+            branch: "fix/toasts".into(),
+            path: "C:/trees/toasts".into(),
+            base: "main".into(),
+            by_itself: false,
+        };
+        assert!(check_free(&connection, &worktree).is_ok());
+        let new = draft("Toast order", "Deny first");
+        let card = adopt(&connection, "C:/app", new, &worktree, "needs-you", 5).unwrap();
+        assert_eq!(
+            (card.status.as_str(), card.running_since),
+            ("needs-you", None)
+        );
+        assert_eq!(card.branch.as_deref(), Some("fix/toasts"));
+        assert_eq!((card.cost_usd, card.model.as_deref()), (0.5, Some("opus")));
+        assert_eq!(
+            (card.pull_repo.as_deref(), card.pull_number),
+            (Some("me/app"), Some(7))
+        );
+        assert_eq!(for_session(&connection, "s1").unwrap(), Some(card));
+
+        let handed_off = Worktree {
+            session_id: "s2".into(),
+            ..worktree
+        };
+        assert!(check_free(&connection, &handed_off).is_err());
+        assert!(sessions::list(&connection).unwrap()[0].on_board);
+    }
+
+    #[test]
+    fn only_a_session_in_a_worktree_can_move() {
+        let connection = db::in_memory();
+        connection
+            .execute_batch(
+                "INSERT INTO sessions (id, folder, created_at, updated_at) VALUES ('s1', 'C:/app', 1, 1)",
+            )
+            .unwrap();
+        let saved = sessions::saved(&connection, "s1").unwrap().unwrap();
+        let error = place_of("s1".into(), saved).err().unwrap();
+        assert!(error.contains("worktree of its own"), "{error}");
     }
 
     #[test]

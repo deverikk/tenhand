@@ -26,6 +26,7 @@ const session = (id: string, change: Partial<SessionSummary> = {}): SessionSumma
   port: null,
   outcome: "completed",
   limitReached: false,
+  onBoard: false,
   pinned: false,
   unread: false,
   group: null,
