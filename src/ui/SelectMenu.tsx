@@ -29,6 +29,7 @@ export function SelectMenu<T extends string>(props: {
   changed?: boolean;
   moreLabel?: string;
   below?: boolean;
+  disabled?: boolean;
   /** One more item under a line that does something instead of being chosen. */
   action?: { label: string; run(): void };
   /** Controls under the options, reached with Tab. */
@@ -181,6 +182,7 @@ export function SelectMenu<T extends string>(props: {
         aria-haspopup="menu"
         aria-expanded={open()}
         aria-label={`${props.label}: ${props.text}`}
+        disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
         {props.icon?.(props.value)}

@@ -1,6 +1,6 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
-import { byDay, shortAgo, type Asking, type Entry, type Inbox } from "./inbox";
+import { byDay, shortAgo, type Asking, type Entry, type Inbox, waitedFor } from "./inbox";
 import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
 import { exitOnClose } from "../../ui/motion";
@@ -222,7 +222,7 @@ function InboxPanel(props: {
                       </button>
                     </span>
                   </span>
-                  <span class="inbox-when">{shortAgo(request.at, now())}</span>
+                  <span class="inbox-when">{waitedFor(request.at, now())}</span>
                 </div>
               )}
             </For>

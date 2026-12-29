@@ -101,6 +101,10 @@ export function shortAgo(then: number, now: number) {
   return `${Math.floor(elapsed / DAY)} d`;
 }
 
+export function waitedFor(then: number, now: number) {
+  return now - then < MINUTE ? "Waiting" : `Waiting ${shortAgo(then, now)}`;
+}
+
 export function dayLabel(then: number, now: number) {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);

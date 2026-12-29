@@ -1,7 +1,19 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanLimit, PlanUsage } from "../session/protocol";
-import { alert, blockingLimit, createPlanUsage, limitNotice, nearLimit, nextReset, resetText, summary } from "./limits";
+import {
+  alert,
+  blockingLimit,
+  createPlanUsage,
+  limitNotice,
+  nearLimit,
+  nearLimits,
+  nearNotices,
+  nextReset,
+  resetText,
+  summary,
+} from "./limits";
+import { windowOf } from "./windows";
 
 const now = Date.parse("2026-12-12T13:00:00");
 const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
@@ -33,12 +45,24 @@ describe("alert", () => {
 
   it("names the closest limit from 80%, and a reached one before it", () => {
     expect(alert(usage(limit("5-hour limit", 86, at(2)), limit("Weekly", 92, at(48))), now)).toBe(
-      "nearly at the Weekly",
+      "nearly at the Weekly limit",
     );
     expect(alert(usage(limit("5-hour limit", 100, at(2)), limit("Weekly", 92, at(48))), now)).toBe(
       "5-hour limit reached",
     );
   });
+});
+
+it("tells once about each limit that came near, at the chosen percent", () => {
+  const hour = limit("5-hour limit", 72.6, at(2));
+  const reading = usage(hour, limit("Weekly", 100, at(48)), limit("old", 90, at(-1)));
+  expect(nearLimits(reading, now, 80).map(({ id }) => id)).toEqual(["Weekly"]);
+  const near = nearLimits(reading, now, 70);
+  expect(near.map(({ id }) => id)).toEqual(["Weekly", "5-hour limit"]);
+  expect(nearNotices(near, [], now)).toEqual([
+    { title: "5-hour limit at 72%", body: expect.stringMatching(/^Resets at /) },
+  ]);
+  expect(nearNotices(near, [windowOf(hour)], now)).toEqual([]);
 });
 
 describe("summary", () => {

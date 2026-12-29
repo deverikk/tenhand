@@ -52,6 +52,13 @@
   cursor: pointer;
 }
 
+.plan-usage-all > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+
 .plan-usage-all:hover {
   background: var(--hover);
 }
@@ -104,13 +111,28 @@
 }
 
 .plan-limit-bar {
+  position: relative;
+}
+
+.plan-limit-track {
+  display: block;
   height: 6px;
   overflow: hidden;
   border-radius: 3px;
   background: var(--surface-sunk);
 }
 
-.plan-limit-bar span {
+.plan-limit-bar i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.plan-limit-track span {
   display: block;
   height: 100%;
   border-radius: 3px;
@@ -118,10 +140,10 @@
   transition: transform var(--dur-settle) var(--ease-settle);
 }
 
-.plan-limit.warn .plan-limit-bar span {
+.plan-limit.warn .plan-limit-track span {
   background: var(--focus);
 }
 
-:root[data-motion="reduce"] .plan-limit-bar span {
+:root[data-motion="reduce"] .plan-limit-track span {
   transition: none;
 }

@@ -1,14 +1,17 @@
-import { createEffect, createRoot, untrack } from "solid-js";
+import { createEffect, createRoot, on, untrack } from "solid-js";
 import { activePage, toDisposable, type ActivityBarPopupProps, type Feature } from "../../core";
-import { limitNotice, type LimitNotice } from "./limits";
+import { limitNotice, nearNotices, type LimitNotice } from "./limits";
 import { plan } from "./plan";
 import { warning } from "./warning";
+import { limitWarning } from "./warnAt";
+import { savedWindows, windowOf } from "./windows";
 import { GaugeIcon, PlanUsagePanel } from "./PlanUsagePanel";
 import { UsagePage } from "./UsagePage";
 
 declare module "../../core/events" {
   interface EventMap {
     "plan.limit": LimitNotice;
+    "plan.near": { title: string; body: string };
   }
 }
 
@@ -21,8 +24,19 @@ export const usageFeature: Feature = {
     ctx.track(toDisposable(plan.dispose));
     plan.refresh();
 
+    const announced = savedWindows("tenhand.planNearAnnounced");
+    const markAnnounced = () => announced.add(plan.near().map(windowOf), Date.now());
     createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
+      createEffect(
+        on(plan.usage, () => {
+          const notices = nearNotices(plan.near(), announced.load(), plan.now());
+          markAnnounced();
+          for (const notice of notices) ctx.events.emit("plan.near", notice);
+        }),
+      );
+      // What a new percent puts over the line already shows, so it isn't news.
+      createEffect(on(() => limitWarning.value().percent, markAnnounced, { defer: true }));
       // Runs on every reading, not only when the block changes: a reset can pass while the app is closed.
       createEffect(() => {
         if (plan.usage() === undefined) return;

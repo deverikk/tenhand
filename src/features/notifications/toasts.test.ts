@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { PermissionRequest, SDKMessage } from "../session/protocol";
-import { failedToast, finishedToast, newRun, permissionToast, replyInput, toastPlace, track } from "./toasts";
+import {
+  failedToast,
+  finishedToast,
+  groupReminder,
+  newRun,
+  permissionToast,
+  reminderToast,
+  replyInput,
+  toastPlace,
+  track,
+} from "./toasts";
 
 const toolUse = (name: string, input: Record<string, unknown>) =>
   ({
@@ -187,5 +197,23 @@ describe("answering a question", () => {
     expect(replyInput(asking, null, " docs ")?.answers).toEqual({ "Which folder?": "docs" });
     expect(replyInput(asking, null, " ")).toBeNull();
     expect(replyInput(asking, 5, "")).toBeNull();
+  });
+});
+
+describe("reminders", () => {
+  it("say how long it waits and what for", () => {
+    expect(reminderToast(project, request("Bash", { command: "npm test" }), "10 min")).toMatchObject({
+      title: "Still waiting · 10 min",
+      body: "Invoice export\nRun npm test",
+      approvable: true,
+    });
+  });
+
+  it("name three sessions and count the rest", () => {
+    const waiting = ["a", "b", "c", "d", "e"].map((title) => ({ session: { title, folder: null }, waited: "5 min" }));
+    expect(groupReminder(waiting)).toMatchObject({
+      title: "5 sessions are waiting",
+      body: "a · 5 min\nb · 5 min\nc · 5 min\nand 2 more",
+    });
   });
 });

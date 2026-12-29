@@ -1,22 +1,36 @@
 import { createRoot, createSignal } from "solid-js";
-import { nearLimit, type NearLimit } from "./limits";
+import { fullName, limitName, nearLimit } from "./limits";
+import { plan } from "./plan";
+import { has, savedWindows, windowOf, type LimitWindow } from "./windows";
 
-const DISMISSED_KEY = "tenhand.limitWarningDismissed";
-
-const keyOf = ({ id, resetsAt }: NearLimit) => `${id}@${resetsAt}`;
+export interface ShownWarning {
+  name: string;
+  percent: number;
+  resetsAt: number;
+  window: LimitWindow;
+}
 
 export const warning = createRoot(() => {
-  const [near, setNear] = createSignal<NearLimit | null>(null);
-  const [dismissed, setDismissed] = createSignal(localStorage.getItem(DISMISSED_KEY));
+  const saved = savedWindows("tenhand.limitWarningsDismissed");
+  const [told, setTold] = createSignal<ShownWarning | null>(null);
+  const [dismissed, setDismissed] = createSignal(saved.load());
   return {
-    shown(now: number) {
-      const limit = near();
-      return limit && limit.resetsAt > now && keyOf(limit) !== dismissed() ? limit : null;
+    shown(): ShownWarning | null {
+      const near = plan.near().map((limit) => ({
+        name: fullName(limit),
+        percent: Math.floor(limit.percent),
+        resetsAt: windowOf(limit).resetsAt,
+        window: windowOf(limit),
+      }));
+      // Without a reading of the plan, Claude's own warning is all there is.
+      const claude = plan.usage() ? null : told();
+      const all = claude && claude.resetsAt > plan.now() ? [claude] : near;
+      return all.find(({ window }) => !has(dismissed(), window)) ?? null;
     },
-    follow: (info: Parameters<typeof nearLimit>[0]) => void setNear(nearLimit(info)),
-    dismiss(limit: NearLimit) {
-      localStorage.setItem(DISMISSED_KEY, keyOf(limit));
-      setDismissed(keyOf(limit));
+    follow(info: Parameters<typeof nearLimit>[0]) {
+      const near = nearLimit(info);
+      setTold(near && { ...near, name: limitName(near.id), window: near });
     },
+    dismiss: ({ window }: ShownWarning) => setDismissed(saved.add([window], Date.now())),
   };
 });
