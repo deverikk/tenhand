@@ -19,6 +19,8 @@ export interface PaneType {
   movable?: boolean;
   // Part of the layout a project starts with.
   opensByDefault?: boolean;
+  /** At the far end of the tab strip this pane is in. */
+  stripEnd?: Component;
 }
 
 export const panes = new Registry<PaneType>("pane");
@@ -78,6 +80,7 @@ export function savePaneSizes(scope: string, sizes: Record<string, number>) {
 export const workspace = createRoot(() => {
   const [host, setHost] = createSignal<PaneHost | null>(null);
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
+  const [onScreen, setOnScreen] = createSignal<ReadonlySet<string>>(new Set());
   // Which saved layout is on screen; the session feature keys it by project.
   const [scope, setScope] = createSignal("");
   const [showing, setShowing] = createSignal<string | null>(null);
@@ -85,6 +88,8 @@ export const workspace = createRoot(() => {
   return {
     isOpen: (typeId: string) => open().has(typeId),
     openCount: () => open().size,
+    /** Open, and not behind another tab. */
+    isOnScreen: (typeId: string) => onScreen().has(typeId),
     open(typeId: string, spot?: PaneSpot) {
       const shown = host();
       if (shown) shown.open(typeId, spot);
@@ -104,5 +109,6 @@ export const workspace = createRoot(() => {
       return () => setHost(null);
     },
     setOpen: (ids: Iterable<string>) => setOpen(new Set(ids)),
+    setOnScreen: (ids: Iterable<string>) => setOnScreen(new Set(ids)),
   };
 });

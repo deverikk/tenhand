@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { Dynamic, render } from "solid-js/web";
 import {
   createDockview,
@@ -6,6 +6,8 @@ import {
   type DockviewTheme,
   type GroupPanelPartInitParameters,
   type IContentRenderer,
+  type IGroupHeaderProps,
+  type IHeaderActionsRenderer,
   type ITabRenderer,
   type SerializedDockview,
   type TabPartInitParameters,
@@ -160,6 +162,30 @@ class PaneTab implements ITabRenderer {
   }
 }
 
+class StripEnd implements IHeaderActionsRenderer {
+  private readonly part = new SolidPart("strip-end");
+
+  get element() {
+    return this.part.element;
+  }
+
+  init({ containerApi, group }: IGroupHeaderProps) {
+    this.part.mount(() => {
+      const [ids, setIds] = createSignal<string[]>([]);
+      const sync = () => setIds(group.panels.map((panel) => panel.id));
+      sync();
+      const changed = containerApi.onDidLayoutChange(sync);
+      onCleanup(() => changed.dispose());
+      const end = createMemo(() => ids().flatMap((id) => panes.get(id)?.stripEnd ?? [])[0]);
+      return <Show when={end()}>{(component) => <Dynamic component={component()} />}</Show>;
+    });
+  }
+
+  dispose() {
+    this.part.unmount();
+  }
+}
+
 /** How wide a window of its own has to be for a pane beside the chat. A narrower one shows it as a tab. */
 const ROOM_FOR_TWO = 900;
 
@@ -201,9 +227,14 @@ export function Workspace() {
       noPanelsOverlay: "emptyGroup",
       createComponent: ({ name }) => new PaneContent(name),
       createTabComponent: () => new PaneTab(),
+      createRightHeaderActionComponent: () => new StripEnd(),
     });
     api = dock;
-    const syncOpen = () => workspace.setOpen(dock.panels.map((panel) => panel.id));
+    const syncOnScreen = () => workspace.setOnScreen(dock.groups.flatMap((group) => group.activePanel?.id ?? []));
+    const syncOpen = () => {
+      workspace.setOpen(dock.panels.map((panel) => panel.id));
+      syncOnScreen();
+    };
 
     let scope = workspace.scope();
     let sizes = loadPaneSizes(scope);
@@ -270,7 +301,10 @@ export function Workspace() {
     restore(loadLayout(scope));
     const added = dock.onDidAddPanel(syncOpen);
     const removed = dock.onDidRemovePanel(syncOpen);
-    const changed = dock.onDidLayoutChange(scheduleSave);
+    const changed = dock.onDidLayoutChange(() => {
+      syncOnScreen();
+      scheduleSave();
+    });
     createEffect(
       on(
         workspace.scope,
