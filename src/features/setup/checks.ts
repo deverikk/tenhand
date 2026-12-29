@@ -139,10 +139,19 @@ export function firstRun(checks: Check[]): "ask" | "done" | "later" {
   return checks.some((check) => check.state === "unknown") ? "later" : "done";
 }
 
-export function parseSetup(raw: string | null): { done: boolean } {
+export interface SetupState {
+  done: boolean;
+  welcomed: boolean;
+}
+
+export function parseSetup(raw: string | null): SetupState {
+  let stored: Partial<SetupState> | null = null;
   try {
-    return { done: JSON.parse(raw ?? "{}")?.done === true };
+    stored = JSON.parse(raw ?? "{}");
   } catch {
-    return { done: false };
+    // A damaged value counts as a first start.
   }
+  const done = stored?.done === true;
+  // Whoever set up before the welcome existed knows the app already.
+  return { done, welcomed: typeof stored?.welcomed === "boolean" ? stored.welcomed : done };
 }

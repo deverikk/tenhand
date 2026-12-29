@@ -44,7 +44,7 @@ export function FirstRun(props: { onDone(): void }) {
             <path d="M130 85H179V134Z" fill="#C8A97A" />
           </svg>
           <h2 id="first-run-title" tabindex="-1" ref={title}>
-            Welcome to Tenhand
+            Set up this PC
           </h2>
           <p role="status">{summary(readiness.checks() ?? [])}</p>
           <CheckList />
