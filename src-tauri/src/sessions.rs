@@ -141,6 +141,8 @@ pub struct Summary {
     pub created_at: i64,
     pub updated_at: i64,
     pub cost_usd: f64,
+    /// A card on the board follows it.
+    pub on_board: bool,
 }
 
 #[tauri::command(async)]
@@ -154,7 +156,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
             "SELECT id, title, folder, worktree, parent, port, outcome, pinned, unread,
                     archived_at, picked_up_at, updated_at,
                     coalesce(cost_usd >= spend_limit, 0), worktree_branch, created_at, cost_usd,
-                    group_name
+                    group_name, EXISTS (SELECT 1 FROM cards WHERE cards.session_id = sessions.id)
              FROM sessions LEFT JOIN session_options ON session_id = id
              WHERE NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(folder))
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
@@ -178,6 +180,7 @@ pub fn list(connection: &Connection) -> rusqlite::Result<Vec<Summary>> {
                 created_at: row.get(14)?,
                 cost_usd: row.get(15)?,
                 group: row.get(16)?,
+                on_board: row.get(17)?,
             })
         })?
         .collect()
@@ -924,6 +927,7 @@ mod tests {
                     created_at: 100,
                     updated_at: 300,
                     cost_usd: 0.0,
+                    on_board: false,
                 },
                 Summary {
                     id: "newest".into(),
@@ -943,6 +947,7 @@ mod tests {
                     created_at: 250,
                     updated_at: 250,
                     cost_usd: 0.0,
+                    on_board: false,
                 },
                 Summary {
                     id: "new".into(),
@@ -962,6 +967,7 @@ mod tests {
                     created_at: 200,
                     updated_at: 200,
                     cost_usd: 0.0,
+                    on_board: false,
                 },
             ]
         );

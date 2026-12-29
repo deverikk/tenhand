@@ -651,6 +651,24 @@ export function SessionList() {
     run: () => void executeCommand("session.export", { sessionId: session.id, title: sessionTitle(session) }),
   });
 
+  const boardAction = (session: SessionSummary): MenuAction => ({
+    label: session.onBoard ? "Open its card" : "Move to board…",
+    icon: icon("M2.5 2.5h4v11h-4zM9.5 2.5h4v7h-4z"),
+    disabledReason: session.onBoard
+      ? undefined
+      : runs.get(session.id)?.setup
+        ? "Its worktree isn't ready yet"
+        : session.worktree
+          ? undefined
+          : "It doesn't work in a worktree of its own",
+    run: () =>
+      void (
+        session.onBoard
+          ? executeCommand("board.openSession", { sessionId: session.id })
+          : executeCommand("board.moveSession", session)
+      ).catch(failed),
+  });
+
   const openBeside = (sessionId: string, side?: Side) => void executeCommand("session.showBeside", { sessionId, side });
 
   const openWindow = (sessionId: string, at?: [number, number]) =>
@@ -696,6 +714,7 @@ export function SessionList() {
     },
     ...(session.folder && sessionPulls.unreachable() !== "signedOut" ? pullActions(session) : []),
     exportAction(session),
+    boardAction(session),
     ...addedItems("session", { sessionId: session.id }),
     {
       label: "Archive",

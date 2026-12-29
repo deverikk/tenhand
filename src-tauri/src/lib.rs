@@ -289,6 +289,7 @@ pub fn run() {
             review::changed_files,
             cards::list_cards,
             cards::create_card,
+            cards::card_from_session,
             cards::update_card,
             cards::move_card,
             cards::start_card,

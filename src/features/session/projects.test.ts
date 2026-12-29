@@ -22,6 +22,7 @@ const session = (id: string, folder: string | null, updatedAt: number): SessionS
   folder,
   outcome: null,
   limitReached: false,
+  onBoard: false,
   pinned: false,
   unread: false,
   group: null,

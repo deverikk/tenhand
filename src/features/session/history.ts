@@ -25,6 +25,8 @@ export interface SessionSummary {
   createdAt: number;
   updatedAt: number;
   costUsd: number;
+  /** A card on the board follows it. */
+  onBoard: boolean;
 }
 
 export const sessionTitle = (session: Pick<SessionSummary, "title">) => session.title?.trim() || "Untitled session";
