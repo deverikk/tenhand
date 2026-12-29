@@ -54,29 +54,32 @@ pub fn start_trial(
     let home = app.path().home_dir().map_err(|error| error.to_string())?;
     let config = config_folder(&home);
     let started = prepare(&copy, folder.as_deref(), &skill).and_then(|cwd| {
-        sidecar.send(&Command::SessionStart {
-            session_id: id,
-            cwd: cwd.display().to_string(),
-            prompt,
-            attachments: Vec::new(),
-            attachments_folder: None,
-            resume: false,
-            permission_mode: Some(SessionMode::Default),
-            model: None,
-            effort: None,
-            port: None,
-            resume_at: None,
-            without_connectors: crate::connectors::held_back(&app, &cwd),
-            keys: crate::connectors::keys(&cwd),
-            fixing: None,
-            without_hooks: crate::project_hooks::hold(&app, folder.as_deref().unwrap_or(&cwd)),
-            options: None,
-            spent: None,
-            suggest: false,
-            trial: Some(Trial {
-                without_user_settings: is_yours(&config, &skill),
-            }),
-        })?;
+        sidecar.send_as(
+            &crate::accounts::in_use(&app)?,
+            &Command::SessionStart {
+                session_id: id,
+                cwd: cwd.display().to_string(),
+                prompt,
+                attachments: Vec::new(),
+                attachments_folder: None,
+                resume: false,
+                permission_mode: Some(SessionMode::Default),
+                model: None,
+                effort: None,
+                port: None,
+                resume_at: None,
+                without_connectors: crate::connectors::held_back(&app, &cwd),
+                keys: crate::connectors::keys(&cwd),
+                fixing: None,
+                without_hooks: crate::project_hooks::hold(&app, folder.as_deref().unwrap_or(&cwd)),
+                options: None,
+                spent: None,
+                suggest: false,
+                trial: Some(Trial {
+                    without_user_settings: is_yours(&config, &skill),
+                }),
+            },
+        )?;
         Ok(cwd)
     });
     if started.is_err() {

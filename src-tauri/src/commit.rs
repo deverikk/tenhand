@@ -91,6 +91,7 @@ pub fn draft_commit_message(
     files: Vec<String>,
     parts: Vec<Picked>,
     request_id: String,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let root = root_of(Path::new(&path))?;
@@ -98,12 +99,15 @@ pub fn draft_commit_message(
     if diff.trim().is_empty() {
         return Err("There's nothing to commit.".into());
     }
-    sidecar.send(&Command::CommitDraft {
-        request_id,
-        cwd: root.display().to_string(),
-        diff,
-        recent: recent_subjects(&root),
-    })
+    sidecar.send_as(
+        &crate::accounts::in_use(&app)?,
+        &Command::CommitDraft {
+            request_id,
+            cwd: root.display().to_string(),
+            diff,
+            recent: recent_subjects(&root),
+        },
+    )
 }
 
 /// `parts` narrows some of the files down to the changes picked in them. `amend` is the last

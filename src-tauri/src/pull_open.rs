@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::commit::cap;
 use crate::github_accounts;
@@ -66,6 +66,7 @@ pub fn draft_pull_description(
     task: String,
     template: Option<String>,
     request_id: String,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let root = root_of(Path::new(&path))?;
@@ -93,21 +94,24 @@ pub fn draft_pull_description(
     if diff.trim().is_empty() {
         return Err(format!("This branch has no changes beyond {base} yet."));
     }
-    sidecar.send(&Command::PullDraft {
-        request_id,
-        cwd: root.display().to_string(),
-        title,
-        task,
-        log,
-        diff: cap(diff, MAX_DIFF),
-        examples: repo
-            .as_deref()
-            .filter(|_| template.is_none())
-            .map(merged_examples)
-            .unwrap_or_default(),
-        template,
-        current: None,
-    })
+    sidecar.send_as(
+        &crate::accounts::in_use(&app)?,
+        &Command::PullDraft {
+            request_id,
+            cwd: root.display().to_string(),
+            title,
+            task,
+            log,
+            diff: cap(diff, MAX_DIFF),
+            examples: repo
+                .as_deref()
+                .filter(|_| template.is_none())
+                .map(merged_examples)
+                .unwrap_or_default(),
+            template,
+            current: None,
+        },
+    )
 }
 
 #[derive(Debug, PartialEq, Serialize)]

@@ -231,15 +231,19 @@ fn send(app: &AppHandle, files: Vec<Patch>, ask: Begin) -> Result<(), String> {
     if let Some(running) = app.state::<Reviews>().lock().get_mut(&ask.key) {
         running._copy = copy;
     }
-    app.state::<Sidecar>().send(&Command::ReviewStart {
-        session_id: ask.key,
-        cwd,
-        files,
-        known,
-        look_for: ask.look_for.filter(|text| !text.trim().is_empty()),
-        model: ask.model,
-        about: ask.about,
-    })
+    let account = crate::accounts::in_use(app)?;
+    app.state::<Sidecar>().send_as(
+        &account,
+        &Command::ReviewStart {
+            session_id: ask.key,
+            cwd,
+            files,
+            known,
+            look_for: ask.look_for.filter(|text| !text.trim().is_empty()),
+            model: ask.model,
+            about: ask.about,
+        },
+    )
 }
 
 #[tauri::command(async)]
