@@ -9,6 +9,7 @@ import { awakeFeature } from "./awake";
 import { boardFeature } from "./board";
 import { closingFeature } from "./closing";
 import { configFeature } from "./config";
+import { extensionsFeature } from "./extensions";
 import { githubFeature } from "./github";
 import { previewFeature } from "./preview";
 import { setupFeature } from "./setup";
@@ -26,6 +27,7 @@ export const builtinFeatures: Feature[] = [
   artifactsFeature,
   githubFeature,
   configFeature,
+  extensionsFeature,
   notificationsFeature,
   usageFeature,
   closingFeature,
