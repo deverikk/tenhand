@@ -4,10 +4,13 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 
+use crate::db::Database;
 use crate::merge::conflicts;
 use crate::pull_conflicts::merge_in_progress;
 use crate::review::root_of;
+use crate::session_pulls::merged_heads;
 use crate::worktree::{changed_count, git, git_quiet, main_ref, parse_counts};
 
 /// How long a look at the remote counts for the sessions that share a repository.
@@ -28,6 +31,8 @@ pub struct SyncState {
     /// The project's main branch. None on that branch itself.
     main: Option<String>,
     behind_main: u32,
+    /// Whether a merged pull request has all of its commits.
+    merged: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -71,8 +76,21 @@ pub struct Brought {
 
 /// How the folder's branch stands against its remote and main. None outside a branch.
 #[tauri::command(async)]
-pub fn sync_state(path: String) -> Option<SyncState> {
-    state(&root_of(Path::new(&path)).ok()?)
+pub fn sync_state(path: String, database: State<'_, Database>) -> Option<SyncState> {
+    let root = root_of(Path::new(&path)).ok()?;
+    let now = state(&root)?;
+    let heads = merged_heads(&database.lock(), &now.branch).unwrap_or_default();
+    Some(SyncState {
+        merged: in_one_of(&root, &heads),
+        ..now
+    })
+}
+
+/// A squash merge leaves the branch's own commits out of main, so only the pull request can tell.
+fn in_one_of(root: &Path, heads: &[String]) -> bool {
+    heads
+        .iter()
+        .any(|head| git(root, &["merge-base", "--is-ancestor", "HEAD", head]).is_ok())
 }
 
 /// Asks the remote what's new, without changing any branch. Skips it when that was done a moment
@@ -216,6 +234,7 @@ fn state(root: &Path) -> Option<SyncState> {
             }
         }),
         branch,
+        merged: false,
     })
 }
 
@@ -438,6 +457,24 @@ mod tests {
         update(&c.mine, AUTHOR).unwrap();
         commit(&c.mine, "d.ts", "later\n");
         assert!(undo(&c.mine, &brought).is_err());
+    }
+
+    #[test]
+    fn tells_a_merged_branch_from_one_with_newer_commits() {
+        let c = Clones::new("merged");
+        git(&c.mine, &["switch", "-q", "-c", "feat/x"]).unwrap();
+        commit(&c.mine, "b.ts", "mine\n");
+        let head = git(&c.mine, &["rev-parse", "HEAD"]).unwrap();
+        let unknown = "1".repeat(40);
+        assert!(!in_one_of(&c.mine, &[]));
+        assert!(!in_one_of(&c.mine, std::slice::from_ref(&unknown)));
+        assert!(in_one_of(&c.mine, &[unknown, head.clone()]));
+
+        commit(&c.mine, "c.ts", "newer\n");
+        assert!(!in_one_of(&c.mine, std::slice::from_ref(&head)));
+        let newer = git(&c.mine, &["rev-parse", "HEAD"]).unwrap();
+        git(&c.mine, &["reset", "-q", "--hard", &head]).unwrap();
+        assert!(in_one_of(&c.mine, &[newer]));
     }
 
     #[test]

@@ -56,6 +56,11 @@ pub struct Mark {
     failed_names: Vec<String>,
     /// When it was merged or closed, or last changed.
     at: String,
+    /// Its branch and that one's last commit. None in marks saved before these were.
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default)]
+    head: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -70,7 +75,7 @@ pub struct SessionPull {
 
 const FIELDS: &str = r#"
 fragment Pull on PullRequest {
-  number title state isDraft isCrossRepository updatedAt mergedAt closedAt mergeStateStatus
+  number title state headRefName headRefOid isDraft isCrossRepository updatedAt mergedAt closedAt mergeStateStatus
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
     __typename
     ... on CheckRun { name status conclusion }
@@ -378,6 +383,8 @@ fn mark_of(node: &Value) -> Option<(u32, Mark)> {
             checks: checks.passed + checks.failed + checks.running,
             failed_names: checks.failed_names,
             at: at.unwrap_or_default().into(),
+            branch: node["headRefName"].as_str().map(str::to_string),
+            head: node["headRefOid"].as_str().map(str::to_string),
         },
     ))
 }
@@ -420,7 +427,7 @@ const LINKS: &str = "
         )
     )";
 
-/// Linked pull requests that can still change, by repository.
+/// Linked pull requests that can still change or whose last commit is unknown, by repository.
 fn unsettled(
     connection: &Connection,
     folder: &str,
@@ -432,13 +439,27 @@ fn unsettled(
          JOIN sessions ON sessions.id = links.session_id
          LEFT JOIN pull_marks ON pull_marks.repo = links.repo AND pull_marks.number = links.number
          WHERE folder_key(sessions.folder) = folder_key(?1)
-             AND coalesce(json_extract(pull_marks.mark, '$.state'), '') <> 'merged'"
+             AND (coalesce(json_extract(pull_marks.mark, '$.state'), '') <> 'merged'
+                 OR json_extract(pull_marks.mark, '$.head') IS NULL)"
     ))?;
     let mut rows = statement.query([folder])?;
     while let Some(row) = rows.next()? {
         found.entry(row.get(0)?).or_default().push(row.get(1)?);
     }
     Ok(found)
+}
+
+/// The last commits of the merged pull requests from a branch of this name.
+pub fn merged_heads(connection: &Connection, branch: &str) -> rusqlite::Result<Vec<String>> {
+    connection
+        .prepare(
+            "SELECT DISTINCT json_extract(mark, '$.head') FROM pull_marks
+             WHERE json_extract(mark, '$.state') = 'merged'
+                 AND json_extract(mark, '$.branch') = ?1
+                 AND json_extract(mark, '$.head') IS NOT NULL",
+        )?
+        .query_map([branch], |row| row.get(0))?
+        .collect()
 }
 
 fn list(connection: &Connection) -> rusqlite::Result<Vec<SessionPull>> {
@@ -517,6 +538,7 @@ mod tests {
         let mut node = json!({
             "number": 7, "title": "Search", "state": "OPEN", "isDraft": false,
             "updatedAt": "2026-12-20T10:00:00Z", "mergeStateStatus": "BLOCKED",
+            "headRefName": "feat/search", "headRefOid": "abc",
             "commits": { "nodes": [] }
         });
         node.as_object_mut()
@@ -657,6 +679,23 @@ mod tests {
         assert_eq!(open[REPO], [2]);
         assert_eq!(open["other/repo"], [3]);
         assert!(unsettled(&connection, r"C:\elsewhere").unwrap().is_empty());
+    }
+
+    #[test]
+    fn asks_again_about_a_merged_one_saved_without_its_last_commit() {
+        let connection = with_sessions(&["s1"]);
+        link(&connection, "s1", REPO, 1, Source::Opened).unwrap();
+        let merged = node(json!({ "state": "MERGED" }));
+        let old = r#"{"title":"","state":"merged","failed":0,"running":0,"checks":0,"failedNames":[],"at":""}"#;
+        let old: Mark = serde_json::from_str(old).unwrap();
+        keep(&connection, REPO, 1, &old, 5).unwrap();
+        assert_eq!(unsettled(&connection, r"C:\work").unwrap()[REPO], [1]);
+        assert!(merged_heads(&connection, "feat/search").unwrap().is_empty());
+
+        keep(&connection, REPO, 1, &mark_of(&merged).unwrap().1, 6).unwrap();
+        assert!(unsettled(&connection, r"C:\work").unwrap().is_empty());
+        assert_eq!(merged_heads(&connection, "feat/search").unwrap(), ["abc"]);
+        assert!(merged_heads(&connection, "feat/other").unwrap().is_empty());
     }
 
     #[test]
