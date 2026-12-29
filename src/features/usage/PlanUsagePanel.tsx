@@ -1,5 +1,5 @@
 import { For, onCleanup, onMount, Show } from "solid-js";
-import type { ActivityBarPopupProps } from "../../core";
+import { executeCommand, type ActivityBarPopupProps } from "../../core";
 import { exitOnClose } from "../../ui/motion";
 import type { PlanLimit } from "../session/protocol";
 import { resetText, warns, type PlanState } from "./limits";
@@ -64,14 +64,28 @@ export function PlanUsagePanel(props: ActivityBarPopupProps & { plan: PlanState 
       <For each={usage()?.limits ?? []} fallback={<p class="plan-usage-empty">No limits reported yet.</p>}>
         {(limit) => <LimitRow limit={limit} now={props.plan.now()} />}
       </For>
+      <div class="menu-sep" role="presentation" />
+      <button
+        type="button"
+        class="plan-usage-all"
+        onClick={() => {
+          props.onClose(false);
+          void executeCommand("usage.show");
+        }}
+      >
+        See all usage
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m6 3.5 4.5 4.5L6 12.5" />
+        </svg>
+      </button>
     </div>
   );
 }
 
-function LimitRow(props: { limit: PlanLimit; now: number }) {
+export function LimitRow(props: { limit: PlanLimit; now: number }) {
   const fill = () => `translateX(${Math.min(100, Math.max(0, props.limit.percent)) - 100}%)`;
   return (
-    <div class="plan-limit" classList={{ warn: warns(props.limit) }}>
+    <div class="plan-limit" classList={{ warn: warns(props.limit), reached: props.limit.percent >= 100 }}>
       <div class="plan-limit-top">
         <b>{props.limit.label}</b>
         <span>{props.limit.percent}%</span>

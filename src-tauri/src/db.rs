@@ -410,6 +410,37 @@ const MIGRATIONS: &[&str] = &[
         login TEXT NOT NULL
     ) STRICT;
 ",
+    // Kept when a session is deleted: what it cost stays spent. Older costs go to the day a session was last used.
+    "
+    CREATE TABLE spending (
+        session_id TEXT NOT NULL,
+        folder TEXT,
+        day TEXT NOT NULL,
+        cost_usd REAL NOT NULL,
+        tokens INTEGER NOT NULL,
+        PRIMARY KEY (day, session_id)
+    ) STRICT, WITHOUT ROWID;
+    INSERT INTO spending (session_id, folder, day, cost_usd, tokens)
+        SELECT id, folder, date(updated_at / 1000, 'unixepoch', 'localtime'), cost_usd,
+               input_tokens + output_tokens + cache_read_tokens + cache_write_tokens
+        FROM sessions WHERE cost_usd > 0;
+    CREATE TRIGGER sessions_spend
+    AFTER UPDATE OF cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens ON sessions
+    WHEN new.cost_usd > old.cost_usd
+        OR new.input_tokens + new.output_tokens + new.cache_read_tokens + new.cache_write_tokens
+            > old.input_tokens + old.output_tokens + old.cache_read_tokens + old.cache_write_tokens
+    BEGIN
+        INSERT INTO spending (session_id, folder, day, cost_usd, tokens) VALUES (
+            new.id, new.folder, date('now', 'localtime'),
+            max(0, new.cost_usd - old.cost_usd),
+            max(0, new.input_tokens + new.output_tokens + new.cache_read_tokens + new.cache_write_tokens
+                - old.input_tokens - old.output_tokens - old.cache_read_tokens - old.cache_write_tokens)
+        )
+        ON CONFLICT (day, session_id) DO UPDATE SET
+            cost_usd = cost_usd + excluded.cost_usd,
+            tokens = tokens + excluded.tokens;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";
@@ -636,6 +667,34 @@ mod tests {
             .query_row("SELECT count(*) FROM notifications", [], |row| row.get(0))
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn puts_older_costs_on_the_day_a_session_was_last_used() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        crate::projects::add_functions(&connection).unwrap();
+        let before = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE spending"))
+            .unwrap();
+        migrate(&mut connection, &MIGRATIONS[..before]).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO sessions (id, cost_usd, input_tokens, output_tokens, created_at, updated_at)
+                 VALUES ('ran', 2.5, 10, 5, 0, 1798459200000), ('free', 0, 0, 0, 0, 0);",
+            )
+            .unwrap();
+        migrate(&mut connection, MIGRATIONS).unwrap();
+        let spent: Vec<(String, String, f64, i64)> = connection
+            .prepare("SELECT session_id, day, cost_usd, tokens FROM spending")
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(spent, [("ran".into(), "2026-12-28".into(), 2.5, 15)]);
     }
 
     #[test]
