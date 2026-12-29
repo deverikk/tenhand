@@ -83,3 +83,21 @@ test("reads a refused step from its result, and leaves out the command", () => {
   ]);
   assert.partialDeepStrictEqual(after, { stderr: "2 failed", exit_code: 2 });
 });
+
+test("leaves out the app's own hooks, which run no command", () => {
+  const ended = (fields: object) =>
+    ({
+      type: "system",
+      subtype: "hook_response",
+      hook_id: "h",
+      hook_event: "PostToolUse",
+      hook_name: "PostToolUse:Write",
+      outcome: "success",
+      stdout: "",
+      stderr: "",
+      ...fields,
+    }) as unknown as SDKMessage;
+  assert.equal(new HookReports().pass(ended({})), null);
+  assert.ok(new HookReports().pass(ended({ exit_code: 0 })));
+  assert.ok(new HookReports().pass(ended({ outcome: "error" })));
+});

@@ -1,31 +1,28 @@
+import { listen } from "@tauri-apps/api/event";
 import { createEffect, createResource, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { events, executeCommand, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu } from "../../ui/SelectMenu";
-import { Markdown } from "../session/Markdown";
+import { Strip } from "../../ui/Strip";
+import { clockTime } from "../session/checkpoints";
 import type { SessionPlace } from "../session/feature";
-import { folderFor, pageUrl, readArtifact, type ArtifactFile, type ArtifactFolder } from "./artifacts";
-import { isKnownText, kindOf } from "./kinds";
+import { ArtifactCompare } from "./ArtifactCompare";
+import { Content, Page } from "./ArtifactContent";
+import { ArtifactIcon } from "./ArtifactIcon";
+import { folderFor, type ArtifactFile, type ArtifactFolder } from "./artifacts";
+import { kindOf } from "./kinds";
+import { bringBack, linesChanged, readVersions, versionBefore, versionTitle, type Version } from "./versions";
 import "./ArtifactPane.css";
-
-export function ArtifactIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4 2.5h5l3 3v8H4z" />
-      <path d="M9 2.5v3h3M6.5 9.5h3M6.5 11.5h2" />
-    </svg>
-  );
-}
 
 const report = (what: string) => (error: unknown) => console.error(`[artifacts] ${what}`, error);
 
 export function ArtifactPane(_props: PaneProps) {
-  const [cwd, setCwd] = createSignal<string | null | undefined>(undefined);
+  const [place, setPlace] = createSignal<SessionPlace | null | undefined>(undefined);
   const refresh = () =>
     executeCommand<SessionPlace | null>("session.place")
-      .then((place) => setCwd(place?.cwd ?? null))
-      .catch(() => setCwd(null));
+      .then(setPlace)
+      .catch(() => setPlace(null));
   onMount(() => {
     void refresh();
     const viewed = events.on("session.viewed", () => void refresh());
@@ -34,10 +31,10 @@ export function ArtifactPane(_props: PaneProps) {
 
   return (
     <Switch>
-      <Match when={cwd()} keyed>
-        {(folder) => <FolderView folder={folderFor(folder)} />}
+      <Match when={place()?.cwd} keyed>
+        {(cwd) => <FolderView folder={folderFor(cwd)} sessionId={place()?.sessionId ?? ""} />}
       </Match>
-      <Match when={cwd() === null}>
+      <Match when={place() !== undefined}>
         <Empty />
       </Match>
     </Switch>
@@ -57,23 +54,75 @@ function Empty() {
 
 const join = (cwd: string, name: string) => `${cwd.replace(/[\\/]+$/, "")}\\.artifacts\\${name}`;
 
-function FolderView(props: { folder: ArtifactFolder }) {
+function FolderView(props: { folder: ArtifactFolder; sessionId: string }) {
   const { folder } = props;
   // Keyed by name: a new save of the same file updates in place, keeping zoom and scroll.
   return (
     <Show when={folder.shown()?.name} keyed fallback={<Empty />}>
-      {(_name) => <FileView folder={folder} file={folder.shown()!} />}
+      {(_name) => <FileView folder={folder} file={folder.shown()!} sessionId={props.sessionId} />}
     </Show>
   );
 }
 
-function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
+/** How long to wait for a file that is still being written. */
+const LOOK_AGAIN_MS = 2500;
+
+function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId: string }) {
   const { folder } = props;
   const info = kindOf(props.file.name);
   const following = () => folder.picked() === null;
   const [reloads, setReloads] = createSignal(0);
+  const [looks, setLooks] = createSignal(0);
+  const [picked, setPicked] = createSignal<number | null>(null);
+  const [comparing, setComparing] = createSignal<{ before: number; after: number } | null>(null);
+  const [failed, setFailed] = createSignal<string | null>(null);
 
-  return (
+  const [read] = createResource(
+    () => ({ sessionId: props.sessionId, modified: props.file.modified, looks: looks() }),
+    ({ sessionId }) =>
+      readVersions(sessionId, folder.cwd, props.file.name).catch((error) => {
+        report("could not read the versions")(error);
+        return { versions: [], complete: true };
+      }),
+  );
+  onMount(() => {
+    const kept = listen("artifacts://kept", () => setLooks((n) => n + 1));
+    onCleanup(() => void kept.then((stop) => stop()));
+  });
+  createEffect(
+    on(read, (found) => {
+      if (!found || found.complete) return;
+      const timer = setTimeout(() => setLooks((n) => n + 1), LOOK_AGAIN_MS);
+      onCleanup(() => clearTimeout(timer));
+    }),
+  );
+
+  const versions = () => read.latest?.versions ?? [];
+  const latest = () => versions()[0];
+  const viewed = () => versions().find((one) => one.id === picked() && one.id !== latest()?.id);
+  const toLatest = () => {
+    setComparing(null);
+    setPicked(null);
+    setFailed(null);
+  };
+  const restore = async (version: Version) => {
+    setFailed(null);
+    try {
+      await bringBack(props.sessionId, folder.cwd, props.file.name, version.id);
+      toLatest();
+    } catch (error) {
+      setFailed(String(error));
+    }
+  };
+  /** The version on screen with the one before it, or an old one with the latest. */
+  const pair = () => {
+    const [old, last] = [viewed(), latest()];
+    if (!last) return null;
+    const before = old ?? versionBefore(versions(), last.id);
+    return before ? { before, after: last } : null;
+  };
+
+  const pane = () => (
     <div class="artifact-pane">
       <div class="artifact-bar" role="toolbar" aria-label="Artifact">
         <span class="artifact-kind">{info.label}</span>
@@ -98,16 +147,48 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
               </button>
             }
           >
-            <span class="artifact-live" aria-hidden="true" />
-            Updates live
+            <Show when={!viewed()}>
+              <span class="artifact-live" aria-hidden="true" />
+              <span class="artifact-words">Updates live</span>
+            </Show>
           </Show>
         </span>
+        <Show when={latest()}>
+          {(last) => (
+            <span class="artifact-version" classList={{ old: !!viewed() }}>
+              <SelectMenu
+                label="Version"
+                value={String((viewed() ?? last()).id)}
+                text={viewed() ? `v${viewed()!.number} of ${last().number}` : `v${last().number} · Latest`}
+                below
+                options={versions().map((one) => ({
+                  value: String(one.id),
+                  label: `v${one.number} · ${versionTitle(one)}`,
+                  detail: linesChanged(one) ?? undefined,
+                  note: one.id === last().id ? "Latest" : clockTime(one.createdAt),
+                }))}
+                action={
+                  pair()
+                    ? {
+                        label: `Compare v${pair()!.after.number} with v${pair()!.before.number}`,
+                        run: () => setComparing({ before: pair()!.before.id, after: pair()!.after.id }),
+                      }
+                    : undefined
+                }
+                onSelect={(id) => {
+                  setFailed(null);
+                  setPicked(Number(id) === last().id ? null : Number(id));
+                }}
+              />
+            </span>
+          )}
+        </Show>
         <Show when={info.kind === "html"}>
           <span class="artifact-sandbox" tabindex="0" data-tip={SANDBOX} aria-label={`Sandboxed. ${SANDBOX}`}>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.4-5 6.6-2.8-1.2-5-3.4-5-6.6v-4z" />
             </svg>
-            Sandboxed
+            <span class="artifact-words">Sandboxed</span>
           </span>
           <button
             type="button"
@@ -135,191 +216,53 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile }) {
           </svg>
         </button>
       </div>
+      <Show when={viewed()}>
+        {(version) => (
+          <Strip
+            title={failed() ? `Couldn't bring back v${version().number}` : `You're looking at v${version().number}`}
+            body={failed() ?? `v${latest()!.number} is the latest`}
+            failed={!!failed()}
+            icon={
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2.5 8a5.5 5.5 0 1 0 1.8-4M2.5 2.5v3h3M8 5v3l2 1.2" />
+              </svg>
+            }
+          >
+            <button type="button" class="strip-button" onClick={() => void restore(version())}>
+              Bring back v{version().number}
+            </button>
+            <button type="button" class="strip-button quiet" onClick={toLatest}>
+              Latest
+            </button>
+          </Strip>
+        )}
+      </Show>
       <div class="artifact-body">
-        <Show when={info.kind === "html"} fallback={<Content cwd={folder.cwd} file={props.file} />}>
-          <Page cwd={folder.cwd} file={props.file} reloads={reloads()} />
+        <Show
+          when={info.kind === "html"}
+          fallback={<Content cwd={folder.cwd} file={props.file} version={viewed()?.id} />}
+        >
+          <Page cwd={folder.cwd} file={props.file} reloads={reloads()} version={viewed()?.id} />
         </Show>
       </div>
     </div>
   );
+
+  return (
+    <Show when={comparing()} fallback={pane()}>
+      {(both) => (
+        <ArtifactCompare
+          cwd={folder.cwd}
+          file={props.file}
+          versions={versions()}
+          before={both().before}
+          after={both().after}
+          onPick={(side, id) => setComparing({ ...both(), [side]: id })}
+          onLatest={toLatest}
+        />
+      )}
+    </Show>
+  );
 }
 
 const SANDBOX = "Its own scripts run. It can't reach Tenhand, your files, other sites or the network.";
-
-/**
- * An HTML artifact on its own origin, sandboxed without same-origin. The server's policy blocks the
- * network and frames, and the app's frame-src keeps it from navigating anywhere else.
- */
-function Page(props: { cwd: string; file: ArtifactFile; reloads: number }) {
-  const [base] = createResource(
-    () => props.file.name,
-    (name) => pageUrl(props.cwd, name),
-  );
-  // A query that changes with each save or Reload makes the frame load the page again.
-  const src = () => (base() ? `${base()}?v=${props.file.modified}-${props.reloads}` : undefined);
-  return (
-    <Show
-      when={!base.error}
-      fallback={
-        <EmptyState
-          class="artifact-empty failed"
-          icon={<ArtifactIcon />}
-          title={`Couldn't show ${props.file.name}`}
-          body={String(base.error)}
-        />
-      }
-    >
-      <Show when={src()}>
-        <iframe
-          class="artifact-page"
-          src={src()}
-          title={props.file.name}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-        />
-      </Show>
-    </Show>
-  );
-}
-
-type Loaded = { text: string } | { url: string };
-
-function Content(props: { cwd: string; file: ArtifactFile }) {
-  const info = kindOf(props.file.name);
-  const [failed, setFailed] = createSignal<string | null>(null);
-  // Re-read whenever the file changes on disk, so the pane follows Claude's edits.
-  const [loaded] = createResource(
-    () => props.file.modified,
-    async (): Promise<Loaded> => {
-      setFailed(null);
-      const bytes = await readArtifact(props.cwd, props.file.name);
-      if (info.kind === "markdown" || info.kind === "diagram" || info.kind === "text")
-        return { text: new TextDecoder().decode(bytes) };
-      return { url: URL.createObjectURL(new Blob([bytes], { type: info.mime })) };
-    },
-  );
-  createEffect(
-    on(loaded, (_, previous) => {
-      if (previous && "url" in previous) URL.revokeObjectURL(previous.url);
-    }),
-  );
-  onCleanup(() => {
-    const last = loaded.latest;
-    if (last && "url" in last) URL.revokeObjectURL(last.url);
-  });
-
-  const error = () => failed() ?? (loaded.error ? String(loaded.error) : null);
-  const text = () => {
-    const value = loaded.latest;
-    return value && "text" in value ? value.text : "";
-  };
-  const url = () => {
-    const value = loaded.latest;
-    return value && "url" in value ? value.url : "";
-  };
-
-  return (
-    <Show
-      when={!error()}
-      fallback={
-        <EmptyState
-          class="artifact-empty failed"
-          icon={<ArtifactIcon />}
-          title={`Couldn't show ${props.file.name}`}
-          body={error() ?? ""}
-        />
-      }
-    >
-      <Show when={loaded.latest}>
-        <Switch>
-          <Match when={info.kind === "markdown"}>
-            <div class="artifact-document">
-              <Markdown text={text()} />
-            </div>
-          </Match>
-          <Match when={info.kind === "diagram"}>
-            <div class="artifact-document">
-              <Markdown text={`\`\`\`\`mermaid\n${text()}\n\`\`\`\``} />
-            </div>
-          </Match>
-          <Match when={info.kind === "svg"}>
-            <Zoomable url={url()} name={props.file.name} onError={() => setFailed("The SVG couldn't be drawn.")} />
-          </Match>
-          <Match when={info.kind === "image"}>
-            <FitImage url={url()} name={props.file.name} onError={() => setFailed("The image couldn't be read.")} />
-          </Match>
-          <Match when={info.kind === "pdf"}>
-            <iframe class="artifact-pdf" src={url()} title={props.file.name} />
-          </Match>
-          <Match when={info.kind === "text"}>
-            <div class="artifact-text">
-              <Show when={!isKnownText(props.file.name)}>
-                <p class="artifact-note">Tenhand can't draw {info.label} files yet, so this is the plain text.</p>
-              </Show>
-              <pre>{text()}</pre>
-            </div>
-          </Match>
-        </Switch>
-      </Show>
-    </Show>
-  );
-}
-
-/** An SVG drawn as a picture, so its scripts never run, with wheel zoom and drag to pan. */
-function Zoomable(props: { url: string; name: string; onError(): void }) {
-  const [view, setView] = createSignal({ scale: 1, x: 0, y: 0 });
-  let drag: { x: number; y: number } | null = null;
-
-  const wheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const px = e.clientX - box.left - box.width / 2;
-    const py = e.clientY - box.top - box.height / 2;
-    setView(({ scale, x, y }) => {
-      const next = Math.min(16, Math.max(0.1, scale * Math.exp(-e.deltaY * 0.0015)));
-      const k = next / scale;
-      return { scale: next, x: px - (px - x) * k, y: py - (py - y) * k };
-    });
-  };
-
-  return (
-    <div
-      class="artifact-canvas"
-      onWheel={wheel}
-      onPointerDown={(e) => {
-        drag = { x: e.clientX, y: e.clientY };
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        if (!drag) return;
-        const dx = e.clientX - drag.x;
-        const dy = e.clientY - drag.y;
-        drag = { x: e.clientX, y: e.clientY };
-        setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
-      }}
-      onPointerUp={() => (drag = null)}
-      onDblClick={() => setView({ scale: 1, x: 0, y: 0 })}
-    >
-      <img
-        src={props.url}
-        alt={props.name}
-        draggable={false}
-        onError={() => props.onError()}
-        style={{ transform: `translate(${view().x}px, ${view().y}px) scale(${view().scale})` }}
-      />
-      <Show when={view().scale !== 1}>
-        <span class="artifact-zoom">{Math.round(view().scale * 100)}%</span>
-      </Show>
-    </div>
-  );
-}
-
-/** Fits the pane; a click shows it at its real size. */
-function FitImage(props: { url: string; name: string; onError(): void }) {
-  const [actual, setActual] = createSignal(false);
-  return (
-    <div class="artifact-image" classList={{ actual: actual() }} onClick={() => setActual(!actual())}>
-      <img src={props.url} alt={props.name} draggable={false} onError={() => props.onError()} />
-    </div>
-  );
-}

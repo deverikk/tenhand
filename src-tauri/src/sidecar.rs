@@ -20,6 +20,7 @@ use tauri_plugin_shell::{
 use rusqlite::Connection;
 
 use crate::{
+    artifact_versions,
     attachments::{self, Attachment},
     db::{self, Database},
     notify, search, session_options,
@@ -31,7 +32,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 32;
+const PROTOCOL_VERSION: u64 = 33;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -262,6 +263,8 @@ pub enum Command {
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    #[serde(rename = "artifacts.kept", rename_all = "camelCase")]
+    ArtifactsKept { request_id: String },
     #[serde(rename = "preview.respond", rename_all = "camelCase")]
     PreviewRespond {
         request_id: String,
@@ -447,6 +450,11 @@ fn run(app: &AppHandle) -> Outcome {
                         }
                         continue;
                     }
+                    if event.kind == "artifacts.written" {
+                        artifact_versions::written(app, &event.payload);
+                        continue;
+                    }
+                    artifact_versions::observe(app, &event.kind, &event.payload);
                     // The window can start the next run as soon as it hears this one ended, so
                     // the ending has to be saved by then.
                     let ended = event.kind == "session.ended";
@@ -609,6 +617,7 @@ pub fn start_session(
         )
     });
     crate::checkpoints::take(&app, &session_id, &cwd, &label);
+    artifact_versions::starting(&app, &session_id, &cwd, &label);
     let mut without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
     without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
     let keys = crate::project_settings::for_session(&app, Path::new(&cwd));
@@ -804,10 +813,12 @@ fn remove_session(app: &AppHandle, session_id: &str) -> Result<(), String> {
         _ => Ok(()),
     };
     let attachments = attachments::forget(app, session_id);
+    let artifacts = artifact_versions::forget(app, session_id);
     transcript
         .map_err(|error| format!("Couldn't delete Claude Code's transcript: {error}"))
         .and(scratch)
         .and(attachments)
+        .and(artifacts)
 }
 
 #[tauri::command(async)]

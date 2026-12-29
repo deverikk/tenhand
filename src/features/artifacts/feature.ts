@@ -1,6 +1,7 @@
 import { activePage, executeCommand, workspace, type Feature } from "../../core";
 import type { SessionPlace } from "../session/feature";
-import { ArtifactIcon, ArtifactPane } from "./ArtifactPane";
+import { ArtifactIcon } from "./ArtifactIcon";
+import { ArtifactPane } from "./ArtifactPane";
 import { folderFor, watchFolder } from "./artifacts";
 
 export const artifactsFeature: Feature = {

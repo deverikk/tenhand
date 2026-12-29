@@ -6,10 +6,12 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::http::{Request, Response as HttpResponse, StatusCode, header};
 use tauri::ipc::Response;
-use tauri::{Runtime, UriSchemeContext, UriSchemeResponder};
+use tauri::{AppHandle, Runtime, UriSchemeContext, UriSchemeResponder};
+
+use crate::artifact_versions;
 
 const FOLDER: &str = ".artifacts";
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,12 +21,12 @@ pub struct ArtifactFile {
     modified: u64,
 }
 
-fn folder(cwd: &str) -> PathBuf {
+pub(crate) fn folder(cwd: &str) -> PathBuf {
     Path::new(cwd).join(FOLDER)
 }
 
 /// The file `name` in the artifacts folder, refusing anything that would reach outside it.
-fn resolve(cwd: &str, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve(cwd: &str, name: &str) -> Result<PathBuf, String> {
     let plain = !name.is_empty()
         && !name.starts_with('.')
         && !name.contains(['/', '\\', ':'])
@@ -44,7 +46,15 @@ fn resolve(cwd: &str, name: &str) -> Result<PathBuf, String> {
 /// The files in the session's `.artifacts` folder, newest first. No folder means no artifacts.
 #[tauri::command]
 pub async fn list_artifacts(cwd: String) -> Result<Vec<ArtifactFile>, String> {
-    let entries = match std::fs::read_dir(folder(&cwd)) {
+    files_in(&cwd)
+}
+
+pub(crate) fn names(cwd: &str) -> Result<Vec<String>, String> {
+    Ok(files_in(cwd)?.into_iter().map(|file| file.name).collect())
+}
+
+fn files_in(cwd: &str) -> Result<Vec<ArtifactFile>, String> {
+    let entries = match std::fs::read_dir(folder(cwd)) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.to_string()),
@@ -79,7 +89,15 @@ pub async fn list_artifacts(cwd: String) -> Result<Vec<ArtifactFile>, String> {
 }
 
 #[tauri::command]
-pub async fn read_artifact(cwd: String, name: String) -> Result<Response, String> {
+pub async fn read_artifact(
+    cwd: String,
+    name: String,
+    version: Option<i64>,
+    app: AppHandle,
+) -> Result<Response, String> {
+    if let Some(version) = version {
+        return artifact_versions::content(&app, &cwd, &name, version).map(Response::new);
+    }
     let path = resolve(&cwd, &name)?;
     let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
     if size > MAX_BYTES {
@@ -193,7 +211,39 @@ fn respond(status: StatusCode, mime: &str, csp: &str, body: Vec<u8>) -> HttpResp
         .unwrap_or_default()
 }
 
-fn serve(path: &str, origin: &str, app: &[String]) -> HttpResponse<Vec<u8>> {
+/// What the pane adds to a page's address: the version to show, and whether it is being compared.
+#[derive(Debug, Default, PartialEq)]
+struct Wanted {
+    version: Option<i64>,
+    compare: bool,
+}
+
+fn wanted(query: &str) -> Wanted {
+    let mut wanted = Wanted::default();
+    for part in query.split('&') {
+        match part.split_once('=') {
+            Some(("version", id)) => wanted.version = id.parse().ok(),
+            None if part == "compare" => wanted.compare = true,
+            _ => {}
+        }
+    }
+    wanted
+}
+
+/// Lets two pages side by side scroll together and show what is new.
+const COMPARE: &str = include_str!("artifact_compare.js");
+
+fn is_page(name: &str) -> bool {
+    mime(name).starts_with("text/html")
+}
+
+fn serve(
+    path: &str,
+    query: &str,
+    origin: &str,
+    app: &[String],
+    kept: impl Fn(&str, &str, i64) -> Option<Vec<u8>>,
+) -> HttpResponse<Vec<u8>> {
     let csp = policy(origin, app);
     let missing = || respond(StatusCode::NOT_FOUND, "text/plain", &csp, Vec::new());
     let Some((token, name)) = path.trim_start_matches('/').split_once('/') else {
@@ -207,16 +257,22 @@ fn serve(path: &str, origin: &str, app: &[String]) -> HttpResponse<Vec<u8>> {
     let (Some(cwd), Some(name)) = (cwd, decode(name)) else {
         return missing();
     };
-    let Ok(file) = resolve(&cwd.to_string_lossy(), &name) else {
+    let cwd = cwd.to_string_lossy();
+    let wanted = wanted(query);
+    let body = match wanted.version {
+        Some(version) => kept(&cwd, &name, version),
+        None => resolve(&cwd, &name)
+            .ok()
+            .filter(|file| std::fs::metadata(file).is_ok_and(|meta| meta.len() <= MAX_BYTES))
+            .and_then(|file| std::fs::read(file).ok()),
+    };
+    let Some(mut body) = body else {
         return missing();
     };
-    match std::fs::metadata(&file) {
-        Ok(meta) if meta.len() <= MAX_BYTES => match std::fs::read(&file) {
-            Ok(body) => respond(StatusCode::OK, mime(&name), &csp, body),
-            Err(_) => missing(),
-        },
-        _ => missing(),
+    if wanted.compare && is_page(&name) {
+        body.extend_from_slice(format!("\n<script>{COMPARE}</script>").as_bytes());
     }
+    respond(StatusCode::OK, mime(&name), &csp, body)
 }
 
 /// Serves staged artifact pages to the app's own webview only; the preview never gets them.
@@ -232,6 +288,7 @@ pub fn protocol<R: Runtime>(
         uri.authority().map_or("localhost", |a| a.as_str())
     );
     let path = uri.path().to_string();
+    let query = uri.query().unwrap_or_default().to_string();
     if ctx.webview_label() != "main" && !crate::own_windows::is_own(ctx.webview_label()) {
         responder.respond(respond(StatusCode::FORBIDDEN, "text/plain", "", Vec::new()));
         return;
@@ -244,7 +301,13 @@ pub fn protocol<R: Runtime>(
     if let Some(dev) = &ctx.app_handle().config().build.dev_url {
         app.push(dev.origin().ascii_serialization());
     }
-    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&path, &origin, &app)));
+    let handle = ctx.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let kept = |cwd: &str, name: &str, version: i64| {
+            artifact_versions::content(&handle, cwd, name, version).ok()
+        };
+        responder.respond(serve(&path, &query, &origin, &app, kept));
+    });
 }
 
 #[cfg(test)]
@@ -288,13 +351,23 @@ mod tests {
         let token = stage_artifacts(dir.to_string_lossy().to_string());
         assert_eq!(token, stage_artifacts(dir.to_string_lossy().to_string()));
         let app = ["http://tauri.localhost".to_string()];
-        let page = serve(
-            &format!("/{token}/my%20page.html"),
-            "http://artifact.localhost",
-            &app,
-        );
+        let kept = |_: &str, name: &str, version: i64| {
+            (name == "my page.html" && version == 7).then(|| b"<p>old</p>".to_vec())
+        };
+        let get =
+            |path: &str, query: &str| serve(path, query, "http://artifact.localhost", &app, kept);
+        let path = format!("/{token}/my%20page.html");
+        let page = get(&path, "v=12-0");
         assert_eq!(page.status(), StatusCode::OK);
         assert_eq!(page.body(), b"<p>hi</p>");
+        assert_eq!(get(&path, "version=7&v=1").body(), b"<p>old</p>");
+        assert_eq!(get(&path, "version=8").status(), StatusCode::NOT_FOUND);
+        let compared = get(&path, "version=7&compare");
+        assert!(compared.body().starts_with(b"<p>old</p>\n<script>"));
+        assert_eq!(
+            compared.headers()[header::CONTENT_SECURITY_POLICY],
+            page.headers()[header::CONTENT_SECURITY_POLICY]
+        );
         let csp = page.headers()[header::CONTENT_SECURITY_POLICY]
             .to_str()
             .unwrap();
@@ -311,11 +384,7 @@ mod tests {
             "/not-a-token/my%20page.html".to_string(),
             format!("/{token}"),
         ] {
-            assert_eq!(
-                serve(&path, "http://artifact.localhost", &app).status(),
-                StatusCode::NOT_FOUND,
-                "{path}"
-            );
+            assert_eq!(get(&path, "").status(), StatusCode::NOT_FOUND, "{path}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

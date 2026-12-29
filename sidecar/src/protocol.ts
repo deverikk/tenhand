@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -169,6 +169,7 @@ export type Command =
       folder?: string;
       reason?: string;
     }
+  | { type: "artifacts.kept"; requestId: string }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string }
   /** `ask` names a terminal that the user has to allow first. */
   | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string };
@@ -415,6 +416,8 @@ export interface EventPayloads {
   "task.output": { sessionId: string; taskId: string; most: number; output: TaskOutput };
   "permission.requested": PermissionRequest;
   "permission.settled": { sessionId: string; requestId: string };
+  /** A tool that can write files is done, and waits for the app to keep the versions of the artifacts. */
+  "artifacts.written": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
   "terminal.requested": TerminalRequest;
   "models.listed": { models: ModelOption[] };
@@ -633,6 +636,9 @@ export function parseCommand(line: string): Command {
       if (command.reason !== undefined && (command.decision !== "deny" || typeof command.reason !== "string")) {
         throw new Error("reason must be text, and only comes with deny");
       }
+      return command;
+    case "artifacts.kept":
+      requireString(command, "requestId");
       return command;
     case "preview.respond":
       requireString(command, "requestId");
