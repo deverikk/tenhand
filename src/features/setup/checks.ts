@@ -18,6 +18,8 @@ export interface Check {
   title: string;
   note?: string;
   command?: string;
+  /** Tenhand can start the sign-in itself. */
+  signIn?: boolean;
   page?: string;
 }
 
@@ -25,7 +27,6 @@ const CLAUDE_PAGE = "https://code.claude.com/docs/en/setup";
 const GIT_PAGE = "https://git-scm.com/downloads/win";
 
 export const INSTALL_CLAUDE = 'powershell -c "irm https://claude.ai/install.ps1 | iex"';
-export const SIGN_IN = "claude auth login";
 export const INSTALL_GIT = "winget install --id Git.Git -e --source winget";
 
 function claudeCheck({ found, version }: Tool): Check {
@@ -75,7 +76,7 @@ function accountCheck({ claude, signedIn }: Readiness): Check {
     state: "missing",
     title: "You're not signed in to Claude",
     note: "This opens your browser. Tenhand never sees your password.",
-    command: SIGN_IN,
+    signIn: true,
   };
 }
 

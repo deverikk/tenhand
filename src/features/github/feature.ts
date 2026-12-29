@@ -6,10 +6,9 @@ import { currentProject } from "../session";
 import { repoAccounts } from "../session/repoAccounts";
 import { endedNotice, type ClaudeReviewState } from "../session/findings";
 import { pullOfReview } from "./pullReview";
-import { AccountSection } from "./AccountSection";
 import { isHandled, stillNeedsYou } from "./autofix";
 import { autofix } from "./autofixStore";
-import { PersonIcon, PullIcon } from "./icons";
+import { PullIcon } from "./icons";
 import { GithubPage } from "./GithubPage";
 import { issueStore } from "./issueStore";
 import { pullStore } from "./pullStore";
@@ -52,16 +51,6 @@ export const githubFeature: Feature = {
         );
       }),
     );
-    ctx.registerSettingsSection({
-      id: "account",
-      title: "Account",
-      description: "Tenhand has no account of its own. It keeps your work on this computer.",
-      icon: PersonIcon,
-      order: 10,
-      keywords: ["github", "gh", "sign in", "login", "connected", "token", "pull requests"],
-      component: AccountSection,
-    });
-
     let returnTo: string | null = null;
     const shown = () => activePage.get() === "github";
     const toggle = () => {

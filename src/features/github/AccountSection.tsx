@@ -2,12 +2,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, For, onMount, Show } from "solid-js";
 import type { SettingsSectionProps } from "../../core";
 import { askConfirm } from "../../ui/confirm";
+import { RowMenu } from "../../ui/RowMenu";
 import { matchesQuery } from "../../ui/SettingRow";
 import { Spinner } from "../../ui/Spinner";
 import { describe, github, signOutWarning, type Account, type DeviceCode } from "./account";
-import { dismissOnOutside } from "./MergeBox";
-import "../../ui/Menu.css";
-import "./AccountSection.css";
+import "../../ui/AccountRows.css";
 
 const ADD = "gh auth login";
 
@@ -129,18 +128,6 @@ export function AccountSection(props: SettingsSectionProps) {
 }
 
 function AccountRow(props: { account: Account; several: boolean; onSignIn(): void }) {
-  let root!: HTMLSpanElement;
-  let trigger!: HTMLButtonElement;
-  const [menu, setMenu] = createSignal(false);
-  dismissOnOutside(
-    () => root,
-    () => setMenu(false),
-  );
-  const pick = (run: () => unknown) => () => {
-    setMenu(false);
-    trigger.focus();
-    void run();
-  };
   const signOut = async () => {
     const { account } = props;
     const sure = await askConfirm({
@@ -150,18 +137,6 @@ function AccountRow(props: { account: Account; several: boolean; onSignIn(): voi
       danger: true,
     });
     if (sure) await github.signOut(account.login);
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (event.key === "Escape" && menu()) {
-      event.stopPropagation();
-      setMenu(false);
-      trigger.focus();
-    } else if (step && menu()) {
-      event.preventDefault();
-      const items = [...root.querySelectorAll<HTMLElement>("[role=menuitem]")];
-      items[(items.indexOf(document.activeElement as HTMLElement) + step + items.length) % items.length]?.focus();
-    }
   };
 
   return (
@@ -183,50 +158,17 @@ function AccountRow(props: { account: Account; several: boolean; onSignIn(): voi
           Sign in…
         </button>
       </Show>
-      <span class="account-more" ref={root} onKeyDown={onKeyDown}>
-        <button
-          type="button"
-          class="account-button quiet icon"
-          aria-label={`More for ${props.account.login}`}
-          aria-haspopup="menu"
-          aria-expanded={menu()}
-          disabled={github.busy()}
-          ref={trigger}
-          onClick={() => {
-            setMenu(!menu());
-            if (menu()) queueMicrotask(() => root.querySelector<HTMLElement>("[role=menuitem]")?.focus());
-          }}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
-          </svg>
-        </button>
-        <Show when={menu()}>
-          <div class="menu account-menu" role="menu" aria-label={props.account.login}>
-            <Show when={props.several && !props.account.newProjects}>
-              <button
-                type="button"
-                class="menu-item"
-                role="menuitem"
-                onClick={pick(() => github.useForNew(props.account.login))}
-              >
-                Use for new projects
-              </button>
-            </Show>
-            <button
-              type="button"
-              class="menu-item"
-              role="menuitem"
-              onClick={pick(() => open("https://github.com/settings/applications"))}
-            >
-              Manage on github.com
-            </button>
-            <button type="button" class="menu-item account-out" role="menuitem" onClick={pick(signOut)}>
-              Sign out…
-            </button>
-          </div>
-        </Show>
-      </span>
+      <RowMenu
+        name={props.account.login}
+        disabled={github.busy()}
+        actions={[
+          ...(props.several && !props.account.newProjects
+            ? [{ label: "Use for new projects", run: () => github.useForNew(props.account.login) }]
+            : []),
+          { label: "Manage on github.com", run: () => open("https://github.com/settings/applications") },
+          { label: "Sign out…", danger: true, run: signOut },
+        ]}
+      />
     </div>
   );
 }

@@ -50,8 +50,12 @@ group("describe", () => {
   });
 
   it("has initials for every account", () => {
-    expect(initials(account("sam"))).toBe("SA");
-    expect(initials(account("main", { email: null }))).toBe("CL");
+    const all = [
+      account("main", { email: null }),
+      account("home", { email: "sam@example.com" }),
+      account("work", { email: "sam@acme.example" }),
+    ];
+    expect(all.map((one) => initials(one, all))).toEqual(["CL", "SA", "AC"]);
   });
 });
 
