@@ -12,6 +12,7 @@ const MAX_BYTES = 64 * 1024 * 1024;
 const EXTENSIONS = {
   markdown: "md",
   html: "html",
+  react: "tsx",
   svg: "svg",
   mermaid: "mmd",
   csv: "csv",
@@ -91,8 +92,9 @@ export async function showArtifact(cwd: string, args: ShowArtifact): Promise<str
 }
 
 const DESCRIPTION = `Show a page, picture or document to the user in the Artifacts pane beside the chat.
-Pass \`path\` to show a file from the project (HTML, Markdown, SVG, PNG/JPEG/GIF/WebP, PDF, or text), or \`content\` with a \`name\` to show something you write now.
+Pass \`path\` to show a file from the project (HTML, a React component, Markdown, SVG, PNG/JPEG/GIF/WebP, PDF, or text), or \`content\` with a \`name\` to show something you write now.
 HTML runs sandboxed with no network access: inline every script, style and image (or keep them as separate artifacts next to it), and don't load anything from a CDN.
+A React component (.tsx or .jsx) is one file with a default export and no props. It can import react, react-dom, recharts and lucide-react, and nothing else: no other packages, files or Tailwind, so style it with inline styles or a <style> element.
 Showing the same name again replaces it, and the pane updates live. Use it for reports, diagrams, mockups and previews the user should look at; don't use it for ordinary code changes.`;
 
 export function artifactTool(cwd: string) {

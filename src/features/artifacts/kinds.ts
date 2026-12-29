@@ -1,4 +1,4 @@
-export type ArtifactKind = "markdown" | "diagram" | "html" | "svg" | "image" | "pdf" | "table" | "text";
+export type ArtifactKind = "markdown" | "diagram" | "html" | "react" | "svg" | "image" | "pdf" | "table" | "text";
 
 export interface KindInfo {
   kind: ArtifactKind;
@@ -25,6 +25,7 @@ export function kindOf(name: string): KindInfo {
   if (ext === "md" || ext === "markdown") return { kind: "markdown", label: "Markdown", mime: "text/markdown" };
   if (ext === "mmd" || ext === "mermaid") return { kind: "diagram", label: "Mermaid", mime: "text/plain" };
   if (ext === "html" || ext === "htm") return { kind: "html", label: "HTML", mime: "text/html" };
+  if (ext === "tsx" || ext === "jsx") return { kind: "react", label: "React", mime: "text/plain" };
   if (ext === "svg") return { kind: "svg", label: "SVG", mime: "image/svg+xml" };
   if (ext === "csv" || ext === "tsv") return { kind: "table", label: ext.toUpperCase(), mime: "text/csv" };
   if (ext === "pdf") return { kind: "pdf", label: "PDF", mime: "application/pdf" };

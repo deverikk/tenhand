@@ -17,6 +17,8 @@ export function Page(props: {
   reloads: number;
   version?: number;
   comparing?: boolean;
+  /** Its content is handed over and not loaded, so a new save doesn't load it again. */
+  framed?: boolean;
   ref?(frame: HTMLIFrameElement): void;
 }) {
   const [base] = createResource(
@@ -26,7 +28,11 @@ export function Page(props: {
   // A query that changes with each save or Reload makes the frame load the page again.
   const query = () =>
     [
-      props.version === undefined ? `v=${props.file.modified}-${props.reloads}` : `version=${props.version}`,
+      props.framed
+        ? `v=${props.reloads}`
+        : props.version === undefined
+          ? `v=${props.file.modified}-${props.reloads}`
+          : `version=${props.version}`,
       ...(props.version === undefined ? [] : [`v=${props.reloads}`]),
       ...(props.comparing ? ["compare"] : []),
     ].join("&");

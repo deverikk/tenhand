@@ -120,7 +120,8 @@
   }
 }
 
-.artifact-pane > .strip {
+.artifact-pane > .strip,
+.artifact-react > .strip {
   flex: none;
   margin: var(--space-2);
 }
@@ -378,6 +379,18 @@
 .artifact-sandbox svg {
   width: 12px;
   height: 12px;
+}
+
+.artifact-react {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.artifact-react-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 /* Pages keep their own colours; one without a background reads as it would in a browser. */

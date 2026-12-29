@@ -2,11 +2,12 @@
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import process from "node:process";
+import { artifactRuntime } from "./scripts/artifactRuntime.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(() => ({
-  plugins: [solid()],
+  plugins: [solid(), artifactRuntime()],
   clearScreen: false,
   server: {
     port: 1420,

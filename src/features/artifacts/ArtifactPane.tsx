@@ -14,6 +14,7 @@ import { copyAsPicture, copyText, openInBrowser, saveCopy, type Chosen } from ".
 import { CopyMenu, type CopyAction } from "./CopyMenu";
 import { folderFor, type ArtifactFile, type ArtifactFolder } from "./artifacts";
 import { kindOf } from "./kinds";
+import { ReactPage } from "./ReactPage";
 import { bringBack, linesChanged, readVersions, versionBefore, versionTitle, type Version } from "./versions";
 import "./ArtifactPane.css";
 
@@ -90,6 +91,7 @@ const LOOK_AGAIN_MS = 2500;
 function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId: string }) {
   const { folder } = props;
   const info = kindOf(props.file.name);
+  const closed = info.kind === "react" ? `${SANDBOX} ${BUILT_IN}` : SANDBOX;
   const following = () => folder.picked() === null;
   const [reloads, setReloads] = createSignal(0);
   const [looks, setLooks] = createSignal(0);
@@ -239,8 +241,8 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
             </span>
           )}
         </Show>
-        <Show when={info.kind === "html"}>
-          <span class="artifact-sandbox" tabindex="0" data-tip={SANDBOX} aria-label={`Sandboxed. ${SANDBOX}`}>
+        <Show when={info.kind === "html" || info.kind === "react"}>
+          <span class="artifact-sandbox" tabindex="0" data-tip={closed} aria-label={`Sandboxed. ${closed}`}>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.4-5 6.6-2.8-1.2-5-3.4-5-6.6v-4z" />
             </svg>
@@ -309,12 +311,14 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
         )}
       </Show>
       <div class="artifact-body">
-        <Show
-          when={info.kind === "html"}
-          fallback={<Content cwd={folder.cwd} file={props.file} version={viewed()?.id} />}
-        >
-          <Page cwd={folder.cwd} file={props.file} reloads={reloads()} version={viewed()?.id} />
-        </Show>
+        <Switch fallback={<Content cwd={folder.cwd} file={props.file} version={viewed()?.id} />}>
+          <Match when={info.kind === "html"}>
+            <Page cwd={folder.cwd} file={props.file} reloads={reloads()} version={viewed()?.id} />
+          </Match>
+          <Match when={info.kind === "react"}>
+            <ReactPage cwd={folder.cwd} file={props.file} reloads={reloads()} version={viewed()?.id} />
+          </Match>
+        </Switch>
       </div>
     </div>
   );
@@ -336,4 +340,5 @@ function FileView(props: { folder: ArtifactFolder; file: ArtifactFile; sessionId
   );
 }
 
+const BUILT_IN = "React, charts and icons are built in. Other packages aren't loaded.";
 const SANDBOX = "Its own scripts run. It can't reach Tenhand, your files, other sites or the network.";
