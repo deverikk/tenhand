@@ -1,5 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { InAppToast, InAppToasts } from "./inApp";
+import { AppMark } from "../../ui/AppMark";
 import { GaugeIcon } from "../usage";
 import "./ToastStack.css";
 
@@ -63,6 +64,9 @@ function Toast(props: ToastProps) {
         <Switch
           fallback={<span classList={{ "toast-dot": true, failed: failed() || (github() && props.toast.urgent) }} />}
         >
+          <Match when={props.toast.aboutApp}>
+            <AppMark class="toast-mark" />
+          </Match>
           <Match when={finished()}>
             <svg viewBox="0 0 16 16">
               <path d="M3 8.5l3 3 7-7" />

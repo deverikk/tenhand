@@ -31,7 +31,8 @@ JSON commands, one per line, on stdin.
 
 ## Release
 
-1. Raise the version with `npm version <new version> --no-git-tag-version` and merge that into `main`.
+1. Raise the version with `npm version <new version> --no-git-tag-version`, add what changed to the top of
+   `src/features/updates/releases.ts`, and merge that into `main`. Tenhand shows it after the update.
 2. Run the **Release** workflow on GitHub. It runs the checks, signs the installer and makes a draft
    release.
 3. Try the installer from the draft, then publish it. Installed copies find it within a few hours.
