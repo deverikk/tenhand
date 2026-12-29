@@ -35,7 +35,7 @@ describe("whyRefused", () => {
       "../secret.txt",
       join(root, "project-other", "a.ts"),
       "~/.ssh/id_rsa",
-      "\\\\server\\share\\a.txt",
+      ...(process.platform === "win32" ? ["\\\\server\\share\\a.txt"] : []),
       "//server/share/a.txt",
       join(project, "way-out", "secret.txt"),
     ]) {

@@ -58,7 +58,16 @@ jobs:
     defaults:
       run:
         working-directory: src-tauri
+    env:
+      # The runner's own temp folder has a shortened name, which git doesn't give back.
+      TEMP: D:\a\_temp
+      TMP: D:\a\_temp
     steps:
+      - name: Give git a name to commit with
+        working-directory: .
+        run: |
+          git config --global user.name CI
+          git config --global user.email ci@example.com
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
