@@ -572,6 +572,7 @@
 }
 
 .config-input:focus-visible {
+  outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus);
 }
 
@@ -842,6 +843,9 @@
 .config-add .config-dialog {
   grid-auto-rows: max-content;
   min-height: 0;
+  /* Room for the focus ring of the last field, which scrolling would cut off. */
+  margin-bottom: -4px;
+  padding-bottom: 4px;
   overflow-y: auto;
 }
 

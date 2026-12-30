@@ -16,6 +16,7 @@ export interface SelectOption<T extends string> {
 const MENU_WIDTH = 300;
 const SUBMENU_WIDTH = 220;
 const GAP = 4;
+const MENU_GAP = 6;
 const EDGE = 16;
 const MAX_HEIGHT = 420;
 const HOVER_GRACE = 100;
@@ -29,6 +30,8 @@ export function SelectMenu<T extends string>(props: {
   changed?: boolean;
   moreLabel?: string;
   below?: boolean;
+  /** Opens over the page, for a place that would cut it off. */
+  floating?: boolean;
   disabled?: boolean;
   /** One more item under a line that does something instead of being chosen. */
   action?: { label: string; run(): void };
@@ -47,6 +50,7 @@ export function SelectMenu<T extends string>(props: {
   const [open, setOpen] = createSignal(false);
   const [subOpen, setSubOpen] = createSignal(false);
   const [room, setRoom] = createSignal(MAX_HEIGHT);
+  const [spot, setSpot] = createSignal<JSX.CSSProperties>({});
   const [subOnLeft, setSubOnLeft] = createSignal(false);
 
   const moreLabel = () => props.moreLabel ?? "More";
@@ -69,14 +73,33 @@ export function SelectMenu<T extends string>(props: {
     if (!root.contains(e.target as Node)) close();
   };
 
+  const onMoved = (e: Event) => {
+    if (e.type === "resize" || !root.contains(e.target as Node)) close();
+  };
+
+  const listen = (on: boolean) => {
+    const change = on ? addEventListener : removeEventListener;
+    change("pointerdown", onOutside as EventListener, true);
+    if (!props.floating) return;
+    change("scroll", onMoved, true);
+    change("resize", onMoved);
+  };
+
   const show = () => {
     const box = trigger.getBoundingClientRect();
+    if (props.floating) {
+      const across = { left: `${box.left}px`, width: `${box.width}px` };
+      const down = props.below
+        ? { top: `${box.bottom + MENU_GAP}px`, bottom: "auto" }
+        : { top: "auto", bottom: `${innerHeight - box.top + MENU_GAP}px` };
+      setSpot({ position: "fixed", ...across, ...down });
+    }
     setRoom(Math.min(MAX_HEIGHT, props.below ? innerHeight - box.bottom - EDGE : box.top - EDGE));
     setSubOnLeft(box.left + MENU_WIDTH + GAP + SUBMENU_WIDTH > innerWidth - EDGE);
     setSubOpen(false);
     props.onOpen?.();
     setOpen(true);
-    addEventListener("pointerdown", onOutside, true);
+    listen(true);
     if (extraChosen()) queueMicrotask(() => moreItem?.focus());
     else focusIn(menu, 0);
   };
@@ -85,12 +108,12 @@ export function SelectMenu<T extends string>(props: {
     clearTimeout(leaveTimer);
     setSubOpen(false);
     setOpen(false);
-    removeEventListener("pointerdown", onOutside, true);
+    listen(false);
     if (refocus) trigger.focus();
   }
   onCleanup(() => {
     clearTimeout(leaveTimer);
-    removeEventListener("pointerdown", onOutside, true);
+    listen(false);
   });
 
   const openSub = (focus: boolean) => {
@@ -201,7 +224,7 @@ export function SelectMenu<T extends string>(props: {
             menu = el;
             exitOnClose(el);
           }}
-          style={{ "max-height": `${room()}px` }}
+          style={{ "max-height": `${room()}px`, ...spot() }}
           onKeyDown={(e) => navigate(e, false)}
           onPointerOver={onMainPointerOver}
         >
