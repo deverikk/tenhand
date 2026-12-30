@@ -35,6 +35,7 @@ import { WorktreesPage } from "./WorktreesPage";
 import { RunningPage } from "./RunningPage";
 import { branchFromMessage, continuationPrompt, type Branches, type Worktree } from "./worktrees";
 import { createTicking } from "../../ui/ticking";
+import { followSession } from "./followSession";
 import { current, type ContinueFrom, type OnBranch, type SamePlace, type SessionStart } from "./current";
 import {
   DEFAULT_EFFORT,
@@ -314,17 +315,18 @@ function SessionPane(props: {
   });
   const folder = () =>
     run()?.folder ?? (saved ? (opened()?.folder ?? "") : props.active ? folders.folder() : ownFolder());
-  createEffect(
-    on(
-      () => props.active,
-      (active) => {
-        if (!active) return;
-        if (saved || run()?.folder) currentProject.set(projectFolder(folder()) ?? "");
-        else currentProject.set(ownFolder());
-      },
-      { defer: true },
-    ),
-  );
+  const showProject = followSession({
+    active: () => props.active,
+    folder() {
+      if (!saved && !run()?.folder) return ownFolder();
+      return folder() || opened() ? (projectFolder(folder()) ?? "") : null;
+    },
+  });
+  const startIn = (path: string) => {
+    setOwnFolder(path);
+    showProject(path);
+    folders.remember(path);
+  };
   const held = createHeldConnectors(folder);
   const sessionPath = () => workingIn() || folder();
   const settingUp = () => {
@@ -607,7 +609,7 @@ function SessionPane(props: {
     try {
       const session = await executeCommand<OpenedSession>("session.open", { sessionId });
       setOpened(session);
-      if (props.active) currentProject.set(projectFolder(session.folder) ?? "");
+      showProject(projectFolder(session.folder) ?? "");
       setReadOnly(session.imported);
       setSavedCwd(session.cwd);
       setModel(session.model);
@@ -652,19 +654,19 @@ function SessionPane(props: {
       showSince(left);
     }
     if (props.continueFrom) {
-      folders.select(props.continueFrom.project);
+      startIn(props.continueFrom.project);
       chooseWhere("worktree");
       setChosenBase(props.continueFrom.branch);
       input?.focus();
     }
     if (props.samePlace) {
-      if (props.samePlace.folder) folders.select(props.samePlace.folder);
+      if (props.samePlace.folder) startIn(props.samePlace.folder);
       setMadeWorktree(props.samePlace.worktree);
       input?.focus();
     }
     if (props.start) begin(props.start);
     if (props.onBranch) {
-      folders.select(props.onBranch.project);
+      startIn(props.onBranch.project);
       chooseWhere("worktree");
       setDraft(props.onBranch.draft);
       input?.focus();

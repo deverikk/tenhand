@@ -5,7 +5,6 @@ import { batch, createEffect, createMemo, createRoot, on, onCleanup } from "soli
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   activePage,
-  pages,
   panes,
   executeCommand,
   ownWindow,
@@ -14,6 +13,7 @@ import {
   fixedShortcuts,
   sidebarShown,
   toDisposable,
+  workspaceShown,
   type Feature,
 } from "../../core";
 import type {
@@ -274,8 +274,7 @@ export const sessionFeature: Feature = {
     };
     const viewing = () => (current.onPage() ? null : current.id());
     const onScreen = () => {
-      const page = activePage.get();
-      const here = page && !pages.get(page)?.aboveWorkspace ? [] : current.visible();
+      const here = workspaceShown() ? current.visible() : [];
       return [...here, ...ownWindows.all().flatMap(({ sessionId, pane }) => (pane ? [] : sessionId))];
     };
     // One at a time, so a mark never lands after the look that clears it.
