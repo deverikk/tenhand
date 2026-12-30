@@ -15,7 +15,7 @@ import { closeDialogOf } from "./dialogs";
 import { nameOf, paneType, type Pane, type Ready } from "./extensions";
 import { extensionStore as store } from "./extensionStore";
 import { extensionIcon } from "./icons";
-import { ExtensionPane } from "./ExtensionPane";
+import { ExtensionPane, SidebarPage } from "./ExtensionPane";
 import { SidebarSection, StatusItem } from "./slots";
 
 /** How long after a choice an extension may still open something. */
@@ -26,6 +26,7 @@ export interface Instance extends Running {
   base: string;
   startedAt: number;
   rows(section: string): Row[];
+  height(section: string): number;
   badge(): boolean;
   status(): Status | null;
   dataFor(pane: string): unknown;
@@ -54,6 +55,7 @@ function createInstance(extension: Ready, base: string): Instance {
   const { id, manifest } = extension;
   const pages = new Set<Connected>();
   const [rows, setRows] = createSignal<Record<string, Row[]>>({});
+  const [heights, setHeights] = createSignal<Record<string, number>>({});
   const [badge, setBadge] = createSignal(false);
   const [status, setStatus] = createSignal<Status | null>(null);
   const data = new Map<string, unknown>();
@@ -69,6 +71,8 @@ function createInstance(extension: Ready, base: string): Instance {
     startedAt,
     rows: (section) => rows()[section] ?? [],
     setRows: (section, next) => void setRows((now) => ({ ...now, [section]: next })),
+    height: (section) => heights()[section] ?? 0,
+    setHeight: (section, height) => void setHeights((now) => ({ ...now, [section]: height })),
     badge,
     setBadge: (on) => void setBadge(on),
     status,
@@ -207,6 +211,15 @@ function register(ctx: FeatureContext, instance: Instance) {
     });
   }
   for (const section of adds.sidebar) {
+    const { page } = section;
+    if (page) {
+      ctx.registerSidebarSection({
+        id: `extension.${id}.${section.id}`,
+        title: section.title,
+        component: () => SidebarPage({ instance, id: section.id, page, title: section.title }),
+      });
+      continue;
+    }
     ctx.registerSidebarSection({
       id: `extension.${id}.${section.id}`,
       title: section.title,

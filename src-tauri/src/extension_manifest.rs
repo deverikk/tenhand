@@ -124,6 +124,9 @@ pub struct ActivityBar {
 pub struct Section {
     pub id: String,
     pub title: String,
+    /// Drawn in place of rows, at the foot of the sidebar.
+    #[serde(default)]
+    pub page: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
 }
@@ -254,7 +257,9 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
         }
     }
     let files = [&manifest.main, &manifest.icon].into_iter().flatten();
-    for file in files.chain(adds.panes.iter().map(|pane| &pane.page)) {
+    let pages = adds.panes.iter().map(|pane| &pane.page);
+    let drawn = adds.sidebar.iter().filter_map(|one| one.page.as_ref());
+    for file in files.chain(pages).chain(drawn) {
         if !is_safe(file) || !has(file) {
             return Err(format!("It has no file {file}."));
         }
@@ -386,6 +391,17 @@ mod tests {
         assert!(!manifest.names("network:https://evil.example.com"));
         assert!(!manifest.names("chats.read"));
         assert!(manifest.has_key("token") && !manifest.has_key("mine"));
+    }
+
+    #[test]
+    fn a_sidebar_section_can_have_a_page() {
+        let mut value = tickets();
+        value["adds"]["sidebar"] =
+            json!([{ "id": "strip", "title": "Tickets", "page": "list.html" }]);
+        let manifest = parse(&value).unwrap();
+        assert_eq!(manifest.adds.sidebar[0].page.as_deref(), Some("list.html"));
+        value["adds"]["sidebar"][0]["page"] = json!("gone.html");
+        assert_eq!(message(&value), "It has no file gone.html.");
     }
 
     #[test]

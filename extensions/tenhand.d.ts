@@ -5,7 +5,10 @@ declare namespace Tenhand {
   type Stop = () => void;
 
   interface Api {
-    /** What this page is. `pane` is null in the main script, and `data` is what `panes.open` was given. */
+    /**
+     * What this page is. `pane` is null in the main script and `sidebar.` with the section's id in the
+     * sidebar. `data` is what `panes.open` was given.
+     */
     ready: Promise<{ id: string; version: string; pane: string | null; data: unknown }>;
 
     /** Calls `listener` when something happens. Returns a function that stops it. */
@@ -36,6 +39,11 @@ declare namespace Tenhand {
     sidebar: {
       /** Fills a section of the sidebar. */
       set(section: string, rows: Row[]): Promise<void>;
+      /**
+       * Gives a section with a page its height in pixels, up to 240. It starts at 0, which hides it and
+       * closes its page, so call it in the main script first.
+       */
+      resize(section: string, height: number): Promise<void>;
     };
     badge: {
       /** Marks the extension's icon in the activity bar. */

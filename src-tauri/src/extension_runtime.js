@@ -165,7 +165,7 @@
       ...group("commands", ["run"]),
     },
     panes: group("panes", ["open", "close"]),
-    sidebar: group("sidebar", ["set"]),
+    sidebar: group("sidebar", ["set", "resize"]),
     badge: group("badge", ["set"]),
     status: group("status", ["set"]),
     dialogs: group("dialogs", ["show"]),

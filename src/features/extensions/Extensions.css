@@ -17,6 +17,15 @@
   background: var(--surface);
 }
 
+.extension-strip {
+  flex: none;
+  margin-top: auto;
+}
+
+.extension-strip .extension-frame {
+  background: none;
+}
+
 .extension-empty {
   flex: 1;
   align-content: center;

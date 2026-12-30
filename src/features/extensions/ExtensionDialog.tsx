@@ -86,6 +86,7 @@ export function ExtensionDialog() {
                                 <span class="config-label">{it().label}</span>
                                 <SelectMenu
                                   below
+                                  floating
                                   label={it().label}
                                   value={text(it().id)}
                                   text={text(it().id)}

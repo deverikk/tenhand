@@ -43,7 +43,7 @@ export interface Manifest {
     commands: Command[];
     menus: { session: MenuItem[]; chat: MenuItem[]; card: MenuItem[] };
     activityBar: { title: string; pane: string | null; command: string | null } | null;
-    sidebar: { id: string; title: string; command: string | null }[];
+    sidebar: { id: string; title: string; page: string | null; command: string | null }[];
     settings: Setting[];
   };
 }
