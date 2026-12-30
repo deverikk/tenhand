@@ -13,6 +13,7 @@ import {
   type JSX,
 } from "solid-js";
 import { FileIcon } from "../../ui/commandIcons";
+import { FileTypeIcon } from "../../ui/FileTypeIcon";
 import { createLoadPhase, LoadNote, Skeleton } from "../../ui/Loading";
 import { nextMatch } from "../../ui/typeAhead";
 import { Segmented } from "../../ui/Segmented";
@@ -293,7 +294,9 @@ export function FileSide(props: {
                   const shown = markedPath(file.path, browser.asked().words);
                   return (
                     <FoundRow index={index()} path={file.path} line={browser.asked().line}>
-                      <FileIcon />
+                      <FileTypeIcon path={file.path}>
+                        <FileIcon />
+                      </FileTypeIcon>
                       <span class="file-found-name">
                         <Marked pieces={shown.name} />
                       </span>
@@ -508,8 +511,16 @@ function Tree(props: {
         else props.actions.show(view.row.path, null, true);
       }}
     >
-      <Show when={view.row.folder} fallback={<FileIcon />}>
+      <Show
+        when={view.row.folder}
+        fallback={
+          <FileTypeIcon path={view.row.path}>
+            <FileIcon />
+          </FileTypeIcon>
+        }
+      >
         <Chevron open={view.row.open} />
+        <FileTypeIcon path={view.row.path} folder={view.row.open ? "open" : "closed"} />
       </Show>
       <span class="file-row-name" data-tip-cut data-tip={view.row.name}>
         {view.row.name}

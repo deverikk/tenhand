@@ -35,6 +35,17 @@ export interface ThemeColors {
   colors: Partial<Record<ColorName, string>>;
 }
 
+export interface FileIcons {
+  id: string;
+  title: string;
+  file: string | null;
+  folder: string | null;
+  folderOpen: string | null;
+  names: Record<string, string>;
+  extensions: Record<string, string>;
+  folders: Record<string, string>;
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -54,6 +65,7 @@ export interface Manifest {
     sidebar: { id: string; title: string; page: string | null; command: string | null }[];
     settings: Setting[];
     themes: ThemeColors[];
+    fileIcons: FileIcons[];
   };
 }
 
@@ -155,7 +167,7 @@ export function newAccess(before: Manifest | null, after: Manifest): Access[] {
 const count = (many: number, one: string, more = `${one}s`) => (many === 1 ? `1 ${one}` : `${many} ${more}`);
 
 export interface Part {
-  kind: "pane" | "command" | "menu" | "sidebar" | "setting" | "theme";
+  kind: "pane" | "command" | "menu" | "sidebar" | "setting" | "theme" | "icons";
   title: string;
   about: string;
 }
@@ -198,16 +210,22 @@ export function partsOf({ adds }: Manifest): Part[] {
       title: count(adds.themes.length, "theme"),
       about: adds.themes.map((theme) => theme.title).join(", "),
     },
+    adds.fileIcons.length > 0 && {
+      kind: "icons",
+      title: "File icons",
+      about: adds.fileIcons.map((icons) => icons.title).join(", "),
+    },
   ];
   return parts.filter((part) => part !== false);
 }
 
 export function shortParts(manifest: Manifest): string {
-  const { panes, commands, themes } = manifest.adds;
+  const { panes, commands, themes, fileIcons } = manifest.adds;
   const parts = [
     panes.length && (panes.length === 1 ? "Pane" : `${panes.length} panes`),
     commands.length && count(commands.length, "command"),
     themes.length && count(themes.length, "theme"),
+    fileIcons.length && "File icons",
   ].filter(Boolean);
   return parts.join(", ") || "Runs by itself";
 }

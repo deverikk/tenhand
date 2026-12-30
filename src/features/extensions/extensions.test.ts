@@ -33,6 +33,7 @@ const manifest = (fields: Partial<Manifest> = {}): Manifest => ({
     sidebar: [],
     settings: [],
     themes: [],
+    fileIcons: [],
   },
   ...fields,
 });

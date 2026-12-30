@@ -12,7 +12,14 @@ describe("parseAppearance", () => {
 
   it("keeps stored values it knows", () => {
     const ownTheme = { extension: "acme.midnight", id: "midnight", dark: true, variables: { "--text": "#e6eaf5" } };
-    const stored = { theme: "dark", ownTheme, zoom: 1.25, reduceMotion: true, codeFont: "Consolas" };
+    const stored = {
+      theme: "dark",
+      ownTheme,
+      fileIcons: "acme.icons/quiet",
+      zoom: 1.25,
+      reduceMotion: true,
+      codeFont: "Consolas",
+    };
     expect(parseAppearance(JSON.stringify(stored))).toEqual(stored);
   });
 
