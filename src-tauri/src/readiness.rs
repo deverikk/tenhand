@@ -51,11 +51,29 @@ pub fn extend_path() {
     {
         let current = env::var_os("PATH").unwrap_or_default();
         let known = install_folders(|name| env::var_os(name).map(PathBuf::from));
-        if let Some(longer) = with_folders(&current, known) {
+        let longer = with_folders(&current, known).unwrap_or(current.clone());
+        let folders: Vec<PathBuf> = env::split_paths(&longer).collect();
+        let longer = npm_claude(&folders)
+            .and_then(|folder| with_folders(&longer, vec![folder]))
+            .unwrap_or(longer);
+        if longer != current {
             // SAFETY: changing the environment is always safe on Windows.
             unsafe { env::set_var("PATH", longer) };
         }
     }
+}
+
+/// npm puts only a script on the PATH, which can't be run in place of claude.exe.
+#[cfg(any(windows, test))]
+fn npm_claude(folders: &[PathBuf]) -> Option<PathBuf> {
+    if find(folders, "claude.exe").is_some() {
+        return None;
+    }
+    let script = find(folders, "claude.cmd")?;
+    let bin = script
+        .parent()?
+        .join(r"node_modules\@anthropic-ai\claude-code\bin");
+    bin.join("claude.exe").is_file().then_some(bin)
 }
 
 #[cfg(any(windows, test))]
@@ -65,6 +83,7 @@ fn install_folders(place: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
         ("LOCALAPPDATA", r"Microsoft\WinGet\Links"),
         ("ProgramFiles", r"Git\cmd"),
         ("LOCALAPPDATA", r"Programs\Git\cmd"),
+        ("APPDATA", "npm"),
     ]
     .into_iter()
     .filter_map(|(root, folder)| Some(place(root)?.join(folder)))
@@ -319,6 +338,23 @@ mod tests {
             r"C:\Windows;c:\users\me\.local\bin\;C:\Program Files\Git\cmd"
         );
         assert_eq!(with_folders(path, vec![r"C:\windows".into()]), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_the_program_npm_keeps_beside_its_script() {
+        let root = env::temp_dir().join(format!("tenhand-npm-{}", std::process::id()));
+        let bin = root.join(r"node_modules\@anthropic-ai\claude-code\bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let folders = [root.clone()];
+        assert_eq!(npm_claude(&folders), None);
+        std::fs::write(root.join("claude.cmd"), "").unwrap();
+        assert_eq!(npm_claude(&folders), None);
+        std::fs::write(bin.join("claude.exe"), "").unwrap();
+        assert_eq!(npm_claude(&folders), Some(bin));
+        std::fs::write(root.join("claude.exe"), "").unwrap();
+        assert_eq!(npm_claude(&folders), None);
+        std::fs::remove_dir_all(root).ok();
     }
 
     #[test]

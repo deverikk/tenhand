@@ -11,6 +11,7 @@ export const READ_TERMINAL = "mcp__tenhand__terminal_read";
 const LABELS: Record<string, string> = {
   [SHOW_ARTIFACT]: "Show artifact",
   mcp__tenhand__loop_report: "Report to the loop",
+  PushNotification: "Notify you",
   mcp__tenhand__terminal_list: "List terminals",
   [READ_TERMINAL]: "Read terminal",
   mcp__tenhand__preview_open: "Open preview",

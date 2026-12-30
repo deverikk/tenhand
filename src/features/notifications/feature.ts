@@ -24,6 +24,8 @@ import {
   reminderToast,
   replyInput,
   toastPlace,
+  toldByClaude,
+  toldToast,
   track,
   type PermissionToastText,
   type Run,
@@ -215,6 +217,13 @@ export const notificationsFeature: Feature = {
       const text = finishedToast(session, run);
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
       await toast(place, sessionId, "finished", text, reviewOf(sessionId, run));
+    }
+
+    async function told(sessionId: string, said: string) {
+      const [place, session] = await lookUp(sessionId);
+      const text = toldToast(session, said);
+      await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });
+      await toast(place, sessionId, "finished", text);
     }
 
     async function limited(sessionId: string, run: Run) {
@@ -432,8 +441,10 @@ export const notificationsFeature: Feature = {
             runs.set(event.payload.sessionId, newRun());
             break;
           case "session.message": {
-            const run = runs.get(event.payload.sessionId);
-            if (run) track(run, event.payload.message);
+            const { sessionId, message } = event.payload;
+            const run = runs.get(sessionId);
+            if (run) track(run, message);
+            for (const said of toldByClaude(message)) report(told(sessionId, said));
             break;
           }
           case "permission.requested":

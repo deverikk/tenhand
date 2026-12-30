@@ -183,6 +183,11 @@ fn between(root: &Path, other: &str) -> (u32, u32) {
         .unwrap_or_default()
 }
 
+/// What finished work ends up in, whichever branch the project's folder is on.
+pub(crate) fn main_branch(root: &Path) -> Option<String> {
+    main_of(root, "").map(|found| short(&found).to_string())
+}
+
 /// The remote's main branch, or the local one when that is ahead of it.
 fn main_of(root: &Path, branch: &str) -> Option<String> {
     let remote = remote_of(root, branch);

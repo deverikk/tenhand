@@ -9,6 +9,8 @@ import {
   reminderToast,
   replyInput,
   toastPlace,
+  toldByClaude,
+  toldToast,
   track,
 } from "./toasts";
 
@@ -21,6 +23,20 @@ const toolUse = (name: string, input: Record<string, unknown>) =>
 const result = (text: string) => ({ type: "result", subtype: "success", result: text }) as unknown as SDKMessage;
 
 const project = { title: "Invoice export", folder: "C:\\work\\client-portal" };
+
+describe("toldByClaude", () => {
+  it("shows what Claude asked to tell, and nothing for its other steps", () => {
+    const [said] = toldByClaude(toolUse("PushNotification", { message: " The import\nfinished " }));
+    expect(toldToast(project, said)).toEqual({
+      title: "The import finished",
+      body: "client-portal · Invoice export",
+      urgent: false,
+    });
+    expect(toldByClaude(toolUse("Bash", { message: "no" }))).toEqual([]);
+    expect(toldByClaude(toolUse("PushNotification", { message: " " }))).toEqual([]);
+    expect(toldByClaude(result("done"))).toEqual([]);
+  });
+});
 
 describe("finishedToast", () => {
   it("counts each changed file once, whatever the slashes or case", () => {
