@@ -75,6 +75,7 @@ mod notifications;
 mod notify;
 mod output_styles;
 mod own_windows;
+mod page_menu;
 mod page_problems;
 mod page_title;
 mod permissions;
@@ -171,6 +172,8 @@ pub fn run() {
         // database lock or the disk are marked async.
         .invoke_handler(tauri::generate_handler![
             clock::clock_24h,
+            page_menu::watch_page_menu,
+            page_menu::edit_page,
             extensions::list_extensions,
             extensions::look_in_extension,
             extensions::look_in_extension_folder,

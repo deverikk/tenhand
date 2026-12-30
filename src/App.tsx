@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { activePage, overlays, pages, sidebar, sidebarShown, strips } from "./core";
 import { ActivityBar } from "./ActivityBar";
+import { PageMenu } from "./PageMenu";
 import { TitleBar } from "./TitleBar";
 import { Workspace } from "./Workspace";
 import "./App.css";
@@ -42,6 +43,7 @@ function App() {
         </main>
       </div>
       <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>
+      <PageMenu />
     </div>
   );
 }
