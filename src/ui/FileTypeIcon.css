@@ -1,0 +1,7 @@
+.file-type-icon {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}

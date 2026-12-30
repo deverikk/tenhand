@@ -1,6 +1,6 @@
 # Building an extension
 
-An extension is a folder with a `tenhand-extension.json` in it. It can add panes, commands, menu items, sidebar sections, settings, color themes and an activity bar icon to Tenhand.
+An extension is a folder with a `tenhand-extension.json` in it. It can add panes, commands, menu items, sidebar sections, settings, color themes, file icons and an activity bar icon to Tenhand.
 
 It runs in a sandbox: it has no access to your files, the network or Tenhand itself, except through the `tenhand` object described here. Everything sensitive asks you first.
 
@@ -63,7 +63,8 @@ There is no build step. Scripts can be split into modules and imported with a re
 - `menus` can have `session`, `chat` and `card`. The command gets `{ sessionId }`, and for a card `{ taskId, sessionId }`.
 - A `sidebar` section lists rows. With a `page` it shows that page instead, at the foot of the sidebar with nothing around it. It is hidden until the main script calls `tenhand.sidebar.resize("id", 60)`. Give the page's `body` a `background: none` to see the sidebar through it.
 - `activityBar` opens a `pane` or runs a `command`.
-- `themes` are described under [Themes](#themes). An extension with only themes needs no `main`.
+- `themes` are described under [Themes](#themes). An extension with only themes or file icons needs no `main`.
+- `fileIcons` are described under [File icons](#file-icons).
 - A setting is `text`, `switch`, `choice` (with `options`) or `key`.
 - `"palette": false` keeps a command out of the command palette.
 
@@ -95,6 +96,30 @@ A theme is only a list of colors, so it needs no script and no permission. You c
 - Code has `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxTitle`, `syntaxType`, `syntaxAttribute` and `syntaxComment`.
 - The terminal has `terminalBlack`, `terminalRed`, `terminalGreen`, `terminalYellow`, `terminalBlue`, `terminalMagenta`, `terminalCyan`, `terminalWhite`, and each of them as `terminalBrightRed` and so on.
 - Tenhand refuses a theme whose text is too close to what is behind it, and says which colors.
+
+## File icons
+
+Pictures from the extension's folder for the files and folders in Files, changes and mentions. You choose a set in **Settings › Appearance**. They need no script and no permission.
+
+```json
+"fileIcons": [
+  {
+    "id": "quiet",
+    "title": "Quiet icons",
+    "file": "icons/file.svg",
+    "folder": "icons/folder.svg",
+    "folderOpen": "icons/folder-open.svg",
+    "names": { "package.json": "icons/npm.svg" },
+    "extensions": { "ts": "icons/ts.svg", "test.ts": "icons/test.svg" },
+    "folders": { "src": "icons/src.svg" }
+  }
+]
+```
+
+- Everything but `id` and `title` can be left out. Where a set has no picture, Tenhand's own icon stays.
+- A whole name goes before an ending, and `test.ts` before `ts`. Small and capital letters are the same.
+- Pictures are drawn at 16 by 16 pixels, on light and dark backgrounds.
+- A window of its own shows Tenhand's icons.
 
 ## Permissions
 

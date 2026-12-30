@@ -24,6 +24,8 @@ export interface Appearance {
   theme: Theme;
   /** Wins over `theme`, which is there again once it goes. */
   ownTheme: OwnTheme | null;
+  /** The set of an extension, or null for Tenhand's own. */
+  fileIcons: string | null;
   zoom: number;
   reduceMotion: boolean;
   codeFont: string;
@@ -32,6 +34,7 @@ export interface Appearance {
 export const DEFAULTS: Appearance = {
   theme: "system",
   ownTheme: null,
+  fileIcons: null,
   zoom: 1,
   reduceMotion: false,
   codeFont: "Cascadia Mono",
@@ -54,6 +57,7 @@ export function parseAppearance(raw: string | null): Appearance {
   return {
     theme: THEMES.includes(stored.theme as Theme) ? (stored.theme as Theme) : DEFAULTS.theme,
     ownTheme: parseOwnTheme(stored.ownTheme),
+    fileIcons: typeof stored.fileIcons === "string" ? stored.fileIcons : DEFAULTS.fileIcons,
     zoom: ZOOM_LEVELS.includes(stored.zoom as number) ? (stored.zoom as number) : DEFAULTS.zoom,
     reduceMotion: typeof stored.reduceMotion === "boolean" ? stored.reduceMotion : DEFAULTS.reduceMotion,
     codeFont: CODE_FONTS.includes(stored.codeFont as string) ? (stored.codeFont as string) : DEFAULTS.codeFont,

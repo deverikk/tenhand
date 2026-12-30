@@ -9,6 +9,7 @@ import { ExtensionsPage } from "./ExtensionsPage";
 import { extensionStore as store } from "./extensionStore";
 import { ExtensionsIcon } from "./icons";
 import { MainScripts } from "./MainScripts";
+import { syncFileIcons } from "./fileIcons";
 import { instanceOf, showExtension, sync, tellAbout } from "./running";
 import { syncThemes } from "./themes";
 import type { NoticeCommand } from "../notifications/notice";
@@ -101,6 +102,7 @@ export const extensionsFeature: Feature = {
       ctx.track(toDisposable(dispose));
       createEffect(on(store.all, () => sync(), { defer: true }));
       createEffect(syncThemes);
+      createEffect(syncFileIcons());
       createEffect(
         on(currentProject.folder, () => tellAbout("project.read", "project.changed", projectNow()), { defer: true }),
       );

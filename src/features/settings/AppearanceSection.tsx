@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SettingsSectionProps } from "../../core";
+import { fileIcons, fileIconSets } from "../../ui/fileIcons";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { isOwnTheme, ownThemes } from "./ownThemes";
 import { appearance, CODE_FONTS, ZOOM_LEVELS, THEMES, THEME_LABELS } from "./appearance";
@@ -116,6 +117,27 @@ export function AppearanceSection(props: SettingsSectionProps) {
           />
         </span>
       </SettingRow>
+      <Show when={fileIconSets().length}>
+        <SettingRow query={props.query} label="File icons" description="Shown in Files, changes and mentions">
+          <span class="settings-select">
+            <SelectMenu
+              label="File icons"
+              value={fileIcons()?.key ?? ""}
+              text={fileIcons()?.title ?? "Tenhand"}
+              below
+              options={[
+                { value: "", label: "Tenhand" },
+                ...fileIconSets().map(({ key, title, from }) => ({
+                  value: key,
+                  label: title,
+                  detail: from === title ? undefined : `From ${from}`,
+                })),
+              ]}
+              onSelect={(key) => appearance.update({ fileIcons: key || null })}
+            />
+          </span>
+        </SettingRow>
+      </Show>
       <Show when={!value().ownTheme}>
         <SettingRow query={props.query} label="Accent" description="Brass marks only what needs you and keyboard focus">
           <span class="accent-swatch">

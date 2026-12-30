@@ -22,6 +22,7 @@ import {
 } from "./mentions";
 import { samePath } from "./paths";
 import { FileIcon, FolderIcon } from "../../ui/commandIcons";
+import { FileTypeIcon } from "../../ui/FileTypeIcon";
 
 const EACH = 4;
 const MANY = 50;
@@ -120,7 +121,11 @@ export function createMentionMenu(props: {
       choice: { kind: "path", path },
       row: {
         id: path,
-        icon: folder ? <FolderIcon /> : <FileIcon />,
+        icon: (
+          <FileTypeIcon path={path} folder={folder ? "closed" : undefined}>
+            {folder ? <FolderIcon /> : <FileIcon />}
+          </FileTypeIcon>
+        ),
         label: plain ? name : <Marked text={name} typed={typed()} />,
         detail: plain ? "" : folderPart(path),
         about: folder ? "Folder" : folderPart(path) || undefined,

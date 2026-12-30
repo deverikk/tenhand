@@ -59,6 +59,7 @@ pub struct Adds {
     pub sidebar: Vec<Section>,
     pub settings: Vec<Setting>,
     pub themes: Vec<Theme>,
+    pub file_icons: Vec<FileIcons>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -133,6 +134,37 @@ pub struct Section {
     pub page: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
+}
+
+/// Pictures for files and folders, by name or by how the name ends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileIcons {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+    #[serde(default)]
+    pub folder_open: Option<String>,
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
+    #[serde(default)]
+    pub extensions: BTreeMap<String, String>,
+    #[serde(default)]
+    pub folders: BTreeMap<String, String>,
+}
+
+impl FileIcons {
+    fn pictures(&self) -> impl Iterator<Item = &String> {
+        let plain = [&self.file, &self.folder, &self.folder_open];
+        let named = [&self.names, &self.extensions, &self.folders];
+        plain
+            .into_iter()
+            .flatten()
+            .chain(named.into_iter().flat_map(BTreeMap::values))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -263,7 +295,8 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
     let files = [&manifest.main, &manifest.icon].into_iter().flatten();
     let pages = adds.panes.iter().map(|pane| &pane.page);
     let drawn = adds.sidebar.iter().filter_map(|one| one.page.as_ref());
-    for file in files.chain(pages).chain(drawn) {
+    let pictures = adds.file_icons.iter().flat_map(FileIcons::pictures);
+    for file in files.chain(pages).chain(drawn).chain(pictures) {
         if !is_safe(file) || !has(file) {
             return Err(format!("It has no file {file}."));
         }
@@ -274,6 +307,10 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
         ("section", adds.sidebar.iter().map(|one| &one.id).collect()),
         ("setting", adds.settings.iter().map(|one| &one.id).collect()),
         ("theme", adds.themes.iter().map(|one| &one.id).collect()),
+        (
+            "set of file icons",
+            adds.file_icons.iter().map(|one| &one.id).collect(),
+        ),
     ];
     for (kind, ids) in ids {
         let ids: Vec<&String> = ids;
@@ -322,8 +359,11 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
     if background && manifest.main.is_none() {
         return Err("Commands and sidebar sections need a \"main\" script.".into());
     }
-    if manifest.main.is_none() && adds.panes.is_empty() && adds.themes.is_empty() {
-        return Err("It adds nothing: it needs a \"main\" script, a pane or a theme.".into());
+    let looks = !adds.themes.is_empty() || !adds.file_icons.is_empty();
+    if manifest.main.is_none() && adds.panes.is_empty() && !looks {
+        return Err(
+            "It adds nothing: it needs a \"main\" script, a pane, a theme or file icons.".into(),
+        );
     }
     Ok(())
 }
@@ -427,6 +467,19 @@ mod tests {
         assert!(message(&value).contains("hard to read"));
         value["adds"] = json!({});
         assert!(message(&value).contains("adds nothing"));
+    }
+
+    #[test]
+    fn file_icons_need_their_pictures() {
+        let mut value = json!({
+            "id": "acme.icons", "name": "Icons", "version": "1.0.0", "tenhand": 1,
+            "adds": { "fileIcons": [{
+                "id": "quiet", "title": "Quiet", "file": "list.html", "extensions": { "ts": "main.js" }
+            }] }
+        });
+        assert_eq!(parse(&value).unwrap().adds.file_icons[0].folder, None);
+        value["adds"]["fileIcons"][0]["folders"] = json!({ "src": "../src.svg" });
+        assert_eq!(message(&value), "It has no file ../src.svg.");
     }
 
     #[test]

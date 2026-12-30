@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Index, Show } from "solid-js";
 import { executeCommand } from "../../core";
+import { FileTypeIcon } from "../../ui/FileTypeIcon";
 import { Spinner } from "../../ui/Spinner";
 import type { Turn } from "./messages";
 import { fileName, folderOf } from "./review";
@@ -69,7 +70,14 @@ function Row(props: { file: TurnFile; biggest: number; detail?: string; grouped?
       onClick={() => openDiff(props.file.path)}
     >
       <Show when={!props.grouped} fallback={<span />}>
-        <Show when={props.file.writing} fallback={<FileIcon />}>
+        <Show
+          when={props.file.writing}
+          fallback={
+            <FileTypeIcon path={props.file.path}>
+              <FileIcon />
+            </FileTypeIcon>
+          }
+        >
           <Spinner />
         </Show>
       </Show>
