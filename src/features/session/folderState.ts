@@ -30,6 +30,9 @@ export function createFolderState() {
 
   const toFrontOfRecent = (path: string) =>
     setRecent((folders) => [path, ...without(folders, path)].slice(0, MAX_RECENT));
+  const remember = (path: string) => {
+    if (!hasFolder(pinned(), path)) toFrontOfRecent(path);
+  };
 
   return {
     folder,
@@ -37,8 +40,9 @@ export function createFolderState() {
     recent,
     select(path: string) {
       setFolder(path);
-      if (!hasFolder(pinned(), path)) toFrontOfRecent(path);
+      remember(path);
     },
+    remember,
     clear: () => setFolder(""),
     forget(paths: string[]) {
       const keep = (folders: string[]) => folders.filter((other) => !hasFolder(paths, other));

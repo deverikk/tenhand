@@ -20,3 +20,9 @@ export const activePage = createRoot(() => {
   const [id, setId] = createSignal<string | null>(null);
   return { get: id, set: setId, showWorkspace: () => setId(null) };
 });
+
+/** Whether the pane workspace is on screen, on its own or under a page's bar. */
+export const workspaceShown = () => {
+  const id = activePage.get();
+  return !id || !!pages.get(id)?.aboveWorkspace;
+};
