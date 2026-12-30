@@ -6,6 +6,8 @@ import { MessageTime } from "./Resend";
 import { hydrateChips, promptHtml } from "./linkChips";
 import { HookLine } from "./HookLine";
 import { foldsOf, isBackstage, type Detail } from "./folding";
+import { LinkedPrompt } from "./LinkedPrompt";
+import { isLinked } from "./linkedText";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
@@ -108,7 +110,16 @@ export function TurnItems(props: TurnItemsProps) {
     if (item.kind === "prompt") {
       return (
         <div class="mid-turn">
-          <UserMessage text={item.text} attachments={item.attachments} repo={props.repo} block={block} />
+          <Show
+            when={isLinked(item.text)}
+            fallback={<UserMessage text={item.text} attachments={item.attachments} repo={props.repo} block={block} />}
+          >
+            <LinkedPrompt
+              text={item.text}
+              block={block}
+              own={(text) => <UserMessage text={text} attachments={item.attachments} repo={props.repo} />}
+            />
+          </Show>
           <span class="meta">
             Read while Claude worked
             <Show when={item.at}>

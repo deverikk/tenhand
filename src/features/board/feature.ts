@@ -9,6 +9,7 @@ import {
   sessionLimit,
   sessionPhaseOf,
   sessionPulls,
+  shareRoom,
   type SessionSummary,
 } from "../session";
 import { board, type Card } from "./cards";
@@ -24,6 +25,7 @@ import { IssueOverlay } from "./IssueDialog";
 import { MoveSessionOverlay } from "./MoveSessionDialog";
 import { setMovingSession } from "./moveSession";
 import type { Notice } from "../notifications/notice";
+import { hasRoom } from "./line";
 import { queue } from "./queue";
 import { retryStart, startQueued, stopCard, type QueueNews } from "./startCard";
 import { columnFor, phaseLine, type ColumnId } from "./columns";
@@ -89,6 +91,10 @@ export const boardFeature: Feature = {
     // Pausing the line also keeps cards that wait for a plan limit from carrying on after it.
     holdResumes(async (id) => !queue.settings.value().starting && !!(await board.cardForSession(id)));
     ctx.track(toDisposable(() => holdResumes(() => false)));
+    shareRoom({
+      hasRoom: (starting) => hasRoom(queue.running() + starting, queue.settings.value().atOnce),
+      planHeld: () => queue.holds().length > 0,
+    });
     ctx.track(
       ctx.events.on("sidecar.event", ({ payload: event }) => {
         if (event.type !== "session.message" || event.payload.message.type !== "rate_limit_event") return;

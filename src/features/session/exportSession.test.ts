@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countSteps, exportBlocks, filesSize, filesToLoad, hasThinking } from "./exportBlocks";
 import { diagramsIn, toHtml } from "./exportHtml";
 import { toMarkdown } from "./exportMarkdown";
+import { messageText } from "./linkedText";
 import { newTurn, type Turn, type TurnItem } from "./messages";
 import type { ToolCall } from "./ToolCard";
 
@@ -138,4 +139,11 @@ describe("toHtml", () => {
     expect(html).toContain("<code>broken</code>");
     expect(html).toContain("<math>x^2</math>");
   });
+});
+
+it("doesn't put another session's words in the user's mouth", () => {
+  const turns = [turn(messageText({ id: "b", title: "Prices" }, "Use the new names"), [])];
+  expect(exportBlocks(turns, all, none, same)).toEqual([
+    { kind: "aside", title: "From “Prices”", markdown: "Use the new names" },
+  ]);
 });

@@ -9,6 +9,7 @@ import {
   startAsk,
 } from "./permissions";
 import type { PermissionRequest } from "./protocol";
+import { MESSAGE_SESSION, START_SESSIONS } from "./tools";
 
 const cwd = "C:\\work\\app";
 
@@ -142,5 +143,15 @@ describe("planText", () => {
     expect(planText(plan)).toBe("1. Add a test");
     expect(permissionPreview(plan)).toBeNull();
     expect(planText(request("Bash", { plan: "1. Add a test" }))).toBe("");
+  });
+});
+
+describe("other sessions", () => {
+  it("shows a message in full and leaves the new sessions to their own list", () => {
+    expect(permissionPreview(request(MESSAGE_SESSION, { session: "Prices", text: "Hi\nthere" }))).toEqual({
+      text: "Hi\nthere",
+    });
+    expect(permissionPreview(request(START_SESSIONS, { sessions: [] }))).toBeNull();
+    expect(permissionKind(START_SESSIONS)).toBe("sessions");
   });
 });

@@ -2,7 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { executeCommand, workspace } from "../../core";
 import { board } from "../board";
-import { currentProject, projectFor, sessionStatus, sessionTitle, sessionTurns, type SessionSummary } from "../session";
+import {
+  currentProject,
+  projectFor,
+  sessionStatus,
+  sessionTitle,
+  sessionTurns,
+  shownPrompt,
+  type SessionSummary,
+} from "../session";
 import { NotAllowed, type Connected } from "./bridge";
 import { showDialog } from "./dialogs";
 import {
@@ -79,7 +87,7 @@ const sessions = async () => {
 
 const messages = async (sessionId: string) =>
   (await sessionTurns(sessionId)).flatMap((turn) => [
-    ...(turn.prompt ? [{ from: "you", text: turn.prompt }] : []),
+    ...(turn.prompt ? [{ from: "you", text: shownPrompt(turn.prompt) }] : []),
     ...turn.items.flatMap((item) => (item.kind === "text" ? [{ from: "claude", text: item.text }] : [])),
   ]);
 

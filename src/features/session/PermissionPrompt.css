@@ -367,3 +367,80 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+
+.permission-sessions {
+  display: grid;
+  max-height: min(360px, 45vh);
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  background: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.permission-session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: 9px;
+}
+
+.permission-session input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.permission-session button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 6px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.permission-session button:hover {
+  background: var(--hover);
+}
+
+.permission-session button > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.permission-session svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.permission-session button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.permission-task {
+  margin: 0;
+  padding: 4px 12px 10px;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

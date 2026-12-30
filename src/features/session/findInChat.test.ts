@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSearch, foldsAround, placesOf } from "./findInChat";
+import { messageText } from "./linkedText";
 import { newTurn, type Turn } from "./messages";
 import type { ToolCall } from "./ToolCard";
 
@@ -59,4 +60,11 @@ describe("finding in a chat", () => {
     expect(foldsAround({ ...turn, items }, "2", "summary")).toEqual([]);
     expect(foldsAround({ ...turn, items }, "0", "normal")).toEqual([]);
   });
+});
+
+it("finds a message from another session as it is shown", () => {
+  const search = createSearch();
+  const turns = [newTurn(messageText({ id: "b", title: "Prices" }, "Use the new names"))];
+  expect(search(turns, "new names", false)).toHaveLength(1);
+  expect(search(turns, "not from the user", false)).toHaveLength(0);
 });

@@ -1,4 +1,5 @@
 import { relativePath } from "./paths";
+import type { NewSession } from "./protocol";
 
 type Input = Record<string, unknown> | undefined;
 
@@ -10,6 +11,8 @@ export const READ_TERMINAL = "mcp__tenhand__terminal_read";
 
 export const START_COMMAND = "mcp__tenhand__command_start";
 export const COMMAND_OUTPUT = "mcp__tenhand__command_output";
+export const START_SESSIONS = "mcp__tenhand__session_start";
+export const MESSAGE_SESSION = "mcp__tenhand__session_message";
 
 const LABELS: Record<string, string> = {
   [SHOW_ARTIFACT]: "Show artifact",
@@ -22,6 +25,10 @@ const LABELS: Record<string, string> = {
   mcp__tenhand__command_stop: "Stop",
   [COMMAND_OUTPUT]: "Read output",
   mcp__tenhand__terminal_suggest: "Fill in a command",
+  mcp__tenhand__session_list: "List sessions",
+  mcp__tenhand__session_read: "Read session",
+  [START_SESSIONS]: "Start sessions",
+  [MESSAGE_SESSION]: "Message session",
   mcp__tenhand__preview_open: "Open preview",
   mcp__tenhand__preview_screenshot: "Preview screenshot",
   mcp__tenhand__preview_read: "Read preview",
@@ -78,6 +85,11 @@ export function shownArtifact(input: Input, output?: string): string {
   return reported ?? (text(input?.name) || fileName(text(input?.path)));
 }
 
+export const newSessions = (input: Input): NewSession[] =>
+  Array.isArray(input?.sessions)
+    ? input.sessions.filter((one: NewSession | null) => text(one?.title) && text(one?.prompt))
+    : [];
+
 export function toolSummary(name: string, input: Input, cwd: string): string {
   if (!input) return "";
   const path = text(input.file_path) || text(input.notebook_path);
@@ -108,6 +120,14 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
       return scrolled(input);
     case "mcp__tenhand__preview_drag":
       return `${partOfPage(input.from as Input)} onto ${partOfPage(input.to as Input)}`;
+    case "mcp__tenhand__session_read":
+      return text(input.search) && `for “${text(input.search)}”`;
+    case START_SESSIONS:
+      return newSessions(input)
+        .map(({ title }) => title)
+        .join(", ");
+    case MESSAGE_SESSION:
+      return text(input.text).trim().split("\n")[0];
     case "Skill":
       return text(input.skill);
     case "Read":

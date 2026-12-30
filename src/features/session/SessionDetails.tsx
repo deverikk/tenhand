@@ -41,6 +41,7 @@ const BRANCH =
   "M6.1 3.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0zM6.1 12.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0zM13.1 4.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0zM4.5 5.1v5.8M11.5 6.1c0 3.4-7 2.4-7 4.8";
 const FOLDER =
   "M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z";
+const SESSIONS = "M2.5 3h4v4h-4zM9.5 9h4v4h-4zM6.5 5h5v4M4.5 7v4h5";
 const GLOBE = "M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM2.5 8h11M8 2.5c3 3.2 3 7.8 0 11M8 2.5c-3 3.2-3 7.8 0 11";
 const FILE = "M4 2h5l3 3v9H4zM9 2v3h3";
 const ARTIFACT = "M2.5 3.5h11v9h-11zM2.5 6h11M5 9h4";
@@ -136,9 +137,10 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
   const [named, { refetch: refetchTitle }] = createResource(async () => {
     const sessions = await executeCommand<SessionSummary[]>("session.list").catch(() => []);
     const found = sessions.find((session) => session.id === sessionId);
-    return found && sessionTitle(found);
+    const starter = found?.parent && sessions.find((session) => session.id === found.parent);
+    return { title: found && sessionTitle(found), starter: starter || null };
   });
-  const title = () => named.latest ?? source.title();
+  const title = () => named.latest?.title ?? source.title();
 
   const refresh = () => {
     if (!changes.loading) void refetchChanges();
@@ -514,6 +516,18 @@ function SessionDetails(props: { source: DetailsSource; onLeave(): void }) {
             <Icon d={FOLDER} />
             <span class="details-name">{shortPath(cwd(), 2).replace(/^…\\/, "")}</span>
           </button>
+          <Show when={named.latest?.starter}>
+            {(starter) => (
+              <button
+                type="button"
+                class="details-row"
+                onClick={() => run("session.show", { sessionId: starter().id }, "open the session")}
+              >
+                <Icon d={SESSIONS} />
+                <span class="details-name">Started by {sessionTitle(starter())}</span>
+              </button>
+            )}
+          </Show>
           <Show when={worktree()?.port}>
             {(port) => (
               <button

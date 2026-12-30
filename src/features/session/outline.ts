@@ -1,3 +1,4 @@
+import { shownPrompt } from "./linkedText";
 import type { Turn } from "./messages";
 import { dayMark } from "./messageTimes";
 import { EDIT_TOOLS } from "./turnFiles";
@@ -29,7 +30,7 @@ function outcomeOf(turn: Turn): string {
 export function chaptersOf(turns: readonly Turn[], now: number): Chapter[] {
   return turns.map((turn, index) => ({
     turnId: turn.id,
-    said: turn.prompt.trim().replace(/\s+/g, " ") || turn.attachments.map(({ name }) => name).join(", "),
+    said: shownPrompt(turn.prompt).trim().replace(/\s+/g, " ") || turn.attachments.map(({ name }) => name).join(", "),
     outcome: outcomeOf(turn),
     at: turn.sentAt ?? null,
     day: dayMark(turn, turns[index - 1], now),

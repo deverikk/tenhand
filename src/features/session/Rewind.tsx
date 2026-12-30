@@ -11,6 +11,7 @@ import {
   type Placed,
   type RewindChoice,
 } from "./checkpoints";
+import { shownPrompt } from "./linkedText";
 import "./Rewind.css";
 
 export interface RewindTarget {
@@ -34,7 +35,7 @@ const RewindIcon = () => (
 
 export function CheckpointMark(props: { placed: Placed; canRewind: boolean; onRewind(anchor: DOMRect): void }) {
   return (
-    <div class="checkpoint-mark" data-tip={props.placed.checkpoint.prompt.split("\n")[0]}>
+    <div class="checkpoint-mark" data-tip={shownPrompt(props.placed.checkpoint.prompt).split("\n")[0]}>
       <span class="checkpoint-in">
         <span class="checkpoint-diamond" aria-hidden="true" />
         {markerText(props.placed)}
@@ -104,7 +105,7 @@ export function CheckpointsPanel(props: {
                 </span>
                 <span class="checkpoint-body">
                   <b>Checkpoint {number}</b>
-                  <span>{checkpoint.prompt.split("\n")[0]}</span>
+                  <span>{shownPrompt(checkpoint.prompt).split("\n")[0]}</span>
                   <span>
                     {clockTime(checkpoint.at)} ·{" "}
                     {number === 1 || !checkpoint.files ? "no changes" : `${filesChanged(checkpoint.files)} changed`}
@@ -210,7 +211,13 @@ export function RewindPopover(props: {
           style={{ left: `${place().left}px`, top: `${place().top}px`, width: `${WIDTH}px` }}
         >
           <h3>Rewind to checkpoint {props.target.number}?</h3>
-          <p class="rewind-lead">Before "{props.target.checkpoint.prompt.split("\n")[0].replace(/[.!?]+$/, "")}".</p>
+          <p class="rewind-lead">
+            Before "
+            {shownPrompt(props.target.checkpoint.prompt)
+              .split("\n")[0]
+              .replace(/[.!?]+$/, "")}
+            ".
+          </p>
           <div class="rewind-options" role="radiogroup" aria-label="What to rewind">
             <For each={CHOICES}>
               {(option) => {

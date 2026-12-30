@@ -1,11 +1,12 @@
 import { createSignal } from "solid-js";
+import { ownWords } from "./linkedText";
 import type { Turn } from "./messages";
 
 /** What the user wrote in a session, newest first, each once in a row. */
 export function sentMessages(turns: readonly Turn[]): string[] {
   const sent = turns.flatMap((turn) => [
-    turn.prompt,
-    ...turn.items.flatMap((item) => (item.kind === "prompt" ? [item.text] : [])),
+    ownWords(turn.prompt),
+    ...turn.items.flatMap((item) => (item.kind === "prompt" ? [ownWords(item.text)] : [])),
   ]);
   return sent.filter((text, i) => text.trim() && text !== sent[i + 1]).reverse();
 }

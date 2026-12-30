@@ -17,6 +17,7 @@ import { CheckIcon, EmptyState } from "../../ui/EmptyState";
 import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import type { OpenedSession, StartSession, StopSession } from "./feature";
 import { isSessionMode } from "./modes";
+import { userWrote } from "./linkedStore";
 import { runs } from "./runs";
 import { loadTranscript } from "./transcript";
 import { diffFocus, matchFocus } from "./diffFocus";
@@ -348,6 +349,7 @@ export function ReviewPage(props: {
   onCleanup(() => commentsSub.dispose());
 
   const beginTurn = async (session: OpenedSession, prompt: string) => {
+    userWrote(props.sessionId);
     runs.begin(props.sessionId, prompt, session.folder);
     const mode = runs.get(props.sessionId)?.mode;
     try {

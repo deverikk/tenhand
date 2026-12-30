@@ -1,0 +1,23 @@
+.linked-prompt {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.linked-head {
+  padding-left: 14px;
+}
+
+.linked-body {
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.linked-note {
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+}
+
+.linked-lost {
+  padding: 2px 10px;
+}

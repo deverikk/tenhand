@@ -136,7 +136,10 @@ import { setHandingOff } from "./handoff";
 import { SinceLeft } from "./SinceLeftCard";
 import { leftPlaces, newFrom, recapOf, sinceLeftSettings, wasAway, type LeftAt, type NewFrom } from "./sinceLeft";
 import { WaitStrips } from "./WaitStrips";
+import { isLinked, shownPrompt } from "./linkedText";
+import { userWrote } from "./linkedStore";
 import { SleepStrip } from "./SleepStrip";
+import { WaitingSessions } from "./WaitingSessions";
 import type {
   ModelOption,
   PermissionMode,
@@ -236,7 +239,7 @@ const HeaderTile = (props: { project: Project }) => (
   </span>
 );
 
-const titleOf = (turn: Turn | undefined) => turn && labelOf(turn.prompt, turn.attachments).split("\n")[0];
+const titleOf = (turn: Turn | undefined) => turn && labelOf(shownPrompt(turn.prompt), turn.attachments).split("\n")[0];
 
 /** The sessions that have been told their style is gone. */
 const goneToldFor = new Set<string>();
@@ -1038,6 +1041,7 @@ function SessionPane(props: {
   };
 
   const sendLater = (text: string, attachments: Attachment[], when: SendWhen) => {
+    userWrote(sessionId);
     const id = queues.add(sessionId, text, when === "held", attachments);
     if (when === "now") sendNow(id);
   };
@@ -1100,6 +1104,7 @@ function SessionPane(props: {
         ? continuationPrompt(prompt, from, !!newWorktree && newWorktree.startFrom === from.branch)
         : prompt;
     const shared = resume ? null : props.samePlace?.worktree;
+    userWrote(sessionId);
     runs.begin(sessionId, sent, folder(), attachments);
     setDraft(recall.sent());
     setReopened(null);
@@ -1264,6 +1269,7 @@ function SessionPane(props: {
     setReopened(null);
     rememberStart(startSettings());
     scroll.jumpToEnd();
+    userWrote(sessionId);
     await sendTurn(sessionId, prompt, attachments);
   };
 
@@ -1771,10 +1777,10 @@ function SessionPane(props: {
                 }
                 tools={(turn) => (
                   <MessageTools
-                    text={turn.prompt}
+                    text={shownPrompt(turn.prompt)}
                     sentAt={turn.sentAt ?? placed().get(turn.id)?.checkpoint.at ?? null}
                     blocked={editBlocked()}
-                    onEdit={readOnly() || !hasHistory() ? undefined : () => edit(turn)}
+                    onEdit={readOnly() || !hasHistory() || isLinked(turn.prompt) ? undefined : () => edit(turn)}
                     onRewind={
                       readOnly() || !placed().has(turn.id)
                         ? undefined
@@ -1936,6 +1942,7 @@ function SessionPane(props: {
               onRetry={() => resume()}
               onNewSession={() => void handOff()}
             />
+            <WaitingSessions sessionId={sessionId} onError={sessionFailed} />
             <Show when={!running()}>
               <SleepStrip sessionId={sessionId} onError={sessionFailed} />
             </Show>
@@ -2132,6 +2139,7 @@ function SessionPane(props: {
                 onSendUnsent={sendUnsent}
                 onSendNew={(text, attachments) => {
                   if (!running()) rememberStart(startSettings());
+                  userWrote(sessionId);
                   queues.add(sessionId, text, false, attachments);
                 }}
                 onLeave={() => input?.focus()}

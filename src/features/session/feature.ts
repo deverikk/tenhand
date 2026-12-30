@@ -92,6 +92,7 @@ import {
   type SearchHit,
   type SessionSummary,
 } from "./history";
+import { answerSessions, dropWaiting, followLinked, readLinks, reportsBack, waitingFor } from "./linkedStore";
 import { noteViewed, switchOrder } from "./switcher";
 import { createUnread } from "./unread";
 import { baseName, projectFolder } from "./paths";
@@ -343,6 +344,14 @@ export const sessionFeature: Feature = {
       ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
       ctx.track(toDisposable(resumeAfterLimits()));
       ctx.track(toDisposable(wakeOnTime()));
+      ctx.track(toDisposable(followLinked()));
+      ctx.track(
+        ctx.events.on("sidecar.event", ({ payload: event }) => {
+          if (event.type === "sessions.requested") void answerSessions(event.payload);
+        }),
+      );
+      ctx.track(ctx.events.on("session.deleted", () => void readLinks()));
+      ctx.track(ctx.events.on("session.archived", () => void readLinks()));
       ctx.track(ctx.events.on("session.deleted", ({ payload }) => forgetWakeups(payload.sessionId)));
       ctx.track(ctx.events.on("session.archived", ({ payload }) => payload.sessionIds.forEach(forgetWakeups)));
 
@@ -389,7 +398,8 @@ export const sessionFeature: Feature = {
           current.isOpen(id) ||
           ownWindows.all().some((window) => window.sessionId === id) ||
           !!drafts.get(id) ||
-          queues.messages(id).length > 0,
+          queues.messages(id).length > 0 ||
+          waitingFor(id).length > 0,
         archivable: (sessionIds) => invoke<string[]>("archivable_sessions", { sessionIds }),
         archive: async (sessionIds) => {
           const archived = await invoke<string[]>("archive_sessions", { sessionIds, byItself: true });
@@ -471,6 +481,12 @@ export const sessionFeature: Feature = {
     if (ownWindow) {
       joinMain(ctx, ownWindow.sessionId);
       void loadWakeups();
+      void readLinks();
+      ctx.track(
+        ctx.events.on("sidecar.event", ({ payload }) => {
+          if (payload.type === "sessions.changed") void readLinks();
+        }),
+      );
     } else work();
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
@@ -1307,6 +1323,18 @@ export const sessionFeature: Feature = {
       title: "Wake a sleeping loop",
       category: "Session",
       run: ({ sessionId }: { sessionId: string }) => wakeups.wakeNow(sessionId),
+    });
+    ctx.registerCommand({
+      id: "session.dropWaiting",
+      title: "Don't start the sessions that wait",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => dropWaiting(sessionId),
+    });
+    ctx.registerCommand({
+      id: "session.reportsBack",
+      title: "Whether the session that started one hears how it went",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => reportsBack(sessionId),
     });
     ctx.registerCommand({
       id: "session.stopLoop",

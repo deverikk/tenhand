@@ -3,6 +3,7 @@ import { ClockIcon } from "../../ui/ClockIcon";
 import { DenyIcon } from "../../ui/commandIcons";
 import { AttachmentCount, SentAttachments } from "./AttachmentTiles";
 import { labelOf } from "./attachments";
+import { isLinked, shownPrompt } from "./linkedText";
 import { queues } from "./messageQueue";
 import type { Attachment } from "./protocol";
 import { ENDED_BY, groupOf, inGroup, removeLabel, sendLabel, unsentLabel, waitingLabel } from "./queue";
@@ -198,7 +199,9 @@ export function QueueList(props: {
     const own = group(groupOf(message));
     const index = own.findIndex((other) => other.id === message.id);
     const list: MenuAction[] = [
-      { label: "Edit", icon: icon(PENCIL), shortcut: "Enter", run: () => queues.edit(id(), message.id) },
+      ...(isLinked(message.text)
+        ? []
+        : [{ label: "Edit", icon: icon(PENCIL), shortcut: "Enter", run: () => queues.edit(id(), message.id) }]),
       {
         label: "Move up",
         icon: icon(UP),
@@ -240,7 +243,7 @@ export function QueueList(props: {
     else if (e.key === "ArrowDown") {
       if (shown[at + 1]) shown[at + 1].focus();
       else props.onLeave();
-    } else if (e.key === "Enter") queues.edit(id(), message.id);
+    } else if (e.key === "Enter" && !isLinked(message.text)) queues.edit(id(), message.id);
     else if (e.key === "Delete") remove(message);
     else if (e.key === "Escape") props.onLeave();
     else return;
@@ -296,8 +299,8 @@ export function QueueList(props: {
         <Show when={message.attachments.length}>
           <AttachmentCount attachments={message.attachments} />
         </Show>
-        <span class="queue-text" data-tip-cut data-tip={labelOf(message.text, message.attachments)}>
-          {labelOf(message.text, message.attachments)}
+        <span class="queue-text" data-tip-cut data-tip={labelOf(shownPrompt(message.text), message.attachments)}>
+          {labelOf(shownPrompt(message.text), message.attachments)}
         </span>
         <button
           type="button"
@@ -309,15 +312,17 @@ export function QueueList(props: {
         >
           {icon(UP)}
         </button>
-        <button
-          type="button"
-          class="queue-icon wide-only"
-          aria-label="Edit"
-          data-tip="Edit"
-          onClick={() => queues.edit(id(), message.id)}
-        >
-          {icon(PENCIL)}
-        </button>
+        <Show when={!isLinked(message.text)}>
+          <button
+            type="button"
+            class="queue-icon wide-only"
+            aria-label="Edit"
+            data-tip="Edit"
+            onClick={() => queues.edit(id(), message.id)}
+          >
+            {icon(PENCIL)}
+          </button>
+        </Show>
         <button
           type="button"
           class="queue-icon wide-only"

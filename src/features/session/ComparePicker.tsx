@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { clockTime, filesChanged, type Checkpoints } from "./checkpoints";
 import { NOW, pickedPair, togglePick, type Picked } from "./compare";
+import { shownPrompt } from "./linkedText";
 import "./Rewind.css";
 import "./ComparePicker.css";
 
@@ -27,7 +28,7 @@ export function ComparePicker(props: {
     ...props.checkpoints.checkpoints
       .map((checkpoint, index) => ({
         id: checkpoint.id,
-        title: checkpoint.prompt.split("\n")[0],
+        title: shownPrompt(checkpoint.prompt).split("\n")[0],
         detail: `${clockTime(checkpoint.at)}, ${index ? changed(checkpoint.files) : "session started"}`,
       }))
       .reverse(),

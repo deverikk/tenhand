@@ -63,6 +63,8 @@ export const sessionReading = (id: string) => {
 };
 export { stopSession } from "./stopSession";
 export { tellSession } from "./tellSession";
+export { shareRoom } from "./linkedStore";
+export { shownPrompt } from "./linkedText";
 export { commentsMessage, type ReviewComment } from "./comments";
 export const sessionPaused = (id: string) => isPaused(runs.get(id));
 export const sessionFailure = (id: string) => runs.get(id)?.failure?.title;

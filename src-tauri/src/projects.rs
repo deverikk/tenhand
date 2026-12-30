@@ -85,7 +85,7 @@ mod tests {
         start(&connection, "hidden", r"c:/code/tenhand/", "hello again");
         remove(&connection, r"C:\Code\Tenhand", 2).unwrap();
         assert_eq!(session_ids(&connection), ["kept"]);
-        let hits: Vec<String> = search::search(&connection, "hello")
+        let hits: Vec<String> = search::search(&connection, "hello", None)
             .unwrap()
             .into_iter()
             .map(|hit| hit.id)

@@ -32,6 +32,8 @@ import {
 } from "./permissions";
 import { planChanges, planSteps, sameText, stepQuote, toggleQuote } from "./plan";
 import type { PermissionReply, PermissionRequest } from "./protocol";
+import { SessionsToStart } from "./SessionsToStart";
+import { newSessions } from "./tools";
 import "./PermissionPrompt.css";
 import "./QuestionPrompt.css";
 
@@ -44,6 +46,9 @@ function KindIcon(props: { kind: PermissionKind }) {
         </Match>
         <Match when={props.kind === "start"}>
           <path d="M5 3.5v9l7-4.5z" />
+        </Match>
+        <Match when={props.kind === "sessions" || props.kind === "message"}>
+          <path d="M2.5 3h4v4h-4zM9.5 9h4v4h-4zM6.5 5h5v4M4.5 7v4h5" />
         </Match>
         <Match when={props.kind === "file"}>
           <path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />
@@ -107,7 +112,14 @@ export function PermissionPrompt(props: {
   const shown = () => ({ ...props.request, input: input() });
   const editor = createMemo(() => inputEditor(props.request.toolName, props.request.input));
   const outside = () => props.request.outsideFolder;
-  const terminal = () => permissionKind(props.request.toolName) === "terminal";
+  const kind = () => permissionKind(props.request.toolName);
+  const terminal = () => kind() === "terminal";
+  const starting = createMemo(() => (kind() === "sessions" ? newSessions(props.request.input) : []));
+  const [leftOut, setLeftOut] = createSignal<ReadonlySet<number>>(new Set());
+  const kept = createMemo(() => new Set(starting().flatMap((_, index) => (leftOut().has(index) ? [] : [index]))));
+  const keep = (index: number, on: boolean) =>
+    setLeftOut((all) => new Set(on ? [...all].filter((other) => other !== index) : [...all, index]));
+  const nothingLeft = () => kind() === "sessions" && !kept().size;
   const starts = () => startAsk(props.request);
   const site = () => props.request.preview === "site";
   const [forProject, setForProject] = createSignal(true);
@@ -154,6 +166,8 @@ export function PermissionPrompt(props: {
   );
 
   const allow = () => {
+    if (nothingLeft()) return;
+    if (leftOut().size) return answer({ decision: "allow", input: { ...props.request.input, keep: [...kept()] } });
     const current = edited();
     if (site()) answer(forProject() ? { decision: "allow", always: true } : { decision: "allow" });
     else if (current) answer({ decision: "allow", input: current });
@@ -169,6 +183,13 @@ export function PermissionPrompt(props: {
     dialog?.focus();
   };
   const deny = () => (plan() ? openReason() : answer({ decision: "deny" }));
+  const denyLabel = () => {
+    if (kind() === "sessions") return "Don't start";
+    if (kind() === "message") return "Don't send";
+    if (starts()) return "Don't start";
+    if (props.request.preview) return DENY[props.request.preview];
+    return plan() ? "Keep planning" : "Deny";
+  };
   const denied = () => (everyone() ? props.others + 1 : 1);
   const sendReason = () => {
     const words = reason()?.trim() ?? "";
@@ -387,6 +408,9 @@ export function PermissionPrompt(props: {
           </For>
         </div>
       </Show>
+      <Show when={starting().length}>
+        <SessionsToStart sessions={starting()} kept={kept()} disabled={props.answering} onKeep={keep} />
+      </Show>
       <Show when={terminal() && reason() === null}>
         <p class="permission-note">It gets the last lines of that tab, up to 200. It can't type in it.</p>
       </Show>
@@ -460,7 +484,16 @@ export function PermissionPrompt(props: {
           }
         >
           <div class="permission-tools">
-            <Show when={!outside() && !terminal() && !starts() && !props.request.preview}>
+            <Show
+              when={
+                !outside() &&
+                !terminal() &&
+                !starts() &&
+                !props.request.preview &&
+                kind() !== "sessions" &&
+                kind() !== "message"
+              }
+            >
               <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
                 Edit
               </button>
@@ -477,13 +510,7 @@ export function PermissionPrompt(props: {
             </button>
           </Show>
           <button type="button" class="permission-deny" data-tip={denyHint()} disabled={props.answering} onClick={deny}>
-            {plan()
-              ? "Keep planning"
-              : starts()
-                ? "Don't start"
-                : props.request.preview
-                  ? DENY[props.request.preview]
-                  : "Deny"}
+            {denyLabel()}
           </button>
           <Show when={outside()}>
             <button type="button" class="permission-deny" disabled={props.answering} onClick={allow}>
@@ -504,7 +531,7 @@ export function PermissionPrompt(props: {
             type="button"
             class="permission-allow"
             data-tip={shortcutOf("session.current.approve")}
-            disabled={props.answering}
+            disabled={props.answering || nothingLeft()}
             onClick={() => (outside() ? addFolder() : allow())}
           >
             {outside()
@@ -519,7 +546,13 @@ export function PermissionPrompt(props: {
                       ? "Allow and start"
                       : props.request.preview === "script"
                         ? "Run once"
-                        : "Allow"}
+                        : kind() === "message"
+                          ? "Send"
+                          : kind() === "sessions"
+                            ? leftOut().size
+                              ? `Start ${kept().size}`
+                              : "Start"
+                            : "Allow"}
           </button>
         </Show>
       </div>
