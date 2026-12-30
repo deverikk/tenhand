@@ -66,8 +66,9 @@ export function terminalTheme(): ITheme {
   const styles = getComputedStyle(document.documentElement);
   const background = token(styles, "--surface", "#ffffff");
   const focus = token(styles, "--focus", "#8a6a3d");
+  const ansi = Object.entries(isDark() ? DARK_ANSI : LIGHT_ANSI);
   return {
-    ...(isDark() ? DARK_ANSI : LIGHT_ANSI),
+    ...Object.fromEntries(ansi.map(([name, color]) => [name, token(styles, `--terminal-${name}`, color)])),
     background,
     foreground: token(styles, "--text", "#1d1d1f"),
     cursor: focus,

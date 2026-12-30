@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { ColorName } from "./colors";
 
 export interface Pane {
   id: string;
@@ -27,6 +28,13 @@ export type Setting = { id: string; label: string; description: string | null } 
   | { type: "key" }
 );
 
+export interface ThemeColors {
+  id: string;
+  title: string;
+  base: "light" | "dark";
+  colors: Partial<Record<ColorName, string>>;
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -45,6 +53,7 @@ export interface Manifest {
     activityBar: { title: string; pane: string | null; command: string | null } | null;
     sidebar: { id: string; title: string; page: string | null; command: string | null }[];
     settings: Setting[];
+    themes: ThemeColors[];
   };
 }
 
@@ -146,7 +155,7 @@ export function newAccess(before: Manifest | null, after: Manifest): Access[] {
 const count = (many: number, one: string, more = `${one}s`) => (many === 1 ? `1 ${one}` : `${many} ${more}`);
 
 export interface Part {
-  kind: "pane" | "command" | "menu" | "sidebar" | "setting";
+  kind: "pane" | "command" | "menu" | "sidebar" | "setting" | "theme";
   title: string;
   about: string;
 }
@@ -184,15 +193,21 @@ export function partsOf({ adds }: Manifest): Part[] {
       title: count(adds.settings.length, "setting"),
       about: adds.settings.map((setting) => `${setting.label} (${kinds[setting.type].toLowerCase()})`).join(", "),
     },
+    adds.themes.length > 0 && {
+      kind: "theme",
+      title: count(adds.themes.length, "theme"),
+      about: adds.themes.map((theme) => theme.title).join(", "),
+    },
   ];
   return parts.filter((part) => part !== false);
 }
 
 export function shortParts(manifest: Manifest): string {
-  const { panes, commands } = manifest.adds;
+  const { panes, commands, themes } = manifest.adds;
   const parts = [
     panes.length && (panes.length === 1 ? "Pane" : `${panes.length} panes`),
     commands.length && count(commands.length, "command"),
+    themes.length && count(themes.length, "theme"),
   ].filter(Boolean);
   return parts.join(", ") || "Runs by itself";
 }

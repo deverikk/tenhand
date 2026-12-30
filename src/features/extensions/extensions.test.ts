@@ -32,6 +32,7 @@ const manifest = (fields: Partial<Manifest> = {}): Manifest => ({
     activityBar: null,
     sidebar: [],
     settings: [],
+    themes: [],
   },
   ...fields,
 });

@@ -11,8 +11,16 @@ describe("parseAppearance", () => {
   });
 
   it("keeps stored values it knows", () => {
-    const stored = { theme: "dark", zoom: 1.25, reduceMotion: true, codeFont: "Consolas" };
+    const ownTheme = { extension: "acme.midnight", id: "midnight", dark: true, variables: { "--text": "#e6eaf5" } };
+    const stored = { theme: "dark", ownTheme, zoom: 1.25, reduceMotion: true, codeFont: "Consolas" };
     expect(parseAppearance(JSON.stringify(stored))).toEqual(stored);
+  });
+
+  it("drops a theme with anything but colors in it", () => {
+    for (const variables of [{ "--text": "url(x)" }, { color: "#ffffff" }, null]) {
+      const ownTheme = { extension: "a", id: "b", dark: true, variables };
+      expect(parseAppearance(JSON.stringify({ ownTheme })).ownTheme).toBeNull();
+    }
   });
 
   it("replaces unknown or damaged values with defaults", () => {

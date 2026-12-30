@@ -1,6 +1,15 @@
 import { activePage, toDisposable, type Feature } from "../../core";
-import { appearance, applyAppearance, THEME_LABELS, THEMES, zoomShortcuts, type Theme } from "./appearance";
+import {
+  appearance,
+  applyAppearance,
+  THEME_LABELS,
+  THEMES,
+  zoomShortcuts,
+  type OwnTheme,
+  type Theme,
+} from "./appearance";
 import { AppearanceSection } from "./AppearanceSection";
+import { isOwnTheme, ownThemes } from "./ownThemes";
 import { GearIcon, KeyboardIcon, PaletteIcon } from "./icons";
 import { KeyboardSection } from "./KeyboardSection";
 import { ResetIcon, ThemeIcon, ZoomInIcon, ZoomOutIcon } from "../../ui/commandIcons";
@@ -49,13 +58,16 @@ export const settingsFeature: Feature = {
       category: "Appearance",
       palette: true,
       icon: ThemeIcon,
-      options: () =>
-        THEMES.map((theme) => ({
+      options: () => [
+        ...THEMES.map((theme) => ({
           label: THEME_LABELS[theme],
-          current: appearance.value().theme === theme,
-          args: theme,
+          current: !appearance.value().ownTheme && appearance.value().theme === theme,
+          args: theme as Theme | OwnTheme,
         })),
-      run: (theme: Theme) => appearance.update({ theme }),
+        ...ownThemes().map((own) => ({ label: own.title, current: isOwnTheme(own), args: own.theme })),
+      ],
+      run: (theme: Theme | OwnTheme) =>
+        appearance.update(typeof theme === "string" ? { theme, ownTheme: null } : { ownTheme: theme }),
     });
     ctx.registerCommand({
       id: "appearance.zoomIn",

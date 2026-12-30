@@ -38,6 +38,7 @@ mod extension_manifest;
 mod extension_net;
 mod extension_pages;
 mod extension_starter;
+mod extension_theme;
 mod extensions;
 mod file_links;
 mod files;

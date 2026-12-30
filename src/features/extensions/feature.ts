@@ -10,6 +10,7 @@ import { extensionStore as store } from "./extensionStore";
 import { ExtensionsIcon } from "./icons";
 import { MainScripts } from "./MainScripts";
 import { instanceOf, showExtension, sync, tellAbout } from "./running";
+import { syncThemes } from "./themes";
 import type { NoticeCommand } from "../notifications/notice";
 
 interface OwnNotice {
@@ -99,6 +100,7 @@ export const extensionsFeature: Feature = {
     createRoot((dispose) => {
       ctx.track(toDisposable(dispose));
       createEffect(on(store.all, () => sync(), { defer: true }));
+      createEffect(syncThemes);
       createEffect(
         on(currentProject.folder, () => tellAbout("project.read", "project.changed", projectNow()), { defer: true }),
       );
