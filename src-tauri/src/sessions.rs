@@ -32,8 +32,10 @@ pub fn started(
     now: i64,
 ) -> rusqlite::Result<()> {
     connection.execute(
-        "INSERT INTO sessions (id, title, folder, model, effort, created_at, updated_at, picked_up_at, account)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6, (SELECT id FROM accounts WHERE in_use))
+        "INSERT INTO sessions (id, title, folder, model, effort, created_at, updated_at, picked_up_at, account, parent)
+         VALUES (?1, coalesce((SELECT title FROM linked_sessions WHERE session_id = ?1), ?2), ?3, ?4, ?5, ?6, ?6, ?6,
+                 (SELECT id FROM accounts WHERE in_use),
+                 (SELECT starter FROM linked_sessions WHERE session_id = ?1))
          ON CONFLICT (id) DO UPDATE SET
              title = coalesce(sessions.title, excluded.title),
              model = excluded.model,

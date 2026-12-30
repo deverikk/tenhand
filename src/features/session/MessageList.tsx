@@ -7,6 +7,8 @@ import type { ChatReach } from "./FindBar";
 import { foldsAround, PROMPT_BLOCK } from "./findInChat";
 import { HandedOver } from "./HandedOver";
 import { handoffKey, readHandoff } from "./handoffText";
+import { LinkedPrompt } from "./LinkedPrompt";
+import { isLinked } from "./linkedText";
 import { isBackstage, type Detail } from "./folding";
 import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
@@ -102,6 +104,7 @@ function TurnView(props: TurnViewProps) {
     return { message: props.turn.id, cwd, project, start, touched };
   });
   const handoff = createMemo(() => readHandoff(props.turn.prompt));
+  const linked = createMemo(() => isLinked(props.turn.prompt));
   const editor = createMemo(() => props.editor);
   const ending = createMemo(() => props.ending);
   return (
@@ -114,12 +117,23 @@ function TurnView(props: TurnViewProps) {
               <Show
                 when={handoff()}
                 fallback={
-                  <UserMessage
-                    text={props.turn.prompt}
-                    attachments={props.turn.attachments}
-                    repo={props.repo}
-                    block={PROMPT_BLOCK}
-                  />
+                  <Show
+                    when={linked()}
+                    fallback={
+                      <UserMessage
+                        text={props.turn.prompt}
+                        attachments={props.turn.attachments}
+                        repo={props.repo}
+                        block={PROMPT_BLOCK}
+                      />
+                    }
+                  >
+                    <LinkedPrompt
+                      text={props.turn.prompt}
+                      block={PROMPT_BLOCK}
+                      own={(text) => <UserMessage text={text} attachments={props.turn.attachments} repo={props.repo} />}
+                    />
+                  </Show>
                 }
               >
                 {(from) => (

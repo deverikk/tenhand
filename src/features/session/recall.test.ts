@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { messageText } from "./linkedText";
 import type { Turn } from "./messages";
 import { createRecall, sentMessages } from "./recall";
 
@@ -73,4 +74,8 @@ describe("earlier messages", () => {
     waiting.recall.edited();
     expect(waiting.recall.kept()).toBe("mine");
   });
+});
+
+it("leaves out what another session wrote", () => {
+  expect(sentMessages([turn("a"), turn(messageText({ id: "b", title: "Prices" }, "Hi"))])).toEqual(["a"]);
 });

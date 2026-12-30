@@ -2,9 +2,10 @@ import { revealed } from "../../../sidecar/src/typedLine.ts";
 import type { CommandLine, PermissionRequest, PermissionUpdate } from "./protocol";
 import { baseName, relativePath } from "./paths";
 import { planSteps, stepCount } from "./plan";
-import { READ_TERMINAL, START_COMMAND, toolLabel } from "./tools";
+import { MESSAGE_SESSION, READ_TERMINAL, START_COMMAND, START_SESSIONS, toolLabel } from "./tools";
 
-export type PermissionKind = "command" | "file" | "web" | "plan" | "terminal" | "start" | "other";
+export type PermissionKind =
+  "command" | "file" | "web" | "plan" | "terminal" | "start" | "sessions" | "message" | "other";
 
 export interface PermissionPreview {
   text: string;
@@ -19,6 +20,8 @@ export function permissionKind(toolName: string): PermissionKind {
   if (toolName === "Bash" || toolName === "PowerShell") return "command";
   if (toolName === READ_TERMINAL) return "terminal";
   if (toolName === START_COMMAND) return "start";
+  if (toolName === START_SESSIONS) return "sessions";
+  if (toolName === MESSAGE_SESSION) return "message";
   if (FILE_TOOLS.has(toolName)) return "file";
   if (toolName === "WebFetch" || toolName === "WebSearch") return "web";
   if (toolName === "ExitPlanMode") return "plan";
@@ -83,7 +86,10 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
     case "plan":
     case "terminal":
     case "start":
+    case "sessions":
       return null;
+    case "message":
+      return { text: text(input.text) };
     case "web":
       return text(input.url) || text(input.query) ? { text: text(input.url) || text(input.query) } : null;
     default:

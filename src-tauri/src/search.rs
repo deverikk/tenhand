@@ -86,7 +86,12 @@ pub struct Hit {
     pub updated_at: i64,
 }
 
-pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>> {
+/// Looks in every project, or only in the one with this `folder`.
+pub fn search(
+    connection: &Connection,
+    input: &str,
+    folder: Option<&str>,
+) -> rusqlite::Result<Vec<Hit>> {
     let Some(query) = match_query(input) else {
         return Ok(Vec::new());
     };
@@ -94,7 +99,8 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
         query,
         MATCH_START.to_string(),
         MATCH_END.to_string(),
-        RESULTS
+        RESULTS,
+        folder
     ];
     connection
         .prepare(
@@ -107,6 +113,7 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
              FROM session_text JOIN sessions ON sessions.id = session_text.session_id
              WHERE session_text MATCH ?1
                AND NOT EXISTS (SELECT 1 FROM projects WHERE removed = 1 AND key = folder_key(sessions.folder))
+               AND (?5 IS NULL OR folder_key(sessions.folder) = folder_key(?5))
              ORDER BY sessions.archived_at IS NOT NULL, bm25(session_text, 0, 5, 1)
              LIMIT ?4",
         )?
@@ -124,8 +131,12 @@ pub fn search(connection: &Connection, input: &str) -> rusqlite::Result<Vec<Hit>
 }
 
 #[tauri::command(async)]
-pub fn search_sessions(query: String, database: State<'_, Database>) -> Result<Vec<Hit>, String> {
-    search(&database.lock(), &query)
+pub fn search_sessions(
+    query: String,
+    folder: Option<String>,
+    database: State<'_, Database>,
+) -> Result<Vec<Hit>, String> {
+    search(&database.lock(), &query, folder.as_deref())
         .map_err(|error| format!("Couldn't search your sessions: {error}"))
 }
 
@@ -181,12 +192,15 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(ids(&search(&connection, "login").unwrap()), ["a", "b"]);
-        let hits = search(&connection, "cook").unwrap();
+        assert_eq!(
+            ids(&search(&connection, "login", None).unwrap()),
+            ["a", "b"]
+        );
+        let hits = search(&connection, "cook", None).unwrap();
         assert_eq!(ids(&hits), ["a"]);
         assert_eq!(hits[0].snippet, "The \u{2}cookie\u{3} expired too early.");
         assert_eq!(hits[0].title, "Fix the login bug");
-        assert!(search(&connection, "  ").unwrap().is_empty());
+        assert!(search(&connection, "  ", None).unwrap().is_empty());
     }
 
     #[test]
@@ -197,11 +211,37 @@ mod tests {
         for id in ["a", "b"] {
             store(&connection, id, "", 300).unwrap();
         }
-        assert_eq!(ids(&search(&connection, "login").unwrap()), ["a", "b"]);
+        assert_eq!(
+            ids(&search(&connection, "login", None).unwrap()),
+            ["a", "b"]
+        );
         crate::archive::archive(&connection, &["a".into()], false, 400).unwrap();
-        let hits = search(&connection, "login").unwrap();
+        let hits = search(&connection, "login", None).unwrap();
         assert_eq!(ids(&hits), ["b", "a"]);
         assert!(!hits[0].archived && hits[1].archived);
+    }
+
+    #[test]
+    fn stays_in_one_project_when_asked() {
+        let connection = db::in_memory();
+        for (id, folder) in [
+            ("a", Some(r"C:\work\app")),
+            ("b", Some(r"C:\work\app2")),
+            ("c", None),
+        ] {
+            sessions::started(
+                &connection,
+                id,
+                folder,
+                "Fix the login",
+                &Settings::default(),
+                1,
+            )
+            .unwrap();
+            store(&connection, id, "", 300).unwrap();
+        }
+        let hits = search(&connection, "login", Some("c:/Work/app")).unwrap();
+        assert_eq!(ids(&hits), ["a"]);
     }
 
     #[test]
@@ -209,7 +249,7 @@ mod tests {
         let connection = db::in_memory();
         session(&connection, "a", "Café menu", 100);
         store(&connection, "a", "", 300).unwrap();
-        assert_eq!(ids(&search(&connection, "CAFE").unwrap()), ["a"]);
+        assert_eq!(ids(&search(&connection, "CAFE", None).unwrap()), ["a"]);
     }
 
     #[test]
@@ -218,10 +258,10 @@ mod tests {
         session(&connection, "a", "Fix the login bug", 100);
         store(&connection, "a", "", 300).unwrap();
         sessions::rename(&connection, "a", "Session cookies").unwrap();
-        assert_eq!(ids(&search(&connection, "cookies").unwrap()), ["a"]);
-        assert!(search(&connection, "login").unwrap().is_empty());
+        assert_eq!(ids(&search(&connection, "cookies", None).unwrap()), ["a"]);
+        assert!(search(&connection, "login", None).unwrap().is_empty());
         sessions::delete(&connection, "a").unwrap();
-        assert!(search(&connection, "cookies").unwrap().is_empty());
+        assert!(search(&connection, "cookies", None).unwrap().is_empty());
     }
 
     #[test]
@@ -230,8 +270,8 @@ mod tests {
         session(&connection, "a", "Fix it", 100);
         store(&connection, "a", "first draft", 300).unwrap();
         store(&connection, "a", "second draft", 400).unwrap();
-        assert!(search(&connection, "first").unwrap().is_empty());
-        assert_eq!(ids(&search(&connection, "second").unwrap()), ["a"]);
+        assert!(search(&connection, "first", None).unwrap().is_empty());
+        assert_eq!(ids(&search(&connection, "second", None).unwrap()), ["a"]);
     }
 
     #[test]

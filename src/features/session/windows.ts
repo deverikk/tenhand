@@ -55,7 +55,7 @@ declare module "../../core/ownWindow" {
 
 /** Commands only the main window runs, as it has the list, the pages and the settings sessions go on with. */
 const MAIN_ONLY =
-  /^(session\.(start|setModel|setEffort|startInWorktree|onBranch|new|switch|viewing|show|isVisible|showBeside|closeSide|archive|unarchive|setGroup|showArchived|delete|deleteConfirmed|markUnread|toggleList|filter|review|openWindow|inMain|resume|sendTurn|handOff|wakeNow|stopLoop)|project\.(show\w+|openHome|switch|remove))$/;
+  /^(session\.(start|setModel|setEffort|startInWorktree|onBranch|new|switch|viewing|show|isVisible|showBeside|closeSide|archive|unarchive|setGroup|showArchived|delete|deleteConfirmed|markUnread|toggleList|filter|review|openWindow|inMain|resume|sendTurn|handOff|wakeNow|stopLoop|dropWaiting|reportsBack)|project\.(show\w+|openHome|switch|remove))$/;
 
 /** Commands a pane by itself leaves to the window its session is in. */
 const BESIDE_CHAT = /^session\.(draft|attachLines|attachParts|focusMessage|showFile|showSubagent|showOutput)$/;

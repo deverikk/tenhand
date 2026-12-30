@@ -48,6 +48,7 @@ import { HookReports } from "./hooks.ts";
 import { inspectSessions, openedPulls } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
+import { linkedToolNames, linkedTools, sessionsRequests } from "./linkedSessions.ts";
 import { REPORT_TOOL, reportTool } from "./loops.ts";
 import { COMMAND_TOOLS, commandRequests, commandTools, ModeNow } from "./savedCommands.ts";
 import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
@@ -169,7 +170,7 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
 });
 
 const keptOptions = (
-  { sessionId, cwd, workFolder = cwd, resume, attachmentsFolder, fixing, loop }: StartCommand,
+  { sessionId, cwd, workFolder = cwd, resume, attachmentsFolder, fixing, loop, startsSessions = false }: StartCommand,
   askUser: AskUser,
   mode: ModeNow,
 ): Partial<Options> => ({
@@ -186,6 +187,7 @@ const keptOptions = (
         ...previewTools(sessionId, (request) => emit("preview.requested", request), askUser, mode.now),
         ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
         ...commandTools(sessionId, (request) => emit("command.requested", request), askUser, mode.planning),
+        ...linkedTools(sessionId, startsSessions, (request) => emit("sessions.requested", request), askUser),
         ...(loop ? [reportTool()] : []),
       ],
     }),
@@ -198,6 +200,7 @@ const keptOptions = (
     ...PREVIEW_TOOLS,
     ...TERMINAL_TOOLS,
     ...COMMAND_TOOLS,
+    ...linkedToolNames(startsSessions),
     ...(loop ? [REPORT_TOOL] : []),
     ...(attachmentsFolder ? [readRule(attachmentsFolder)] : []),
   ],
@@ -299,6 +302,7 @@ async function runSession(command: StartCommand) {
     artifactRequests.cancel(sessionId);
     terminalRequests.cancel(sessionId);
     commandRequests.cancel(sessionId);
+    sessionsRequests.cancel(sessionId);
     sessions.delete(sessionId);
   }
 }
@@ -535,6 +539,11 @@ function handle(command: Command) {
     case "command.respond": {
       const { requestId, text, ask, read, error } = command;
       commandRequests.answer(requestId, { text, ask, read, error });
+      return;
+    }
+    case "sessions.respond": {
+      const { requestId, text, ask, error } = command;
+      sessionsRequests.answer(requestId, { text, ask, error });
       return;
     }
   }

@@ -1,5 +1,6 @@
 import { foldsOf, type Detail } from "./folding";
 import { handoffKey, readHandoff } from "./handoffText";
+import { shownPrompt } from "./linkedText";
 import type { Turn, TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
 import { ASK_USER } from "./questions";
@@ -59,11 +60,11 @@ export function createSearch() {
     const add = (turnId: string, block: string, text: string) =>
       placesOf(text, query).forEach((_, nth) => matches.push({ turnId, block, nth, step: false }));
     for (const turn of turns) {
-      add(turn.id, PROMPT_BLOCK, readHandoff(turn.prompt)?.body ?? turn.prompt);
+      add(turn.id, PROMPT_BLOCK, readHandoff(turn.prompt)?.body ?? shownPrompt(turn.prompt));
       turn.items.forEach((item, index) => {
         const block = blockOf(item, index);
         if (item.kind === "text") add(turn.id, block, plain(item.text));
-        else if (item.kind === "prompt") add(turn.id, block, item.text);
+        else if (item.kind === "prompt") add(turn.id, block, shownPrompt(item.text));
         else if (steps && isStep(item) && placesOf(stepText(item), query).length) {
           matches.push({ turnId: turn.id, block, nth: 0, step: true });
         }

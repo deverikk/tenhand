@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { READ_TERMINAL, SHOW_ARTIFACT, shownArtifact, toolLabel, toolSummary } from "./tools";
+import {
+  MESSAGE_SESSION,
+  newSessions,
+  READ_TERMINAL,
+  SHOW_ARTIFACT,
+  START_SESSIONS,
+  shownArtifact,
+  toolLabel,
+  toolSummary,
+} from "./tools";
 
 const cwd = "C:\\work\\app";
 
@@ -82,5 +91,21 @@ describe("the preview's steps", () => {
     expect(preview("click", { text: "Save", count: 2 })).toBe("twice on Save");
     expect(preview("scroll", { down: -200 })).toBe("up");
     expect(preview("drag", { from: { text: "Card" }, to: { selector: "#done" } })).toBe("Card onto #done");
+  });
+});
+
+describe("other sessions", () => {
+  it("says in one line what a step did", () => {
+    const sessions = [
+      { title: "Orders", prompt: "Move them" },
+      { title: "Prices", prompt: "Move those" },
+      { title: "x" },
+    ];
+    expect(toolLabel(START_SESSIONS)).toBe("Start sessions");
+    expect(toolSummary(START_SESSIONS, { sessions }, cwd)).toBe("Orders, Prices");
+    expect(newSessions({ sessions: "none" })).toEqual([]);
+    expect(toolSummary(MESSAGE_SESSION, { session: "0b1c", text: "Hi\nthere" }, cwd)).toBe("Hi");
+    expect(toolSummary("mcp__tenhand__session_read", { session: "0b1c" }, cwd)).toBe("");
+    expect(toolSummary("mcp__tenhand__session_read", { search: "tax" }, cwd)).toBe("for “tax”");
   });
 });

@@ -1,4 +1,5 @@
 import { timeOfDay } from "../../core/clock";
+import { noteLine, ownWords, readLinked } from "./linkedText";
 import type { Turn, TurnItem } from "./messages";
 import { canShow, pictureUrl } from "./pictures";
 import { PLAN_TOOL, planOf } from "./plan";
@@ -85,6 +86,13 @@ export function exportBlocks(
       };
     });
 
+  const linkedBlocks = (prompt: string): Block[] =>
+    readLinked(prompt).flatMap((part): Block[] => {
+      if (part.kind === "own") return [];
+      if (part.kind === "notes") return part.notes.map((note) => ({ kind: "note", text: clean(noteLine(note)) }));
+      return [{ kind: "aside", title: clean(`From “${part.title}”`), markdown: clean(part.text) }];
+    });
+
   const itemBlocks = (item: TurnItem): Block[] => {
     switch (item.kind) {
       case "text":
@@ -92,7 +100,12 @@ export function exportBlocks(
       case "prompt": {
         const at = item.at === undefined ? {} : { at: timeOfDay(item.at) };
         const files = filesOf(item.attachments ?? []);
-        return [{ kind: "you", text: clean(item.text), note: "Read while Claude worked", files, ...at }];
+        const text = clean(ownWords(item.text));
+        const own = text || files.length;
+        return [
+          ...linkedBlocks(item.text),
+          ...(own ? [{ kind: "you" as const, text, note: "Read while Claude worked", files, ...at }] : []),
+        ];
       }
       case "thinking":
         return options.thinking && item.text ? [{ kind: "aside", title: "Thinking", markdown: clean(item.text) }] : [];
@@ -151,14 +164,16 @@ export function exportBlocks(
   };
 
   return turns.flatMap((turn): Block[] => {
-    const asked = turn.prompt || turn.attachments.length;
+    const prompt = ownWords(turn.prompt);
+    const asked = prompt || turn.attachments.length;
     const streaming = turn.streaming.trim();
     return [
+      ...linkedBlocks(turn.prompt),
       ...(asked
         ? [
             {
               kind: "you" as const,
-              text: clean(turn.prompt),
+              text: clean(prompt),
               files: filesOf(turn.attachments),
               ...(turn.sentAt !== undefined && { at: sentAt(turn.sentAt) }),
             },

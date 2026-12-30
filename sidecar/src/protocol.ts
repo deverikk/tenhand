@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 40;
+export const PROTOCOL_VERSION = 41;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -85,6 +85,8 @@ type Work =
       suggest?: boolean;
       /** A loop started the session, so it can report back to it. */
       loop?: boolean;
+      /** The user started the session, so it may start others. */
+      startsSessions?: boolean;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }
@@ -192,7 +194,9 @@ type Work =
   /** `ask` names a terminal that the user has to allow first. */
   | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string }
   /** `ask` is a saved command, and `read` a terminal, that the user has to allow first. */
-  | { type: "command.respond"; requestId: string; text?: string; ask?: AskedCommand; read?: string; error?: string };
+  | { type: "command.respond"; requestId: string; text?: string; ask?: AskedCommand; read?: string; error?: string }
+  /** `ask` is what to ask the user first: where the sessions will work, or the title of the one to write to. */
+  | { type: "sessions.respond"; requestId: string; text?: string; ask?: string; error?: string };
 
 /** Something typed as `/name`: a command or a skill. */
 export interface CommandOption {
@@ -413,6 +417,27 @@ export interface CommandRequest {
 }
 
 export type CommandReply = Omit<Extract<Command, { type: "command.respond" }>, "type" | "requestId">;
+export interface NewSession {
+  title: string;
+  prompt: string;
+  branch?: string;
+}
+
+/** Claude asking about the other sessions of its project, or to start some. */
+export interface SessionsRequest {
+  sessionId: string;
+  requestId: string;
+  action: "list" | "read" | "start" | "message";
+  session?: string;
+  messages?: number;
+  search?: string;
+  text?: string;
+  sessions?: NewSession[];
+  /** The user said yes. */
+  allowed?: boolean;
+}
+
+export type SessionsReply = Omit<Extract<Command, { type: "sessions.respond" }>, "type" | "requestId">;
 
 export interface PermissionRequest {
   sessionId: string;
@@ -512,6 +537,7 @@ export interface EventPayloads {
   "preview.requested": PreviewRequest;
   "terminal.requested": TerminalRequest;
   "command.requested": CommandRequest;
+  "sessions.requested": SessionsRequest;
   "models.listed": { account: string; models: ModelOption[] };
   "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
   "plan.usage": { account: string; usage: PlanUsage | null };
@@ -746,6 +772,7 @@ export function parseCommand(line: string): Command {
       if (command.ask !== undefined && !isPreviewAsk(command.ask)) throw new Error("ask must name a website");
       return command;
     case "terminal.respond":
+    case "sessions.respond":
       requireString(command, "requestId");
       for (const key of ["text", "ask", "error"] as const) {
         if (command[key] !== undefined) requireString(command, key);

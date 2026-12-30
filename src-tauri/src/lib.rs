@@ -65,6 +65,7 @@ mod hooks;
 mod import_kinds;
 mod instructions;
 mod launch_file;
+mod linked;
 mod loop_check;
 mod loops;
 mod mentions;
@@ -508,6 +509,11 @@ pub fn run() {
             sidecar::respond_preview,
             sidecar::respond_terminal,
             sidecar::respond_command,
+            sidecar::respond_sessions,
+            linked::linked_sessions,
+            linked::link_sessions,
+            linked::update_link,
+            linked::unlink_sessions,
             sidecar::restart_sidecar,
             sidecar::sidecar_status,
             worktree::list_branches,

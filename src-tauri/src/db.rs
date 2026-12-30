@@ -565,6 +565,36 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE sessions ADD COLUMN start_folder TEXT;
 ",
+    // Old passes are cleared away, but what a loop started may never start other sessions.
+    "
+    CREATE TABLE linked_sessions (
+        session_id TEXT PRIMARY KEY,
+        starter TEXT NOT NULL,
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        branch TEXT,
+        mode TEXT NOT NULL,
+        waiting INTEGER NOT NULL DEFAULT 1 CHECK (waiting IN (0, 1)),
+        owed INTEGER NOT NULL DEFAULT 1 CHECK (owed IN (0, 1)),
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX linked_sessions_by_starter ON linked_sessions (starter);
+    CREATE TRIGGER linked_sessions_delete AFTER DELETE ON sessions BEGIN
+        DELETE FROM linked_sessions WHERE session_id = old.id OR (starter = old.id AND waiting = 1);
+        UPDATE linked_sessions SET owed = 0 WHERE starter = old.id;
+    END;
+    CREATE TRIGGER linked_sessions_archive AFTER UPDATE OF archived_at ON sessions
+    WHEN new.archived_at IS NOT NULL BEGIN
+        DELETE FROM linked_sessions WHERE starter = new.id AND waiting = 1;
+        UPDATE linked_sessions SET owed = 0 WHERE starter = new.id OR session_id = new.id;
+    END;
+    CREATE TABLE loop_sessions (session_id TEXT PRIMARY KEY) STRICT;
+    INSERT OR IGNORE INTO loop_sessions
+        SELECT session_id FROM loop_passes WHERE session_id IS NOT NULL;
+    CREATE TRIGGER loop_sessions_add AFTER INSERT ON loop_passes WHEN new.session_id IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO loop_sessions VALUES (new.session_id);
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

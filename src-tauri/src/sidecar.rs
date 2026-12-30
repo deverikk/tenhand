@@ -33,7 +33,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 40;
+const PROTOCOL_VERSION: u64 = 41;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -105,6 +105,9 @@ pub enum Command {
         /// A loop started the session, so it can report back to it.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         r#loop: bool,
+        /// The user started the session, so it may start others.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        starts_sessions: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
@@ -279,6 +282,16 @@ pub enum Command {
         ask: Option<Value>,
         #[serde(skip_serializing_if = "Option::is_none")]
         read: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    #[serde(rename = "sessions.respond", rename_all = "camelCase")]
+    SessionsRespond {
+        request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
@@ -694,6 +707,8 @@ pub fn start_session(
         crate::project_hooks::hold(&app, Path::new(starts_in), Some(Path::new(&cwd)));
     let account = accounts::of_session(&app, &session_id)?;
     let from_loop = crate::loops::started(&database.lock(), &session_id);
+    let starts_sessions =
+        fixing.is_none() && crate::linked::may_start(&database.lock(), &session_id);
     let sent = sidecar.send_as(
         &account,
         &Command::SessionStart {
@@ -717,6 +732,7 @@ pub fn start_session(
             options: Some(options),
             suggest,
             r#loop: from_loop,
+            starts_sessions,
             trial: None,
         },
     );
@@ -1237,7 +1253,7 @@ fn record(app: &AppHandle, event: &Event) {
     }
 }
 
-fn wire_name(value: impl Serialize) -> String {
+pub fn wire_name(value: impl Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(name)) => name,
         other => unreachable!("settings serialize to strings, got {other:?}"),
@@ -1353,6 +1369,23 @@ pub fn respond_command(
     })
 }
 
+/// Answers Claude's request about the other sessions of its project.
+#[tauri::command(async)]
+pub fn respond_sessions(
+    request_id: String,
+    text: Option<String>,
+    ask: Option<String>,
+    error: Option<String>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SessionsRespond {
+        request_id,
+        text,
+        ask,
+        error,
+    })
+}
+
 #[tauri::command(async)]
 pub fn restart_sidecar(app: AppHandle) {
     start(&app);
@@ -1450,6 +1483,7 @@ mod tests {
             spent: None,
             suggest: false,
             r#loop: false,
+            starts_sessions: false,
             trial: None,
         };
         assert_eq!(
@@ -1500,6 +1534,7 @@ mod tests {
             spent: Some(1.5),
             suggest: true,
             r#loop: true,
+            starts_sessions: true,
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
@@ -1509,6 +1544,7 @@ mod tests {
         assert_eq!(planned["withoutHooks"], json!(true));
         assert_eq!(planned["suggest"], json!(true));
         assert_eq!(planned["loop"], json!(true));
+        assert_eq!(planned["startsSessions"], json!(true));
         assert_eq!(planned["fixing"], json!({ "budget": 2.5 }));
         assert_eq!(
             planned["options"],
