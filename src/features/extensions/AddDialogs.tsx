@@ -1,11 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
+import {
+  createResource,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type Component,
+  type JSX,
+} from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { Spinner } from "../../ui/Spinner";
 import { exitDialog } from "../../ui/motion";
 import { trapFocus } from "../config/dialog";
+import { repoAccounts } from "../session/repoAccounts";
 import {
   accessList,
   compareVersions,
@@ -109,17 +120,89 @@ function problemOf(reason: unknown): string {
   }
 }
 
+/** The repository in a link that couldn't be opened, and whether anyone is signed in to try. */
+function hiddenRepo(reason: unknown): Hidden | null {
+  const { kind, repo, signedIn } = (reason ?? {}) as { kind?: string } & Partial<Hidden>;
+  return kind === "noAccess" && repo ? { repo, signedIn: !!signedIn } : null;
+}
+
+interface Hidden {
+  repo: string;
+  signedIn: boolean;
+}
+
+function NoAccess(props: Hidden & { onRetry(): void; onLeave(): void }) {
+  const { repo, signedIn } = props;
+  const [busy, setBusy] = createSignal(false);
+  const [problem, setProblem] = createSignal("");
+  const [access] = createResource(async () => {
+    if (!signedIn) return { login: null, others: [] };
+    const [account, able] = await Promise.all([
+      invoke<{ login: string | null }>("github_repo_account", { repo }).catch(() => ({ login: null })),
+      invoke<string[]>("github_who_can", { repo }).catch(() => []),
+    ]);
+    return { login: account.login, others: able.filter((one) => one !== account.login) };
+  });
+  const text = ({ login, others }: { login: string | null; others: string[] }) => {
+    if (!signedIn) return `${repo} is private or doesn't exist. If it's private, sign in to GitHub first.`;
+    const cant = `${login ?? "Your GitHub account"} can't see ${repo}`;
+    return others.length ? `${cant}. ${others.join(" and ")} can.` : `${cant}, or it doesn't exist.`;
+  };
+  const use = async (login: string) => {
+    setBusy(true);
+    try {
+      await repoAccounts.use(repo, login);
+      props.onRetry();
+    } catch (reason) {
+      setProblem(String(reason));
+      setBusy(false);
+    }
+  };
+  return (
+    <Show when={access()}>
+      {(found) => (
+        <div class="extension-no-access" role="alert">
+          <p class="config-hint bad extension-problem">{problem() || text(found())}</p>
+          <For
+            each={found().others}
+            fallback={
+              <button
+                type="button"
+                class="strip-button"
+                onClick={() => {
+                  props.onLeave();
+                  void executeCommand("settings.open", { section: "account" });
+                }}
+              >
+                {signedIn ? "GitHub accounts…" : "Sign in…"}
+              </button>
+            }
+          >
+            {(login) => (
+              <button type="button" class="strip-button" disabled={busy()} onClick={() => void use(login)}>
+                Use {login}
+              </button>
+            )}
+          </For>
+        </div>
+      )}
+    </Show>
+  );
+}
+
 export type From = { kind: "link" } | { kind: "file"; path: string } | { kind: "folder"; path: string };
 
 export function AddDialog(props: { from: From; onClose(): void; onAdded(): void }) {
   const [link, setLink] = createSignal("");
   const [look, setLook] = createSignal<Look | null>(null);
   const [problem, setProblem] = createSignal("");
+  const [hidden, setHidden] = createSignal<Hidden | null>(null);
   const [busy, setBusy] = createSignal(false);
   const find = async (from: string) => {
     if (busy() || !from.trim()) return;
     setBusy(true);
     setProblem("");
+    setHidden(null);
     try {
       setLook(
         props.from.kind === "folder"
@@ -127,7 +210,9 @@ export function AddDialog(props: { from: From; onClose(): void; onAdded(): void 
           : await invoke<Look>("look_in_extension", { from }),
       );
     } catch (reason) {
-      setProblem(problemOf(reason));
+      const repo = hiddenRepo(reason);
+      if (repo) setHidden(repo);
+      else setProblem(problemOf(reason));
     } finally {
       setBusy(false);
     }
@@ -161,7 +246,9 @@ export function AddDialog(props: { from: From; onClose(): void; onAdded(): void 
                   onInput={(e) => setLink(e.currentTarget.value)}
                   onKeyDown={(e) => e.key === "Enter" && void find(link())}
                 />
-                <span class="config-hint">A GitHub repository or a folder in one</span>
+                <span class="config-hint">
+                  A GitHub repository or a folder in one. Private ones work if your account can see them.
+                </span>
               </label>
               <button
                 type="button"
@@ -178,6 +265,9 @@ export function AddDialog(props: { from: From; onClose(): void; onAdded(): void 
               <p class="config-hint bad extension-problem" role="alert">
                 {problem()}
               </p>
+            </Show>
+            <Show when={hidden()} keyed>
+              {(one) => <NoAccess {...one} onRetry={() => void find(link())} onLeave={props.onClose} />}
             </Show>
           </div>
           <div class="confirm-foot">

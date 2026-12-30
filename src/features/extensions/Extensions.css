@@ -280,6 +280,16 @@ body:has(.permission-actions, .composer-menu, .composer [aria-expanded="true"], 
   overflow-wrap: anywhere;
 }
 
+.extension-no-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.extension-no-access .extension-problem {
+  flex: 1 0 100%;
+}
+
 .extension-failed {
   display: grid;
   gap: 4px;

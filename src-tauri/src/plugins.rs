@@ -500,7 +500,7 @@ impl Files {
             }
             Place::Command => return Err(failed("It's installed by running a command.")),
         };
-        let fetcher = Fetcher::for_github();
+        let fetcher = Fetcher::for_github(repo);
         let commit = if pinned {
             at.clone()
         } else {
@@ -575,7 +575,7 @@ impl Files {
                     })
                     .collect();
                 fetch_all(
-                    &Fetcher::for_github(),
+                    &Fetcher::for_github(repo),
                     &format!("{repo}/{commit}"),
                     path,
                     &entries,
