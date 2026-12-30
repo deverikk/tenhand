@@ -1,6 +1,8 @@
 import { loadSavedModels } from "./models";
 import { runningSubagents, sessionPhase } from "./phase";
 import { isPaused, runs } from "./runs";
+import { nextWakeup } from "./wakeupStore";
+import { resetText } from "../usage/limits";
 
 export { sessionFeature } from "./feature";
 export { answerSetup, stopSetup } from "./prepareWorktree";
@@ -23,9 +25,17 @@ export {
   type SessionSummary,
 } from "./history";
 
-export type { SessionPhase } from "./phase";
+import type { SessionPhase } from "./phase";
+export type { SessionPhase };
 export const sessionIds = () => runs.ids();
-export const sessionPhaseOf = (id: string) => sessionPhase(runs.get(id));
+export const sessionPhaseOf = (id: string): SessionPhase | null => {
+  const phase = sessionPhase(runs.get(id));
+  const next = phase?.kind === "done" ? nextWakeup(id) : null;
+  if (!next) return phase;
+  if (next.problem) return { kind: "failed", detail: next.problem };
+  return { kind: "running", note: `Sleeping until ${resetText(next.at, Date.now())}`, sleeping: true };
+};
+export const sessionSleeping = (id: string) => !!nextWakeup(id);
 export const settingUp = (id: string) => runs.get(id)?.setup?.status === "running";
 export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));
 export const sessionLimit = (id: string) => {

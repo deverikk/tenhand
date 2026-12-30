@@ -189,6 +189,17 @@ test("ends background tasks that never finish", async () => {
   assert.equal(claude.interrupts, 1);
 });
 
+test("keeps background tasks until the session wakes", async () => {
+  const { run, claude, ending } = start();
+  const answer = { scheduledFor: Date.now() + 60 * 60_000, clampedDelaySeconds: 3600 };
+  const scheduled = message({ type: "user", parent_tool_use_id: null, tool_use_result: answer });
+  await claude.say(state("running"), tasks("build"), scheduled, done, state("idle"));
+  mock.timers.tick(59 * 60_000);
+  assert.equal(run.inbox.closed, false);
+  mock.timers.tick(2 * 60_000);
+  assert.deepEqual(await ending, { reason: "completed" });
+});
+
 test("reports an error result as a failure, also when the process then exits badly", async () => {
   for (const [result, text] of [
     [refused, "No such model"],

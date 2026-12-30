@@ -8,19 +8,24 @@ use tauri::{AppHandle, Manager, State};
 pub struct Setting {
     enabled: bool,
     on_battery: bool,
+    #[serde(default)]
+    while_waiting: bool,
 }
 
 #[derive(Default)]
 struct Power {
     setting: Setting,
     working: bool,
+    /// A loop sleeps until its next pass.
+    waiting: bool,
     unplugged: bool,
     held: Option<request::Request>,
 }
 
 impl Power {
     fn wanted(&self) -> bool {
-        self.working && self.setting.enabled && (self.setting.on_battery || !self.unplugged)
+        let busy = self.working || (self.waiting && self.setting.while_waiting);
+        busy && self.setting.enabled && (self.setting.on_battery || !self.unplugged)
     }
 
     fn settle(&mut self) {
@@ -49,6 +54,11 @@ impl Awake {
 #[tauri::command]
 pub fn set_keep_awake(setting: Setting, awake: State<'_, Awake>) {
     awake.change(|power| power.setting = setting);
+}
+
+#[tauri::command]
+pub fn set_loop_waiting(waiting: bool, awake: State<'_, Awake>) {
+    awake.change(|power| power.waiting = waiting);
 }
 
 pub fn set_working(app: &AppHandle, working: bool) {
@@ -178,6 +188,7 @@ mod tests {
             setting: Setting {
                 enabled,
                 on_battery,
+                while_waiting: false,
             },
             ..Power::default()
         }
@@ -201,6 +212,15 @@ mod tests {
         awake.change(|power| power.working = true);
         awake.change(|power| power.setting.enabled = false);
         assert!(awake.0.lock().unwrap().held.is_none());
+    }
+
+    #[test]
+    fn a_waiting_loop_counts_only_when_you_say_so() {
+        let mut power = power(true, false);
+        power.waiting = true;
+        assert!(!power.wanted());
+        power.setting.while_waiting = true;
+        assert!(power.wanted());
     }
 
     #[test]

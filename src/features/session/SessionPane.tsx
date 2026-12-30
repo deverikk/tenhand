@@ -134,6 +134,7 @@ import { setHandingOff } from "./handoff";
 import { SinceLeft } from "./SinceLeftCard";
 import { leftPlaces, newFrom, recapOf, sinceLeftSettings, wasAway, type LeftAt, type NewFrom } from "./sinceLeft";
 import { WaitStrips } from "./WaitStrips";
+import { SleepStrip } from "./SleepStrip";
 import type {
   ModelOption,
   PermissionMode,
@@ -1905,6 +1906,9 @@ function SessionPane(props: {
               onRetry={() => resume()}
               onNewSession={() => void handOff()}
             />
+            <Show when={!running()}>
+              <SleepStrip sessionId={sessionId} onError={sessionFailed} />
+            </Show>
             <Show when={!readOnly() && !opened()?.worktreeGone}>
               <SpendingStrips
                 sessionId={sessionId}

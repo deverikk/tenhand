@@ -483,6 +483,26 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO accounts (id, in_use) VALUES ('main', 1);
     ALTER TABLE sessions ADD COLUMN account TEXT;
 ",
+    "
+    CREATE TABLE wakeups (
+        session_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        prompt TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        cron TEXT,
+        ends INTEGER,
+        mode TEXT,
+        problem TEXT,
+        PRIMARY KEY (session_id, id)
+    ) STRICT;
+    CREATE TRIGGER wakeups_forget AFTER DELETE ON sessions BEGIN
+        DELETE FROM wakeups WHERE session_id = old.id;
+    END;
+    CREATE TRIGGER wakeups_archived AFTER UPDATE OF archived_at ON sessions WHEN new.archived_at IS NOT NULL BEGIN
+        DELETE FROM wakeups WHERE session_id = new.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

@@ -38,7 +38,8 @@ export function closingStep(from: ClosingFrom, onClose: OnClose, working: number
 
 const WORKING = new Set<SessionPhase["kind"]>(["starting", "running", "permission", "question", "plan"]);
 
-export const isWorking = (phase: SessionPhase | null) => !!phase && WORKING.has(phase.kind);
+export const isWorking = (phase: SessionPhase | null) =>
+  !!phase && WORKING.has(phase.kind) && !(phase.kind === "running" && phase.sleeping);
 
 export interface WorkingItem {
   title: string;
