@@ -2,6 +2,7 @@ import { Match, Show, Switch } from "solid-js";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
 import { CopyButton } from "./CopyButton";
+import { LiveLabel } from "./LiveLabel";
 import { Markdown } from "./Markdown";
 import type { Compacted, TookOver } from "./messages";
 import { loadSavedModels } from "./models";
@@ -15,8 +16,8 @@ export function WaitLine(props: { wait: Wait | null }) {
   return (
     <Switch
       fallback={
-        <p class="meta" role="status">
-          Working…
+        <p class="wait-line" role="status">
+          <LiveLabel text="Working…" />
         </p>
       }
     >
