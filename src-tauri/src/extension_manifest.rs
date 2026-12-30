@@ -14,7 +14,7 @@ pub const FILE: &str = "tenhand-extension.json";
 /// The API this Tenhand speaks. It only goes up when an extension made for the one before would break.
 pub const API: u32 = 1;
 const NETWORK: &str = "network:";
-const PERMISSIONS: [&str; 9] = [
+const PERMISSIONS: [&str; 12] = [
     "sessions.read",
     "sessions.start",
     "chats.read",
@@ -24,6 +24,9 @@ const PERMISSIONS: [&str; 9] = [
     "files.read",
     "links.open",
     "notifications",
+    "messageBox.read",
+    "messageBox.write",
+    "messageBox.draw",
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -60,6 +63,7 @@ pub struct Adds {
     pub settings: Vec<Setting>,
     pub themes: Vec<Theme>,
     pub file_icons: Vec<FileIcons>,
+    pub message_box: Option<MessageBox>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -134,6 +138,17 @@ pub struct Section {
     pub page: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageBox {
+    /// Drawn over the text, where it can't be clicked.
+    #[serde(default)]
+    pub page: Option<String>,
+    /// Checks the spelling itself, so the browser stops doing it.
+    #[serde(default)]
+    pub spelling: bool,
 }
 
 /// Pictures for files and folders, by name or by how the name ends.
@@ -296,7 +311,8 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
     let pages = adds.panes.iter().map(|pane| &pane.page);
     let drawn = adds.sidebar.iter().filter_map(|one| one.page.as_ref());
     let pictures = adds.file_icons.iter().flat_map(FileIcons::pictures);
-    for file in files.chain(pages).chain(drawn).chain(pictures) {
+    let over = adds.message_box.iter().filter_map(|one| one.page.as_ref());
+    for file in files.chain(pages).chain(drawn).chain(over).chain(pictures) {
         if !is_safe(file) || !has(file) {
             return Err(format!("It has no file {file}."));
         }
@@ -356,8 +372,10 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
         }
     }
     let background = !adds.commands.is_empty() || !adds.sidebar.is_empty();
-    if background && manifest.main.is_none() {
-        return Err("Commands and sidebar sections need a \"main\" script.".into());
+    if (background || adds.message_box.is_some()) && manifest.main.is_none() {
+        return Err(
+            "Commands, sidebar sections and the message box need a \"main\" script.".into(),
+        );
     }
     let looks = !adds.themes.is_empty() || !adds.file_icons.is_empty();
     if manifest.main.is_none() && adds.panes.is_empty() && !looks {
@@ -515,6 +533,9 @@ mod tests {
         assert!(with("/adds/menus/session/0/command", json!("x")).contains("no command"));
         assert!(with("/adds/activityBar/pane", json!("x")).contains("no pane"));
         assert!(with("/main", Value::Null).contains("need a \"main\""));
+        assert!(
+            with("/adds", json!({ "messageBox": { "page": "x.html" } })).contains("no file x.html")
+        );
     }
 
     #[test]

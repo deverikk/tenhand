@@ -17,6 +17,30 @@
   background: var(--surface);
 }
 
+/* Over the text and a little above it, never over the buttons below. */
+.message-box-drawing {
+  position: fixed;
+  position-anchor: --message-box;
+  position-visibility: anchor-visible;
+  top: calc(anchor(top, -999px) - var(--reach));
+  left: anchor(left, -999px);
+  z-index: 1;
+  width: anchor-size(width, 0px);
+  height: calc(anchor-size(height, 0px) + var(--reach));
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.message-box-drawing .extension-frame {
+  background: none;
+}
+
+/* Gone while something there has to be read or chosen, so that it can't be mistaken for Tenhand. */
+body:has(.permission-actions, .composer-menu, .composer [aria-expanded="true"], .confirm-layer) .message-box-drawing,
+:root[data-motion="reduce"] .message-box-drawing {
+  visibility: hidden;
+}
+
 .extension-strip {
   flex: none;
   margin-top: auto;

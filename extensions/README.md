@@ -65,6 +65,7 @@ There is no build step. Scripts can be split into modules and imported with a re
 - `activityBar` opens a `pane` or runs a `command`.
 - `themes` are described under [Themes](#themes). An extension with only themes or file icons needs no `main`.
 - `fileIcons` are described under [File icons](#file-icons).
+- `messageBox` is described under [The message box](#the-message-box).
 - A setting is `text`, `switch`, `choice` (with `options`) or `key`.
 - `"palette": false` keeps a command out of the command palette.
 
@@ -125,17 +126,61 @@ Pictures from the extension's folder for the files and folders in Files, changes
 
 Each one needs a reason in your own words, which is shown when it is asked for. The question comes the first time the extension uses it, and the call waits for the answer. When the answer is no, the call fails with `error.code === "notAllowed"`.
 
-| Permission       | What it allows                                                   |
-| ---------------- | ---------------------------------------------------------------- |
-| `sessions.read`  | List sessions, show one, and hear when one starts, ends or waits |
-| `sessions.start` | Write a message in a new session, or start one                   |
-| `chats.read`     | Read what was said in a session                                  |
-| `board.read`     | List the tasks on the board                                      |
-| `board.write`    | Add a task to the board                                          |
-| `project.read`   | Know which project is open                                       |
-| `files.read`     | List and read the open project's files that git knows            |
-| `links.open`     | Open a web page in the browser                                   |
-| `notifications`  | Show notifications                                               |
+| Permission         | What it allows                                                   |
+| ------------------ | ---------------------------------------------------------------- |
+| `sessions.read`    | List sessions, show one, and hear when one starts, ends or waits |
+| `sessions.start`   | Write a message in a new session, or start one                   |
+| `chats.read`       | Read what was said in a session                                  |
+| `board.read`       | List the tasks on the board                                      |
+| `board.write`      | Add a task to the board                                          |
+| `project.read`     | Know which project is open                                       |
+| `files.read`       | List and read the open project's files that git knows            |
+| `links.open`       | Open a web page in the browser                                   |
+| `notifications`    | Show notifications                                               |
+| `messageBox.read`  | Read what you write to Claude, and underline words in it         |
+| `messageBox.write` | Change what you write. It can't send it                          |
+| `messageBox.draw`  | Draw over the message box and shake it                           |
+
+Events don't ask: they stay silent until their permission is given. Use a call that needs it first, or `tenhand.permissions.request`.
+
+## The message box
+
+`tenhand.messageBox` works with the box you write to Claude in. This underlines words and offers corrections on a right-click:
+
+```json
+"permissions": { "messageBox.read": "To check your spelling" },
+"adds": {
+  "messageBox": { "spelling": true },
+  "commands": [{ "id": "learn", "title": "Add to dictionary", "palette": false }]
+}
+```
+
+```js
+const check = async (box) => {
+  if (!box) return;
+  const marks = [...box.text.matchAll(/recieve/g)].map(({ 0: word, index }) => ({
+    start: index,
+    end: index + word.length,
+    choices: ["receive"],
+    actions: [{ title: "Add to dictionary", command: "learn", args: word }],
+  }));
+  await tenhand.messageBox.mark(marks, box.version);
+};
+tenhand.on("messageBox.changed", check);
+await check(await tenhand.messageBox.text());
+```
+
+- `"spelling": true` turns off the browser's own spelling check while the extension may read the box.
+- Tenhand puts in the correction you choose, so this needs no `messageBox.write`.
+- Marks follow their words while you type elsewhere, and go when you change them.
+
+To draw over the box, give `messageBox` a `page` and call `tenhand.messageBox.show()` in the main script. The page gets `messageBox.typed` with the caret's place, and how many letters came and went, but never the text.
+
+- It covers the text and 64 pixels above it, not the buttons below. It can't be clicked. Give its `body` a `background: none`.
+- It is hidden while Claude asks something, while a menu of the box is open and with **Reduce motion** on.
+- `tenhand.messageBox.shake(2)` moves the box for a moment.
+
+A session in a window of its own has none of this.
 
 ## Talking to a web address
 

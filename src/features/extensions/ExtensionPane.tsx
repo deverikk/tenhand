@@ -26,7 +26,7 @@ export function Frame(props: { instance: Instance; pane: string | null; page: st
   );
 }
 
-const urlOf = (page: string) => page.split("/").map(encodeURIComponent).join("/");
+export const urlOf = (page: string) => page.split("/").map(encodeURIComponent).join("/");
 
 /** Takes up its own room, so that it can't cover anything of Tenhand's. */
 export function SidebarPage(props: { instance: Instance; id: string; page: string; title: string }) {

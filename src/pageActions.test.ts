@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { pageActions, type Clicked } from "./pageActions";
+import { markActions, pageActions, type Clicked } from "./pageActions";
 
 const nothing: Clicked = {
   x: 0,
@@ -36,4 +36,21 @@ test("links, pictures and selected text each have their own", () => {
   expect(labels({}, { copyPicture: vi.fn() })).toEqual(["Copy picture"]);
   menu({ link: "mailto:a@example.com" })[1].run();
   expect(act.copyText).toHaveBeenCalledWith("a@example.com");
+});
+
+test("an underlined word offers its corrections, unless it changed meanwhile", () => {
+  const box = { textarea: { value: "I recieve mail" }, replace: vi.fn() };
+  const learn = { label: "Add to dictionary", run: vi.fn() };
+  const mark = { owner: "a", start: 2, end: 9, kind: "spelling" as const, tip: "Unknown", choices: ["receive"] };
+  const actions = markActions({ ...mark, actions: [learn] }, box);
+  expect(actions.map(({ label, heading, separated }) => [label, heading, separated])).toEqual([
+    ["receive", "Unknown", undefined],
+    ["Add to dictionary", undefined, true],
+  ]);
+  actions[0].run();
+  expect(box.replace).toHaveBeenCalledWith(2, 9, "receive");
+  box.textarea.value = "Something else";
+  actions[0].run();
+  expect(box.replace).toHaveBeenCalledTimes(1);
+  expect(markActions({ ...mark, choices: [], actions: [] }, box)).toEqual([]);
 });

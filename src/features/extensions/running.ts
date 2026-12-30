@@ -9,6 +9,7 @@ import {
   type Disposable,
   type FeatureContext,
 } from "../../core";
+import { messageBox } from "../session";
 import { connect, type Connected } from "./bridge";
 import { answerCall, type Row, type Running, type Status } from "./calls";
 import { closeDialogOf } from "./dialogs";
@@ -28,6 +29,7 @@ export interface Instance extends Running {
   rows(section: string): Row[];
   height(section: string): number;
   badge(): boolean;
+  drawing(): boolean;
   status(): Status | null;
   dataFor(pane: string): unknown;
   attach(element: HTMLIFrameElement, pane: string | null): () => void;
@@ -57,6 +59,7 @@ function createInstance(extension: Ready, base: string): Instance {
   const [rows, setRows] = createSignal<Record<string, Row[]>>({});
   const [heights, setHeights] = createSignal<Record<string, number>>({});
   const [badge, setBadge] = createSignal(false);
+  const [drawing, setDrawing] = createSignal(false);
   const [status, setStatus] = createSignal<Status | null>(null);
   const data = new Map<string, unknown>();
   let waiting: [string, unknown][] = [];
@@ -73,6 +76,8 @@ function createInstance(extension: Ready, base: string): Instance {
     setRows: (section, next) => void setRows((now) => ({ ...now, [section]: next })),
     height: (section) => heights()[section] ?? 0,
     setHeight: (section, height) => void setHeights((now) => ({ ...now, [section]: height })),
+    drawing,
+    draw: (on) => void setDrawing(on),
     badge,
     setBadge: (on) => void setBadge(on),
     status,
@@ -88,6 +93,10 @@ function createInstance(extension: Ready, base: string): Instance {
       if (store.failure(id)) showExtension(id);
       else if (page?.started) page.run(command, args ?? null);
       else waiting.push([command, args]);
+    },
+    choose(command, args) {
+      instance.touch();
+      instance.run(command, args);
     },
     openPane(pane, given) {
       const type = paneType(id, pane);
@@ -136,10 +145,7 @@ function register(ctx: FeatureContext, instance: Instance) {
   const { id, manifest } = extension;
   const { adds } = manifest;
   const name = nameOf(extension);
-  const choose = (command: string, args?: unknown) => {
-    instance.touch();
-    instance.run(command, args);
-  };
+  const { choose } = instance;
   const icon = extensionIcon(instance);
 
   for (const pane of adds.panes) {
@@ -267,6 +273,7 @@ async function start(extension: Ready) {
   // Together, so that open panes stay where they are while it starts again.
   batch(() => {
     before?.registered.dispose();
+    messageBox.unmark(id);
     closeDialogOf(id);
     store.forgetRequests(id);
     const registered = activateFeature({ id: `extension.${id}`, activate: (ctx) => register(ctx, instance) });
@@ -281,6 +288,7 @@ function stop(id: string) {
   batch(() => {
     setInstances(({ [id]: _, ...others }) => others);
     kept.registered.dispose();
+    messageBox.unmark(id);
     closeDialogOf(id);
     store.forgetRequests(id);
   });

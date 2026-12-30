@@ -66,6 +66,7 @@ export interface Manifest {
     settings: Setting[];
     themes: ThemeColors[];
     fileIcons: FileIcons[];
+    messageBox: { page: string | null; spelling: boolean } | null;
   };
 }
 
@@ -129,6 +130,9 @@ const ABOUT: Record<string, { title: string; wants: string }> = {
   "files.read": { title: "Read files in your projects", wants: "read files in your projects" },
   "links.open": { title: "Open links in your browser", wants: "open links in your browser" },
   notifications: { title: "Show notifications", wants: "show notifications" },
+  "messageBox.read": { title: "Read what you write", wants: "read what you write in the message box" },
+  "messageBox.write": { title: "Change what you write", wants: "change what you write in the message box" },
+  "messageBox.draw": { title: "Draw over the message box", wants: "draw over the message box" },
 };
 
 export const hostOf = (origin: string) => origin.replace(/^https:\/\//, "");
@@ -167,7 +171,7 @@ export function newAccess(before: Manifest | null, after: Manifest): Access[] {
 const count = (many: number, one: string, more = `${one}s`) => (many === 1 ? `1 ${one}` : `${many} ${more}`);
 
 export interface Part {
-  kind: "pane" | "command" | "menu" | "sidebar" | "setting" | "theme" | "icons";
+  kind: "pane" | "command" | "menu" | "sidebar" | "setting" | "theme" | "icons" | "messageBox";
   title: string;
   about: string;
 }
@@ -214,6 +218,14 @@ export function partsOf({ adds }: Manifest): Part[] {
       kind: "icons",
       title: "File icons",
       about: adds.fileIcons.map((icons) => icons.title).join(", "),
+    },
+    !!adds.messageBox && {
+      kind: "messageBox",
+      title: "The message box",
+      about:
+        [adds.messageBox.page && "effects over it", adds.messageBox.spelling && "its own spelling check"]
+          .filter(Boolean)
+          .join(", ") || "works with what you write",
     },
   ];
   return parts.filter((part) => part !== false);

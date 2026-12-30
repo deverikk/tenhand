@@ -166,6 +166,7 @@
     },
     panes: group("panes", ["open", "close"]),
     sidebar: group("sidebar", ["set", "resize"]),
+    messageBox: group("messageBox", ["text", "mark", "insert", "replace", "show", "shake"]),
     badge: group("badge", ["set"]),
     status: group("status", ["set"]),
     dialogs: group("dialogs", ["show"]),
