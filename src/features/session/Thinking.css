@@ -32,10 +32,6 @@
   cursor: default;
 }
 
-.thinking.live .thinking-head {
-  color: var(--text-2);
-}
-
 .thinking-chevron {
   width: 14px;
   height: 14px;
