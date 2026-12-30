@@ -27,6 +27,11 @@ export const releases: Release[] = [
         show: { label: "Open the board", command: "board.show" },
       },
       {
+        title: "Loops",
+        text: "Let Claude check for work on its own, and start only when there is some.",
+        show: { label: "Show loops", command: "loops.show" },
+      },
+      {
         title: "GitHub in the same window",
         text: "Review, fix and merge pull requests, and start work from an issue.",
         show: { label: "Pull requests", command: "github.pullRequests" },
@@ -38,7 +43,7 @@ export const releases: Release[] = [
       },
       {
         title: "Extensions",
-        text: "Add panes, commands and menu items to Tenhand, or build your own.",
+        text: "Add panes, commands, themes and file icons to Tenhand, or build your own.",
         show: { label: "Open extensions", command: "extensions.open" },
       },
     ],

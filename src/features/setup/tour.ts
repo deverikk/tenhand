@@ -9,7 +9,17 @@ export interface TourHint {
 }
 
 export type TourStepId =
-  "agents" | "message" | "needsYou" | "worktrees" | "beside" | "review" | "board" | "github" | "yours" | "keys";
+  | "agents"
+  | "message"
+  | "needsYou"
+  | "worktrees"
+  | "beside"
+  | "review"
+  | "board"
+  | "loops"
+  | "github"
+  | "yours"
+  | "keys";
 
 export interface TourStep {
   id: TourStepId;
@@ -71,7 +81,7 @@ export const tourSteps: TourStep[] = [
     hints: [
       { text: "Terminal", command: "terminal.toggle" },
       { text: "Go to a file", command: "session.goToFile" },
-      { text: "In the preview, pick a part of the page and tell Claude what to change" },
+      { text: "In the preview, point at what to change. Claude can also start your app and try it there" },
     ],
   },
   {
@@ -96,6 +106,16 @@ export const tourSteps: TourStep[] = [
     ],
   },
   {
+    id: "loops",
+    name: "Loops",
+    title: "Let Claude look for work",
+    text: "A loop checks for work every few minutes, such as new issues, and starts Claude only when it finds some.",
+    hints: [
+      { text: "Set the hours it may run and what it may spend in a day" },
+      { text: "Loops that come with a project wait until you allow them" },
+    ],
+  },
+  {
     id: "github",
     name: "GitHub",
     title: "Pull requests in the same window",
@@ -112,7 +132,7 @@ export const tourSteps: TourStep[] = [
     text: "Agent config holds everything Claude is told: instructions, skills, subagents, hooks, connectors and permissions.",
     hints: [
       { text: "Say it once in the instructions, and every session knows it" },
-      { text: "Extensions add panes and commands to Tenhand itself" },
+      { text: "Extensions add panes, commands, themes and file icons to Tenhand itself" },
     ],
   },
   {

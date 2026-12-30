@@ -42,7 +42,7 @@ function claudeCheck({ found, version }: Tool): Check {
         id,
         state: "missing",
         title: "This Claude Code won't work with Tenhand",
-        note: "It was installed with npm. Install the Windows version too.",
+        note: "Its npm install has no claude.exe. Update it, or install the Windows version.",
         ...fix,
       };
     case "broken":
