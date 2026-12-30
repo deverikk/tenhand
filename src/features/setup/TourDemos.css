@@ -554,6 +554,53 @@ button.td-button {
   animation: td-travel 3.2s var(--ease-settle) backwards;
 }
 
+/* Loops */
+
+.td-loop {
+  inset: 42px auto 42px 0;
+  width: 304px;
+  padding: 6px;
+}
+
+.td-loop-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 10px;
+}
+
+.td-loop-head svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-2);
+}
+
+.td-loop-head span {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.td-loop .td-row {
+  color: var(--text-2);
+}
+
+.td-loop .found {
+  color: var(--text);
+}
+
+.td-loop time {
+  width: 30px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.td-loops .td-dock {
+  inset: 42px 0 42px auto;
+  width: 222px;
+}
+
 /* GitHub */
 
 .td-pull {

@@ -310,6 +310,52 @@ const Board = () => (
   </div>
 );
 
+const Looking = () => (
+  <>
+    <Spinner />
+    Looking for work
+  </>
+);
+
+const Loops = () => (
+  <div class="td td-loops">
+    <div class="td-panel td-loop td-rise" style={at(100)}>
+      <div class="td-loop-head">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 0 1-9.7 3.5M2.5 8a5.5 5.5 0 0 1 9.7-3.5M12.6 1.9v2.8H9.8M3.4 14.1v-2.8h2.8" />
+        </svg>
+        <b>Triage new issues</b>
+        <span>Every 10 min</span>
+      </div>
+      <div class="td-row td-rise" style={at(300)}>
+        <time>9:00</time>
+        <Swap at={900} from={<Looking />} to="Found nothing" />
+      </div>
+      <div class="td-row td-rise" style={at(1200)}>
+        <time>9:10</time>
+        <Swap at={1800} from={<Looking />} to="Found nothing" />
+      </div>
+      <div class="td-row td-rise found" style={at(2100)}>
+        <time>9:20</time>
+        <Swap
+          at={2700}
+          from={<Looking />}
+          to={
+            <>
+              <Check at={2780} />
+              Found a new issue
+            </>
+          }
+        />
+      </div>
+    </div>
+    <div class="td-panel td-chat td-dock" style={at(2900)}>
+      <b>Label issue #42</b>
+      <Lines at={3100} widths={[86, 70, 48]} />
+    </div>
+  </div>
+);
+
 const Github = () => (
   <div class="td td-github">
     <div class="td-panel td-pull td-rise" style={at(100)}>
@@ -428,6 +474,7 @@ export const demos: Record<TourStepId, Component> = {
   beside: Beside,
   review: Review,
   board: Board,
+  loops: Loops,
   github: Github,
   yours: Yours,
   keys: Shortcuts,

@@ -30,7 +30,7 @@ describe("tourSteps", () => {
       expect(hints.length, id).toBeLessThanOrEqual(3);
       expect(text.length, id).toBeLessThanOrEqual(180);
     }
-    expect(new Set(tourSteps.map(({ id }) => id)).size).toBe(10);
+    expect(new Set(tourSteps.map(({ id }) => id)).size).toBe(tourSteps.length);
   });
 });
 

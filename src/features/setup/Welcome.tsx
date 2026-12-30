@@ -136,7 +136,7 @@ function Hello(props: { onTour(): void; onSkip(): void }) {
           Skip
         </button>
       </div>
-      <small>Ten short steps. You can take it any time from Settings › Setup.</small>
+      <small>{tourSteps.length} short steps. You can take it any time from Settings › Setup.</small>
     </div>
   );
 }
