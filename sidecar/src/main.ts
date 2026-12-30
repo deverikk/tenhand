@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import {
@@ -25,7 +26,7 @@ import { draftHandoff } from "./handoff.ts";
 import { denialMessage } from "./denial.ts";
 import { draftPullDescription } from "./pull.ts";
 import { currentContent } from "./files.ts";
-import { listModels } from "./models.ts";
+import { isLatest, listModels } from "./models.ts";
 import {
   budgetFirst,
   flagSettings,
@@ -54,6 +55,7 @@ import { REPORT_TOOL, reportTool } from "./loops.ts";
 import { COMMAND_TOOLS, commandRequests, commandTools, ModeNow } from "./savedCommands.ts";
 import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
 import { transcriptText } from "./transcript.ts";
+import { keepClaudeCurrent } from "./updates.ts";
 import {
   parseCommand,
   PROTOCOL_VERSION,
@@ -343,6 +345,23 @@ async function writeHandoff(command: Extract<Command, { type: "handoff.draft" }>
   }
 }
 
+// Lists the models again for every account that asked, signed in as that account.
+const relisting = new Map<string, () => void>();
+
+async function sendModels(command: Command) {
+  try {
+    const account = accountId();
+    const listing = listModels();
+    for (const list of [listing.models, listing.complete]) {
+      const models = await list;
+      if (!isLatest(listing)) return;
+      emit("models.listed", { account, models });
+    }
+  } catch (error) {
+    emit("error", { message: errorMessage(error), command });
+  }
+}
+
 const withoutKeys = <T extends Command>(command: T): T => ({ ...command, keys: undefined });
 
 function handle(command: Command) {
@@ -453,14 +472,11 @@ function handle(command: Command) {
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     case "models.list": {
-      const account = accountId();
-      const { models, complete } = listModels();
-      return void models
-        .then(async (list) => {
-          emit("models.listed", { account, models: list });
-          emit("models.listed", { account, models: await complete });
-        })
-        .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
+      relisting.set(
+        accountId(),
+        AsyncResource.bind(() => void sendModels(command)),
+      );
+      return void sendModels(command);
     }
     case "commands.list": {
       const { cwd } = command;
@@ -605,3 +621,6 @@ input.on("line", (line) => {
 input.on("close", shutdown);
 
 emit("sidecar.ready", { protocol: PROTOCOL_VERSION, pid: process.pid });
+keepClaudeCurrent(() => {
+  for (const relist of relisting.values()) relist();
+});
