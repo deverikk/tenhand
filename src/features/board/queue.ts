@@ -32,7 +32,10 @@ export const queue = createRoot(() => {
   const holds = createMemo(() => (paidUsage() ? [] : holdsNow(plan.usage(), waitsHere(), now())));
 
   const running = createMemo(() => {
-    const working = sessionIds().filter((id) => columnFor(sessionPhaseOf(id)) === "running");
+    const working = sessionIds().filter((id) => {
+      const phase = sessionPhaseOf(id);
+      return columnFor(phase) === "running" && !(phase?.kind === "running" && phase.sleeping);
+    });
     const checking = gate.cards().map((card) => card.sessionId);
     return new Set([...working, ...checking, ...launching().values()]).size;
   });

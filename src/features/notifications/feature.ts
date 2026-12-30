@@ -1,4 +1,4 @@
-import { sessionFailure, sessionPaused, sessionStatus } from "../session";
+import { sessionFailure, sessionPaused, sessionSleeping, sessionStatus } from "../session";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "solid-js";
@@ -205,6 +205,7 @@ export const notificationsFeature: Feature = {
     ctx.track(ctx.events.on("plan.near", ({ payload }) => report(Promise.resolve(near(payload)))));
 
     async function finished(sessionId: string, run: Run) {
+      if (sessionSleeping(sessionId)) return;
       if ((await ownedByCard(sessionId)) || (await fixesPull(sessionId))) return;
       const [place, session] = await lookUp(sessionId);
       const text = finishedToast(session, run);

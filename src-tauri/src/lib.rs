@@ -110,6 +110,7 @@ mod tray;
 mod trials;
 mod typed;
 mod updates;
+mod wakeups;
 mod window_place;
 mod worktree;
 
@@ -257,6 +258,9 @@ pub fn run() {
             worktree::pull_updated_branch,
             worktree::clean_merged_branch,
             awake::set_keep_awake,
+            awake::set_loop_waiting,
+            wakeups::list_wakeups,
+            wakeups::save_wakeups,
             closing::closing_received,
             closing::keep_in_tray,
             closing::show_window,

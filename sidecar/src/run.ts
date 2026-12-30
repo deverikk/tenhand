@@ -8,6 +8,8 @@ import type { Attachment, EndReason, MessagesRead, WaitingMessage } from "./prot
 const NEWS_GRACE_MS = 2_000;
 // How long Claude Code itself waits for background tasks after the last turn of a one-shot run.
 const BACKGROUND_LIMIT_MS = 10 * 60_000;
+// A session that asked to be woken may keep its tasks until then.
+const WAKE_GRACE_MS = 5_000;
 const HOLD_LIMIT_MS = 1_500;
 // A suggested next message that takes longer isn't worth waiting for.
 export const SUGGESTION_LIMIT_MS = 3_000;
@@ -104,6 +106,7 @@ export class Run {
   #answered = false;
   #reportsState = false;
   #tasks = 0;
+  #wakesAt = 0;
   #holds = 0;
   #failure: string | null = null;
   #overLimit = false;
@@ -283,6 +286,7 @@ export class Run {
 
   #track(message: SDKMessage) {
     if (message.type === "stream_event" || message.type === "assistant" || message.type === "result") this.#begin();
+    this.#wakesAt = wakeupIn(message) ?? this.#wakesAt;
     if (message.type === "result") {
       this.#answered = true;
       this.#failure = failureText(message);
@@ -317,7 +321,7 @@ export class Run {
   #rest() {
     if (!this.#idle || (!this.#stopping && (this.#holds || this.#busyWithMessages()))) return;
     if (this.#stopping || !this.#tasks) this.inbox.close();
-    else this.#closeIn(BACKGROUND_LIMIT_MS);
+    else this.#closeIn(Math.max(BACKGROUND_LIMIT_MS, this.#wakesAt + WAKE_GRACE_MS - Date.now()));
   }
 
   #busyWithMessages() {
@@ -333,6 +337,13 @@ export class Run {
       else this.inbox.close();
     }, ms);
   }
+}
+
+function wakeupIn(message: SDKMessage): number | null {
+  if (message.type !== "user" || message.parent_tool_use_id) return null;
+  const { scheduledFor, stopped } = (message.tool_use_result ?? {}) as { scheduledFor?: unknown; stopped?: unknown };
+  if (stopped === true) return 0;
+  return typeof scheduledFor === "number" ? scheduledFor : null;
 }
 
 function readTogether(messages: WaitingMessage[], ownTurn: boolean): Read {

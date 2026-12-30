@@ -12,6 +12,8 @@ import { PullMark } from "./PullMark";
 import { known, pullGroups, pullsIn, spokenMark, type SessionPull } from "./pullMarks";
 import { sessionPulls } from "./sessionPulls";
 import { waitNote } from "./waits";
+import { nextWakeup, sleeping } from "./wakeupStore";
+import { resetText } from "../usage/limits";
 import { archivedOn, archivedText } from "./archive";
 import { ARCHIVE_PATH, ArchiveIcon } from "./ArchiveIcon";
 import { archiveView } from "./archiveView";
@@ -90,6 +92,11 @@ const NeedsYouGlyph = (props: { session: SessionSummary }) => (
   </svg>
 );
 const GROUP_SIZE = 3;
+
+const sleepNote = (id: string) => {
+  const next = sleeping(id) && nextWakeup(id);
+  return next && !next.problem ? `Until ${resetText(next.at, Date.now())}` : null;
+};
 
 export function SessionList() {
   const [sessions, { refetch, mutate }] = createResource(async (_: true, { value }: { value?: SessionSummary[] }) =>
@@ -974,6 +981,11 @@ export function SessionList() {
                 <Match when={running(session())}>
                   <Spinner />
                 </Match>
+                <Match when={sleepNote(session().id)}>
+                  <span class="session-glyph paused">
+                    <ClockIcon />
+                  </span>
+                </Match>
                 <Match when={didFail(session())}>
                   <span class="session-glyph failed" aria-hidden="true" />
                 </Match>
@@ -1019,7 +1031,7 @@ export function SessionList() {
               <Show when={needsYou(session())}>
                 <span class="session-needs">{atLimit(session()) ? "Limit reached" : "Needs you"}</span>
               </Show>
-              <Show when={!needsYou(session()) && waitNote(runs.get(session().id)?.wait)}>
+              <Show when={!needsYou(session()) && (waitNote(runs.get(session().id)?.wait) || sleepNote(session().id))}>
                 {(note) => <span class="session-wait">{note()}</span>}
               </Show>
               <Show when={selection.on() && running(session()) && !needsYou(session())}>

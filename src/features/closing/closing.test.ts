@@ -26,6 +26,7 @@ describe("isWorking", () => {
     expect(isWorking({ kind: "starting" })).toBe(true);
     expect(isWorking({ kind: "permission", detail: "" })).toBe(true);
     expect(isWorking({ kind: "done" })).toBe(false);
+    expect(isWorking({ kind: "running", sleeping: true })).toBe(false);
     expect(isWorking({ kind: "setup-failed", how: "failed" })).toBe(false);
     expect(isWorking(null)).toBe(false);
   });

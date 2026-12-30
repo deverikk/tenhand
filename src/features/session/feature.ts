@@ -100,7 +100,9 @@ import { CurrentSession } from "./SessionPane";
 import { ChatIcon } from "./ChatIcon";
 import { announceClaudeReviews, registerClaudeReview } from "./claudeReviewFeature";
 import { rememberSettings, rememberStart, resumeAfterLimits, resumeSession, sendTurn } from "./resume";
+import { stopSession } from "./stopSession";
 import { ViewBar } from "./ViewBar";
+import { anySleeping, forgetWakeups, loadWakeups, nextWakeup, wakeOnTime, wakeups } from "./wakeupStore";
 import { joinMain, relayToWindows, serveWindows } from "./windows";
 import { startInWorktree, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
@@ -281,7 +283,7 @@ export const sessionFeature: Feature = {
     const unread = createUnread({
       onScreen,
       focused: () => document.hasFocus() || ownWindows.focused() !== null,
-      working: (id) => runs.running(id) || isPaused(runs.get(id)),
+      working: (id) => runs.running(id) || isPaused(runs.get(id)) || !!nextWakeup(id),
       save(sessionId, unread) {
         marking = marking
           .then(() => invoke("mark_session_unread", { sessionId, unread }))
@@ -304,6 +306,7 @@ export const sessionFeature: Feature = {
           relayToWindows(event, reread);
           if (!reread) runs.handle(event);
           taskOutputs.handle(event);
+          wakeups.handle(event);
           queues.handle(event, stopping);
           // The limit was raised while Claude worked, which a run only learns by starting again.
           if (type === "session.ended" && payload.reason === "limit" && !sessionSettings.atLimit(payload.sessionId)) {
@@ -337,6 +340,9 @@ export const sessionFeature: Feature = {
       announceClaudeReviews(ctx);
       ctx.registerStrip({ id: "session.closed", component: ClosedStrip });
       ctx.track(toDisposable(resumeAfterLimits()));
+      ctx.track(toDisposable(wakeOnTime()));
+      ctx.track(ctx.events.on("session.deleted", ({ payload }) => forgetWakeups(payload.sessionId)));
+      ctx.track(ctx.events.on("session.archived", ({ payload }) => payload.sessionIds.forEach(forgetWakeups)));
 
       // Settled here rather than on the Review page, so a reply that ends while you're elsewhere still lands.
       const lastReply = new Map<string, string>();
@@ -377,6 +383,7 @@ export const sessionFeature: Feature = {
           runs.running(id) ||
           isPaused(runs.get(id)) ||
           runs.needsYou(id) ||
+          !!nextWakeup(id) ||
           current.isOpen(id) ||
           ownWindows.all().some((window) => window.sessionId === id) ||
           !!drafts.get(id) ||
@@ -412,6 +419,11 @@ export const sessionFeature: Feature = {
       ctx.track(toDisposable(() => clearInterval(archiveClock)));
       createRoot((dispose) => {
         createEffect(queues.keepStranded);
+        createEffect(
+          on(createMemo(anySleeping), (waiting) => {
+            invoke("set_loop_waiting", { waiting }).catch((error: unknown) => console.error("[wakeups]", error));
+          }),
+        );
         createEffect(
           on(
             createMemo(() => [...onScreen(), ownWindows.focused()].join()),
@@ -454,8 +466,10 @@ export const sessionFeature: Feature = {
         ctx.track(toDisposable(dispose));
       });
     };
-    if (ownWindow) joinMain(ctx, ownWindow.sessionId);
-    else work();
+    if (ownWindow) {
+      joinMain(ctx, ownWindow.sessionId);
+      void loadWakeups();
+    } else work();
     let recent: string[] = [];
     const statusNote = (id: string) => (runs.needsYou(id) ? " · waiting on you" : runs.running(id) ? " · running" : "");
     createRoot((dispose) => {
@@ -1272,6 +1286,18 @@ export const sessionFeature: Feature = {
       category: "Session",
       run: ({ sessionId, changes }: { sessionId: string; changes: Partial<StartSession> }) =>
         resumeSession(sessionId, changes),
+    });
+    ctx.registerCommand({
+      id: "session.wakeNow",
+      title: "Wake a sleeping loop",
+      category: "Session",
+      run: ({ sessionId }: { sessionId: string }) => wakeups.wakeNow(sessionId),
+    });
+    ctx.registerCommand({
+      id: "session.stopLoop",
+      title: "Stop a loop",
+      category: "Session",
+      run: async ({ sessionId }: { sessionId: string }) => void (await stopSession(sessionId)),
     });
     ctx.registerCommand({
       id: "session.sendTurn",

@@ -8,7 +8,7 @@ import { waitNote } from "./waits";
 /** Where a session's latest turn stands, for views that summarise it, such as board cards. */
 export type SessionPhase =
   | { kind: "starting" }
-  | { kind: "running"; note?: string }
+  | { kind: "running"; note?: string; sleeping?: boolean }
   | { kind: "permission"; detail: string }
   | { kind: "question"; detail: string }
   | { kind: "plan"; requestId: string; input: Record<string, unknown>; plan: string }
