@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { batch, createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { executeCommand, shortcutOf, withShortcut } from "../../core";
 import { AllowIcon, AtIcon, BackIcon, FileIcon, FolderIcon, SlashIcon } from "../../ui/commandIcons";
 import { ClockIcon } from "../../ui/ClockIcon";
@@ -10,6 +10,8 @@ import type { Tray } from "./attachmentTray";
 import { ComposerMenu, rowId } from "./ComposerMenu";
 import { createMentionMenu } from "./mentionMenu";
 import { writtenAs } from "./mentions";
+import { messageBox, type MessageBox } from "./messageBox";
+import type { Mark } from "./messageMarks";
 import { PastedPanel } from "./PastedPanel";
 import { StopSquare } from "./QueueList";
 import type { Recall } from "./recall";
@@ -83,8 +85,12 @@ export function Composer(props: ComposerProps) {
   const [focused, setFocused] = createSignal(false);
   const [adding, setAdding] = createSignal<{ x: number; y: number } | null>(null);
   let add!: HTMLButtonElement;
+  let box: MessageBox | undefined;
   let form!: HTMLFormElement;
   let behind!: HTMLDivElement;
+  let noted: HTMLDivElement | undefined;
+  let area!: HTMLDivElement;
+  const [noteMarks, setNoteMarks] = createSignal<Mark[]>([]);
 
   const changed = () =>
     batch(() => {
@@ -239,6 +245,9 @@ export function Composer(props: ComposerProps) {
   const matchScroll = () => {
     behind.style.width = `${textarea.clientWidth}px`;
     behind.scrollTop = textarea.scrollTop;
+    if (!noted) return;
+    noted.style.width = behind.style.width;
+    noted.scrollTop = textarea.scrollTop;
   };
 
   const send = (when: SendWhen) => {
@@ -252,7 +261,28 @@ export function Composer(props: ComposerProps) {
 
   onMount(() => {
     props.textareaRef?.(textarea);
+    box = {
+      textarea,
+      form,
+      area,
+      marks: noteMarks,
+      setMarks: setNoteMarks,
+      replace(start, end, text) {
+        if (props.sending) return;
+        textarea.setRangeText(text, start, end, "end");
+        changed();
+        matchScroll();
+      },
+    };
+    onCleanup(messageBox.add(box));
     textarea.focus();
+  });
+  createEffect(() => {
+    const text = props.value;
+    if (box) messageBox.wrote(box, text);
+  });
+  createEffect(() => {
+    if (noteMarks().length) matchScroll();
   });
 
   const insert = (text: string) => {
@@ -373,7 +403,7 @@ export function Composer(props: ComposerProps) {
             onPick={mention.pick}
           />
         </Show>
-        <div class="composer-text" classList={{ suggesting: !!props.suggestion }}>
+        <div class="composer-text" classList={{ suggesting: !!props.suggestion }} ref={area}>
           <div class="composer-behind" ref={behind} aria-hidden="true">
             <Show when={marks().length}>
               <For each={marks()}>
@@ -388,8 +418,24 @@ export function Composer(props: ComposerProps) {
               <span class="composer-ghost">{slash.started()?.ghost}</span>
             </Show>
           </div>
+          <Show when={noteMarks().length}>
+            <div class="composer-behind composer-notes" ref={(el) => (noted = el)} aria-hidden="true">
+              <For each={noteMarks()}>
+                {({ start, end, kind }, i) => (
+                  <>
+                    {props.value.slice(noteMarks()[i() - 1]?.end ?? 0, start)}
+                    <span class={kind} data-mark>
+                      {props.value.slice(start, end)}
+                    </span>
+                  </>
+                )}
+              </For>
+              {props.value.slice(noteMarks().at(-1)?.end)}
+            </div>
+          </Show>
           <textarea
             ref={textarea}
+            spellcheck={!messageBox.ownSpelling()}
             readOnly={props.sending}
             rows={1}
             aria-label="Message Claude"
@@ -406,6 +452,7 @@ export function Composer(props: ComposerProps) {
             onFocus={() => {
               setFocused(true);
               noteCaret();
+              if (box) messageBox.focused(box);
             }}
             onBlur={() => setFocused(false)}
             onKeyUp={noteCaret}
@@ -413,10 +460,12 @@ export function Composer(props: ComposerProps) {
             onScroll={matchScroll}
             value={props.value}
             onInput={() => {
+              const before = props.value;
               props.recall?.edited();
               if (props.suggestion) props.onSuggestionGone?.();
               changed();
               matchScroll();
+              if (box) messageBox.typed(box, before);
             }}
             onPaste={(e) => void onPaste(e)}
             onKeyDown={(e) => {

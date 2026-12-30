@@ -6,8 +6,8 @@ declare namespace Tenhand {
 
   interface Api {
     /**
-     * What this page is. `pane` is null in the main script and `sidebar.` with the section's id in the
-     * sidebar. `data` is what `panes.open` was given.
+     * What this page is. `pane` is null in the main script, `messageBox` over the message box and
+     * `sidebar.` with the section's id in the sidebar. `data` is what `panes.open` was given.
      */
     ready: Promise<{ id: string; version: string; pane: string | null; data: unknown }>;
 
@@ -44,6 +44,24 @@ declare namespace Tenhand {
        * closes its page, so call it in the main script first.
        */
       resize(section: string, height: number): Promise<void>;
+    };
+    /** The box you write to Claude in: the one you used last. Nothing here can send what is in it. */
+    messageBox: {
+      /** What is in it, or null when there is no box. Needs "messageBox.read", as does `mark`. */
+      text(): Promise<MessageBoxText | null>;
+      /**
+       * Underlines words, in place of what this extension underlined before. `version` is that of the
+       * text they were found in: false means you wrote on since, and nothing changed.
+       */
+      mark(marks: Mark[], version: number): Promise<boolean>;
+      /** Puts text at the caret, in place of what is selected. Needs "messageBox.write", as does `replace`. */
+      insert(text: string): Promise<void>;
+      /** False when the text isn't that `version` anymore. */
+      replace(change: { start: number; end: number; text: string; version: number }): Promise<boolean>;
+      /** Opens or closes the page under "messageBox". Needs "messageBox.draw", as does `shake`. */
+      show(on?: boolean): Promise<void>;
+      /** Moves the box for a moment, by up to 4 pixels. Does nothing with Reduce motion. */
+      shake(strength?: number): Promise<void>;
     };
     badge: {
       /** Marks the extension's icon in the activity bar. */
@@ -122,6 +140,13 @@ declare namespace Tenhand {
     "session.finished": { sessionId: string; outcome: "done" | "failed" | "stopped" };
     "session.needsYou": { sessionId: string };
     "session.shown": { sessionId: string };
+    /** You wrote something, or went to another box. Needs "messageBox.read". */
+    "messageBox.changed": MessageBoxText | null;
+    /**
+     * You typed. The caret's place is that inside the page over the message box, and the rest is how
+     * many letters came and went. Only sent while that page is shown.
+     */
+    "messageBox.typed": { x: number; y: number; height: number; added: number; removed: number };
     /** Needs "project.read". */
     "project.changed": Project | null;
   }
@@ -136,6 +161,9 @@ declare namespace Tenhand {
     | "files.read"
     | "links.open"
     | "notifications"
+    | "messageBox.read"
+    | "messageBox.write"
+    | "messageBox.draw"
     | `network:${string}`;
 
   interface FetchOptions {
@@ -163,6 +191,26 @@ declare namespace Tenhand {
     note?: string;
     /** Given to the section's command. */
     args?: unknown;
+  }
+
+  interface MessageBoxText {
+    text: string;
+    caret: number;
+    /** Goes up with every change. */
+    version: number;
+  }
+
+  interface Mark {
+    start: number;
+    end: number;
+    /** A wavy line, or a dotted one. "spelling" when left out. */
+    kind?: "spelling" | "hint";
+    /** Shown above the choices. */
+    tip?: string;
+    /** Up to eight. Choosing one puts it in place of the words, without "messageBox.write". */
+    choices?: string[];
+    /** More to choose from, each running a command of this extension. */
+    actions?: { title: string; command: string; args?: unknown }[];
   }
 
   interface Dialog {

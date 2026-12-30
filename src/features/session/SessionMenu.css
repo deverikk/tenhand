@@ -30,6 +30,10 @@
   font-family: var(--font-mono);
 }
 
+.session-menu > .menu-sep:first-child {
+  display: none;
+}
+
 .menu-heading {
   padding: 7px 9px 5px;
   color: var(--text-2);

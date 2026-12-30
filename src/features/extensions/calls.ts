@@ -12,6 +12,7 @@ import {
   type SessionSummary,
 } from "../session";
 import { NotAllowed, type Connected } from "./bridge";
+import { boxNow, insertInBox, markBox, replaceInBox, shake } from "./messageBox";
 import { showDialog } from "./dialogs";
 import {
   accessOf,
@@ -33,10 +34,14 @@ export interface Running {
   /** Sends to its open pages, except the one it came from. */
   tell(event: string, payload: unknown, except?: Connected): void;
   run(command: string, args?: unknown): void;
+  /** Runs a command you chose, after which it may open something. */
+  choose(command: string, args?: unknown): void;
   openPane(pane: string, data?: unknown): void;
   setRows(section: string, rows: Row[]): void;
   setHeight(section: string, height: number): void;
   setBadge(on: boolean): void;
+  /** Opens or closes its page over the message box. */
+  draw(on: boolean): void;
   setStatus(status: Status | null): void;
   /** You chose something in it a moment ago. */
   inUse(): boolean;
@@ -119,7 +124,7 @@ function toast(running: Running, given: unknown) {
   });
 }
 
-function requireCommand(extension: Ready, id: string) {
+export function requireCommand(extension: Ready, id: string) {
   if (!extension.manifest.adds.commands.some((command) => command.id === id)) {
     throw new Error(`There is no command "${id}" in tenhand-extension.json.`);
   }
@@ -208,6 +213,20 @@ const CALLS: Record<string, [Call, string | null]> = {
     },
     null,
   ],
+  "messageBox.text": [boxNow, "messageBox.read"],
+  "messageBox.mark": [(running, [marks, version]) => markBox(running, marks, version), "messageBox.read"],
+  "messageBox.insert": [(_, [text]) => insertInBox(words(text, 200_000)), "messageBox.write"],
+  "messageBox.replace": [(_, [change]) => replaceInBox(record(change)), "messageBox.write"],
+  "messageBox.show": [
+    (running, [on]) => {
+      if (!running.extension.manifest.adds.messageBox?.page) {
+        throw new Error('Give "messageBox" a "page" in tenhand-extension.json first.');
+      }
+      running.draw(on !== false);
+    },
+    "messageBox.draw",
+  ],
+  "messageBox.shake": [(_, [strength]) => shake(strength), "messageBox.draw"],
   "badge.set": [(running, [on]) => running.setBadge(on === true), null],
   "status.set": [
     (running, [given]) => {

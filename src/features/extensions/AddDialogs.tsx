@@ -21,7 +21,7 @@ import {
   type Part,
 } from "./extensions";
 import { extensionStore as store } from "./extensionStore";
-import { AccessIcon, CommandIcon, GlobeIcon, MenuIcon, PaneIcon, SettingIcon } from "./icons";
+import { AccessIcon, CommandIcon, GlobeIcon, MenuIcon, PaneIcon, PromptIcon, SettingIcon } from "./icons";
 import { FileIcon, ThemeIcon } from "../../ui/commandIcons";
 import "../../ui/Confirm.css";
 import "../config/Config.css";
@@ -35,6 +35,7 @@ const PART_ICONS: Record<Part["kind"], Component> = {
   setting: SettingIcon,
   theme: ThemeIcon,
   icons: FileIcon,
+  messageBox: PromptIcon,
 };
 
 export const Tile = (props: { name: string }) => (

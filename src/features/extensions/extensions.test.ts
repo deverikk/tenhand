@@ -34,6 +34,7 @@ const manifest = (fields: Partial<Manifest> = {}): Manifest => ({
     settings: [],
     themes: [],
     fileIcons: [],
+    messageBox: null,
   },
   ...fields,
 });

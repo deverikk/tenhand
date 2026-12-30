@@ -176,6 +176,16 @@
   color: transparent;
 }
 
+.composer-notes .spelling {
+  text-decoration: underline wavy var(--bad) 1px;
+  text-underline-offset: 3px;
+}
+
+.composer-notes .hint {
+  text-decoration: underline dotted var(--text-2) 1.5px;
+  text-underline-offset: 3px;
+}
+
 .composer-ghost {
   color: var(--text-2);
 }

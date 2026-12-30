@@ -9,6 +9,7 @@ import { ExtensionsPage } from "./ExtensionsPage";
 import { extensionStore as store } from "./extensionStore";
 import { ExtensionsIcon } from "./icons";
 import { MainScripts } from "./MainScripts";
+import { followMessageBox, MessageBoxDrawings } from "./MessageBoxDrawings";
 import { syncFileIcons } from "./fileIcons";
 import { instanceOf, showExtension, sync, tellAbout } from "./running";
 import { syncThemes } from "./themes";
@@ -93,6 +94,7 @@ export const extensionsFeature: Feature = {
       },
     });
     ctx.registerOverlay({ id: "extensions.scripts", component: MainScripts });
+    ctx.registerOverlay({ id: "extensions.messageBox", component: MessageBoxDrawings });
     ctx.registerOverlay({ id: "extensions.dialog", component: ExtensionDialog });
 
     setPaneKeeper({ keeps: (typeId) => paneOf(typeId) !== null, component: KeptPlace });
@@ -103,6 +105,7 @@ export const extensionsFeature: Feature = {
       createEffect(on(store.all, () => sync(), { defer: true }));
       createEffect(syncThemes);
       createEffect(syncFileIcons());
+      followMessageBox();
       createEffect(
         on(currentProject.folder, () => tellAbout("project.read", "project.changed", projectNow()), { defer: true }),
       );

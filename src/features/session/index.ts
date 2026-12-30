@@ -10,6 +10,8 @@ export { currentProject } from "./folderState";
 export { projectFor, projectTone } from "./projects";
 export { ProjectTile } from "./ProjectSwitcher";
 export { SessionMenu, type MenuAction } from "./SessionMenu";
+export { caretPlace, markAt, messageBox, shakeBox } from "./messageBox";
+export type { Mark } from "./messageMarks";
 export { projectSettings, startFolderOf } from "./projectSettings";
 export type { HooksPlace } from "./heldBack";
 export { modeLabel } from "./modes";
