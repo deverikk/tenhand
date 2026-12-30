@@ -1,6 +1,6 @@
 # Building an extension
 
-An extension is a folder with a `tenhand-extension.json` in it. It can add panes, commands, menu items, sidebar sections, settings and an activity bar icon to Tenhand.
+An extension is a folder with a `tenhand-extension.json` in it. It can add panes, commands, menu items, sidebar sections, settings, color themes and an activity bar icon to Tenhand.
 
 It runs in a sandbox: it has no access to your files, the network or Tenhand itself, except through the `tenhand` object described here. Everything sensitive asks you first.
 
@@ -63,8 +63,38 @@ There is no build step. Scripts can be split into modules and imported with a re
 - `menus` can have `session`, `chat` and `card`. The command gets `{ sessionId }`, and for a card `{ taskId, sessionId }`.
 - A `sidebar` section lists rows. With a `page` it shows that page instead, at the foot of the sidebar with nothing around it. It is hidden until the main script calls `tenhand.sidebar.resize("id", 60)`. Give the page's `body` a `background: none` to see the sidebar through it.
 - `activityBar` opens a `pane` or runs a `command`.
+- `themes` are described under [Themes](#themes). An extension with only themes needs no `main`.
 - A setting is `text`, `switch`, `choice` (with `options`) or `key`.
 - `"palette": false` keeps a command out of the command palette.
+
+## Themes
+
+A theme is only a list of colors, so it needs no script and no permission. You choose it in **Settings › Appearance**.
+
+```json
+"themes": [
+  {
+    "id": "midnight",
+    "title": "Midnight",
+    "base": "dark",
+    "colors": {
+      "background": "#0f1424",
+      "surface": "#171e33",
+      "text": "#e6eaf5",
+      "mutedText": "#9aa5c0",
+      "accent": "#8fb4ff",
+      "syntaxString": "#a8d8a0"
+    }
+  }
+]
+```
+
+- `base` is `light` or `dark`. It decides shadows, scrollbars and every color that is left out.
+- The first five colors are needed. A color is `#rgb` or `#rrggbb`.
+- Others are `sunken`, `codeBackground`, `faintText`, `button`, `buttonText`, `danger`, `added` and `merged`.
+- Code has `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxTitle`, `syntaxType`, `syntaxAttribute` and `syntaxComment`.
+- The terminal has `terminalBlack`, `terminalRed`, `terminalGreen`, `terminalYellow`, `terminalBlue`, `terminalMagenta`, `terminalCyan`, `terminalWhite`, and each of them as `terminalBrightRed` and so on.
+- Tenhand refuses a theme whose text is too close to what is behind it, and says which colors.
 
 ## Permissions
 

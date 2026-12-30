@@ -126,7 +126,7 @@ function Hello(props: { onTour(): void; onSkip(): void }) {
         label="Theme"
         value={appearance.value().theme}
         options={THEMES.map((value) => ({ value, label: THEME_LABELS[value] }))}
-        onChange={(theme) => appearance.update({ theme })}
+        onChange={(theme) => appearance.update({ theme, ownTheme: null })}
       />
       <div class="hello-actions">
         <button type="button" class="welcome-button primary" data-first onClick={() => props.onTour()}>

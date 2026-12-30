@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SettingsSectionProps } from "../../core";
 import { SelectMenu } from "../../ui/SelectMenu";
+import { isOwnTheme, ownThemes } from "./ownThemes";
 import { appearance, CODE_FONTS, ZOOM_LEVELS, THEMES, THEME_LABELS } from "./appearance";
 import { matchesQuery, SettingRow, Switch } from "../../ui/SettingRow";
 
@@ -13,7 +14,9 @@ export function AppearanceSection(props: SettingsSectionProps) {
 
   return (
     <>
-      <Show when={matchesQuery(props.query, "Theme", "light", "dark", "system")}>
+      <Show
+        when={matchesQuery(props.query, "Theme", "light", "dark", "system", ...ownThemes().map(({ title }) => title))}
+      >
         <h2 class="settings-cap" id="settings-theme">
           Theme
         </h2>
@@ -24,8 +27,8 @@ export function AppearanceSection(props: SettingsSectionProps) {
                 type="button"
                 role="radio"
                 class="theme-card"
-                aria-checked={value().theme === theme}
-                onClick={() => appearance.update({ theme })}
+                aria-checked={!value().ownTheme && value().theme === theme}
+                onClick={() => appearance.update({ theme, ownTheme: null })}
               >
                 <span class={`theme-preview ${theme}`} aria-hidden="true">
                   <span class="theme-preview-side" />
@@ -36,6 +39,29 @@ export function AppearanceSection(props: SettingsSectionProps) {
                   </span>
                 </span>
                 <span class="theme-name">{THEME_LABELS[theme]}</span>
+              </button>
+            )}
+          </For>
+          <For each={ownThemes()}>
+            {(own) => (
+              <button
+                type="button"
+                role="radio"
+                class="theme-card"
+                aria-checked={isOwnTheme(own)}
+                aria-description={`From ${own.from}`}
+                data-tip={`From ${own.from}`}
+                onClick={() => appearance.update({ ownTheme: own.theme })}
+              >
+                <span class="theme-preview own" style={own.theme.variables} aria-hidden="true">
+                  <span class="theme-preview-side" />
+                  <span class="theme-preview-main">
+                    <span class="theme-preview-line" />
+                    <span class="theme-preview-line long" />
+                    <span class="theme-preview-dot" />
+                  </span>
+                </span>
+                <span class="theme-name">{own.title}</span>
               </button>
             )}
           </For>
@@ -90,12 +116,14 @@ export function AppearanceSection(props: SettingsSectionProps) {
           />
         </span>
       </SettingRow>
-      <SettingRow query={props.query} label="Accent" description="Brass marks only what needs you and keyboard focus">
-        <span class="accent-swatch">
-          <span class="accent-dot" aria-hidden="true" />
-          Brass
-        </span>
-      </SettingRow>
+      <Show when={!value().ownTheme}>
+        <SettingRow query={props.query} label="Accent" description="Brass marks only what needs you and keyboard focus">
+          <span class="accent-swatch">
+            <span class="accent-dot" aria-hidden="true" />
+            Brass
+          </span>
+        </SettingRow>
+      </Show>
     </>
   );
 }

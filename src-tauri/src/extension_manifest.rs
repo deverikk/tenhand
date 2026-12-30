@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::skill_import::is_safe;
+use crate::{
+    extension_theme::{self, Theme},
+    skill_import::is_safe,
+};
 
 pub const FILE: &str = "tenhand-extension.json";
 /// The API this Tenhand speaks. It only goes up when an extension made for the one before would break.
@@ -55,6 +58,7 @@ pub struct Adds {
     pub activity_bar: Option<ActivityBar>,
     pub sidebar: Vec<Section>,
     pub settings: Vec<Setting>,
+    pub themes: Vec<Theme>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -269,6 +273,7 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
         ("command", adds.commands.iter().map(|one| &one.id).collect()),
         ("section", adds.sidebar.iter().map(|one| &one.id).collect()),
         ("setting", adds.settings.iter().map(|one| &one.id).collect()),
+        ("theme", adds.themes.iter().map(|one| &one.id).collect()),
     ];
     for (kind, ids) in ids {
         let ids: Vec<&String> = ids;
@@ -288,6 +293,7 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
             }
         }
     }
+    adds.themes.iter().try_for_each(extension_theme::check)?;
     let menus = [&adds.menus.session, &adds.menus.chat, &adds.menus.card];
     let used = menus
         .into_iter()
@@ -316,8 +322,8 @@ fn check(manifest: &Manifest, has: impl Fn(&str) -> bool) -> Result<(), String> 
     if background && manifest.main.is_none() {
         return Err("Commands and sidebar sections need a \"main\" script.".into());
     }
-    if manifest.main.is_none() && adds.panes.is_empty() {
-        return Err("It adds nothing: it needs a \"main\" script or a pane.".into());
+    if manifest.main.is_none() && adds.panes.is_empty() && adds.themes.is_empty() {
+        return Err("It adds nothing: it needs a \"main\" script, a pane or a theme.".into());
     }
     Ok(())
 }
@@ -402,6 +408,25 @@ mod tests {
         assert_eq!(manifest.adds.sidebar[0].page.as_deref(), Some("list.html"));
         value["adds"]["sidebar"][0]["page"] = json!("gone.html");
         assert_eq!(message(&value), "It has no file gone.html.");
+    }
+
+    #[test]
+    fn can_be_only_a_theme() {
+        let mut value = json!({
+            "id": "acme.midnight", "name": "Midnight", "version": "1.0.0", "tenhand": 1,
+            "adds": { "themes": [{
+                "id": "midnight", "title": "Midnight", "base": "dark",
+                "colors": {
+                    "background": "#0f1424", "surface": "#171e33", "text": "#e6eaf5",
+                    "mutedText": "#9aa5c0", "accent": "#8fb4ff"
+                }
+            }] }
+        });
+        assert_eq!(parse(&value).unwrap().adds.themes[0].title, "Midnight");
+        value["adds"]["themes"][0]["colors"]["text"] = json!("#171e33");
+        assert!(message(&value).contains("hard to read"));
+        value["adds"] = json!({});
+        assert!(message(&value).contains("adds nothing"));
     }
 
     #[test]

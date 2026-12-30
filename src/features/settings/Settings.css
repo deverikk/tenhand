@@ -137,6 +137,7 @@
 
 .theme-cards {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   margin-bottom: 22px;
 }
@@ -219,6 +220,26 @@
 }
 
 /* The previews show each theme as it looks, whatever theme is on now. */
+.theme-preview.own {
+  background: var(--chrome);
+}
+
+.theme-preview.own > span {
+  background: var(--surface);
+}
+
+.theme-preview.own .theme-preview-line {
+  background: var(--text);
+}
+
+.theme-preview.own .theme-preview-line.long {
+  background: var(--text-2);
+}
+
+.theme-preview.own .theme-preview-dot {
+  background: var(--focus);
+}
+
 .theme-preview.light {
   background: #ececef;
 }
