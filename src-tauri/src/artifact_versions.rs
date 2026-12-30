@@ -588,7 +588,16 @@ mod tests {
         }
 
         fn write(&self, content: &str) {
-            fs::write(self.dir.join("work/.artifacts/page.html"), content).unwrap();
+            let path = self.dir.join("work/.artifacts/page.html");
+            let before = fs::metadata(&path).and_then(|meta| meta.modified()).ok();
+            fs::write(&path, content).unwrap();
+            // Writes this quick can get the same time, which reads as no change.
+            let file = fs::File::options().write(true).open(&path).unwrap();
+            let after = file.metadata().unwrap().modified().unwrap();
+            if let Some(before) = before.filter(|before| after <= *before) {
+                file.set_modified(before + Duration::from_millis(1))
+                    .unwrap();
+            }
         }
 
         fn now(&self) -> String {
