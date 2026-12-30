@@ -1,6 +1,8 @@
 import { timeOfDay } from "../../core/clock";
+import { blockedOf, blockedText } from "./blocked";
 import { noteLine, ownWords, readLinked } from "./linkedText";
 import type { Turn, TurnItem } from "./messages";
+import { noteText, tookOverText } from "./notes";
 import { canShow, pictureUrl } from "./pictures";
 import { PLAN_TOOL, planOf } from "./plan";
 import type { Attachment } from "./protocol";
@@ -112,7 +114,13 @@ export function exportBlocks(
       case "compacted":
         return [{ kind: "note", text: "Conversation shortened" }];
       case "tookOver":
-        return [];
+        return item.declined
+          ? [{ kind: "note", text: clean([tookOverText(item), item.why].filter(Boolean).join(". ")) }]
+          : [];
+      case "note": {
+        if (item.tone === "detail") return [];
+        return [{ kind: "note", text: clean([noteText(item), item.more].filter(Boolean).join(". ")) }];
+      }
       case "hook": {
         if (!options.steps || item.result === "quiet") return [];
         const shown = code("text", clean(item.text));
@@ -133,13 +141,14 @@ export function exportBlocks(
     }
     const pictures = options.files ? (tool.pictures ?? []).filter(canShow) : [];
     const files = pictures.map((picture) => ({ name: cardLabel(tool.name), picture: pictureUrl(picture) }));
+    const blocked = blockedOf(tool);
     if (!options.steps) return files.length ? [{ kind: "you", text: "", files }].map(asPictures) : [];
     return [
       {
         kind: "step",
         name: cardLabel(tool.name),
         about: clean(tool.summary),
-        note: ENDINGS[tool.status],
+        note: blocked ? blockedText(blocked) : ENDINGS[tool.status],
         code: codeOf(tool).map(({ language, text }) => ({ language, text: clean(text) })),
         files,
         inside: tool.agent ? tool.agent.work.items.flatMap(itemBlocks) : [],

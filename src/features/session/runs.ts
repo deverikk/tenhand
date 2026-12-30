@@ -241,6 +241,9 @@ export function createRuns() {
         } else if (message.type === "system" && message.subtype === "status") {
           if (message.permissionMode) run.mode = message.permissionMode;
         } else {
+          if (message.type === "system" && message.subtype === "model_refusal_fallback" && message.scope !== "local") {
+            run.model = message.fallback_model;
+          }
           if (message.type === "result") {
             run.usage = nextUsage(run.usage, message);
             run.spent = Math.max(run.spent, message.total_cost_usd);
@@ -383,7 +386,8 @@ export function createRuns() {
     noteBackup: (id: string, from: string, by: string) =>
       change(id, (run) => {
         const items = run.turns.at(-1)?.items;
-        if (items && !items.some(({ kind }) => kind === "tookOver")) items.push({ kind: "tookOver", from, by });
+        if (items && !items.some((item) => item.kind === "tookOver" && !item.declined))
+          items.push({ kind: "tookOver", from, by });
       }),
     dropSuggestion: (id: string) => all[id]?.suggestion && change(id, (run) => (run.suggestion = null)),
     setNotice: (id: string, notice: Notice | null) => change(id, (run) => (run.notice = notice)),

@@ -32,6 +32,13 @@
   background: var(--line-strong);
 }
 
+.took-over p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .compacted-line {
   display: flex;
   align-items: center;

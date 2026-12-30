@@ -4,6 +4,7 @@ import { executeCommand } from "../../core";
 import { createEntrances } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
+import { blockedOf, blockedText, type Blocked } from "./blocked";
 import { bindFile, type FileContext } from "./fileChips";
 import type { DiffLine } from "./fileDiff";
 import { canShow, type Picture } from "./pictures";
@@ -46,6 +47,7 @@ export interface ToolCall {
   startedAt?: number;
   ms?: number;
   agent?: Subagent;
+  blocked?: Blocked;
 }
 
 const STATUS_LABEL: Record<ToolStatus, string> = {
@@ -59,12 +61,17 @@ const seenRunning = new Set<string>();
 const checks = createEntrances();
 
 // The check draws itself only for a tool seen running, not for history loading in.
-function StatusIcon(props: { id: string; status: ToolStatus; denied: boolean; background: boolean }) {
+function StatusIcon(props: {
+  id: string;
+  status: ToolStatus;
+  denied: "Denied" | "Blocked" | null;
+  background: boolean;
+}) {
   createEffect(() => {
     if (props.status === "running") seenRunning.add(props.id);
   });
   return (
-    <span class="tool-icon" role="img" aria-label={props.denied ? "Denied" : STATUS_LABEL[props.status]}>
+    <span class="tool-icon" role="img" aria-label={props.denied ?? STATUS_LABEL[props.status]}>
       <Switch>
         <Match when={props.status === "running"}>
           <Spinner />
@@ -168,6 +175,8 @@ export function ToolCard(props: ToolCardProps) {
   const showsFile = () => kindOf(props.tool.name) === "read" && props.tool.status !== "failed" && !props.tool.pictures;
   const expands = () => !showsArtifact() && !showsFile();
   const denial = () => (props.tool.status === "failed" ? readDenial(props.tool.output) : null);
+  const blocked = () => blockedOf(props.tool);
+  const refused = () => (blocked() ? "Blocked" : denial() ? "Denied" : null);
   const inBackground = () =>
     props.tool.status === "done" && kindOf(props.tool.name) === "command" && commandRun(props.tool).background;
   const label = () => cardLabel(props.tool.name);
@@ -196,7 +205,7 @@ export function ToolCard(props: ToolCardProps) {
       class="tool"
       data-block={props.tool.id}
       classList={{ open: props.open && expands(), plain: props.plain }}
-      data-status={denial() ? "denied" : props.tool.status}
+      data-status={refused() ? "denied" : props.tool.status}
     >
       <button
         type="button"
@@ -208,7 +217,7 @@ export function ToolCard(props: ToolCardProps) {
         onClick={click}
       >
         <Show when={!props.plain || props.tool.status !== "done"}>
-          <StatusIcon id={props.tool.id} status={props.tool.status} denied={!!denial()} background={inBackground()} />
+          <StatusIcon id={props.tool.id} status={props.tool.status} denied={refused()} background={inBackground()} />
         </Show>
         <Show when={props.plain ? rowLabel(props.tool) : label()}>
           {(name) => <span class="tool-name">{name()}</span>}
@@ -243,6 +252,7 @@ export function ToolCard(props: ToolCardProps) {
         </svg>
       </button>
       <Show when={denial()?.reason}>{(reason) => <p class="tool-reason">“{reason()}”</p>}</Show>
+      <Show when={blocked()}>{(found) => <p class="tool-reason">{blockedText(found())}</p>}</Show>
       <Show when={props.open && expands()}>
         <div class="tool-body flush">
           <Show when={props.tool.pictures && !props.view.is("json")} fallback={<ToolBody {...body()} />}>

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { attachedLines, sessionHistory } from "./history.ts";
+import { eventLines, sessionHistory } from "./history.ts";
 import { outlineOf } from "./outline.ts";
 import { HistoryParts, partStart } from "./parts.ts";
 import type { HistoryMessage, HistoryPart } from "./protocol.ts";
@@ -221,16 +221,26 @@ describe("the outline of a history", () => {
   });
 });
 
-it("finds the lines with attachments, also across reads", async () => {
+it("finds the lines with attachments and notices, also across reads", async () => {
   const attached = (id: number) => JSON.stringify({ type: "attachment", uuid: `é${id}` });
-  const text = [attached(1), '{"type":"user"}', attached(2), attached(3), '{"type":"user"}', attached(4)].join("\n");
+  const notice = JSON.stringify({ type: "system", subtype: "informational", content: '"type":"attachment"' });
+  const text = [
+    attached(1),
+    '{"type":"user"}',
+    attached(2),
+    attached(3),
+    notice,
+    '{"type":"user"}',
+    attached(4),
+    notice,
+  ].join("\n");
   const bytes = Buffer.from(text);
   for (const size of [1, 7, 40, bytes.length]) {
     const chunks = async function* () {
       for (let at = 0; at < bytes.length; at += size) yield bytes.subarray(at, at + size);
     };
     const found: string[] = [];
-    for await (const line of attachedLines(chunks())) found.push(line);
-    assert.deepEqual(found, [1, 2, 3, 4].map(attached));
+    for await (const line of eventLines(chunks())) found.push(line);
+    assert.deepEqual(found, [...[1, 2, 3].map(attached), notice, attached(4), notice]);
   }
 });

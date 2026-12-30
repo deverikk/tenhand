@@ -51,7 +51,7 @@ async function conversationOf(sessionId: string, cwd: string): Promise<HistoryMe
   const every = compacted || mayHoldMidTurn(conversation);
   const entries = path ? await readEntries(path, every).catch(() => []) : [];
   const all = (compacted && withEarlier(sessionId, messages, entries)) || conversation;
-  return withEvents(every ? markMidTurn(all, entries) : all, entries.filter(isAttached));
+  return withEvents(every ? markMidTurn(all, entries) : all, entries.filter(isEvent));
 }
 
 const hasToolResult = (message: SessionMessage) =>
@@ -74,21 +74,25 @@ export function markMidTurn(messages: SessionMessage[], entries: Entry[]): Histo
   return messages.map((message) => (read.has(message.uuid) ? { ...message, midTurn: true } : message));
 }
 
-const ATTACHED = Buffer.from('"type":"attachment"');
+const MARKS = ['"type":"attachment"', '"subtype":"informational"'].map((mark) => Buffer.from(mark));
 const NEW_LINE = 10;
 const READ_BYTES = 1024 * 1024;
-const isAttached = ({ type }: Entry) => type === "attachment";
+const isEvent = ({ type, subtype }: Entry) =>
+  type === "attachment" || (type === "system" && subtype === "informational");
 
-/** The lines something is attached in. Looking for them before they are text is much quicker in a long transcript. */
-export async function* attachedLines(chunks: AsyncIterable<Buffer>): AsyncGenerator<string> {
+/** The lines of attachments and notices. Looking for them before they are text is much quicker in a long transcript. */
+export async function* eventLines(chunks: AsyncIterable<Buffer>): AsyncGenerator<string> {
   let rest: Buffer[] = [];
   const found = function* (lines: Buffer) {
-    let at = lines.indexOf(ATTACHED);
-    while (at >= 0) {
+    const next = MARKS.map((mark) => lines.indexOf(mark));
+    while (next.some((at) => at >= 0)) {
+      const at = Math.min(...next.filter((place) => place >= 0));
       const end = lines.indexOf(NEW_LINE, at);
-      const next = end < 0 ? lines.length : end;
-      yield lines.toString("utf8", lines.lastIndexOf(NEW_LINE, at) + 1, next);
-      at = lines.indexOf(ATTACHED, next);
+      const stop = end < 0 ? lines.length : end;
+      yield lines.toString("utf8", lines.lastIndexOf(NEW_LINE, at) + 1, stop);
+      MARKS.forEach((mark, index) => {
+        if (next[index] >= 0 && next[index] < stop) next[index] = lines.indexOf(mark, stop);
+      });
     }
   };
   for await (const chunk of chunks) {
@@ -107,7 +111,7 @@ async function readEntries(path: string, every: boolean): Promise<Entry[]> {
   const entries: Entry[] = [];
   const lines = every
     ? createInterface({ input: createReadStream(path), crlfDelay: Infinity })
-    : attachedLines(createReadStream(path, { highWaterMark: READ_BYTES }));
+    : eventLines(createReadStream(path, { highWaterMark: READ_BYTES }));
   for await (const line of lines) {
     try {
       const entry = JSON.parse(line) as Entry | null;

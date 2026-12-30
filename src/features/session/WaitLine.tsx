@@ -5,8 +5,8 @@ import { CopyButton } from "./CopyButton";
 import { LiveLabel } from "./LiveLabel";
 import { Markdown } from "./Markdown";
 import type { Compacted, TookOver } from "./messages";
-import { loadSavedModels } from "./models";
-import { formatTokens, modelName } from "./usage";
+import { tookOverText } from "./notes";
+import { formatTokens } from "./usage";
 import { duration, stopwatch, type Wait } from "./waits";
 import "./WaitLine.css";
 
@@ -103,12 +103,12 @@ export function CompactedLine(props: { made: Compacted; open: boolean; onToggle(
 }
 
 export function TookOverLine(props: { took: TookOver }) {
-  const names = loadSavedModels();
-  const from = modelName(names, props.took.from).split(" ")[0];
-  const text = `${from} is busy, so ${modelName(names, props.took.by)} took over`;
   return (
-    <div class="compacted" role="separator" aria-label={text}>
-      <span>{text}</span>
+    <div class="took-over">
+      <div class="compacted" role="separator" aria-label={tookOverText(props.took)}>
+        <span>{tookOverText(props.took)}</span>
+      </div>
+      <Show when={props.took.why}>{(why) => <p>{why()}</p>}</Show>
     </div>
   );
 }

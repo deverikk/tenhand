@@ -27,7 +27,7 @@ import { lastStep } from "./hookRuns";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
 import { MemoriesLine } from "./MemoriesLine";
-import type { Turn, TurnItem } from "./messages";
+import type { TookOver, Turn, TurnItem } from "./messages";
 import { dayMark } from "./messageTimes";
 import { loadSavedModels } from "./models";
 import { perFrame } from "./perFrame";
@@ -77,7 +77,7 @@ const showsProgress = (turn: Turn, detail: Detail) => {
 
 /** Who wrote the reply, when the backup model finished it. */
 function writers(turn: Turn) {
-  const took = turn.items.find((item) => item.kind === "tookOver");
+  const took = turn.items.find((item): item is TookOver => item.kind === "tookOver" && item.declined !== "aside");
   const name = (model: string) => modelName(loadSavedModels(), model);
   return took && `${name(took.from)}, then ${name(took.by)}`;
 }
