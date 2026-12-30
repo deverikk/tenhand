@@ -64,6 +64,8 @@ mod hook_test;
 mod hooks;
 mod import_kinds;
 mod instructions;
+mod loop_check;
+mod loops;
 mod mentions;
 mod merge;
 mod merge_editor;
@@ -412,6 +414,23 @@ pub fn run() {
             session_options::save_session_options,
             session_options::usual_cost,
             spending::read_spending,
+            loop_check::check_loop,
+            loops::loops,
+            loops::save_loop,
+            loops::remove_loop,
+            loops::allow_loop,
+            loops::set_loop_on,
+            loops::save_loop_state,
+            loops::save_loop_notes,
+            loops::renew_loop_need,
+            loops::start_loop_pass,
+            loops::finish_loop_pass,
+            loops::note_idle_check,
+            loops::loop_passes,
+            loops::open_loop_passes,
+            loops::add_loop_changes,
+            loops::loop_changes,
+            loops::loop_projects,
             session_pulls::session_pulls,
             session_pulls::link_session_pull,
             session_pulls::refresh_session_pulls,

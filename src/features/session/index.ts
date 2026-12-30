@@ -13,7 +13,8 @@ export { SessionMenu, type MenuAction } from "./SessionMenu";
 export { projectSettings } from "./projectSettings";
 export { modeLabel } from "./modes";
 export { modelLabel } from "./models";
-export type { StartInWorktree } from "./startInWorktree";
+export type { StartInFolder, StartInWorktree } from "./startInWorktree";
+export { setLoopsWait } from "./wakeupStore";
 export { branchFromMessage, type Branches, type Worktree } from "./worktrees";
 export {
   hasMatch,
@@ -35,6 +36,7 @@ export const sessionPhaseOf = (id: string): SessionPhase | null => {
   if (next.problem) return { kind: "failed", detail: next.problem };
   return { kind: "running", note: `Sleeping until ${resetText(next.at, Date.now())}`, sleeping: true };
 };
+export const sessionAsks = (id: string) => runs.needsYou(id);
 export const sessionSleeping = (id: string) => !!nextWakeup(id);
 export const settingUp = (id: string) => runs.get(id)?.setup?.status === "running";
 export const sessionSubagents = (id: string) => runningSubagents(runs.get(id));

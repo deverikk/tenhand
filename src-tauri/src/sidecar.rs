@@ -33,7 +33,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 36;
+const PROTOCOL_VERSION: u64 = 37;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -99,6 +99,9 @@ pub enum Command {
         /// Ask for a suggested next message after each reply, which uses tokens.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         suggest: bool,
+        /// A loop started the session, so it can report back to it.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        r#loop: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         trial: Option<Trial>,
     },
@@ -644,6 +647,7 @@ pub fn start_session(
     let keys = crate::project_settings::for_session(&app, Path::new(&cwd));
     let without_hooks = crate::project_hooks::hold(&app, Path::new(&cwd));
     let account = accounts::of_session(&app, &session_id)?;
+    let from_loop = crate::loops::started(&database.lock(), &session_id);
     let sent = sidecar.send_as(
         &account,
         &Command::SessionStart {
@@ -665,6 +669,7 @@ pub fn start_session(
             spent: options.limit.map(|_| spent),
             options: Some(options),
             suggest,
+            r#loop: from_loop,
             trial: None,
         },
     );
@@ -1358,6 +1363,7 @@ mod tests {
             options: None,
             spent: None,
             suggest: false,
+            r#loop: false,
             trial: None,
         };
         assert_eq!(
@@ -1406,12 +1412,14 @@ mod tests {
             }),
             spent: Some(1.5),
             suggest: true,
+            r#loop: true,
             trial: None,
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
         assert_eq!(planned["withoutHooks"], json!(true));
         assert_eq!(planned["suggest"], json!(true));
+        assert_eq!(planned["loop"], json!(true));
         assert_eq!(planned["fixing"], json!({ "budget": 2.5 }));
         assert_eq!(
             planned["options"],

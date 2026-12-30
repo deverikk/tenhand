@@ -45,6 +45,10 @@ const ownedByCard = (sessionId: string) =>
 const fixesPull = (sessionId: string) =>
   executeCommand<boolean>("github.speaksForSession", { sessionId }).catch(() => false);
 
+// The Loops page tells what each of its sessions did, so not every one is news.
+const startedByLoop = (sessionId: string) =>
+  executeCommand<boolean>("loops.ownsSession", { sessionId }).catch(() => false);
+
 const TICK_MS = 15_000;
 // Stands for the toast that names several sessions, in place of a request.
 const GROUP = "waiting";
@@ -206,7 +210,7 @@ export const notificationsFeature: Feature = {
 
     async function finished(sessionId: string, run: Run) {
       if (sessionSleeping(sessionId)) return;
-      if ((await ownedByCard(sessionId)) || (await fixesPull(sessionId))) return;
+      if ((await ownedByCard(sessionId)) || (await fixesPull(sessionId)) || (await startedByLoop(sessionId))) return;
       const [place, session] = await lookUp(sessionId);
       const text = finishedToast(session, run);
       await inbox.add({ sessionId, kind: "finished", title: text.title, body: text.body, read: place === "none" });

@@ -27,6 +27,33 @@ export interface StartInWorktree {
   onWorktree?(made: Worktree): void | Promise<void>;
 }
 
+export type StartInFolder = Pick<
+  StartInWorktree,
+  "sessionId" | "repo" | "prompt" | "permissionMode" | "model" | "effort"
+>;
+
+/** Starts a session in the project's own folder without opening it. */
+export async function startInFolder({ sessionId, repo, prompt, ...chosen }: StartInFolder) {
+  runs.begin(sessionId, prompt, repo);
+  try {
+    await projectSettings.load(repo);
+    const defaults = projectSettings.of(repo);
+    await sessionSettings.begin(sessionId, defaults.outputStyle);
+    await executeCommand("session.start", {
+      sessionId,
+      cwd: repo,
+      prompt,
+      resume: false,
+      permissionMode: chosen.permissionMode ?? defaults.permissionMode ?? undefined,
+      model: chosen.model ?? defaults.model ?? undefined,
+      effort: chosen.effort ?? defaults.effort ?? undefined,
+    } satisfies StartSession);
+  } catch (error) {
+    runs.fail(sessionId, String(error));
+    throw error;
+  }
+}
+
 /** Starts a session in a new worktree without opening it, for work begun away from the session pane. */
 export async function startInWorktree(start: StartInWorktree) {
   const { sessionId, repo, prompt } = start;

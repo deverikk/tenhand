@@ -95,14 +95,29 @@ pub fn inside(worktree: &Path, folder: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn read_root(project: &Path) -> Result<Map<String, Value>, String> {
-    let text = match fs::read_to_string(project.join(FILE)) {
+pub(crate) fn read_root(project: &Path, name: &str) -> Result<Map<String, Value>, String> {
+    let text = match fs::read_to_string(project.join(name)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
-        Err(error) => return Err(format!("Couldn't read {FILE}: {error}")),
+        Err(error) => return Err(format!("Couldn't read {name}: {error}")),
     };
     serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("{FILE} can't be read: {error}"))
+        .map_err(|error| format!("{name} can't be read: {error}"))
+}
+
+pub(crate) fn write_root(
+    project: &Path,
+    name: &str,
+    root: &Map<String, Value>,
+) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(root).map_err(|error| error.to_string())? + "\n";
+    let file = project.join(name);
+    let written = fs::create_dir_all(project.join(".tenhand")).and_then(|()| {
+        let fresh = file.with_extension("json.new");
+        fs::write(&fresh, text)?;
+        fs::rename(&fresh, &file)
+    });
+    written.map_err(|error| format!("Couldn't save {name}: {error}"))
 }
 
 fn commands_in(root: &Map<String, Value>) -> Result<Vec<SavedCommand>, String> {
@@ -117,19 +132,12 @@ fn change(
     project: &Path,
     change: impl FnOnce(&mut Vec<SavedCommand>) -> Result<(), String>,
 ) -> Result<(), String> {
-    let mut root = read_root(project)?;
+    let mut root = read_root(project, FILE)?;
     let mut commands = commands_in(&root)?;
     change(&mut commands)?;
     let commands = serde_json::to_value(commands).map_err(|error| error.to_string())?;
     root.insert("commands".into(), commands);
-    let text = serde_json::to_string_pretty(&root).map_err(|error| error.to_string())? + "\n";
-    let file = project.join(FILE);
-    let written = fs::create_dir_all(project.join(".tenhand")).and_then(|()| {
-        let fresh = file.with_extension("json.new");
-        fs::write(&fresh, text)?;
-        fs::rename(&fresh, &file)
-    });
-    written.map_err(|error| format!("Couldn't save {FILE}: {error}"))
+    write_root(project, FILE, &root)
 }
 
 fn put(
@@ -165,7 +173,7 @@ fn put(
     Ok(())
 }
 
-fn project_key(project: &Path) -> String {
+pub(crate) fn project_key(project: &Path) -> String {
     project
         .display()
         .to_string()
@@ -248,7 +256,7 @@ pub fn line_to_run(app: &AppHandle, folder: &Path, line: &Line) -> Result<Line, 
 #[tauri::command(async)]
 pub fn run_commands(folder: PathBuf, database: State<'_, Database>) -> Result<Vec<Listed>, String> {
     let project = project_of(&folder);
-    let commands = commands_in(&read_root(&project)?)?;
+    let commands = commands_in(&read_root(&project, FILE)?)?;
     if commands.is_empty() {
         return Ok(Vec::new());
     }
@@ -309,7 +317,7 @@ pub fn move_run_command(folder: PathBuf, name: String, index: usize) -> Result<(
 #[tauri::command(async)]
 pub fn suggest_run_commands(folder: PathBuf) -> Result<Vec<SavedCommand>, String> {
     let project = project_of(&folder);
-    let saved = commands_in(&read_root(&project)?)?;
+    let saved = commands_in(&read_root(&project, FILE)?)?;
     let mut found = suggestions(&project);
     found.retain(|one| !saved.iter().any(|other| other.command == one.command));
     found.truncate(MOST_SUGGESTED);

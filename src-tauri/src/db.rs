@@ -503,6 +503,56 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM wakeups WHERE session_id = new.id;
     END;
 ",
+    "
+    CREATE TABLE loops (
+        id INTEGER PRIMARY KEY,
+        project TEXT NOT NULL,
+        path TEXT NOT NULL,
+        key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        allowed TEXT,
+        turned_on INTEGER NOT NULL DEFAULT 0 CHECK (turned_on IN (0, 1)),
+        next_at INTEGER,
+        session_id TEXT,
+        note TEXT,
+        strikes INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        UNIQUE (project, key)
+    ) STRICT;
+    CREATE TABLE loop_needs (
+        loop_id INTEGER NOT NULL REFERENCES loops (id) ON DELETE CASCADE,
+        need TEXT NOT NULL,
+        renewed_at INTEGER NOT NULL,
+        PRIMARY KEY (loop_id, need)
+    ) STRICT;
+    CREATE TABLE loop_passes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        loop_id INTEGER NOT NULL REFERENCES loops (id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('idle', 'work')),
+        item_id TEXT,
+        title TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        session_id TEXT,
+        outcome TEXT CHECK (outcome IN ('done', 'failed', 'stopped')),
+        cost_usd REAL NOT NULL DEFAULT 0,
+        at INTEGER NOT NULL,
+        ended_at INTEGER
+    ) STRICT;
+    CREATE INDEX loop_passes_by_loop ON loop_passes (loop_id, id DESC);
+    CREATE TABLE loop_changes (
+        id INTEGER PRIMARY KEY,
+        loop_id INTEGER NOT NULL REFERENCES loops (id) ON DELETE CASCADE,
+        session_id TEXT,
+        what TEXT NOT NULL,
+        place TEXT NOT NULL,
+        link TEXT,
+        at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX loop_changes_by_loop ON loop_changes (loop_id, id DESC);
+    CREATE TRIGGER loops_session_delete AFTER DELETE ON sessions BEGIN
+        UPDATE loops SET session_id = NULL WHERE session_id = old.id;
+    END;
+",
 ];
 
 const BACKUPS: &str = "backups";

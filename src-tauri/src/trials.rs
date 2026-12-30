@@ -75,6 +75,7 @@ pub fn start_trial(
                 options: None,
                 spent: None,
                 suggest: false,
+                r#loop: false,
                 trial: Some(Trial {
                     without_user_settings: is_yours(&config, &skill),
                 }),

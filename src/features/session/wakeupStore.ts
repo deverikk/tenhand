@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createRoot } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import { events } from "../../core";
 import { mirrored } from "./mirror";
@@ -44,7 +44,11 @@ export const wakeups = createWakeups({
 /** The next time a session goes on by itself, or null when it doesn't. */
 export const nextWakeup = (sessionId: string) => soonest(all[sessionId] ?? []);
 export const sleeping = (sessionId: string) => !runs.running(sessionId) && !!nextWakeup(sessionId);
-export const anySleeping = () => Object.values(all).some((wakeups) => wakeups.some(({ problem }) => !problem));
+const [loopsWait, setLoopsWait] = createRoot(() => createSignal(false));
+/** Says that work is planned which no session waits for yet. */
+export { setLoopsWait };
+export const anySleeping = () =>
+  loopsWait() || Object.values(all).some((wakeups) => wakeups.some(({ problem }) => !problem));
 export const forgetWakeups = (sessionId: string) => all[sessionId]?.length && shown.set(sessionId, []);
 
 const loaded = async () => {
