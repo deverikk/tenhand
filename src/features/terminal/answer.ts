@@ -30,6 +30,29 @@ async function outputOf(id: string): Promise<string | null> {
   }
 }
 
+interface Reading {
+  lines?: number;
+  allowed?: "once" | "session";
+  /** Claude started what prints there, so the user isn't asked. */
+  own?: boolean;
+}
+
+/** The end of what a tab shows, unless the user has to say yes first or a password is asked there. */
+export async function readTab(id: string, name: string, { lines, allowed, own }: Reading): Promise<TerminalReply> {
+  const output = await outputOf(id);
+  if (output === null) return { error: `Nothing runs in “${name}” now.` };
+  if (asksForPassword(output)) return { error: `“${name}” waits for a password, so it can't be read now.` };
+  if (!own && !allowed && !readable.has(id)) return { ask: name };
+  if (allowed === "session") readable.add(id);
+  if (!output) return { text: `“${name}” is empty.` };
+  return { text: quoteLines(name, output, lines) };
+}
+
+export function quoteLines(name: string, output: string, lines?: number) {
+  const text = lastLines(output, lines);
+  return `“${name}”, ${linesRead(text.split("\n").length)}:\n\n${text}`;
+}
+
 async function answer({ sessionId, action, terminal, lines, allowed }: TerminalRequest): Promise<TerminalReply> {
   const { tabs } = terminalTabs.of(sessionId);
   const names = distinctNames(tabs.map(tabName));
@@ -39,14 +62,7 @@ async function answer({ sessionId, action, terminal, lines, allowed }: TerminalR
   const tab = tabs[names.findIndex((name) => name.toLowerCase() === terminal?.trim().toLowerCase())];
   if (!tab) return { error: `There's no terminal called “${terminal}”. Open now: ${names.join(", ")}.` };
   const name = names[tabs.indexOf(tab)];
-  const output = await outputOf(tab.id);
-  if (output === null) return { error: `Nothing runs in “${name}” now.` };
-  if (asksForPassword(output)) return { error: `“${name}” waits for a password, so it can't be read now.` };
-  if (!allowed && !readable.has(tab.id)) return { ask: name };
-  if (allowed === "session") readable.allow(tab.id);
-  if (!output) return { text: `“${name}” is empty.` };
-  const text = lastLines(output, lines);
-  return { text: `“${name}”, ${linesRead(text.split("\n").length)}:\n\n${text}` };
+  return readTab(tab.id, name, { lines, allowed });
 }
 
 export async function answerTerminal(request: TerminalRequest) {

@@ -129,6 +129,15 @@
   overflow-wrap: anywhere;
 }
 
+.permission-line {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.permission-preview.was {
+  color: var(--text-2);
+}
+
 .permission-actions {
   display: flex;
   justify-content: flex-end;

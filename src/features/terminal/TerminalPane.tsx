@@ -5,7 +5,7 @@ import { Strip } from "../../ui/Strip";
 import { commandActions, lookAt } from "../runCommands";
 import type { SessionPlace } from "../session/feature";
 import { EyeIcon, TerminalIcon } from "./icons";
-import { readable } from "./readable";
+import { filledIn, readable } from "./readable";
 import { terminalSettings } from "./settings";
 import { isWsl, mountedPath, POWERSHELL, shellName } from "./shells";
 import type { TerminalTab } from "./tabs";
@@ -183,6 +183,24 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
         </div>
       </Show>
       <div class="terminal-host" ref={host} />
+      <Show when={filledIn.has(tab.id)}>
+        <div class="terminal-exit terminal-filled" role="status">
+          <span>Claude filled this in. Press Enter to run it.</span>
+          <button
+            type="button"
+            class="terminal-find-button"
+            aria-label="Dismiss"
+            onClick={() => {
+              filledIn.stop(tab.id);
+              terminal.focus();
+            }}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m4.5 4.5 7 7m0-7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </Show>
       <SelectionBar terminal={terminal} />
       <Show when={terminal.finding() !== null}>
         <FindBox terminal={terminal} />

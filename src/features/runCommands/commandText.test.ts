@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { lasted, lastLine, lineText, needsPort, runTitle, stoppedText, takenPort } from "./commandText";
+import {
+  expectedAddress,
+  fixedPort,
+  lasted,
+  lastLine,
+  lineText,
+  matching,
+  needsPort,
+  NEW_COMMAND,
+  runTitle,
+  stoppedText,
+  takenPort,
+} from "./commandText";
 
 it("titles commands for the palette", () => {
   expect(["Tests", "Dev server", "API", "e2e"].map(runTitle)).toEqual([
@@ -23,6 +35,47 @@ it("shows the folder only when there is one", () => {
 
 it("sees whether a command names its port", () => {
   expect(["vite --port $PORT", "x ${PORT}", "$PORTAL", "$env:PORT"].map(needsPort)).toEqual([true, true, false, false]);
+});
+
+describe("where a command answers", () => {
+  const web = { ...NEW_COMMAND, name: "Web", command: "npm run dev", preview: true };
+
+  it("is what it printed, or the port it was given", () => {
+    expect(expectedAddress(web, null, 5174)).toEqual({ port: 5174, url: "http://localhost:5174/" });
+    expect(expectedAddress(web, "http://localhost:4000/a", 5174)?.port).toBe(4000);
+    expect(expectedAddress({ ...web, preview: false }, null, 5174)).toBeNull();
+    expect(expectedAddress(null, "http://localhost:4000/", null)?.port).toBe(4000);
+  });
+
+  it("is its own port or address when it has one", () => {
+    const fixed = { ...web, port: 3000 };
+    expect(expectedAddress(fixed, null, 5174)?.url).toBe("http://localhost:3000/");
+    expect(expectedAddress(fixed, "http://localhost:9229/", 5174)?.port).toBe(3000);
+    expect(expectedAddress(fixed, "http://localhost:3000/app", 5174)?.url).toBe("http://localhost:3000/app");
+    expect(expectedAddress({ ...web, url: "http://localhost:3000/x" }, null, null)).toEqual({
+      port: 3000,
+      url: "http://localhost:3000/x",
+    });
+  });
+
+  it("never is an address elsewhere, and $PORT goes before a port", () => {
+    expect(expectedAddress({ ...web, port: 3000, url: "https://example.com" }, null, null)?.url).toBe(
+      "http://localhost:3000/",
+    );
+    expect(fixedPort({ ...web, url: "https://example.com" })).toBeNull();
+    expect(fixedPort({ ...web, command: "vite --port $PORT", port: 3000 })).toBeNull();
+  });
+});
+
+it("filters by name, line and port", () => {
+  const all = [
+    { ...NEW_COMMAND, name: "Orders", command: "npm run orders", port: 3001 },
+    { ...NEW_COMMAND, name: "Web", command: "npm run dev", folder: "web" },
+  ];
+  expect(matching(all, "").length).toBe(2);
+  expect(matching(all, "run ORDERS").map(({ name }) => name)).toEqual(["Orders"]);
+  expect(matching(all, "3001").length).toBe(1);
+  expect(matching(all, "nothing")).toEqual([]);
 });
 
 describe("takenPort", () => {

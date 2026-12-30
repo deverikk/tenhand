@@ -10,7 +10,7 @@ import type { SessionPlace } from "../session/feature";
 import { watchAddresses } from "./addresses";
 import { busy } from "./busy";
 import { MOST_LINES } from "../session";
-import { readable } from "./readable";
+import { filledIn, readable } from "./readable";
 import { isReply, lineCount, terminalKey, tidyLines } from "./keys";
 import { shells, terminalSettings } from "./settings";
 import { isWsl, POWERSHELL, shellName } from "./shells";
@@ -51,8 +51,8 @@ export interface SessionTerminal {
   copySelection(): void;
   /** Puts lines in the message box: what is selected, or the end of the output. */
   sendToClaude(): void;
-  /** Starts it without showing it. */
-  begin(): void;
+  /** Starts it without showing it, which is `unseen` when no window shows it either. */
+  begin(unseen?: boolean): void;
   /** The end of the output, once all of it arrived. */
   lastOutput(): Promise<string>;
   /** Puts the terminal on screen inside `host`, starting its shell the first time. */
@@ -66,6 +66,8 @@ export interface SessionTerminal {
 }
 
 const open = new Map<string, SessionTerminal>();
+/** The size of the last one on screen, which others start with until they are shown. */
+let usual: { cols?: number; rows?: number } = {};
 
 const report = (what: string) => (error: unknown) => console.error(`[terminal] ${what}`, error);
 
@@ -73,6 +75,7 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
   const element = document.createElement("div");
   element.className = "terminal-screen";
   const term = new Terminal({
+    ...usual,
     fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
     fontSize: terminalSettings.value().textSize,
     lineHeight: 1.25,
@@ -96,6 +99,8 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
   let joining = false;
   let replaying = false;
   let used = false;
+  // Its first question comes before any window shows it, so nobody else answers.
+  let unanswered = false;
   let prompt: { line: IMarker; x: number } | undefined;
   let typed: string | null = null;
 
@@ -249,10 +254,12 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
   const answers = () => !replaying && !ownWindows.all().some((window) => window.sessionId === sessionId);
   term.onData((data) => {
     if (isReply(data)) {
-      if (!answers()) return;
+      if (!unanswered && !answers()) return;
+      unanswered = false;
     } else {
       follow(data);
       used = true;
+      if (/[\r\n\x03]/.test(data)) filledIn.stop(id);
     }
     if (state().kind === "running") invoke("write_terminal", { id, data }).catch(report("write failed"));
   });
@@ -264,6 +271,7 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
     // A hidden or detached pane measures 0, which would shrink the shell to one column.
     if (!opened || !element.isConnected || !element.clientWidth || !element.clientHeight) return;
     fitAddon.fit();
+    usual = { cols: term.cols, rows: term.rows };
   };
 
   return {
@@ -279,8 +287,10 @@ function create(place: SessionPlace, tab: TerminalTab, run: TabRun | null = null
     setFinding,
     copySelection,
     sendToClaude,
-    begin() {
-      if (state().kind === "idle") start();
+    begin(unseen = false) {
+      if (state().kind !== "idle" || joining) return;
+      unanswered = unseen;
+      start();
     },
     lastOutput: () => new Promise((resolve) => term.write("", () => resolve(tidyLines(lastLines(term, MOST_LINES))))),
     show(host) {
@@ -387,16 +397,26 @@ export function openTab(place: SessionPlace, shell = shells.preferred()) {
   return terminalTabs.add(place.sessionId, { shell, cwd: place.cwd });
 }
 
-/** Runs a command in a tab of its own, without opening the terminal pane. Null when no more tabs fit. */
-export function openRun(place: SessionPlace, name: string, run: TabRun): SessionTerminal | null {
+/**
+ * Runs a command, or a shell without one, in a tab of its own and without opening the terminal pane.
+ * In the background, the tab on screen stays there. A shell starts once it is shown or told to begin.
+ * Null when no more tabs fit.
+ */
+export function openRun(
+  place: SessionPlace,
+  name: string,
+  run: TabRun | null,
+  background = false,
+): SessionTerminal | null {
   const { sessionId, cwd } = place;
   if (terminalTabs.of(sessionId).tabs.length >= MAX_TABS) return null;
   return batch(() => {
-    const command = run.kind === "command" ? commandName(run.command) : null;
-    const tab = terminalTabs.add(sessionId, { shell: POWERSHELL, cwd, name, command });
+    const command = run?.kind === "command" ? commandName(run.command) : null;
+    const shell = run ? POWERSHELL : shells.preferred();
+    const tab = terminalTabs.add(sessionId, { shell, cwd, name, command }, background);
     const terminal = create(place, tab, run);
     open.set(tab.id, terminal);
-    terminal.begin();
+    if (run) terminal.begin(background);
     return terminal;
   });
 }
@@ -442,6 +462,7 @@ function end(id: string) {
   open.delete(id);
   busy.unwatch(id);
   readable.stop(id);
+  filledIn.stop(id);
   invoke("kill_terminal", { id }).catch(report("kill failed"));
   terminal.term.dispose();
   terminal.element.remove();

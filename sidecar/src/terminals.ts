@@ -4,7 +4,7 @@ import { AppRequests } from "./appRequests.ts";
 import { denialMessage } from "./denial.ts";
 import type { PermissionReply, TerminalReply, TerminalRequest } from "./protocol.ts";
 
-const MOST_LINES = 200;
+export const MOST_LINES = 200;
 const READ = "mcp__tenhand__terminal_read";
 
 /** Claude Code never asks about these: reading asks the user itself, in every permission mode. */
@@ -22,11 +22,12 @@ export interface TerminalAsk {
 /** The user's answer, or null when the session stopped first. */
 export type AskUser = (ask: TerminalAsk, signal?: AbortSignal) => Promise<PermissionReply | null>;
 
-const said = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
-const told = (reply: TerminalReply) => said(reply.error ?? reply.text ?? "", reply.error !== undefined);
+export const said = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
+export const told = (reply: { text?: string; error?: string }) =>
+  said(reply.error ?? reply.text ?? "", reply.error !== undefined);
 
 export async function readTerminal(
-  args: { terminal: string; reason: string; lines?: number },
+  args: { terminal: string; reason?: string; lines?: number },
   askApp: (request: Pick<TerminalRequest, "terminal" | "lines" | "allowed">) => Promise<TerminalReply>,
   askUser: AskUser,
   signal?: AbortSignal,
@@ -39,7 +40,7 @@ export async function readTerminal(
       toolName: READ,
       input: { terminal: reply.ask, lines },
       title: `Claude wants to read “${reply.ask}”`,
-      description: reason,
+      ...(reason && { description: reason }),
     },
     signal,
   );

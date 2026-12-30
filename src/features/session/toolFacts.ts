@@ -50,6 +50,9 @@ const DONE_LABELS: Record<string, string> = {
   Search: "Searched",
   "Search the web": "Searched the web",
   "Open skill": "Opened skill",
+  Start: "Started",
+  Stop: "Stopped",
+  "Fill in a command": "Filled in a command",
 };
 
 /** The label as it reads in a line of text. A command Claude described needs none. */

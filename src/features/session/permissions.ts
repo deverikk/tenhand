@@ -1,9 +1,10 @@
-import type { PermissionRequest, PermissionUpdate } from "./protocol";
+import { revealed } from "../../../sidecar/src/typedLine.ts";
+import type { CommandLine, PermissionRequest, PermissionUpdate } from "./protocol";
 import { baseName, relativePath } from "./paths";
 import { planSteps, stepCount } from "./plan";
-import { READ_TERMINAL, toolLabel } from "./tools";
+import { READ_TERMINAL, START_COMMAND, toolLabel } from "./tools";
 
-export type PermissionKind = "command" | "file" | "web" | "plan" | "terminal" | "other";
+export type PermissionKind = "command" | "file" | "web" | "plan" | "terminal" | "start" | "other";
 
 export interface PermissionPreview {
   text: string;
@@ -17,6 +18,7 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"
 export function permissionKind(toolName: string): PermissionKind {
   if (toolName === "Bash" || toolName === "PowerShell") return "command";
   if (toolName === READ_TERMINAL) return "terminal";
+  if (toolName === START_COMMAND) return "start";
   if (FILE_TOOLS.has(toolName)) return "file";
   if (toolName === "WebFetch" || toolName === "WebSearch") return "web";
   if (toolName === "ExitPlanMode") return "plan";
@@ -75,6 +77,7 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
     case "file":
     case "plan":
     case "terminal":
+    case "start":
       return null;
     case "web":
       return text(input.url) || text(input.query) ? { text: text(input.url) || text(input.query) } : null;
@@ -82,6 +85,19 @@ export function permissionPreview(request: PermissionRequest): PermissionPreview
       return Object.keys(input).length ? { text: JSON.stringify(input, null, 2), language: "json" } : null;
   }
 }
+
+const lineOf = (value: unknown): CommandLine => {
+  const { command, folder } = (value ?? {}) as Record<string, unknown>;
+  return { command: revealed(text(command)), folder: revealed(text(folder)) };
+};
+
+/** The line a saved command would run, with what it was when the user last said yes to it. */
+export function startAsk({ toolName, input }: PermissionRequest): { now: CommandLine; was: CommandLine | null } | null {
+  if (permissionKind(toolName) !== "start") return null;
+  return { now: lineOf(input), was: input.was ? lineOf(input.was) : null };
+}
+
+export const folderText = ({ folder }: CommandLine) => (folder ? `in ${folder}` : "in the session's folder");
 
 export function planText(request: PermissionRequest): string {
   return permissionKind(request.toolName) === "plan" ? text(request.input.plan) : "";

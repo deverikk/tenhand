@@ -64,6 +64,7 @@ mod hook_test;
 mod hooks;
 mod import_kinds;
 mod instructions;
+mod launch_file;
 mod loop_check;
 mod loops;
 mod mentions;
@@ -462,6 +463,7 @@ pub fn run() {
             run_commands::run_commands,
             run_commands::allow_run_commands,
             run_commands::save_run_command,
+            run_commands::add_run_commands,
             run_commands::remove_run_command,
             run_commands::move_run_command,
             run_commands::suggest_run_commands,
@@ -501,6 +503,7 @@ pub fn run() {
             typed::typed_messages,
             sidecar::respond_preview,
             sidecar::respond_terminal,
+            sidecar::respond_command,
             sidecar::restart_sidecar,
             sidecar::sidecar_status,
             worktree::list_branches,

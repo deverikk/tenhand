@@ -1,7 +1,8 @@
 import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
-import { commands, executeCommand, type Feature } from "../../core";
+import { commands, executeCommand, ownWindow, type Feature } from "../../core";
 import { currentProject } from "../session";
 import type { SessionPlace } from "../session/feature";
+import { answerCommand } from "./answer";
 import { CommandsSection } from "./CommandsSection";
 import { commandStore } from "./commandStore";
 import { lineText, runTitle } from "./commandText";
@@ -36,6 +37,11 @@ export const runCommandsFeature: Feature = {
     });
 
     ctx.track(ctx.events.on("session.archived", ({ payload: { sessionIds } }) => stopForArchive(sessionIds)));
+    ctx.track(
+      ctx.events.on("sidecar.event", ({ payload: event }) => {
+        if (event.type === "command.requested" && !ownWindow) void answerCommand(event.payload);
+      }),
+    );
 
     createRoot((dispose) => {
       ctx.track({ dispose });

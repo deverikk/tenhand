@@ -98,6 +98,9 @@
 
 .tool.plain .tool-name {
   flex: none;
+}
+
+.tool.plain .tool-name:has(~ .tool-summary > bdi:not(:empty)) {
   max-width: 50%;
 }
 

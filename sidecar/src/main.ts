@@ -48,6 +48,7 @@ import { inspectSessions, openedPulls } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
 import { REPORT_TOOL, reportTool } from "./loops.ts";
+import { COMMAND_TOOLS, commandRequests, commandTools, ModeNow } from "./savedCommands.ts";
 import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
 import { transcriptText } from "./transcript.ts";
 import {
@@ -66,6 +67,7 @@ interface Session {
   query?: Query;
   folders: string[];
   spending: Spending;
+  mode: ModeNow;
   permissions: Map<string, (reply: PermissionReply | null) => void>;
 }
 
@@ -166,10 +168,11 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
 const keptOptions = (
   { sessionId, cwd, resume, attachmentsFolder, fixing, loop }: StartCommand,
   askUser: AskUser,
+  mode: ModeNow,
 ): Partial<Options> => ({
   hooks: {
     ...keepVersions(cwd, sessionId, (requestId) => emit("artifacts.written", { sessionId, requestId })),
-    ...(fixing && fixingOptions(fixing.budget).hooks),
+    PreToolUse: [...mode.hooks, ...((fixing && fixingOptions(fixing.budget).hooks?.PreToolUse) ?? [])],
   },
   ...(resume ? { resume: sessionId } : { sessionId }),
   mcpServers: {
@@ -179,6 +182,7 @@ const keptOptions = (
         artifactTool(cwd),
         ...previewTools(sessionId, (request) => emit("preview.requested", request)),
         ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
+        ...commandTools(sessionId, (request) => emit("command.requested", request), askUser, mode.planning),
         ...(loop ? [reportTool()] : []),
       ],
     }),
@@ -189,6 +193,7 @@ const keptOptions = (
     ARTIFACT_TOOL,
     ...PREVIEW_TOOLS,
     ...TERMINAL_TOOLS,
+    ...COMMAND_TOOLS,
     ...(loop ? [REPORT_TOOL] : []),
     ...(attachmentsFolder ? [readRule(attachmentsFolder)] : []),
   ],
@@ -216,6 +221,7 @@ async function runSession(command: StartCommand) {
       },
     ),
     run: new Run(abortController, (read) => emit("session.messagesRead", { sessionId, ...read })),
+    mode: new ModeNow(command.permissionMode),
     permissions: new Map(),
   };
   sessions.set(sessionId, session);
@@ -224,7 +230,7 @@ async function runSession(command: StartCommand) {
   try {
     const kept = command.trial
       ? trialOptions(command.trial)
-      : keptOptions(command, askAboutTerminal(sessionId, session));
+      : keptOptions(command, askAboutTerminal(sessionId, session), session.mode);
     const options = {
       ...baseOptions(command.cwd),
       abortController,
@@ -261,6 +267,7 @@ async function runSession(command: StartCommand) {
       .catch(() => {});
     const ending = await session.run.follow(live, (message) => {
       taskOutputs.note(message);
+      if (message.type === "system" && "permissionMode" in message) session.mode.note(message.permissionMode);
       const passed = hooks.pass(message);
       if (passed) emit("session.message", { sessionId, message: passed });
       if (message.type === "assistant") session.spending.note();
@@ -284,6 +291,7 @@ async function runSession(command: StartCommand) {
     previewRequests.cancel(sessionId);
     artifactRequests.cancel(sessionId);
     terminalRequests.cancel(sessionId);
+    commandRequests.cancel(sessionId);
     sessions.delete(sessionId);
   }
 }
@@ -358,6 +366,7 @@ function handle(command: Command) {
       const session = sessions.get(command.sessionId);
       return void session?.query
         ?.setPermissionMode(command.mode)
+        .then(() => session.mode.note(command.mode))
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.setModel": {
@@ -511,6 +520,11 @@ function handle(command: Command) {
       const { requestId, text, ask, error } = command;
       // One that took too long has nobody waiting for it anymore.
       terminalRequests.answer(requestId, { text, ask, error });
+      return;
+    }
+    case "command.respond": {
+      const { requestId, text, ask, read, error } = command;
+      commandRequests.answer(requestId, { text, ask, read, error });
       return;
     }
   }

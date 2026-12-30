@@ -8,12 +8,20 @@ export const SHOW_ARTIFACT = "mcp__tenhand__show_artifact";
 
 export const READ_TERMINAL = "mcp__tenhand__terminal_read";
 
+export const START_COMMAND = "mcp__tenhand__command_start";
+export const COMMAND_OUTPUT = "mcp__tenhand__command_output";
+
 const LABELS: Record<string, string> = {
   [SHOW_ARTIFACT]: "Show artifact",
   mcp__tenhand__loop_report: "Report to the loop",
   PushNotification: "Notify you",
   mcp__tenhand__terminal_list: "List terminals",
   [READ_TERMINAL]: "Read terminal",
+  mcp__tenhand__command_list: "List commands",
+  [START_COMMAND]: "Start",
+  mcp__tenhand__command_stop: "Stop",
+  [COMMAND_OUTPUT]: "Read output",
+  mcp__tenhand__terminal_suggest: "Fill in a command",
   mcp__tenhand__preview_open: "Open preview",
   mcp__tenhand__preview_screenshot: "Preview screenshot",
   mcp__tenhand__preview_read: "Read preview",
@@ -61,6 +69,12 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
       return text(input.summary);
     case READ_TERMINAL:
       return text(input.terminal);
+    case START_COMMAND:
+    case COMMAND_OUTPUT:
+    case "mcp__tenhand__command_stop":
+      return `“${text(input.name)}”`;
+    case "mcp__tenhand__terminal_suggest":
+      return text(input.command);
     case "Skill":
       return text(input.skill);
     case "Read":

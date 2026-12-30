@@ -33,7 +33,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 37;
+const PROTOCOL_VERSION: u64 = 38;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -264,6 +264,18 @@ pub enum Command {
         text: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ask: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    #[serde(rename = "command.respond", rename_all = "camelCase")]
+    SavedCommandRespond {
+        request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        read: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
@@ -1264,6 +1276,25 @@ pub fn respond_terminal(
         request_id,
         text,
         ask,
+        error,
+    })
+}
+
+/// Answers Claude's request for the project's saved commands.
+#[tauri::command(async)]
+pub fn respond_command(
+    request_id: String,
+    text: Option<String>,
+    ask: Option<Value>,
+    read: Option<String>,
+    error: Option<String>,
+    sidecar: State<'_, Sidecar>,
+) -> Result<(), String> {
+    sidecar.send(&Command::SavedCommandRespond {
+        request_id,
+        text,
+        ask,
+        read,
         error,
     })
 }
