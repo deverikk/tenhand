@@ -247,4 +247,4 @@ await refresh();
 
 ## Sharing one
 
-Push the folder to GitHub and give others the link, or send them a .zip. They see what it adds and what it may ask for before it runs. Raise `version` for each change you share: that is how others get the update.
+Push the folder to GitHub and give others the link, or send them a .zip. The repository can be private: it opens for everyone whose GitHub account in Tenhand can see it, and so do its updates. They see what it adds and what it may ask for before it runs. Raise `version` for each change you share: that is how others get the update.

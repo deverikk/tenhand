@@ -16,6 +16,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
+use ureq::config::RedirectAuthHeaders;
 
 use crate::{
     db::Database,
@@ -50,6 +51,12 @@ pub enum ImportError {
     /// Not a folder, a .zip, a .md or a .json file.
     BadFile,
     Nothing,
+    /// GitHub doesn't say whether it's private or not there at all.
+    #[serde(rename_all = "camelCase")]
+    NoAccess {
+        repo: String,
+        signed_in: bool,
+    },
     NoSkill,
     Offline,
     RateLimited {
@@ -189,6 +196,14 @@ pub struct Entry {
 
 fn parse(link: &str) -> Option<Link> {
     let link = link.trim();
+    // What GitHub gives to clone over SSH.
+    let over_ssh = link
+        .strip_prefix("ssh://")
+        .unwrap_or(link)
+        .strip_prefix("git@github.com")
+        .and_then(|rest| rest.strip_prefix([':', '/']))
+        .map(|rest| format!("github.com/{rest}"));
+    let link = over_ssh.as_deref().unwrap_or(link);
     let bare = match link.split_once("://") {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("https") || scheme == "http" => rest,
         Some(_) => return None,
@@ -277,16 +292,18 @@ impl Fetcher {
                 .timeout_global(Some(Duration::from_secs(60)))
                 .http_status_as_error(false)
                 .https_only(true)
+                // A private repository that was renamed answers with where it is now.
+                .redirect_auth_headers(RedirectAuthHeaders::SameHost)
                 .build()
                 .into(),
             token: None,
         }
     }
 
-    /// Public repositories need no sign-in, and with one the private ones open too.
-    pub fn for_github() -> Self {
+    /// Public repositories need no sign-in. With one, the private ones that account can see open too.
+    pub fn for_github(repo: &str) -> Self {
         Self {
-            token: github_accounts::token().map(|(token, _)| token),
+            token: github_accounts::for_repo(repo, github_accounts::token).map(|(token, _)| token),
             ..Self::new()
         }
     }
@@ -349,6 +366,18 @@ impl Fetcher {
         let found = self.api(&format!("repos/{repo}/commits/{}", encode(branch)))?;
         let sha = found["sha"].as_str().ok_or(ImportError::Nothing)?;
         Ok(sha.to_owned())
+    }
+
+    /// Tells a repository that can't be seen from one that lacks what was asked for.
+    fn why_nothing(&self, repo: &str) -> ImportError {
+        match self.api(&format!("repos/{repo}")) {
+            Err(ImportError::Nothing) => ImportError::NoAccess {
+                repo: repo.to_owned(),
+                signed_in: self.token.is_some(),
+            },
+            Err(error) => error,
+            Ok(_) => ImportError::Nothing,
+        }
     }
 
     /// Every file under `path`, and whether GitHub left some out.
@@ -450,7 +479,8 @@ pub fn find_in_link(link: String, want: Kind) -> Result<Found, ImportError> {
             found(host_of(&url), items, true)
         }
         Link::GitHub { owner, repo, rest } => {
-            find_in(&Fetcher::for_github(), owner, repo, &rest, want)
+            let fetcher = Fetcher::for_github(&format!("{owner}/{repo}"));
+            find_in(&fetcher, owner, repo, &rest, want)
         }
     }
 }
@@ -733,8 +763,8 @@ pub fn fetch_files(place: &Place) -> Result<Fresh, ImportError> {
             path,
             ..
         } => {
-            let fetcher = Fetcher::for_github();
             let full = format!("{owner}/{repo}");
+            let fetcher = Fetcher::for_github(&full);
             let (entries, cut) = fetcher.tree(&full, commit, path)?;
             let (special, wanted): (Vec<_>, Vec<_>) =
                 entries.into_iter().partition(|entry| entry.special);
@@ -785,9 +815,13 @@ pub fn places_with(from: &str, marker: &str) -> Result<Vec<Place>, ImportError> 
     let Some(Link::GitHub { owner, repo, rest }) = parse(from) else {
         return Err(ImportError::BadLink);
     };
-    let fetcher = Fetcher::for_github();
     let full = format!("{owner}/{repo}");
-    let (branch, commit, path) = locate(&rest, |branch| fetcher.commit(&full, branch))?;
+    let fetcher = Fetcher::for_github(&full);
+    let found = locate(&rest, |branch| fetcher.commit(&full, branch));
+    let (branch, commit, path) = found.map_err(|error| match error {
+        ImportError::Nothing => fetcher.why_nothing(&full),
+        error => error,
+    })?;
     let folder = match path.rsplit('/').next() {
         Some(file) if file == marker => parent(&path),
         _ => &path,
@@ -814,7 +848,8 @@ pub fn newest(place: &Place) -> Result<Place, ImportError> {
         ..
     } = &mut now
     {
-        *commit = Fetcher::for_github().commit(&format!("{owner}/{repo}"), branch)?;
+        let full = format!("{owner}/{repo}");
+        *commit = Fetcher::for_github(&full).commit(&full, branch)?;
     }
     Ok(now)
 }
@@ -848,7 +883,7 @@ fn look_at_text(place: &Place, kind: Kind) -> Result<Look, ImportError> {
                 "https://raw.githubusercontent.com/{full}/{commit}/{}",
                 encode(path)
             );
-            let bytes = Fetcher::for_github().get(&url, MAX_FILE_BYTES)?;
+            let bytes = Fetcher::for_github(&full).get(&url, MAX_FILE_BYTES)?;
             (path.clone(), full, bytes)
         }
         Place::Disk { file, path } => {
@@ -1117,6 +1152,8 @@ mod tests {
     fn reads_the_ways_a_link_is_written() {
         assert_eq!(parse("github.com/acme/kit"), github(&[]));
         assert_eq!(parse(" https://github.com/acme/kit.git/ "), github(&[]));
+        assert_eq!(parse("git@github.com:acme/kit.git"), github(&[]));
+        assert_eq!(parse("ssh://git@github.com/acme/kit.git"), github(&[]));
         assert_eq!(
             parse("https://github.com/acme/kit/tree/main/skills/my%20pdf?tab=x#top"),
             github(&["main", "skills", "my pdf"])
@@ -1140,6 +1177,8 @@ mod tests {
             "pdf",
             "github.com/acme",
             "github.com/acme/kit/pull/3",
+            "git@gitlab.com:acme/kit.git",
+            "git@github.com.example.com:acme/kit.git",
             "github.com/../kit",
             "file:///C:/a/SKILL.md",
             "https://example.com/a.zip",
@@ -1282,6 +1321,18 @@ mod tests {
             ),
             Err(ImportError::Nothing)
         );
+    }
+
+    #[test]
+    #[ignore = "asks GitHub"]
+    fn tells_a_repository_it_cant_see() {
+        let missing = places_with("github.com/anthropics/no-such-repo-here", SKILL_FILE);
+        assert!(matches!(missing, Err(ImportError::NoAccess { .. })));
+        let branch = places_with(
+            "github.com/anthropics/skills/tree/no-such-branch",
+            SKILL_FILE,
+        );
+        assert_eq!(branch, Err(ImportError::Nothing));
     }
 
     #[test]
