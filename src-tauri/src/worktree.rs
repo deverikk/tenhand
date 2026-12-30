@@ -191,7 +191,7 @@ pub async fn remove_worktree(repo: String, path: String, force: bool) -> Result<
 
 fn list(repo: &Path) -> Result<Vec<Listed>, String> {
     let entries = parse_worktrees(&git(repo, &["worktree", "list", "--porcelain"])?);
-    let main_branch = entries.first().and_then(|(_, branch, _)| branch.clone());
+    let main_branch = crate::sync::main_branch(repo);
     Ok(entries
         .into_iter()
         .enumerate()
@@ -875,6 +875,11 @@ mod tests {
 
         let again = checkout(&repo, "feat/pr").unwrap();
         assert_eq!(Path::new(&again.path), Path::new(&made.path));
+
+        let ahead = || list(&repo).unwrap()[1].ahead;
+        assert_eq!(ahead(), 1);
+        git(&repo, &["switch", "-q", "-c", "other", "origin/feat/pr"]).unwrap();
+        assert_eq!(ahead(), 1, "compares with main, not with the open branch");
 
         git(&repo, &["branch", "fix/local"]).unwrap();
         let local = checkout(&repo, "fix/local").unwrap();

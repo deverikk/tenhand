@@ -84,6 +84,20 @@ export function failedToast(session: Session, error?: string): ToastText {
   };
 }
 
+/** What Claude asked to tell the user, if the message has any of that. */
+export const toldByClaude = (message: SDKMessage): string[] =>
+  message.type !== "assistant"
+    ? []
+    : message.message.content.flatMap((block) => {
+        if (block.type !== "tool_use" || block.name !== "PushNotification") return [];
+        const { message: said } = block.input as { message?: unknown };
+        return typeof said === "string" && said.trim() ? [said.trim()] : [];
+      });
+
+export function toldToast(session: Session, said: string): ToastText {
+  return { title: said.replace(/\s+/g, " "), body: join(place(session), sessionTitle(session)), urgent: false };
+}
+
 export interface ToastReply {
   /** Shown as buttons; empty when they wouldn't fit. */
   options: string[];
