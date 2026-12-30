@@ -1,12 +1,22 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl};
-use tauri_plugin_opener::OpenerExt;
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, State, Url, WebviewUrl};
 
-use crate::page_problems::Problem;
+use crate::page_problems::{Answered, Problem, Watcher};
+use crate::preview_sites::origin_of;
 
 const PROFILE: &str = "preview-profile";
+#[cfg_attr(not(windows), allow(dead_code))]
+const MOVED: &str =
+    "The page went to another site meanwhile. Use the preview again to see where it is.";
+
+/// What follows each preview's page, by webview label.
+#[derive(Default)]
+pub struct Watchers(Mutex<HashMap<String, Arc<Mutex<Watcher>>>>);
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -30,6 +40,10 @@ pub enum PreviewEvent {
     Failed {
         url: String,
     },
+    /// The page wanted a window of its own.
+    Window {
+        url: String,
+    },
     /// The user clicked or typed in the page themselves.
     User,
     /// The user pointed at a part of the page, or left without. Any script on the page can send this too.
@@ -42,12 +56,18 @@ pub enum PreviewEvent {
 }
 
 /// What Claude may do to a preview over the DevTools protocol: look, read, click and type.
-const DRIVE_METHODS: [&str; 5] = [
+const DRIVE_METHODS: [&str; 11] = [
+    "Input.dispatchTouchEvent",
     "Page.captureScreenshot",
     "Runtime.evaluate",
     "Input.dispatchMouseEvent",
     "Input.dispatchKeyEvent",
     "Input.insertText",
+    "Page.getFrameTree",
+    "Page.createIsolatedWorld",
+    "Runtime.callFunctionOn",
+    "DOM.describeNode",
+    "Emulation.setFocusEmulationEnabled",
 ];
 
 /// Tells the app about the user's own clicks and keys; input Tenhand sends while driving is skipped.
@@ -165,7 +185,7 @@ pub async fn open_preview(
         .join(PROFILE);
     let navigation_events = on_event.clone();
     let history_events = on_event.clone();
-    let opener = app.clone();
+    let window_events = on_event.clone();
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .data_directory(profile)
         .focused(false)
@@ -180,7 +200,9 @@ pub async fn open_preview(
         })
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https") {
-                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+                let _ = window_events.send(PreviewEvent::Window {
+                    url: url.to_string(),
+                });
             }
             NewWindowResponse::Deny
         })
@@ -198,12 +220,15 @@ pub async fn open_preview(
             PhysicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)),
         )
         .map_err(|e| e.to_string())?;
+    let watcher = Arc::new(Mutex::new(Watcher::new()));
+    let watchers = app.state::<Watchers>();
+    watchers.0.lock().unwrap().insert(label, watcher.clone());
     #[cfg(windows)]
     webview
-        .with_webview(move |platform| native::watch(&platform, history_events))
+        .with_webview(move |platform| native::watch(&platform, history_events, watcher))
         .map_err(|e| e.to_string())?;
     #[cfg(not(windows))]
-    drop((webview, history_events));
+    drop((webview, history_events, watcher));
     Ok(())
 }
 
@@ -316,10 +341,9 @@ pub fn preview_look(app: AppHandle, id: String, look: Look) -> Result<(), String
 
 #[cfg(windows)]
 mod native {
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
 
-    use super::PreviewEvent;
+    use super::{MOVED, PreviewEvent, origin_of};
     use crate::page_problems::{EVENTS, Watcher};
     use tauri::ipc::Channel;
     use tauri::webview::PlatformWebview;
@@ -361,6 +385,14 @@ mod native {
         Ok(take_pwstr(uri))
     }
 
+    fn origin(webview: &ICoreWebView2) -> Option<String> {
+        origin_of(&source(webview).ok()?)
+    }
+
+    pub fn address(platform: &PlatformWebview) -> Option<String> {
+        source(&core(platform).ok()?).ok()
+    }
+
     fn history(webview: &ICoreWebView2) -> windows::core::Result<PreviewEvent> {
         let mut back = BOOL::default();
         let mut forward = BOOL::default();
@@ -388,7 +420,11 @@ mod native {
         .contains(&status)
     }
 
-    pub fn watch(platform: &PlatformWebview, events: Channel<PreviewEvent>) {
+    pub fn watch(
+        platform: &PlatformWebview,
+        events: Channel<PreviewEvent>,
+        watcher: Arc<Mutex<Watcher>>,
+    ) {
         let Ok(webview) = core(platform) else {
             return;
         };
@@ -417,7 +453,7 @@ mod native {
         } {
             let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&user, &mut token) };
         }
-        tell_problems(&webview, &events);
+        tell_problems(&webview, &events, &watcher);
         for domain in ["Runtime", "Log", "Network"] {
             call(&webview, &format!("{domain}.enable"), serde_json::json!({}));
         }
@@ -474,17 +510,23 @@ mod native {
         }
     }
 
-    fn tell_problems(webview: &ICoreWebView2, events: &Channel<PreviewEvent>) {
-        let watcher = Rc::new(RefCell::new(Watcher::new()));
+    fn tell_problems(
+        webview: &ICoreWebView2,
+        events: &Channel<PreviewEvent>,
+        watcher: &Arc<Mutex<Watcher>>,
+    ) {
         for name in EVENTS {
             let (events, watcher) = (events.clone(), watcher.clone());
             let told =
-                move |_, args: Option<ICoreWebView2DevToolsProtocolEventReceivedEventArgs>| {
+                move |webview: Option<ICoreWebView2>,
+                      args: Option<ICoreWebView2DevToolsProtocolEventReceivedEventArgs>| {
                     let Some(args) = args else { return Ok(()) };
                     let mut json = PWSTR::null();
                     unsafe { args.ParameterObjectAsJson(&mut json)? };
                     let params = serde_json::from_str(&take_pwstr(json)).unwrap_or_default();
-                    if let Some(problem) = watcher.borrow_mut().read(name, &params) {
+                    let mut watcher = watcher.lock().unwrap();
+                    watcher.on(webview.and_then(|webview| origin(&webview)));
+                    if let Some(problem) = watcher.read(name, &params) {
                         let _ = events.send(PreviewEvent::Problem { problem });
                     }
                     Ok(())
@@ -527,10 +569,13 @@ mod native {
         };
     }
 
+    /// With `only`, just while the page is on that site: checked here, right before the call and
+    /// again before the page's answer is passed on.
     pub fn cdp(
         platform: &PlatformWebview,
         method: &str,
         params: String,
+        only: Option<String>,
         done: std::sync::mpsc::Sender<std::result::Result<String, String>>,
     ) {
         let webview = match core(platform) {
@@ -540,10 +585,24 @@ mod native {
                 return;
             }
         };
+        let moved = {
+            let webview = webview.clone();
+            move || only.is_some() && origin(&webview) != only
+        };
+        if moved() {
+            let _ = done.send(Err(MOVED.into()));
+            return;
+        }
+        // A click that opens another site went through, and its answer says nothing about the page.
+        let tells = !method.starts_with("Input.");
         let reply = done.clone();
         let handler =
             CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
-                let _ = reply.send(result.map(|_| json).map_err(|error| error.to_string()));
+                let answer = match result {
+                    Ok(()) if tells && moved() => Err(MOVED.into()),
+                    result => result.map(|_| json).map_err(|error| error.to_string()),
+                };
+                let _ = reply.send(answer);
                 Ok(())
             }));
         if let Err(error) = unsafe {
@@ -691,13 +750,48 @@ pub fn resume_preview(app: AppHandle, id: String) -> Result<(), String> {
     })
 }
 
-/// Runs one DevTools protocol method on the preview, for Claude driving it.
+/// The address of the page that is open, as the browser knows it.
+#[tauri::command]
+pub async fn preview_address(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    if app.get_webview(&label(&id)).is_none() {
+        return Ok(None);
+    }
+    let (done, address) = std::sync::mpsc::channel();
+    with_native(&app, &id, move |platform| {
+        #[cfg(windows)]
+        let _ = done.send(native::address(platform));
+        #[cfg(not(windows))]
+        drop((platform, done));
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        address
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|_| "The preview didn't answer in time".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The latest requests of the pages of one site, without what an address has after its `?`.
+#[tauri::command]
+pub fn preview_requests(
+    id: String,
+    origin: String,
+    watchers: State<'_, Watchers>,
+) -> Vec<Answered> {
+    let watcher = watchers.0.lock().unwrap().get(&label(&id)).cloned();
+    watcher.map_or_else(Vec::new, |one| one.lock().unwrap().requests(&origin))
+}
+
+/// Runs one DevTools protocol method on the preview, for Claude driving it. With `origin`, only while
+/// the page is on that site.
 #[tauri::command]
 pub async fn preview_cdp(
     app: AppHandle,
     id: String,
     method: String,
     params: serde_json::Value,
+    origin: Option<String>,
 ) -> Result<serde_json::Value, String> {
     if !DRIVE_METHODS.contains(&method.as_str()) {
         return Err(format!("{method} isn't allowed on the preview"));
@@ -708,9 +802,9 @@ pub async fn preview_cdp(
     let (done, reply) = std::sync::mpsc::channel();
     with_native(&app, &id, move |platform| {
         #[cfg(windows)]
-        native::cdp(platform, &method, params.to_string(), done);
+        native::cdp(platform, &method, params.to_string(), origin, done);
         #[cfg(not(windows))]
-        drop((platform, method, params, done));
+        drop((platform, method, params, origin, done));
     })?;
     let json = tauri::async_runtime::spawn_blocking(move || {
         reply
@@ -742,7 +836,12 @@ pub async fn snapshot_preview(app: AppHandle, id: String) -> Result<Option<Strin
 }
 
 #[tauri::command]
-pub fn close_preview(app: AppHandle, id: String) -> Result<(), String> {
+pub fn close_preview(
+    app: AppHandle,
+    id: String,
+    watchers: State<'_, Watchers>,
+) -> Result<(), String> {
+    watchers.0.lock().unwrap().remove(&label(&id));
     match app.get_webview(&label(&id)) {
         Some(webview) => webview.close().map_err(|e| e.to_string()),
         None => Ok(()),

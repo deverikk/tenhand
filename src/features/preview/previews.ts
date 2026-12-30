@@ -1,13 +1,15 @@
 import { createRoot, createSignal, type Accessor } from "solid-js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { DEVICES, type Device } from "./address";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { awayBounds, DEVICES, type Bounds, type Device } from "./address";
+import { driving } from "./driving";
 import { unusual, USUAL, type Look } from "./look";
 import type { Drawing } from "./marks";
 import { createProblems, type PageProblems, type Problem } from "./problems";
 
 type PreviewEvent =
-  | { kind: "loading" | "loaded" | "blocked" | "failed"; url: string }
+  | { kind: "loading" | "loaded" | "blocked" | "failed" | "window"; url: string }
   | { kind: "history"; url: string; back: boolean; forward: boolean }
   | { kind: "user" }
   | { kind: "picked"; payload: string }
@@ -23,12 +25,7 @@ export interface Pick {
   picked(payload: string): void;
 }
 
-export interface Bounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type { Bounds };
 
 export interface SessionPreview {
   url: Accessor<string | null>;
@@ -51,6 +48,13 @@ export interface SessionPreview {
   /** Loads `url`, creating the webview the first time. */
   open(url: string, bounds: Bounds): void;
   place(bounds: Bounds | null): void;
+  /** Loads `url` out of sight, creating the webview the first time. */
+  openAway(url: string): void;
+  /** Keeps it awake and laid out while it isn't on screen, until `rest`. */
+  stayAwake(): void;
+  rest(): void;
+  /** The window of its own that the page last asked for while Claude used it. */
+  takeWindow(): string | null;
   onScreen(): boolean;
   act(action: PreviewAction): void;
   /** Sets the webview's zoom and phone emulation, sending only what changed. */
@@ -81,7 +85,14 @@ const SLEEP_MS = 30_000;
 // Hiding waits at most this long for a still of the page.
 const SNAPSHOT_MS = 150;
 
-const nextFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+const FRAMES_MS = 250;
+
+// No frames come while Tenhand itself is out of sight.
+const nextFrames = () =>
+  new Promise((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(done));
+    setTimeout(done, FRAMES_MS);
+  });
 
 function create(id: string): SessionPreview {
   const [url, setUrl] = createSignal<string | null>(null);
@@ -106,6 +117,9 @@ function create(id: string): SessionPreview {
   let asleep = false;
   let wakingUp = false;
   let latest: Bounds | null = null;
+  let away = false;
+  let lastRoom: { width: number; height: number } | null = null;
+  let askedWindow: string | null = null;
   let moves = 0;
   let sleepTimer: ReturnType<typeof setTimeout> | undefined;
   let requested: string | null = null;
@@ -160,7 +174,11 @@ function create(id: string): SessionPreview {
         return;
       }
       case "user":
-        if (driving()?.sessionId === id) takeBack(id);
+        if (driving.of(id)) takeBack(id);
+        return;
+      case "window":
+        if (driving.of(id)) askedWindow = event.url;
+        else openUrl(event.url).catch(report("could not open the browser"));
         return;
       case "loaded":
         setUrl(event.url);
@@ -171,10 +189,21 @@ function create(id: string): SessionPreview {
     }
   };
 
-  const place = (bounds: Bounds | null) => {
+  const outOfSight = () => {
+    desired = { zoom: zoom(), phone: device().phone };
+    send();
+    return awayBounds(device(), rotated(), lastRoom, screenScale());
+  };
+
+  const place = (shown: Bounds | null) => {
     moves++;
-    latest = bounds;
+    latest = shown;
+    if (shown && device().id === "responsive") {
+      const shrunk = (desired.zoom / zoom()) * screenScale();
+      lastRoom = { width: shown.width / shrunk, height: shown.height / shrunk };
+    }
     clearTimeout(sleepTimer);
+    const bounds = shown ?? (away ? outOfSight() : null);
     if (!bounds) {
       invoke("place_preview", { id, bounds: null }).catch(report("could not hide"));
       if (created && !asleep) {
@@ -204,6 +233,28 @@ function create(id: string): SessionPreview {
       });
   };
 
+  const layOutAway = () => {
+    if (away && !latest && created) place(null);
+  };
+
+  const open = (next: string, bounds: Bounds) => {
+    // Loading a page wakes the webview, and it's shown at once.
+    clearTimeout(sleepTimer);
+    asleep = false;
+    requested = next;
+    setBlocked(null);
+    setUrl(next);
+    setLoading(true);
+    return invoke("open_preview", { id, url: next, bounds, onEvent: events })
+      .then(() => {
+        const first = !created;
+        created = true;
+        send();
+        if (first && unusual(look())) void sendLook();
+      })
+      .catch(report("could not open"));
+  };
+
   return {
     url,
     loading,
@@ -223,9 +274,15 @@ function create(id: string): SessionPreview {
     canGoBack,
     canGoForward,
     device,
-    setDevice,
+    setDevice(next) {
+      setDevice(next);
+      layOutAway();
+    },
     rotated,
-    setRotated,
+    setRotated(next) {
+      setRotated(next);
+      layOutAway();
+    },
     zoom,
     setZoom,
     look,
@@ -234,24 +291,34 @@ function create(id: string): SessionPreview {
       void sendLook();
     },
     requested: () => requested,
-    open(next, bounds) {
-      // Loading a page wakes the webview, and it's shown at once.
-      clearTimeout(sleepTimer);
-      asleep = false;
-      requested = next;
-      setBlocked(null);
-      setUrl(next);
-      setLoading(true);
-      invoke("open_preview", { id, url: next, bounds, onEvent: events })
-        .then(() => {
-          const first = !created;
-          created = true;
-          send();
-          if (first && unusual(look())) void sendLook();
-        })
-        .catch(report("could not open"));
-    },
+    open: (next, bounds) => void open(next, bounds),
     place,
+    openAway(next) {
+      away = true;
+      // The user may have come to look while the webview was being made.
+      void open(next, outOfSight()).then(() => latest && place(latest));
+    },
+    stayAwake() {
+      if (away) return;
+      away = true;
+      layOutAway();
+    },
+    rest() {
+      if (!away) return;
+      away = false;
+      if (created) {
+        const params = { enabled: false };
+        invoke("preview_cdp", { id, method: "Emulation.setFocusEmulationEnabled", params }).catch(
+          report("could not take the focus back"),
+        );
+      }
+      if (!latest) place(null);
+    },
+    takeWindow() {
+      const asked = askedWindow;
+      askedWindow = null;
+      return asked;
+    },
     onScreen: () => latest !== null && created && !asleep && !wakingUp,
     hide() {
       stopPick();
@@ -307,46 +374,43 @@ export function closePreview(sessionId: string) {
   invoke("close_preview", { id: sessionId }).catch(report("could not close"));
 }
 
-/** Frees every preview's webview, for when the Preview pane is closed. */
+/** Frees the previews' webviews when the Preview pane is closed, except those Claude goes on using. */
 export function closeAllPreviews() {
-  for (const sessionId of [...previews.keys()]) closePreview(sessionId);
-}
-
-export interface Driving {
-  sessionId: string;
-  /** What Claude is doing right now, e.g. "Clicking New session". */
-  label: string;
+  for (const sessionId of [...previews.keys()]) if (!driving.uses(sessionId)) closePreview(sessionId);
 }
 
 // The frame stays up between Claude's steps instead of flickering off and on.
 const DRIVING_LINGER_MS = 1500;
 
-const driveState = createRoot(() => {
-  const [driving, setDriving] = createSignal<Driving | null>(null);
-  return { driving, setDriving };
-});
-export const driving = driveState.driving;
 const tookBack = new Set<string>();
-let lingering: ReturnType<typeof setTimeout> | undefined;
+const lingering = new Map<string, ReturnType<typeof setTimeout>>();
 
+/** `label` is what Claude is doing right now, e.g. "Clicking New session". */
 export function startDriving(sessionId: string, label: string) {
-  clearTimeout(lingering);
+  clearTimeout(lingering.get(sessionId));
   previews.get(sessionId)?.stopPick();
-  driveState.setDriving({ sessionId, label });
+  driving.start(sessionId, label);
 }
 
 export function stopDriving(sessionId: string) {
-  clearTimeout(lingering);
-  lingering = setTimeout(() => {
-    if (driving()?.sessionId === sessionId) driveState.setDriving(null);
-  }, DRIVING_LINGER_MS);
+  clearTimeout(lingering.get(sessionId));
+  lingering.set(
+    sessionId,
+    setTimeout(() => letGo(sessionId), DRIVING_LINGER_MS),
+  );
+}
+
+function letGo(sessionId: string) {
+  clearTimeout(lingering.get(sessionId));
+  lingering.delete(sessionId);
+  driving.stop(sessionId);
+  previews.get(sessionId)?.rest();
 }
 
 /** The user takes the preview back; Claude is refused it until the user's next message. */
 export function takeBack(sessionId: string) {
   tookBack.add(sessionId);
-  clearTimeout(lingering);
-  if (driving()?.sessionId === sessionId) driveState.setDriving(null);
+  letGo(sessionId);
 }
 
 export const tookBackFrom = (sessionId: string) => tookBack.has(sessionId);

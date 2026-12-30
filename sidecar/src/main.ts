@@ -140,7 +140,8 @@ function askPermission(sessionId: string, session: Session): CanUseTool {
   };
 }
 
-const askAboutTerminal =
+/** For the tools that ask by themselves, as Claude Code never asks about them. */
+const askItself =
   (sessionId: string, { permissions }: Session): AskUser =>
   (ask, signal) =>
     new Promise((resolve) => {
@@ -180,7 +181,7 @@ const keptOptions = (
       name: "tenhand",
       tools: [
         artifactTool(cwd),
-        ...previewTools(sessionId, (request) => emit("preview.requested", request)),
+        ...previewTools(sessionId, (request) => emit("preview.requested", request), askUser, mode.now),
         ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
         ...commandTools(sessionId, (request) => emit("command.requested", request), askUser, mode.planning),
         ...(loop ? [reportTool()] : []),
@@ -188,7 +189,8 @@ const keptOptions = (
     }),
   },
   // These only touch the session's own .artifacts folder and its own preview, which the
-  // user watches and can take back, so they never need asking. Attachments are the user's own.
+  // user watches and can take back. What needs asking, on a website or for a terminal, the
+  // tools ask themselves. Attachments are the user's own.
   allowedTools: [
     ARTIFACT_TOOL,
     ...PREVIEW_TOOLS,
@@ -230,7 +232,7 @@ async function runSession(command: StartCommand) {
   try {
     const kept = command.trial
       ? trialOptions(command.trial)
-      : keptOptions(command, askAboutTerminal(sessionId, session), session.mode);
+      : keptOptions(command, askItself(sessionId, session), session.mode);
     const options = {
       ...baseOptions(command.cwd),
       abortController,
@@ -364,7 +366,10 @@ function handle(command: Command) {
       return sessions.get(command.sessionId)?.run.queue(command.messages);
     case "session.setMode": {
       const session = sessions.get(command.sessionId);
-      return void session?.query
+      if (!session) return;
+      // A looser mode counts once Claude Code took it, a stricter one at once.
+      if (command.mode !== "auto") session.mode.note(command.mode);
+      return void session.query
         ?.setPermissionMode(command.mode)
         .then(() => session.mode.note(command.mode))
         .catch((error) => emit("error", { message: errorMessage(error), command }));
@@ -510,8 +515,8 @@ function handle(command: Command) {
       artifactRequests.answer(command.requestId, {});
       return;
     case "preview.respond": {
-      const { requestId, text, image, error } = command;
-      if (!previewRequests.answer(requestId, { text, image, error })) {
+      const { requestId, text, image, ask, error } = command;
+      if (!previewRequests.answer(requestId, { text, image, ask, error })) {
         emit("error", { message: `no such preview request: ${requestId}`, command });
       }
       return;

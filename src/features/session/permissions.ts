@@ -8,7 +8,7 @@ export type PermissionKind = "command" | "file" | "web" | "plan" | "terminal" | 
 
 export interface PermissionPreview {
   text: string;
-  language?: "json" | "bash" | "powershell";
+  language?: "json" | "bash" | "powershell" | "javascript";
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -69,6 +69,11 @@ export function folderAsk({ toolName, input }: PermissionRequest): string {
 
 export function permissionPreview(request: PermissionRequest): PermissionPreview | null {
   const { input, toolName } = request;
+  if (request.preview === "site") return null;
+  if (request.preview) {
+    const script = request.preview === "script";
+    return script ? { text: text(input.script), language: "javascript" } : { text: text(input.what) };
+  }
   switch (permissionKind(toolName)) {
     case "command":
       return text(input.command)

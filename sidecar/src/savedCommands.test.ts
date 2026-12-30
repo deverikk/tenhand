@@ -2,13 +2,13 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { CommandReply, CommandRequest, PermissionReply } from "./protocol.ts";
 import { commandRequests, commandTools, ModeNow, startSaved } from "./savedCommands.ts";
-import type { TerminalAsk } from "./terminals.ts";
+import type { OwnAsk } from "./terminals.ts";
 
 const dev = { name: "Web app", command: "npm run dev", folder: "web" };
 
 function start(replies: CommandReply[], answers: (PermissionReply | null)[] = []) {
   const requests: unknown[] = [];
-  const asked: TerminalAsk[] = [];
+  const asked: OwnAsk[] = [];
   return startSaved(
     { name: "Web app" },
     async (request) => replies[requests.push(request) - 1],

@@ -53,6 +53,9 @@ const DONE_LABELS: Record<string, string> = {
   Start: "Started",
   Stop: "Stopped",
   "Fill in a command": "Filled in a command",
+  Wait: "Waited",
+  "Zoom in": "Zoomed in",
+  "Change the size": "Changed the size",
 };
 
 /** The label as it reads in a line of text. A command Claude described needs none. */
@@ -242,6 +245,7 @@ function resultFact(tool: ToolCall): Fact | null {
 }
 
 const SHOWS_TIME = new Set<ToolKind>(["command", "page"]);
+const WAIT = "mcp__tenhand__preview_wait";
 
 /** The one thing worth knowing about a step while its card is closed. */
 export function toolFact(tool: ToolCall): Fact | null {
@@ -250,7 +254,9 @@ export function toolFact(tool: ToolCall): Fact | null {
   if (tool.status === "failed") return readDenial(tool.output) ? fact("Denied") : failure(tool);
   const found = resultFact(tool);
   if (found) return found;
-  return tool.ms !== undefined && SHOWS_TIME.has(kindOf(tool.name)) ? fact(tookText(tool.ms)) : null;
+  return tool.ms !== undefined && (SHOWS_TIME.has(kindOf(tool.name)) || tool.name === WAIT)
+    ? fact(tookText(tool.ms))
+    : null;
 }
 
 export interface CardSummary {

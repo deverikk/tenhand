@@ -69,3 +69,18 @@ describe("reading a terminal", () => {
     expect(toolSummary(READ_TERMINAL, input, "C:/code")).toBe("App");
   });
 });
+
+describe("the preview's steps", () => {
+  const preview = (action: string, input: Record<string, unknown>) =>
+    toolSummary(`mcp__tenhand__preview_${action}`, input, cwd);
+
+  it("say what they did in plain words", () => {
+    expect(preview("wait", { text: "Orders" })).toBe("for “Orders”");
+    expect(preview("wait", { selector: ".busy", gone: true })).toBe("until it is gone: .busy");
+    expect(preview("zoom", { x: 0, y: 0, width: 10, height: 10 })).toBe("on a part of the page");
+    expect(preview("size", { size: "phone" })).toBe("to a phone");
+    expect(preview("click", { text: "Save", count: 2 })).toBe("twice on Save");
+    expect(preview("scroll", { down: -200 })).toBe("up");
+    expect(preview("drag", { from: { text: "Card" }, to: { selector: "#done" } })).toBe("Card onto #done");
+  });
+});

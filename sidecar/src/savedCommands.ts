@@ -1,4 +1,4 @@
-import { tool, type Options } from "@anthropic-ai/claude-agent-sdk";
+import { tool, type Options, type PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { AppRequests } from "./appRequests.ts";
 import { denialMessage } from "./denial.ts";
@@ -53,22 +53,23 @@ export async function startSaved(
 
 /** Follows the mode a session is in, as Claude can change it by itself. */
 export class ModeNow {
-  #mode: string | undefined;
+  #mode: PermissionMode;
 
-  constructor(mode?: string) {
+  constructor(mode: PermissionMode = "default") {
     this.#mode = mode;
   }
 
+  readonly now = () => this.#mode;
   readonly planning = () => this.#mode === "plan";
 
   note(mode: unknown) {
-    if (typeof mode === "string") this.#mode = mode;
+    if (typeof mode === "string") this.#mode = mode as PermissionMode;
   }
 
   /** Told right before a tool runs, so it is never a step behind. */
   readonly hooks: NonNullable<NonNullable<Options["hooks"]>["PreToolUse"]> = [
     {
-      matcher: "mcp__tenhand__command_.*",
+      matcher: "mcp__tenhand__(command|preview)_.*",
       hooks: [
         async (input) => {
           this.note(input.permission_mode);

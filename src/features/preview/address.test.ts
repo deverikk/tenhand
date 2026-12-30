@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEVICES, frame, isLocal, resolveAddress } from "./address";
+import { awayBounds, DEVICES, frame, isLocal, originOf, resolveAddress } from "./address";
 
 const device = (id: string) => DEVICES.find((d) => d.id === id)!;
 
@@ -58,5 +58,29 @@ describe("frame", () => {
 
   it("swaps the sides when rotated", () => {
     expect(frame(device("phone"), true, 2000, 2000).page).toEqual({ width: 844, height: 390 });
+  });
+});
+
+describe("originOf", () => {
+  it("keeps the scheme, host and port of a web address only", () => {
+    expect(originOf("https://App.Example.com:443/orders?token=abc#top")).toBe("https://app.example.com");
+    expect(originOf("http://app.example.com:8080")).toBe("http://app.example.com:8080");
+    expect(originOf("https://localhost@evil.test/")).toBe("https://evil.test");
+    for (const other of ["about:blank", "file:///C:/a", "blob:https://a.test/1", "chrome-error://chromewebdata/", ""]) {
+      expect(originOf(other)).toBeNull();
+    }
+  });
+});
+
+describe("awayBounds", () => {
+  it("lies outside the window, at the size the page had or its device has", () => {
+    const away = awayBounds(device("responsive"), false, { width: 600, height: 400 }, 1.5);
+    expect(away).toMatchObject({ width: 900, height: 600 });
+    expect(away.x + away.width).toBeLessThan(0);
+    expect(awayBounds(device("responsive"), false, null, 1)).toMatchObject({ width: 1280, height: 800 });
+    expect(awayBounds(device("phone"), true, { width: 600, height: 400 }, 2)).toMatchObject({
+      width: 1688,
+      height: 780,
+    });
   });
 });

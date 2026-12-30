@@ -553,6 +553,14 @@ const MIGRATIONS: &[&str] = &[
         UPDATE loops SET session_id = NULL WHERE session_id = old.id;
     END;
 ",
+    "
+    CREATE TABLE preview_sites (
+        project TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        allowed_at INTEGER NOT NULL,
+        PRIMARY KEY (project, origin)
+    ) STRICT;
+",
 ];
 
 const BACKUPS: &str = "backups";

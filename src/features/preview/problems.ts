@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { bare } from "./address";
 
 /** Something that went wrong on the page, as the app read it from the browser. */
 export interface Problem {
@@ -25,7 +26,6 @@ const MOST = 100;
 const MOST_PAGES = 5;
 
 const keyOf = ({ level, message, address, line }: Problem) => JSON.stringify([level, message, address, line]);
-const bare = (url: string) => url.replace(/[?#].*$/, "");
 
 /** Counts one that is there already, and lists a new one last. */
 export function withProblem(problems: CountedProblem[], problem: Problem): CountedProblem[] {
@@ -90,6 +90,22 @@ export function problemsText(url: string, problems: CountedProblem[]) {
     "",
     parts.join("\n\n"),
   ].join("\n");
+}
+
+/** A request the page made. `status` is null when nothing came back. */
+export interface PageRequest {
+  method: string;
+  address: string;
+  status: number | null;
+}
+
+/** The latest requests, by path for those to the page's own site. */
+export function requestsText(origin: string, requests: PageRequest[]) {
+  const line = ({ method, address, status }: PageRequest) => {
+    const place = address.startsWith(`${origin}/`) ? address.slice(origin.length) : address;
+    return `${method} ${place} · ${status ?? "failed"}`;
+  };
+  return ["The latest requests, oldest first:", ...requests.map(line)].join("\n");
 }
 
 /** What went wrong in one preview: on this page, on the ones before it, and since Claude last changed something. */

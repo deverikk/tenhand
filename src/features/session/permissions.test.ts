@@ -84,6 +84,15 @@ describe("permissionNote", () => {
 });
 
 describe("permissionPreview", () => {
+  it("shows a whole script and the step on a website, and only asks about the site itself", () => {
+    const shown = (preview: PermissionRequest["preview"], input: Record<string, unknown>) =>
+      permissionPreview(request("mcp__tenhand__preview_eval", input, { preview }));
+    const script = "a();\nb();".repeat(200);
+    expect(shown("script", { script })).toEqual({ text: script, language: "javascript" });
+    expect(shown("act", { what: "Save" })).toEqual({ text: "Save" });
+    expect(shown("site", { site: "https://shop.test" })).toBeNull();
+  });
+
   it("shows the whole command, highlighted for its shell", () => {
     expect(permissionPreview(request("Bash", { command: "npm test\nnpm run build", description: "Test" }))).toEqual({
       text: "npm test\nnpm run build",

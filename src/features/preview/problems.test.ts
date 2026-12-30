@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createProblems, placeOf, problemsLabel, problemsText, summary, type Problem } from "./problems";
+import { createProblems, placeOf, problemsLabel, problemsText, requestsText, summary, type Problem } from "./problems";
 
 const FILE = "http://localhost:5174/src/InvoiceTable.tsx";
 const error = (message: string, more: Partial<Problem> = {}): Problem => ({
@@ -106,4 +106,14 @@ it("writes what Claude gets, saying it comes from the page", () => {
     "Failed request: GET /api/totals · 500\n  at http://localhost:5174/api/totals\n  212 ms · Internal Server Error",
   );
   expect(text).not.toContain("abc");
+});
+
+it("lists requests by path, and those to other sites whole", () => {
+  const requests = [
+    { method: "POST", address: "https://shop.test/api/orders", status: 201 },
+    { method: "GET", address: "https://shop.test.evil.test/x", status: null },
+  ];
+  expect(requestsText("https://shop.test", requests)).toBe(
+    "The latest requests, oldest first:\nPOST /api/orders · 201\nGET https://shop.test.evil.test/x · failed",
+  );
 });

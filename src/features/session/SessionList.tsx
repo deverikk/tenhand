@@ -4,6 +4,7 @@ import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../..
 import { createEntrances } from "../../ui/motion";
 import { ClockIcon } from "../../ui/ClockIcon";
 import { Spinner } from "../../ui/Spinner";
+import { driving } from "../preview/driving";
 import { commandRuns } from "../runCommands";
 import { TerminalIcon } from "../terminal/icons";
 import { FolderIcon, WindowIcon } from "../../ui/commandIcons";
@@ -1033,6 +1034,9 @@ export function SessionList() {
               </Show>
               <Show when={!needsYou(session()) && (waitNote(runs.get(session().id)?.wait) || sleepNote(session().id))}>
                 {(note) => <span class="session-wait">{note()}</span>}
+              </Show>
+              <Show when={driving.uses(session().id) && session().id !== current.id() && !needsYou(session())}>
+                <span class="session-wait">Uses its preview</span>
               </Show>
               <Show when={selection.on() && running(session()) && !needsYou(session())}>
                 <span class="session-working">Working</span>
