@@ -27,6 +27,7 @@ import {
 import { applyAppearance, zoomShortcuts } from "./features/settings";
 import { terminalFeature } from "./features/terminal";
 import { Spinner } from "./ui/Spinner";
+import { PageMenu } from "./PageMenu";
 import { Workspace } from "./Workspace";
 import "./App.css";
 import "./TitleBar.css";
@@ -160,6 +161,7 @@ export function OwnWindow(props: Shown) {
         </Show>
       </main>
       <For each={overlays.all()}>{(overlay) => <Dynamic component={overlay.component} />}</For>
+      <PageMenu />
     </div>
   );
 }

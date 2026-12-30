@@ -1,8 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { events, executeCommand, ownWindow, ownWindows, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
 import { commandActions, lookAt } from "../runCommands";
+import { SessionMenu, type MenuAction } from "../session";
 import type { SessionPlace } from "../session/feature";
 import { EyeIcon, TerminalIcon } from "./icons";
 import { filledIn, readable } from "./readable";
@@ -108,6 +110,24 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
   let host!: HTMLDivElement;
   const note = () => (readNotes().has(tab.id) ? null : noteFor(tab));
 
+  const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
+  const menuActions = (): MenuAction[] => [
+    {
+      label: "Copy",
+      shortcut: "Ctrl+Shift+C",
+      disabledReason: terminal.term.hasSelection() ? undefined : "Nothing is selected",
+      run: terminal.copySelection,
+    },
+    {
+      label: "Paste",
+      shortcut: "Ctrl+V",
+      run: () => void invoke("edit_page", { edit: "paste" }).catch((error) => console.error("[terminal]", error)),
+    },
+    { label: "Send to Claude", separated: true, run: terminal.sendToClaude },
+    { label: "Find", shortcut: "Ctrl+F", run: () => terminal.setFinding("") },
+    { label: "Clear", separated: true, run: terminal.clear },
+  ];
+
   onMount(() => {
     shown = terminal;
     terminal.show(host);
@@ -182,7 +202,27 @@ function TabView(props: { place: SessionPlace; tab: TerminalTab }) {
           </Strip>
         </div>
       </Show>
-      <div class="terminal-host" ref={host} />
+      <div
+        class="terminal-host"
+        ref={host}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenuAt({ x: e.clientX, y: e.clientY });
+        }}
+      />
+      <Show when={menuAt()}>
+        {(at) => (
+          <SessionMenu
+            label="Terminal"
+            at={at()}
+            actions={menuActions()}
+            onClose={(refocus) => {
+              setMenuAt(null);
+              if (refocus) terminal.focus();
+            }}
+          />
+        )}
+      </Show>
       <Show when={filledIn.has(tab.id)}>
         <div class="terminal-exit terminal-filled" role="status">
           <span>Claude filled this in. Press Enter to run it.</span>
