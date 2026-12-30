@@ -119,8 +119,9 @@ export const hookRun = (response: HookResponse): HookRun => ({
   ...resultOf(response),
 });
 
-/** Hooks run alongside the steps, so they never count as the step Claude is on. */
-export const lastStep = (items: readonly TurnItem[]) => items.filter((item) => item.kind !== "hook").at(-1);
+/** Hooks run alongside the steps, and notes stand between them, so neither counts as the step Claude is on. */
+export const lastStep = (items: readonly TurnItem[]) =>
+  items.filter((item) => item.kind !== "hook" && item.kind !== "note").at(-1);
 
 export const parseShowingHooks = (raw: string | null): { all: boolean } => {
   try {

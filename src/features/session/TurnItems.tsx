@@ -10,6 +10,7 @@ import { LinkedPrompt } from "./LinkedPrompt";
 import { isLinked } from "./linkedText";
 import { Markdown, onChipMenu, onLinkClick } from "./Markdown";
 import type { TurnItem } from "./messages";
+import { NoteLine } from "./NoteLine";
 import { PLAN_TOOL } from "./plan";
 import { PlanCard } from "./PlanCard";
 import type { Attachment } from "./protocol";
@@ -106,6 +107,7 @@ export function TurnItems(props: TurnItemsProps) {
         />
       );
     }
+    if (item.kind === "note") return <NoteLine note={item} all={props.detail === "everything"} />;
     if (item.kind === "tookOver") return <TookOverLine took={item} />;
     if (item.kind === "prompt") {
       return (

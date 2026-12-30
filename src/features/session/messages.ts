@@ -7,6 +7,7 @@ import type { ThinkingBlock } from "./Thinking";
 import type { ToolCall } from "./ToolCard";
 import type { Picture } from "./pictures";
 import { readableSummary } from "./summary";
+import { applyTold, isTold, type Note } from "./notes";
 import { patchHunks } from "./toolFacts";
 import { isSubagentTool, toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
@@ -32,15 +33,18 @@ export interface MidTurnPrompt {
   at?: number;
 }
 
-/** The backup model goes on, because the session's own was too busy. */
+/** Another model goes on, because the session's own was too busy or declined. */
 export interface TookOver {
   kind: "tookOver";
   from: string;
   by: string;
+  /** What it declined: the reply, or something asked on the side, such as by a subagent. */
+  declined?: "reply" | "aside";
+  why?: string;
 }
 
 export type TurnItem =
-  { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted | TookOver | HookRun;
+  { kind: "text"; text: string } | MidTurnPrompt | ToolCall | ThinkingBlock | Compacted | TookOver | HookRun | Note;
 
 export interface Turn {
   id: string;
@@ -206,7 +210,7 @@ const INTERRUPTED = /^\[Request interrupted/;
 /** The marker follows the results of the steps the interrupt cut off. */
 function markStopped(turn: Turn) {
   for (const item of [...turn.items].reverse()) {
-    if (item.kind === "hook") continue;
+    if (item.kind === "hook" || item.kind === "note") continue;
     if (item.kind !== "tool" || item.status !== "failed") return;
     item.status = "stopped";
   }
@@ -298,6 +302,8 @@ export function applyMessage(turn: Turn, message: SDKMessage, cwd: string) {
     turn.items.push(compacted(message, Date.now()));
   } else if (message.type === "system" && isEvent(message)) {
     applyEvent(turn, message);
+  } else if (message.type === "system" && isTold(message)) {
+    applyTold(turn, message);
   } else if (message.type === "result") {
     turn.detail = message.subtype === "success" ? summary(message) : message.errors.join("; ");
   }
@@ -329,9 +335,9 @@ export function turnsFromHistory(
   const turns: Turn[] = [];
   for (const [index, entry] of history.entries()) {
     if (entry.parent_tool_use_id) continue;
-    if (entry.type === "system" && isEvent(entry)) {
+    if (entry.type === "system" && (isEvent(entry) || isTold(entry))) {
       const latest = turns.at(-1);
-      if (latest) applyEvent(latest, entry);
+      if (latest) isTold(entry) ? applyTold(latest, entry) : applyEvent(latest, entry);
       continue;
     }
     // The error that stopped the turn before it was resumed is no longer news.

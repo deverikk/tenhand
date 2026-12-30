@@ -1,3 +1,4 @@
+import { blockedOf } from "./blocked";
 import { lookingLabel } from "./looking";
 import type { TurnItem } from "./messages";
 import { PLAN_TOOL } from "./plan";
@@ -84,7 +85,8 @@ function workFolds(items: readonly TurnItem[]): Fold[] {
     if (item.kind === "text") return index >= answers;
     if (item.kind === "thinking") return false;
     if (item.kind === "hook") return item.result !== "quiet";
-    if (item.kind !== "tool") return true;
+    if (item.kind === "note") return item.tone !== "detail";
+    if (item.kind !== "tool" || blockedOf(item)) return true;
     if (item.status === "running" || busy.has(item.id) || NEVER_FOLDED.has(item.name)) return true;
     if (item.status === "failed") return index === items.length - 1;
     return !!item.pictures?.length;
@@ -106,7 +108,10 @@ function workFolds(items: readonly TurnItem[]): Fold[] {
 }
 
 const passes = (item: TurnItem) =>
-  (item.kind === "thinking" && !item.live) || (item.kind === "hook" && item.result === "quiet") || isBackstage(item);
+  (item.kind === "thinking" && !item.live) ||
+  (item.kind === "hook" && item.result === "quiet") ||
+  (item.kind === "note" && item.tone === "detail") ||
+  isBackstage(item);
 
 /** Two or more finished steps in a row, with nothing said between them. */
 function stepFolds(items: readonly TurnItem[]): Fold[] {
@@ -116,6 +121,7 @@ function stepFolds(items: readonly TurnItem[]): Fold[] {
     item.status !== "running" &&
     !(item.status === "failed" && item === lastStep) &&
     !item.pictures?.length &&
+    !blockedOf(item) &&
     !NEVER_FOLDED.has(item.name) &&
     !isSubagent(item);
   const folds: Fold[] = [];

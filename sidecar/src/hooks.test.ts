@@ -101,3 +101,18 @@ test("leaves out the app's own hooks, which run no command", () => {
   assert.ok(new HookReports().pass(ended({ exit_code: 0 })));
   assert.ok(new HookReports().pass(ended({ outcome: "error" })));
 });
+
+test("puts what Claude Code said back where it said it", () => {
+  const messages = [said("user", "u1", "Go"), said("assistant", "a1", [{ type: "text", text: "Done" }])];
+  const notice = (uuid: string, parentUuid: string, fields = {}) => ({
+    uuid,
+    parentUuid,
+    subtype: "informational",
+    content: "Made room",
+    level: "notice",
+    ...fields,
+  });
+  const all = withEvents(messages, [notice("n1", "u1"), notice("n2", "a1", { isSidechain: true })]);
+  assert.deepEqual(shown(all), ["u1", "informational", "a1"]);
+  assert.partialDeepStrictEqual(all[1], { content: "Made room", level: "notice" });
+});

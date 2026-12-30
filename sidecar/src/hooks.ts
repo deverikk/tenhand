@@ -1,4 +1,5 @@
 import type {
+  SDKInformationalMessage as Informational,
   SDKHookResponseMessage as HookResponseMessage,
   SDKMessage,
   SessionMessage,
@@ -66,6 +67,11 @@ export interface EventEntry {
   timestamp?: unknown;
   isSidechain?: unknown;
   attachment?: unknown;
+  subtype?: unknown;
+  content?: unknown;
+  level?: unknown;
+  toolUseID?: unknown;
+  preventContinuation?: unknown;
 }
 
 const NOT_BLOCKING = /^Failed with non-blocking status code: /;
@@ -139,6 +145,20 @@ function recallIn(uuid: string, { type, memories }: Attached): MemoryRecall | nu
     : null;
 }
 
+function noticeIn({ uuid, subtype, content, level, toolUseID, preventContinuation }: EventEntry): Informational | null {
+  if (subtype !== "informational" || typeof content !== "string") return null;
+  return {
+    type: "system",
+    subtype,
+    content,
+    level: level as Informational["level"],
+    ...(typeof toolUseID === "string" && { tool_use_id: toolUseID }),
+    ...(preventContinuation === true && { prevent_continuation: true }),
+    uuid: uuid as Informational["uuid"],
+    session_id: "",
+  };
+}
+
 const blocksOf = ({ message }: SessionMessage) => {
   const content = (message as { content?: unknown } | null)?.content;
   return Array.isArray(content) ? (content as Record<string, unknown>[]) : [];
@@ -151,7 +171,9 @@ const textOf = (content: unknown) =>
       ? content.map((part: { text?: unknown } | null) => part?.text ?? "").join("\n")
       : "";
 
-/** Puts what hooks did, and which memories were recalled, back between the messages of a saved session. */
+type SavedEvent = HookResponse | MemoryRecall | Informational;
+
+/** Puts what hooks did, which memories were recalled and what Claude Code said back between the messages of a saved session. */
 export function withEvents(messages: HistoryMessage[], entries: EventEntry[]): HistoryMessage[] {
   const places = new Map<unknown, number>();
   messages.forEach((message, index) => {
@@ -173,8 +195,8 @@ export function withEvents(messages: HistoryMessage[], entries: EventEntry[]): H
     return Date.parse(String(timestamp)) <= first + STARTING_MS ? 0 : undefined;
   };
 
-  const after = new Map<number, (HookResponse | MemoryRecall)[]>();
-  const add = (place: number | undefined, event: HookResponse | MemoryRecall) => {
+  const after = new Map<number, SavedEvent[]>();
+  const add = (place: number | undefined, event: SavedEvent) => {
     if (place !== undefined) after.set(place, [...(after.get(place) ?? []), event]);
   };
   for (const message of messages) {
@@ -187,10 +209,10 @@ export function withEvents(messages: HistoryMessage[], entries: EventEntry[]): H
     }
   }
   for (const entry of entries) {
-    if (entry.isSidechain || typeof entry.uuid !== "string" || !entry.attachment) continue;
-    const saved = entry.attachment as Attached;
-    const event = hookIn(entry.uuid, saved) ?? recallIn(entry.uuid, saved);
-    if (event) add(placeOf(entry, saved.toolUseID), event);
+    if (entry.isSidechain || typeof entry.uuid !== "string") continue;
+    const saved = (entry.attachment ?? {}) as Attached;
+    const event = noticeIn(entry) ?? hookIn(entry.uuid, saved) ?? recallIn(entry.uuid, saved);
+    if (event) add(placeOf(entry, saved.toolUseID ?? entry.toolUseID), event);
   }
   if (!after.size) return messages;
   return messages.flatMap((message, index) => [message, ...((after.get(index) ?? []) as unknown as HistoryMessage[])]);

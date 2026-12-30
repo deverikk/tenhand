@@ -1,4 +1,5 @@
 import { noticesIn, tagged } from "../../../sidecar/src/turns.ts";
+import { blockedBy } from "./blocked";
 import type { Outcome } from "./history";
 import { applyMessage, applySaved, finishTurn, newTurn, turnsFromHistory, type Turn, type TurnItem } from "./messages";
 import { permissionKind, permissionTitle } from "./permissions";
@@ -112,8 +113,16 @@ function followTask(turns: Turn[], message: Extract<SDKMessage, { type: "system"
   }
 }
 
+function block(turns: Turn[], message: Extract<SDKMessage, { subtype: "permission_denied" }>) {
+  for (const { items } of withSubagents(turns)) {
+    const tool = items.find((item): item is ToolCall => item.kind === "tool" && item.id === message.tool_use_id);
+    if (tool) return void (tool.blocked = blockedBy(message));
+  }
+}
+
 /** Puts a message where it belongs: with the subagent it is from, else in the latest turn. */
 export function applyToTurns(turns: Turn[], message: SDKMessage, cwd: string) {
+  if (message.type === "system" && message.subtype === "permission_denied") return block(turns, message);
   const from = "parent_tool_use_id" in message ? message.parent_tool_use_id : null;
   const turn = from ? subagentsIn(turns).find(({ id }) => id === from)?.agent?.work : turns.at(-1);
   if (turn) applyMessage(turn, message, cwd);
@@ -334,7 +343,7 @@ export function startedTogether(items: readonly TurnItem[]): Map<string, ToolCal
   };
   for (const item of items) {
     if (isSubagent(item)) group.push(item);
-    else if (item.kind !== "hook") close();
+    else if (item.kind !== "hook" && item.kind !== "note") close();
   }
   close();
   return groups;

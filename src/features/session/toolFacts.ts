@@ -1,4 +1,5 @@
 import { readDenial } from "../../../sidecar/src/denial.ts";
+import { blockedOf } from "./blocked";
 import { fileDiff, type DiffLine } from "./fileDiff";
 import { pictureSize } from "./pictures";
 import type { PermissionRequest } from "./protocol";
@@ -251,7 +252,10 @@ const WAIT = "mcp__tenhand__preview_wait";
 export function toolFact(tool: ToolCall): Fact | null {
   if (tool.status === "running") return null;
   if (tool.status === "stopped") return fact("Stopped");
-  if (tool.status === "failed") return readDenial(tool.output) ? fact("Denied") : failure(tool);
+  if (tool.status === "failed") {
+    if (blockedOf(tool)) return fact("Blocked");
+    return readDenial(tool.output) ? fact("Denied") : failure(tool);
+  }
   const found = resultFact(tool);
   if (found) return found;
   return tool.ms !== undefined && (SHOWS_TIME.has(kindOf(tool.name)) || tool.name === WAIT)
@@ -289,7 +293,7 @@ export function cardSummary(tool: ToolCall): CardSummary {
 export function opensItself(tool: ToolCall): boolean {
   if (tool.name === SHOW_ARTIFACT) return false;
   if (tool.pictures?.length) return true;
-  const failed = tool.status === "failed" && !readDenial(tool.output);
+  const failed = tool.status === "failed" && !readDenial(tool.output) && !blockedOf(tool);
   return failed && tool.startedAt !== undefined && kindOf(tool.name) === "command";
 }
 
