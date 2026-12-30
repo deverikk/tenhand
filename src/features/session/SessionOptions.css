@@ -260,6 +260,10 @@
   background: var(--surface-sunk);
 }
 
+.options-item + .options-segments {
+  margin-top: 6px;
+}
+
 .options-segments button {
   flex: 1 1 auto;
   height: 30px;
