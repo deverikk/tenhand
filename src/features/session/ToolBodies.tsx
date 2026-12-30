@@ -17,7 +17,7 @@ import {
 } from "./searchResults";
 import { plainText, terminalLines, terminalSpans } from "./terminalText";
 import type { ToolCall } from "./ToolCard";
-import { READ_TERMINAL } from "./tools";
+import { COMMAND_OUTPUT, READ_TERMINAL } from "./tools";
 import { cardLabel, commandRun, errorText, firstChange, kindOf, toolChange, toolFields } from "./toolFacts";
 
 /** What the reader opened inside a card. Kept outside it, since a card is dropped when it scrolls away. */
@@ -537,7 +537,7 @@ export function ToolBody(props: BodyProps) {
       <Match when={props.view.is("json")}>
         <RawBody {...props} />
       </Match>
-      <Match when={props.tool.name === READ_TERMINAL && props.tool.status === "done"}>
+      <Match when={[READ_TERMINAL, COMMAND_OUTPUT].includes(props.tool.name) && props.tool.status === "done"}>
         <TerminalReadBody {...props} />
       </Match>
       <Match when={kind() === "command"}>

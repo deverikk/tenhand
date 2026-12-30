@@ -26,9 +26,9 @@ export const terminalTabs = createRoot(() => {
     of,
     /** Opened by an earlier run of Tenhand, so what ran in it is gone. */
     fromBefore: (id: string) => fromBefore.has(id),
-    add(sessionId: string, tab: Pick<TerminalTab, "shell" | "cwd"> & Partial<TerminalTab>) {
+    add(sessionId: string, tab: Pick<TerminalTab, "shell" | "cwd"> & Partial<TerminalTab>, background = false) {
       const added = { name: null, command: null, ...tab, id: crypto.randomUUID() };
-      update(sessionId, (state) => addTab(state, added));
+      update(sessionId, (state) => addTab(state, added, background));
       return added;
     },
     show: (sessionId: string, id: string) => update(sessionId, (state) => ({ ...state, active: id })),

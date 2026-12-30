@@ -71,6 +71,10 @@
   font-size: var(--text-xs);
 }
 
+.terminal-filled {
+  justify-content: space-between;
+}
+
 .terminal-exit-mark {
   width: 9px;
   height: 9px;

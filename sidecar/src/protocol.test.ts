@@ -310,3 +310,14 @@ it("takes a message of attachments alone, but not an empty one", () => {
   assert.ok(parseCommand(queue({ id: "1", text: "", attachments })));
   assert.throws(() => parseCommand(queue({ id: "1", text: "" })), /messages/);
 });
+
+it("wants the whole line in a question about a saved command", () => {
+  const respond = (ask: unknown) =>
+    parseCommand(JSON.stringify({ type: "command.respond", requestId: "r1", ...(ask !== undefined && { ask }) }));
+  const line = { name: "Web app", command: "npm run dev", folder: "" };
+  assert.equal(respond(undefined).type, "command.respond");
+  assert.equal(respond({ ...line, was: { command: "vite", folder: "web" } }).type, "command.respond");
+  for (const broken of ["Web app", null, { name: "Web app" }, { ...line, was: "vite" }]) {
+    assert.throws(() => respond(broken), /ask/);
+  }
+});

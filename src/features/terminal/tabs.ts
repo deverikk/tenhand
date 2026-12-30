@@ -20,9 +20,10 @@ const NAME_LENGTH = 40;
 
 export const NO_TABS: SessionTabs = { tabs: [], active: null };
 
-export const addTab = ({ tabs }: SessionTabs, tab: TerminalTab): SessionTabs => ({
+/** In the background, the tab on screen stays there. */
+export const addTab = ({ tabs, active }: SessionTabs, tab: TerminalTab, background = false): SessionTabs => ({
   tabs: [...tabs, tab],
-  active: tab.id,
+  active: (background && active) || tab.id,
 });
 
 /** Closing the tab on screen shows the one after it, or the one before it at the end. */

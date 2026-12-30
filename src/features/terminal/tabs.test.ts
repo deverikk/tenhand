@@ -23,6 +23,11 @@ describe("terminal tabs", () => {
     expect(addTab(three, tab("d")).active).toBe("d");
   });
 
+  it("leaves the tab on screen alone for one opened in the background", () => {
+    expect(addTab(three, tab("d"), true)).toMatchObject({ active: "b", tabs: [{}, {}, {}, { id: "d" }] });
+    expect(addTab(NO_TABS, tab("a"), true).active).toBe("a");
+  });
+
   it("shows a neighbour when the tab on screen closes", () => {
     expect(closeTab(three, "b")).toEqual({ tabs: [tab("a"), tab("c")], active: "c" });
     expect(closeTab({ ...three, active: "c" }, "c").active).toBe("b");

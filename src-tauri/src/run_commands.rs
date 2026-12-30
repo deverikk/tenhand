@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::{
     connectors::project_of,
     db::{self, Database},
+    launch_file::{self, Launch},
     setup,
 };
 
@@ -26,19 +27,25 @@ fn yes() -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedCommand {
-    name: String,
-    command: String,
+    pub name: String,
+    pub command: String,
     /// Inside the worktree; empty is the worktree itself.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    folder: String,
+    pub folder: String,
     /// Shows the preview once the address it prints answers.
     #[serde(default)]
-    preview: bool,
+    pub preview: bool,
+    /// The one it always uses, for a command that doesn't name `$PORT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// The local address to open, when it isn't just the port's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     #[serde(default = "yes")]
-    stop_on_archive: bool,
+    pub stop_on_archive: bool,
     /// What else the file says about it, kept as it is.
     #[serde(flatten)]
-    others: Map<String, Value>,
+    pub others: Map<String, Value>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -63,7 +70,7 @@ struct Allowed {
 }
 
 impl SavedCommand {
-    fn line(&self) -> Line {
+    pub fn line(&self) -> Line {
         Line {
             command: self.command.clone(),
             folder: self.folder.clone(),
@@ -78,8 +85,25 @@ impl SavedCommand {
             return Err("A command needs a name and something to run.".into());
         }
         inside(Path::new(""), &self.folder)?;
+        self.port = self.port.filter(|port| *port != 0);
+        self.url = self
+            .url
+            .map(|url| url.trim().to_owned())
+            .filter(|url| !url.is_empty());
+        if self.url.as_deref().is_some_and(|url| !is_local(url)) {
+            return Err(
+                "The address has to be on this computer, such as http://localhost:3000/app.".into(),
+            );
+        }
         Ok(self)
     }
+}
+
+pub fn is_local(url: &str) -> bool {
+    tauri::Url::parse(url).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+    })
 }
 
 /// The folder a command runs in, which is never outside the worktree.
@@ -294,6 +318,47 @@ pub fn save_run_command(
     allow(&mut database.lock(), &project, &[line]).map_err(|error| error.to_string())
 }
 
+/// Adds what you picked from the suggestions, all of it or nothing.
+#[tauri::command(async)]
+pub fn add_run_commands(
+    folder: PathBuf,
+    commands: Vec<SavedCommand>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    let project = project_of(&folder);
+    let lines = add(&project, commands)?;
+    allow(&mut database.lock(), &project, &lines).map_err(|error| error.to_string())
+}
+
+fn add(project: &Path, added: Vec<SavedCommand>) -> Result<Vec<(String, Line)>, String> {
+    let mut lines = Vec::new();
+    change(project, |commands| {
+        for command in added {
+            let mut command = command.tidy()?;
+            command.name = unused(&command.name, |name| {
+                commands
+                    .iter()
+                    .any(|other| other.name.eq_ignore_ascii_case(name))
+            });
+            lines.push((command.name.clone(), command.line()));
+            put(commands, None, command)?;
+        }
+        Ok(())
+    })?;
+    Ok(lines)
+}
+
+/// The name, with a number when it is taken.
+pub fn unused(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut free = name.to_owned();
+    let mut number = 2;
+    while taken(&free) {
+        free = format!("{name} ({number})");
+        number += 1;
+    }
+    free
+}
+
 #[tauri::command(async)]
 pub fn remove_run_command(folder: PathBuf, name: String) -> Result<(), String> {
     change(&project_of(&folder), |commands| {
@@ -313,15 +378,40 @@ pub fn move_run_command(folder: PathBuf, name: String, index: usize) -> Result<(
     })
 }
 
+#[derive(Debug, Serialize)]
+pub struct Suggested {
+    /// The servers its launch file lists.
+    launch: Vec<Launch>,
+    /// Why that file can't be read.
+    problem: Option<String>,
+    others: Vec<SavedCommand>,
+}
+
 /// Commands the project's own files hint at, without the ones it has already.
 #[tauri::command(async)]
-pub fn suggest_run_commands(folder: PathBuf) -> Result<Vec<SavedCommand>, String> {
+pub fn suggest_run_commands(folder: PathBuf) -> Result<Suggested, String> {
     let project = project_of(&folder);
     let saved = commands_in(&read_root(&project, FILE)?)?;
-    let mut found = suggestions(&project);
-    found.retain(|one| !saved.iter().any(|other| other.command == one.command));
-    found.truncate(MOST_SUGGESTED);
-    Ok(found)
+    Ok(suggested(&project, &saved))
+}
+
+fn suggested(project: &Path, saved: &[SavedCommand]) -> Suggested {
+    let (mut launch, problem) = match launch_file::read(project) {
+        Ok(found) => (found, None),
+        Err(problem) => (Vec::new(), Some(problem)),
+    };
+    launch.retain(|one| !saved.iter().any(|other| other.line() == one.saved.line()));
+    let mut others = suggestions(project);
+    others.retain(|one| {
+        !saved.iter().any(|other| other.command == one.command)
+            && !launch.iter().any(|other| other.saved.line() == one.line())
+    });
+    others.truncate(MOST_SUGGESTED);
+    Suggested {
+        launch,
+        problem,
+        others,
+    }
 }
 
 fn suggestions(project: &Path) -> Vec<SavedCommand> {
@@ -334,6 +424,8 @@ fn suggestions(project: &Path) -> Vec<SavedCommand> {
             command: command.clone(),
             folder: String::new(),
             preview,
+            port: None,
+            url: None,
             stop_on_archive: true,
             others: Map::new(),
         });
@@ -557,6 +649,82 @@ mod tests {
         assert!(put(&mut commands, None, saved("tests", "d")).is_err());
         assert!(put(&mut commands, Some("Gone"), saved("New", "d")).is_err());
         assert!(put(&mut commands, Some("Tests"), saved("Tests", "d")).is_ok());
+    }
+
+    #[test]
+    fn adds_many_in_one_go_or_none() {
+        let root = scratch("adds");
+        change(&root, |commands| put(commands, None, saved("Web", "a"))).unwrap();
+        let many = (0..120).map(|index| saved("web", &format!("run {index}")));
+        let lines = add(&root, many.collect()).unwrap();
+        assert_eq!((lines.len(), lines[0].0.as_str()), (120, "web (2)"));
+        let all = || commands_in(&read_root(&root, FILE).unwrap()).unwrap();
+        assert_eq!(all().len(), 121);
+
+        assert!(add(&root, vec![saved("New", "x"), saved("Broken", " ")]).is_err());
+        assert_eq!(all().len(), 121);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn keeps_a_fixed_port_and_only_a_local_address() {
+        let mut command = saved("Web", "npm run dev");
+        command.port = Some(3000);
+        command.url = Some(" http://localhost:3000/app ".into());
+        let kept = command.clone().tidy().unwrap();
+        assert_eq!(kept.url.as_deref(), Some("http://localhost:3000/app"));
+        let text = serde_json::to_string(&kept).unwrap();
+        assert!(text.contains(r#""port":3000"#));
+        for elsewhere in [
+            "https://example.com",
+            "file:///c:/x",
+            "http://localhost.evil.com",
+            "http://localhost@evil.com",
+        ] {
+            command.url = Some(elsewhere.into());
+            assert!(command.clone().tidy().is_err(), "{elsewhere}");
+        }
+        assert!(
+            !serde_json::to_string(&saved("Web", "x"))
+                .unwrap()
+                .contains("port")
+        );
+    }
+
+    #[test]
+    fn offers_every_server_of_a_launch_file_once() {
+        let root = scratch("launch");
+        fs::write(
+            root.join("package.json"),
+            r#"{"scripts":{"dev":"vite","lint":"x"}}"#,
+        )
+        .unwrap();
+        let entries: Vec<_> = (0..150)
+            .map(|index| serde_json::json!({ "name": format!("App {index}"), "runtimeExecutable": "npm", "runtimeArgs": ["run", format!("app{index}")] }))
+            .chain([serde_json::json!({ "name": "Web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"] })])
+            .collect();
+        fs::create_dir_all(root.join(".claude")).unwrap();
+        let file = root.join(launch_file::FILE);
+        fs::write(
+            &file,
+            serde_json::json!({ "configurations": entries }).to_string(),
+        )
+        .unwrap();
+        let found = suggested(&root, &[saved("Mine", "npm run app0")]);
+        assert_eq!(found.launch.len(), 150);
+        assert_eq!(
+            found
+                .others
+                .iter()
+                .map(|one| one.command.as_str())
+                .collect::<Vec<_>>(),
+            ["npm run lint"]
+        );
+
+        fs::write(&file, "{ broken").unwrap();
+        let found = suggested(&root, &[]);
+        assert!(found.problem.is_some() && found.others.len() == 2);
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]

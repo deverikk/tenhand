@@ -547,6 +547,61 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn a_line_without_enter_is_typed_but_never_runs() {
+        use std::time::{Duration, Instant};
+        for shell in [shells::POWERSHELL, shells::CMD, shells::GIT_BASH] {
+            let folder =
+                std::env::temp_dir().join(format!("tenhand-typed-{shell}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let Ok(command) = shells::command(shell, &folder) else {
+                continue;
+            };
+            let pair = native_pty_system().openpty(size(80, 24)).unwrap();
+            let child = pair.slave.spawn_command(command).unwrap();
+            drop(pair.slave);
+            let printed = Arc::new(Mutex::new((Instant::now(), 0usize)));
+            let mut reader = pair.master.try_clone_reader().unwrap();
+            let seen = printed.clone();
+            std::thread::spawn(move || {
+                let mut buffer = [0u8; 4096];
+                while let Ok(count @ 1..) = reader.read(&mut buffer) {
+                    let mut seen = seen.lock().unwrap();
+                    *seen = (Instant::now(), seen.1 + count);
+                }
+            });
+            let mut writer = pair.master.take_writer().unwrap();
+            writer.write_all(b"\x1b[1;1R").unwrap();
+            let until = |done: &dyn Fn() -> bool| {
+                let started = Instant::now();
+                while !done() && started.elapsed() < Duration::from_secs(40) {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                done()
+            };
+            let still = || {
+                let seen = printed.lock().unwrap();
+                seen.1 > 20 && seen.0.elapsed() > Duration::from_secs(2)
+            };
+            assert!(until(&still), "{shell} never got to its prompt");
+
+            let marker = folder.join("ran.txt");
+            writer.write_all(b"echo ran > ran.txt").unwrap();
+            writer.flush().unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            assert!(!marker.exists(), "{shell} ran it by itself");
+            writer.write_all(b"\r").unwrap();
+            writer.flush().unwrap();
+            assert!(until(&|| marker.exists()), "{shell} didn't run it on Enter");
+
+            let _ = child.clone_killer().kill();
+            drop((writer, pair.master));
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn stopping_a_command_ends_what_it_started() {
         use std::net::TcpStream;
         use std::time::{Duration, Instant};

@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -187,7 +187,9 @@ type Work =
   | { type: "artifacts.kept"; requestId: string }
   | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string }
   /** `ask` names a terminal that the user has to allow first. */
-  | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string };
+  | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string }
+  /** `ask` is a saved command, and `read` a terminal, that the user has to allow first. */
+  | { type: "command.respond"; requestId: string; text?: string; ask?: AskedCommand; read?: string; error?: string };
 
 /** Something typed as `/name`: a command or a skill. */
 export interface CommandOption {
@@ -350,6 +352,36 @@ export interface TerminalRequest {
 
 export type TerminalReply = Omit<Extract<Command, { type: "terminal.respond" }>, "type" | "requestId">;
 
+export interface CommandLine {
+  command: string;
+  /** Inside the worktree; empty is the worktree itself. */
+  folder: string;
+}
+
+export interface AskedCommand extends CommandLine {
+  name: string;
+  /** What ran under this name when the user last said yes. */
+  was?: CommandLine;
+}
+
+/** Claude asking for the project's saved commands, or for a tab with a line typed in. */
+export interface CommandRequest {
+  sessionId: string;
+  requestId: string;
+  action: "list" | "start" | "stop" | "output" | "suggest";
+  name?: string;
+  port?: number;
+  /** The line the user was shown and said yes to. */
+  allowed?: CommandLine;
+  lines?: number;
+  /** The user said yes to reading: this once, or for the whole session. */
+  reading?: "once" | "session";
+  /** The line to type in. */
+  command?: string;
+}
+
+export type CommandReply = Omit<Extract<Command, { type: "command.respond" }>, "type" | "requestId">;
+
 export interface PermissionRequest {
   sessionId: string;
   requestId: string;
@@ -444,6 +476,7 @@ export interface EventPayloads {
   "artifacts.written": { sessionId: string; requestId: string };
   "preview.requested": PreviewRequest;
   "terminal.requested": TerminalRequest;
+  "command.requested": CommandRequest;
   "models.listed": { account: string; models: ModelOption[] };
   "commands.listed": { cwd: string; commands?: CommandOption[]; error?: string };
   "plan.usage": { account: string; usage: PlanUsage | null };
@@ -681,10 +714,27 @@ export function parseCommand(line: string): Command {
         if (command[key] !== undefined) requireString(command, key);
       }
       return command;
+    case "command.respond":
+      requireString(command, "requestId");
+      for (const key of ["text", "read", "error"] as const) {
+        if (command[key] !== undefined) requireString(command, key);
+      }
+      if (command.ask !== undefined && !isAskedCommand(command.ask)) throw new Error("ask must be a saved command");
+      return command;
     default:
       throw new Error(`unknown command type: ${String((command as { type: unknown }).type)}`);
   }
 }
+
+const isLine = (value: unknown) => {
+  const { command, folder } = (value ?? {}) as Partial<CommandLine>;
+  return typeof command === "string" && typeof folder === "string";
+};
+
+const isAskedCommand = (value: unknown) => {
+  const { name, was } = (value ?? {}) as Partial<AskedCommand>;
+  return isLine(value) && typeof name === "string" && (was === undefined || isLine(was));
+};
 
 const ATTACHMENT_KINDS: unknown[] = ["image", "file", "project", "text"] satisfies AttachmentKind[];
 

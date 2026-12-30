@@ -13,7 +13,11 @@ const cut = (text: unknown) => {
 
 /** The app's own hooks run no command, so they end without a code. */
 const isOwn = ({ hook_event, outcome, exit_code, stdout, stderr }: HookResponseMessage) =>
-  hook_event === "PostToolUse" && outcome === "success" && exit_code === undefined && !stdout && !stderr;
+  (hook_event === "PostToolUse" || hook_event === "PreToolUse") &&
+  outcome === "success" &&
+  exit_code === undefined &&
+  !stdout &&
+  !stderr;
 
 /** Turns Claude Code's reports about hooks into one per hook, with how long it took. */
 export class HookReports {

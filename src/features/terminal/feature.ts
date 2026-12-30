@@ -14,7 +14,7 @@ import type { SessionPlace } from "../session/feature";
 import { PlusIcon, ShellIcon, TerminalIcon } from "./icons";
 import { terminalTabs } from "./tabStore";
 import { answerTerminal } from "./answer";
-import { readable } from "./readable";
+import { filledIn, readable } from "./readable";
 import { closeSession, openTab, retheme } from "./terminals";
 import { shownTerminal, TerminalPane } from "./TerminalPane";
 import { TerminalSection } from "./TerminalSection";
@@ -126,6 +126,7 @@ export const terminalFeature: Feature = {
 
     if (!ownWindow) {
       readable.clear();
+      filledIn.clear();
       ctx.track(
         ctx.events.on("sidecar.event", ({ payload: event }) => {
           if (event.type === "terminal.requested") void answerTerminal(event.payload);

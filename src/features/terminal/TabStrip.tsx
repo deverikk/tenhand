@@ -5,7 +5,7 @@ import { SessionMenu, type MenuAction } from "../session";
 import type { SessionPlace } from "../session/feature";
 import { busy } from "./busy";
 import { ChevronIcon, ClearIcon, CloseIcon, EyeIcon, PlusIcon, RenameIcon, SettingsIcon, ShellIcon } from "./icons";
-import { readable } from "./readable";
+import { filledIn, readable } from "./readable";
 import { shells } from "./settings";
 import { createTabDrag } from "./tabDrag";
 import { MAX_TABS, type TerminalTab } from "./tabs";
@@ -189,6 +189,14 @@ export function TabStrip(props: {
                 }
               >
                 <NameInput name={tabName(tab)} onDone={(name) => rename(tab, name)} />
+              </Show>
+              <Show when={filledIn.has(tab.id)}>
+                <span
+                  class="terminal-tab-filled"
+                  role="img"
+                  aria-label="Waits for you"
+                  data-tip="Claude filled in a command for you"
+                />
               </Show>
               <Show when={readable.has(tab.id)}>
                 <span

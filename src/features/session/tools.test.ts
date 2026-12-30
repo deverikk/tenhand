@@ -53,6 +53,16 @@ describe("shownArtifact", () => {
   });
 });
 
+describe("saved commands", () => {
+  it("names the command, or shows the line that was typed in", () => {
+    expect(toolLabel("mcp__tenhand__command_start")).toBe("Start");
+    expect(toolSummary("mcp__tenhand__command_start", { port: 5176, name: "Web app" }, cwd)).toBe("“Web app”");
+    expect(toolSummary("mcp__tenhand__terminal_suggest", { name: "Sign in", command: "npm login" }, cwd)).toBe(
+      "npm login",
+    );
+  });
+});
+
 describe("reading a terminal", () => {
   it("names the terminal", () => {
     const input = { reason: "To see the error", terminal: "App" };

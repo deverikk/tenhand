@@ -21,11 +21,13 @@ import { applyEditorText, editorText, inputEditor } from "./inputEditor";
 import {
   alwaysAllowLabels,
   folderAsk,
+  folderText,
   permissionKind,
   permissionNote,
   permissionPreview,
   permissionTitle,
   planText,
+  startAsk,
   type PermissionKind,
 } from "./permissions";
 import { planChanges, planSteps, sameText, stepQuote, toggleQuote } from "./plan";
@@ -38,6 +40,9 @@ function KindIcon(props: { kind: PermissionKind }) {
       <Switch fallback={<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" />}>
         <Match when={props.kind === "command" || props.kind === "terminal"}>
           <path d="M3.5 4.5 7 8l-3.5 3.5M8.5 12h4" />
+        </Match>
+        <Match when={props.kind === "start"}>
+          <path d="M5 3.5v9l7-4.5z" />
         </Match>
         <Match when={props.kind === "file"}>
           <path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />
@@ -95,6 +100,7 @@ export function PermissionPrompt(props: {
   const editor = createMemo(() => inputEditor(props.request.toolName, props.request.input));
   const outside = () => props.request.outsideFolder;
   const terminal = () => permissionKind(props.request.toolName) === "terminal";
+  const starts = () => startAsk(props.request);
   const title = () => (outside() ? "Let Claude use another folder?" : permissionTitle(props.request, props.cwd));
   const note = () => (outside() ? undefined : permissionNote(props.request, title()));
   const diff = createMemo(() => fileDiff(shown()));
@@ -321,6 +327,31 @@ export function PermissionPrompt(props: {
           </pre>
         )}
       </Show>
+      <Show when={starts()}>
+        {(ask) => (
+          <>
+            <Show when={ask().was}>
+              {(was) => (
+                <div class="permission-line">
+                  <span class="permission-note">Before, {folderText(was())}</span>
+                  <pre class="permission-preview was">
+                    <code>{was().command}</code>
+                  </pre>
+                </div>
+              )}
+            </Show>
+            <div class="permission-line">
+              <span class="permission-note">
+                {ask().was ? "Now, " : "Runs "}
+                {folderText(ask().now)}
+              </span>
+              <pre class="permission-preview">
+                <code>{ask().now.command}</code>
+              </pre>
+            </div>
+          </>
+        )}
+      </Show>
       <Show when={terminal() && reason() === null}>
         <p class="permission-note">It gets the last lines of that tab, up to 200. It can't type in it.</p>
       </Show>
@@ -394,7 +425,7 @@ export function PermissionPrompt(props: {
           }
         >
           <div class="permission-tools">
-            <Show when={!outside() && !terminal()}>
+            <Show when={!outside() && !terminal() && !starts()}>
               <button type="button" class="permission-link" disabled={props.answering} onClick={startEditing}>
                 Edit
               </button>
@@ -411,7 +442,7 @@ export function PermissionPrompt(props: {
             </button>
           </Show>
           <button type="button" class="permission-deny" data-tip={denyHint()} disabled={props.answering} onClick={deny}>
-            {plan() ? "Keep planning" : "Deny"}
+            {plan() ? "Keep planning" : starts() ? "Don't start" : "Deny"}
           </button>
           <Show when={outside()}>
             <button type="button" class="permission-deny" disabled={props.answering} onClick={allow}>
@@ -443,7 +474,9 @@ export function PermissionPrompt(props: {
                   ? "Allow edited"
                   : terminal()
                     ? "Allow once"
-                    : "Allow"}
+                    : starts()
+                      ? "Allow and start"
+                      : "Allow"}
           </button>
         </Show>
       </div>

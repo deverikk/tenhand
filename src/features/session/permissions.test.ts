@@ -6,6 +6,7 @@ import {
   permissionPreview,
   permissionTitle,
   planText,
+  startAsk,
 } from "./permissions";
 import type { PermissionRequest } from "./protocol";
 
@@ -49,6 +50,22 @@ describe("permissionTitle", () => {
     expect(permissionTitle(request("mcp__github__create_issue", {}), cwd)).toBe(
       "Claude wants to use github create_issue",
     );
+  });
+});
+
+describe("starting a saved command", () => {
+  const start = (input: Record<string, unknown>) => startAsk(request("mcp__tenhand__command_start", input));
+
+  it("shows the exact line, and what it was before", () => {
+    const now = { command: "npm run dev", folder: "web" };
+    expect(start({ name: "Web app", ...now })).toEqual({ now, was: null });
+    const was = { command: "vite", folder: "" };
+    expect(start({ name: "Web app", ...now, was })).toEqual({ now, was });
+    expect(startAsk(request("Bash", now))).toBeNull();
+  });
+
+  it("shows characters that would hide something", () => {
+    expect(start({ command: "npm run dev \u202evil", folder: "" })?.now.command).toBe("npm run dev \\u{202e}vil");
   });
 });
 

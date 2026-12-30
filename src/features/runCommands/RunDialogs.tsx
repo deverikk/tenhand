@@ -8,7 +8,7 @@ import "../../ui/Confirm.css";
 import { trapFocus } from "../config/dialog";
 import { sessionTitle, type SessionSummary } from "../session";
 import { commandStore } from "./commandStore";
-import { lineText, NEW_COMMAND, type SavedCommand } from "./commandText";
+import { lineText, matching, needsPort, NEW_COMMAND, type LaunchCommand, type SavedCommand } from "./commandText";
 import { closeDialog, dialog, type Dialog } from "./dialogs";
 import { runNote } from "./RunRow";
 import { commandRuns, showRun, startCommand, stopRun } from "./runs";
@@ -137,16 +137,13 @@ function EditDialog(props: { about: Dialog & { kind: "edit" } }) {
   const change = (patch: Partial<SavedCommand>) => setCommand((current) => ({ ...current, ...patch }));
   const ready = () => !!command().name.trim() && !!command().command.trim() && !work.working();
   const save = () => {
-    const { name, command: line, folder: inside, preview, stopOnArchive } = command();
-    if (ready()) {
-      void work.run(() =>
-        commandStore.save(folder, was?.name ?? null, { name, command: line, folder: inside, preview, stopOnArchive }),
-      );
-    }
+    const { name, command: line, folder: inside, preview, port, url, stopOnArchive } = command();
+    const next = { name, command: line, folder: inside, preview, port, url, stopOnArchive };
+    if (ready()) void work.run(() => commandStore.save(folder, was?.name ?? null, next));
   };
   const field = (
     label: string,
-    key: "name" | "command" | "folder",
+    key: "name" | "command" | "folder" | "url",
     more: JSX.InputHTMLAttributes<HTMLInputElement>,
   ) => (
     <div class="launch-field">
@@ -156,7 +153,7 @@ function EditDialog(props: { about: Dialog & { kind: "edit" } }) {
         type="text"
         spellcheck={false}
         autocomplete="off"
-        value={command()[key]}
+        value={command()[key] ?? ""}
         onInput={(e) => change({ [key]: e.currentTarget.value })}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
@@ -197,6 +194,27 @@ function EditDialog(props: { about: Dialog & { kind: "edit" } }) {
       })}
       <span class="launch-hint">$PORT becomes the session's own port. It runs in PowerShell.</span>
       {field("Folder", "folder", { placeholder: "The worktree" })}
+      <Show when={!needsPort(command().command)}>
+        <div class="launch-field">
+          <label for={`${id}-port`}>Port</label>
+          <input
+            id={`${id}-port`}
+            type="text"
+            inputMode="numeric"
+            autocomplete="off"
+            placeholder="The session's own"
+            maxLength={5}
+            value={command().port ?? ""}
+            onInput={(e) => {
+              const digits = e.currentTarget.value.replace(/\D/g, "");
+              e.currentTarget.value = digits;
+              change({ port: digits ? Math.min(Number(digits), 65535) : null });
+            }}
+          />
+        </div>
+        <span class="launch-hint">Only if it always uses the same one.</span>
+        {field("Address", "url", { placeholder: `http://localhost:${command().port ?? 3000}/` })}
+      </Show>
       <label class="launch-tick">
         <input
           type="checkbox"
@@ -220,26 +238,106 @@ function EditDialog(props: { about: Dialog & { kind: "edit" } }) {
   );
 }
 
+const MANY = 10;
+
+function Pick(props: { command: SavedCommand; note?: string; checked: boolean; onToggle(): void }) {
+  return (
+    <label class="launch-tick">
+      <input type="checkbox" checked={props.checked} onChange={() => props.onToggle()} />
+      <span>
+        {props.command.name}
+        <small class="mono">
+          {lineText(props.command)}
+          {props.command.port ? ` · port ${props.command.port}` : ""}
+        </small>
+        <Show when={props.note}>
+          <small>{props.note}</small>
+        </Show>
+      </span>
+    </label>
+  );
+}
+
+const launchNote = ({ leftOut, outside }: LaunchCommand) =>
+  [
+    leftOut.length && `Without ${leftOut.join(", ")}, which may be a key`,
+    outside && `Starts in the project, as ${outside} is outside it`,
+  ]
+    .filter(Boolean)
+    .join(". ");
+
+function LaunchPicks(props: {
+  commands: LaunchCommand[];
+  picked: ReadonlySet<SavedCommand>;
+  onPick(commands: SavedCommand[], on: boolean): void;
+}) {
+  const id = createUniqueId();
+  const [filter, setFilter] = createSignal("");
+  const shown = () => matching(props.commands, filter());
+  const all = () => shown().length > 0 && shown().every((command) => props.picked.has(command));
+  return (
+    <section class="launch-picks" aria-labelledby={id}>
+      <div class="launch-group">
+        <h3 id={id}>Found in .claude/launch.json</h3>
+        <Show when={props.commands.length > 1}>
+          <button
+            type="button"
+            class="launch-button quiet"
+            disabled={!shown().length}
+            onClick={() => props.onPick(shown(), !all())}
+          >
+            {all() ? "Clear all" : filter().trim() ? `Select these ${shown().length}` : "Select all"}
+          </button>
+        </Show>
+      </div>
+      <Show when={props.commands.length > MANY}>
+        <div class="launch-field">
+          <input
+            type="text"
+            placeholder="Filter"
+            aria-label="Filter the commands"
+            spellcheck={false}
+            autocomplete="off"
+            onInput={(e) => setFilter(e.currentTarget.value)}
+          />
+        </div>
+      </Show>
+      <For each={shown()} fallback={<span class="launch-hint">Nothing matches.</span>}>
+        {(command) => (
+          <Pick
+            command={command}
+            note={launchNote(command)}
+            checked={props.picked.has(command)}
+            onToggle={() => props.onPick([command], !props.picked.has(command))}
+          />
+        )}
+      </For>
+    </section>
+  );
+}
+
 function SuggestDialog(props: { about: Dialog & { kind: "suggest" } }) {
   const { folder } = props.about;
   const work = createWork();
   const [found] = createResource(() => commandStore.suggest(folder));
-  const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set());
-  const toggle = (line: string) =>
-    setPicked((lines) => {
-      const next = new Set(lines);
-      if (!next.delete(line)) next.add(line);
+  const [picked, setPicked] = createSignal<ReadonlySet<SavedCommand>>(new Set());
+  const pick = (commands: SavedCommand[], on: boolean) =>
+    setPicked((before) => {
+      const next = new Set(before);
+      for (const command of commands) {
+        if (on) next.add(command);
+        else next.delete(command);
+      }
       return next;
     });
-  const add = async () => {
-    for (const command of found() ?? []) {
-      if (picked().has(command.command)) await commandStore.save(folder, null, command);
-    }
+  const chosen = () => {
+    const all = found();
+    return all ? [...all.launch, ...all.others].filter((command) => picked().has(command)) : [];
   };
   return (
     <Frame
       title="Found in this project"
-      about="From package.json, Cargo.toml, a Makefile or compose.yaml. Pick what you want to keep."
+      about="Pick what you want to keep."
       problem={found.error ? String(found.error) : work.problem()}
       foot={
         <>
@@ -247,35 +345,45 @@ function SuggestDialog(props: { about: Dialog & { kind: "suggest" } }) {
           <button
             type="button"
             class="confirm-action"
-            disabled={!picked().size || work.working()}
-            onClick={() => void work.run(add)}
+            disabled={!chosen().length || work.working()}
+            onClick={() => void work.run(() => commandStore.add(folder, chosen()))}
           >
-            {picked().size > 1 ? `Add ${picked().size}` : "Add"}
+            {chosen().length ? `Add ${chosen().length} ${chosen().length === 1 ? "command" : "commands"}` : "Add"}
           </button>
         </>
       }
     >
       <Show when={!found.error}>
-        <Show when={!found.loading} fallback={<Spinner />}>
-          <Show when={found()?.length} fallback={<span class="launch-hint">Nothing new was found.</span>}>
-            <div class="launch-picks">
-              <For each={found()}>
-                {(command) => (
-                  <label class="launch-tick">
-                    <input
-                      type="checkbox"
-                      checked={picked().has(command.command)}
-                      onChange={() => toggle(command.command)}
-                    />
-                    <span>
-                      {command.name}
-                      <small class="mono">{command.command}</small>
-                    </span>
-                  </label>
-                )}
-              </For>
-            </div>
-          </Show>
+        <Show when={found()} fallback={<Spinner />}>
+          {(all) => (
+            <>
+              <Show when={all().problem}>{(problem) => <span class="launch-hint bad">{problem()}</span>}</Show>
+              <Show when={all().launch.length}>
+                <LaunchPicks commands={all().launch} picked={picked()} onPick={pick} />
+              </Show>
+              <Show when={all().others.length}>
+                <section class="launch-picks" aria-label="Found in other files">
+                  <Show when={all().launch.length}>
+                    <div class="launch-group">
+                      <h3>From package.json, Cargo.toml, a Makefile or compose.yaml</h3>
+                    </div>
+                  </Show>
+                  <For each={all().others}>
+                    {(command) => (
+                      <Pick
+                        command={command}
+                        checked={picked().has(command)}
+                        onToggle={() => pick([command], !picked().has(command))}
+                      />
+                    )}
+                  </For>
+                </section>
+              </Show>
+              <Show when={!all().launch.length && !all().others.length && !all().problem}>
+                <span class="launch-hint">Nothing new was found.</span>
+              </Show>
+            </>
+          )}
         </Show>
       </Show>
     </Frame>
