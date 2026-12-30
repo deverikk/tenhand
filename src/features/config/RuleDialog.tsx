@@ -14,8 +14,8 @@ import { Portal } from "solid-js/web";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
-import { currentProject } from "../session";
 import { samePath } from "../session/paths";
+import { configProject } from "./configProject";
 import { connectorStore } from "./connectorStore";
 import { trapFocus } from "./dialog";
 import {
@@ -68,7 +68,7 @@ export function RuleDialog(props: { kind: Kind; change?: Rule; onClose(): void }
   const kindOf = () => ABOUTS.find(({ value }) => value === about())!;
   const written = () =>
     writeRules(about(), text(), {
-      folder: currentProject.folder(),
+      folder: configProject.folder(),
       everywhere: place().origin === "yours",
       exact: exact(),
       powershell: powershell(),

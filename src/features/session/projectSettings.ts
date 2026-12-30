@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
+import { samePath } from "./paths";
 import { projectKey } from "./projects";
 import type { EffortLevel, SessionMode } from "./protocol";
 import { runs } from "./runs";
@@ -11,6 +12,8 @@ export interface ProjectDefaults {
   permissionMode: SessionMode | null;
   place: "worktree" | "checkout" | null;
   outputStyle: string | null;
+  /** Where Claude starts, when that isn't the project's own folder. */
+  startFolder: string | null;
 }
 
 const NOTHING_SET: ProjectDefaults = {
@@ -19,6 +22,7 @@ const NOTHING_SET: ProjectDefaults = {
   permissionMode: null,
   place: null,
   outputStyle: null,
+  startFolder: null,
 };
 
 /** What new sessions and cards of each project start with. */
@@ -63,6 +67,12 @@ export const projectSettings = createRoot(() => {
     },
   };
 });
+
+/** Where new sessions of a project start, when that isn't its own folder. */
+export function startFolderOf(folder: string | null) {
+  const { startFolder } = projectSettings.of(folder);
+  return startFolder && folder && !samePath(startFolder, folder) ? startFolder : null;
+}
 
 /** The sessions still working with the variables a project had before they changed. */
 export const oldVariables = createRoot(() => {

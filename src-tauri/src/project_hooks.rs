@@ -81,9 +81,17 @@ impl Held {
 
 type Answers = HashMap<String, bool>;
 
+/// Outside a repository, Claude Code takes skills and subagents from every folder above too.
 fn found(config: &Path, folder: &Path) -> Vec<Brought> {
+    let settled = places(folder);
+    let is_repository = folder.ancestors().any(|root| root.join(".git").exists());
+    let reached = if is_repository {
+        settled.clone()
+    } else {
+        folder.ancestors().collect()
+    };
     let mut found = Vec::new();
-    for root in places(folder) {
+    for root in reached {
         let place = root.join(".claude");
         if !place.is_dir() || same_folder(&place, config) {
             continue;
@@ -94,7 +102,10 @@ fn found(config: &Path, folder: &Path) -> Vec<Brought> {
         };
         for name in ["settings.json", settings::LOCAL] {
             let file = place.join(name);
-            if !file.is_file() || (name == settings::LOCAL && !comes_with_project(&file)) {
+            if !settled.contains(&root)
+                || !file.is_file()
+                || (name == settings::LOCAL && !comes_with_project(&file))
+            {
                 continue;
             }
             for entry in entries(&file) {
@@ -267,9 +278,22 @@ fn answer(
     transaction.commit()
 }
 
-fn look(app: &AppHandle, folder: &Path) -> Result<Held, String> {
+/// What the project a session works in adds when Claude Code starts elsewhere: its settings aren't
+/// read there, but its skills and subagents can be, once Claude is at its files.
+fn found_by_working_in(config: &Path, work: &Path) -> Vec<Brought> {
+    let mut brought = found(config, work);
+    brought.retain(|one| one.event.is_none());
+    brought
+}
+
+fn look(app: &AppHandle, folder: &Path, only_works_there: bool) -> Result<Held, String> {
     let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    let brought = found(&config_folder(&home), folder);
+    let read = if only_works_there {
+        found_by_working_in
+    } else {
+        found
+    };
+    let brought = read(&config_folder(&home), folder);
     if brought.is_empty() {
         return Ok(Held::default());
     }
@@ -279,13 +303,20 @@ fn look(app: &AppHandle, folder: &Path) -> Result<Held, String> {
 }
 
 /// Whether anything that starts Claude Code for this folder has to leave hooks out. If that can't be told, it does.
-pub fn hold(app: &AppHandle, folder: &Path) -> bool {
-    look(app, folder).map_or(true, |held| held.holds())
+pub fn hold(app: &AppHandle, start: &Path, work: Option<&Path>) -> bool {
+    let holds = |folder, only_works_there| {
+        look(app, folder, only_works_there).map_or(true, |held| held.holds())
+    };
+    holds(start, false) || work.is_some_and(|work| work != start && holds(work, true))
 }
 
 #[tauri::command(async)]
-pub fn project_hooks(folder: PathBuf, app: AppHandle) -> Result<Held, String> {
-    look(&app, &folder)
+pub fn project_hooks(
+    folder: PathBuf,
+    only_works_there: Option<bool>,
+    app: AppHandle,
+) -> Result<Held, String> {
+    look(&app, &folder, only_works_there.unwrap_or(false))
 }
 
 /// Only for those you were shown, as the files can change while you read.
@@ -395,6 +426,50 @@ mod tests {
         assert_eq!(brought[0].place, ".claude/agents/a.md");
         assert!(found(&root.join(".claude"), &root).is_empty());
         assert!(hooks_in("---\r\n{\"hooks\" : {}}\r\n---\r\n").is_some());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn holds_what_loads_where_a_session_starts_and_skills_where_it_works() {
+        let start = scratch("start");
+        let config = start.join("elsewhere");
+        let work = start.join("web");
+        for folder in [&start, &work] {
+            fs::create_dir_all(folder.join(".git")).unwrap();
+            fs::create_dir_all(folder.join(".claude/skills/a")).unwrap();
+        }
+        let holds = || {
+            held(&found(&config, &start), &Answers::new()).holds()
+                || held(&found_by_working_in(&config, &work), &Answers::new()).holds()
+        };
+        settings_with(&work, "npm test");
+        assert!(!holds(), "settings of the work folder aren't read");
+        let skill = work.join(".claude/skills/a/SKILL.md");
+        fs::write(&skill, "---\nname: a\nhooks:\n  Stop: []\n---\nHi").unwrap();
+        assert!(holds());
+        fs::remove_file(&skill).unwrap();
+        settings_with(&start, "npm test");
+        assert!(holds());
+        fs::remove_dir_all(&start).unwrap();
+    }
+
+    #[test]
+    fn finds_skills_above_a_folder_outside_any_repository() {
+        let root = scratch("above");
+        let config = root.join("elsewhere");
+        let folder = root.join("studio");
+        fs::create_dir_all(&folder).unwrap();
+        settings_with(&root, "npm test");
+        let agent = root.join(".claude/agents/a.md");
+        fs::write(&agent, "---\nname: a\nhooks:\n  Stop: []\n---\nHi").unwrap();
+        let of_root = |found: Vec<Brought>| {
+            let from = |one: &Brought| one.place == ".claude/agents/a.md";
+            assert!(found.iter().all(|one| one.event.is_none()));
+            found.iter().any(from)
+        };
+        assert!(of_root(found(&config, &folder)));
+        fs::create_dir_all(folder.join(".git")).unwrap();
+        assert!(!of_root(found(&config, &folder)));
         fs::remove_dir_all(&root).unwrap();
     }
 

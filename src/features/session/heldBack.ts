@@ -30,8 +30,14 @@ export const createHeldConnectors = (folder: () => string) =>
     return found.connectors.filter(({ waiting }) => waiting).map(({ name }) => name);
   });
 
-export const createHeldHooks = (folder: () => string) =>
+export interface HooksPlace {
+  folder: string;
+  /** Claude starts elsewhere, so only the hooks of its skills and subagents can run. */
+  onlyWorksThere?: boolean;
+}
+
+export const createHeldHooks = (folder: () => string, onlyWorksThere = false) =>
   createHeld("hooks", folder, async (asked) => {
-    const found = await invoke<{ asked: { key: string }[] }>("project_hooks", { folder: asked });
+    const found = await invoke<{ asked: { key: string }[] }>("project_hooks", { folder: asked, onlyWorksThere });
     return found.asked.map(({ key }) => key);
   });

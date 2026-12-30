@@ -5,7 +5,8 @@ import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import {
   isAddress,
   mainLine,
@@ -38,7 +39,7 @@ export function ConnectorDialog(props: {
   const returnTo = document.activeElement as HTMLElement | null;
   const before = props.change;
   const from = before ?? props.start;
-  const project = projectFor(currentProject.folder()).name;
+  const project = projectFor(configProject.folder()).name;
   const [text, setText] = createSignal(from ? mainLine(from.config) : "");
   const [typedName, setTypedName] = createSignal(from?.name ?? null);
   const [scope, setScope] = createSignal<ConnectorScope>(before?.scope ?? "user");
@@ -264,7 +265,7 @@ export function ConnectorDialog(props: {
                 label="For"
                 value={scope()}
                 text={scopeOptions(project).find(({ value }) => value === scope())!.label}
-                options={scopeOptions(project, !!currentProject.folder())}
+                options={scopeOptions(project, !!configProject.folder())}
                 onSelect={setScope}
               />
             </div>

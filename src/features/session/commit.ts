@@ -87,8 +87,8 @@ export function hookLookedText(leftIn: string[]): { title: string; body: string 
 
 export const commitRestText = (left: number) => (left === 1 ? "Commit the other one…" : `Commit the other ${left}…`);
 
-export const fixHookPrompt = (output: string) =>
-  `A git hook stopped my commit. Fix what it reports, but don't commit. It said:\n\n${output}`;
+export const fixHookPrompt = (output: string, repository: string | null = null) =>
+  `A git hook stopped my commit${repository ? ` in ${repository}` : ""}. Fix what it reports, but don't commit. It said:\n\n${output}`;
 
 export function unviewedNote(count: number): string | null {
   if (!count) return null;

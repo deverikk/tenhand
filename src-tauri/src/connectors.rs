@@ -133,8 +133,9 @@ fn servers_of(file: &Path) -> Option<Value> {
     settings::read(file)?.remove("mcpServers")
 }
 
+/// Claude Code reads one in every folder above too, past the top of the repository.
 fn project_files(folder: &Path) -> Vec<PathBuf> {
-    let files = places(folder).into_iter().map(|at| at.join(PROJECT_FILE));
+    let files = folder.ancestors().map(|at| at.join(PROJECT_FILE));
     files.filter(|file| file.is_file()).collect()
 }
 
@@ -686,6 +687,19 @@ mod tests {
             BTreeSet::from(["postgres".into()])
         );
         assert_eq!(find(&homes, None).connectors.len(), 1);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn holds_back_what_folders_above_the_repository_bring() {
+        let (root, homes, project) = scratch("above");
+        put(
+            &root.join(PROJECT_FILE),
+            json!({ "mcpServers": { "upper": {} } }),
+        );
+        assert_eq!(waiting(&homes, &project), BTreeSet::from(["upper".into()]));
+        allow(&homes, &project, &["upper".into()]).unwrap();
+        assert!(waiting(&homes, &project).is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
 

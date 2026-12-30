@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
-import { currentProject } from "../session";
 import { isWithin } from "../session/paths";
+import { configProject } from "./configProject";
 import { drafts } from "./drafts";
 import {
   countTokens,
@@ -17,7 +17,7 @@ import { sameData } from "./pageHelpers";
 export type Saved = { kind: "done" } | { kind: "changed"; text: string };
 
 export const instructionStore = createRoot(() => {
-  const [lookFrom, setLookFrom] = createSignal(currentProject.folder());
+  const [lookFrom, setLookFrom] = createSignal(configProject.folder());
   const [files, setFiles] = createSignal<InstructionFile[] | null>(null, sameData);
   const [places, setPlaces] = createSignal<string[]>([]);
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -38,14 +38,14 @@ export const instructionStore = createRoot(() => {
         found.map(({ path, text }) => [path, text]),
       );
       setFiles(found);
-      if (folder === currentProject.folder()) setPlaces(placesToLook(found));
+      if (folder === configProject.folder()) setPlaces(placesToLook(found));
       setError(null);
     } catch (reason) {
       if (folder === lookFrom()) setError(String(reason));
     }
   };
 
-  createEffect(on(currentProject.folder, setLookFrom, { defer: true }));
+  createEffect(on(configProject.folder, setLookFrom, { defer: true }));
 
   const listed = createMemo(() => {
     const onDisk = files() ?? [];

@@ -21,11 +21,12 @@ pub fn draft_handoff(
     sidecar: State<'_, Sidecar>,
     database: State<'_, Database>,
 ) -> Result<(), String> {
-    let folder = Path::new(&cwd);
-    if !folder.is_dir() {
+    let work = Path::new(&cwd);
+    let start = crate::start_folder::for_session(&app, &session_id, cwd.clone())?;
+    if !work.is_dir() || !Path::new(&start).is_dir() {
         return Err("this session's folder is gone".into());
     }
-    let keys = crate::project_settings::for_session(&app, folder);
+    let keys = crate::project_settings::for_session(&app, work, Path::new(&start));
     let (resume_at, spent, limit) = {
         let connection = database.lock();
         let read = || {
@@ -46,7 +47,7 @@ pub fn draft_handoff(
         &Command::HandoffDraft {
             request_id,
             session_id,
-            cwd,
+            cwd: start,
             model,
             resume_at,
             keys,

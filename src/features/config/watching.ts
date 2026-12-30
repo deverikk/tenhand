@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createEffect, onCleanup } from "solid-js";
-import { currentProject } from "../session";
 import { isWithin } from "../session/paths";
+import { configProject } from "./configProject";
 import { agentStore } from "./agentStore";
 import { connectorStore } from "./connectorStore";
 import { hookStore } from "./hookStore";
@@ -53,7 +53,7 @@ const next = (work: () => Promise<void>) => {
 /** Reads the files again as soon as they change, for as long as the pages are open. */
 export function watchFiles() {
   createEffect(() => {
-    const all = [...new Set([currentProject.folder(), instructionStore.lookFrom()])].filter(Boolean);
+    const all = [...new Set([configProject.folder(), instructionStore.lookFrom()])].filter(Boolean);
     const folders = all.filter((folder) => !all.some((other) => other !== folder && isWithin(folder, other)));
     let over = false;
     onCleanup(() => (over = true));

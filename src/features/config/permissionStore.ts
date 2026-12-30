@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { currentProject, projectFor } from "../session";
+import { configProject } from "./configProject";
 import { hookPlaces } from "./hooks";
 import { instructionStore } from "./instructionStore";
 import { sameData } from "./pageHelpers";
@@ -17,7 +18,7 @@ interface Found {
 export const permissionStore = createRoot(() => {
   const [found, setFound] = createSignal<Found | null>(null, sameData);
   const [error, setError] = createSignal<string | null>(null);
-  const folder = currentProject.folder;
+  const folder = configProject.folder;
 
   const refresh = async () => {
     const asked = folder();
@@ -54,7 +55,10 @@ export const permissionStore = createRoot(() => {
     error,
     refresh,
     /** The commands you allowed by hand in this project, newest first. */
-    approved: async () => (folder() ? invoke<Approved[]>("approved_commands", { folder: folder() }) : []),
+    approved: async () => {
+      const project = currentProject.folder();
+      return project ? invoke<Approved[]>("approved_commands", { folder: project }) : [];
+    },
     async change(before: Entry[], after: Entry[]) {
       await invoke("change_permissions", {
         folder: folder() || null,

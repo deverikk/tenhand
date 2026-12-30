@@ -8,7 +8,8 @@ import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { exitDialog } from "../../ui/motion";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import { adding, setJustAdded } from "./adding";
 import { agentNameProblem, agentPath, toolsText } from "./agents";
 import { agentStore } from "./agentStore";
@@ -105,7 +106,7 @@ export function AddFromLink(props: { want: Kind; dropped?: string[]; onClose(): 
   let field: HTMLInputElement | undefined;
   let closed = false;
   const returnTo = document.activeElement as HTMLElement | null;
-  const folder = currentProject.folder();
+  const folder = configProject.folder();
   const [link, setLink] = createSignal("");
   const [busy, setBusy] = createSignal("");
   const [problem, setProblem] = createSignal<ReturnType<typeof problemOf> | null>(null);

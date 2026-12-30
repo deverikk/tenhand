@@ -20,7 +20,7 @@ vi.mock("./runs", () => ({
   },
 }));
 
-const { oldVariables, projectSettings } = await import("./projectSettings");
+const { oldVariables, projectSettings, startFolderOf } = await import("./projectSettings");
 const { followProject } = await import("./projectChoices");
 
 beforeEach(() => {
@@ -34,6 +34,16 @@ describe("projectSettings", () => {
     refuse = true;
     await expect(projectSettings.change("C:\\one", { effort: "low" })).rejects.toThrow("full disk");
     expect(projectSettings.of("C:\\one").effort).toBe("high");
+  });
+});
+
+describe("startFolderOf", () => {
+  it("names the folder only when it isn't the project's own", async () => {
+    expect(startFolderOf(null)).toBeNull();
+    await projectSettings.change("C:\\studio\\web", { startFolder: "C:\\studio" });
+    expect(startFolderOf("c:/studio/web")).toBe("C:\\studio");
+    await projectSettings.change("C:\\studio\\web", { startFolder: "c:/studio/web/" });
+    expect(startFolderOf("C:\\studio\\web")).toBeNull();
   });
 });
 

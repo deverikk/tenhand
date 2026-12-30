@@ -2,7 +2,7 @@ import { createEffect, createSignal } from "solid-js";
 import type { Follow } from "./SessionOptions";
 import { projectSettings, type ProjectDefaults } from "./projectSettings";
 
-type Choice = keyof ProjectDefaults;
+type Choice = Exclude<keyof ProjectDefaults, "startFolder">;
 
 /** Keeps the choices of a session that hasn't started the same as its project's, except those made by hand. */
 export function followProject(

@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { events } from "../../core";
-import { currentProject } from "../session";
+import { configProject } from "./configProject";
 import {
   connectorGroups,
   connectorList,
@@ -50,7 +50,7 @@ export const connectorStore = createRoot(() => {
   const [signing, setSigning] = createSignal<{ id: string; name: string; link: string } | null>(null);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  const folder = currentProject.folder;
+  const folder = configProject.folder;
 
   const refresh = async () => {
     const asked = folder();

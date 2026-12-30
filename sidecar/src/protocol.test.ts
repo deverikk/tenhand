@@ -82,6 +82,12 @@ describe("parseCommand", () => {
     }
   });
 
+  it("accepts a folder to work in and refuses an empty one", () => {
+    const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", workFolder: "C:\\a\\b", prompt: "hi" };
+    assert.deepEqual(parseCommand(JSON.stringify(start)), start);
+    assert.throws(() => parseCommand(JSON.stringify({ ...start, workFolder: "" })), /workFolder must be/);
+  });
+
   it("accepts a port for the session and refuses one that isn't", () => {
     const start = { type: "session.start", sessionId: "s1", cwd: "C:\\a", prompt: "hi", port: 5174 };
     assert.deepEqual(parseCommand(JSON.stringify(start)), start);

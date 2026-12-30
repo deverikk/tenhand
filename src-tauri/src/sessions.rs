@@ -72,6 +72,19 @@ pub fn set_worktree(
     Ok(())
 }
 
+pub fn set_start_folder(
+    connection: &Connection,
+    id: &str,
+    start: Option<&str>,
+) -> rusqlite::Result<()> {
+    connection
+        .execute(
+            "UPDATE sessions SET start_folder = ?2 WHERE id = ?1",
+            (id, start),
+        )
+        .map(drop)
+}
+
 pub fn worktree_ports(connection: &Connection) -> rusqlite::Result<Vec<(u16, String)>> {
     connection
         .prepare(
@@ -340,13 +353,14 @@ pub struct Saved {
     pub imported: bool,
     pub resume_at: Option<String>,
     pub cut_off: Option<String>,
+    pub start_folder: Option<String>,
 }
 
 pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved>> {
     connection
         .query_row(
             "SELECT folder, worktree, worktree_base, model, effort, outcome, imported, port,
-                    worktree_branch, resume_at, cut_off
+                    worktree_branch, resume_at, cut_off, start_folder
              FROM sessions WHERE id = ?1",
             [id],
             |row| {
@@ -362,6 +376,7 @@ pub fn saved(connection: &Connection, id: &str) -> rusqlite::Result<Option<Saved
                     worktree_branch: row.get(8)?,
                     resume_at: row.get(9)?,
                     cut_off: row.get(10)?,
+                    start_folder: row.get(11)?,
                 })
             },
         )
@@ -833,6 +848,7 @@ mod tests {
                 imported: false,
                 resume_at: None,
                 cut_off: None,
+                start_folder: None,
             })
         );
         assert_eq!(saved(&connection, "unknown").unwrap(), None);

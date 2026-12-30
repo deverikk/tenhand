@@ -52,7 +52,9 @@ import {
   type Uncommitted,
 } from "./commit";
 import { firstChoice, neverIncluded } from "./commitFiles";
-import { isWithin } from "./paths";
+import { baseName, isWithin, relativePath } from "./paths";
+import { commentFile, commentsIn, repositoryOf, type Repository } from "./repositories";
+import { sessionSettings } from "./sessionSettings";
 import { MergeDialog } from "./MergeDialog";
 import { mergedText, resolvePrompt, type MergeCheck, type Merged } from "./merge";
 import { SessionMenu } from "./SessionMenu";
@@ -94,7 +96,9 @@ import {
   type DiffLayout,
   type FileVersions,
 } from "./review";
+import { FolderIcon } from "../../ui/commandIcons";
 import { Segmented } from "../../ui/Segmented";
+import { SelectMenu } from "../../ui/SelectMenu";
 import "./ReviewPage.css";
 
 const settings = storedSettings("tenhand.review", parseReviewSettings);
@@ -155,6 +159,7 @@ const Tick = () => (
   </svg>
 );
 
+const NO_CHECKPOINTS = "Checkpoints are only kept for the session's own folder";
 const MERGED = "The branch was merged and its worktree folder removed, so there's nothing left to compare.";
 const GONE = "This session's worktree folder is gone, so there's nothing to compare.";
 
@@ -200,7 +205,13 @@ export function ViewedBox(props: { on: boolean; label: string; onChange(on: bool
 const commentsText = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
 const sendLabel = (count: number) => `Send ${commentsText(count)}`;
 
-export function ReviewPage(props: { sessionId: string; onFileCount?: (count: number | null) => void }) {
+export function ReviewPage(props: {
+  sessionId: string;
+  /** Another git project among the session's extra folders; null is the session's own. */
+  repository: string | null;
+  onRepository(root: string | null): void;
+  onFileCount?: (count: number | null) => void;
+}) {
   let root: HTMLElement | undefined;
   const [opened, { refetch: refetchOpened }] = createResource(
     () => props.sessionId,
@@ -214,9 +225,40 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
       return found ? sessionTitle(found) : null;
     },
   );
-  const place = createMemo(() => {
+  const own = createMemo(() => {
     const session = opened();
     return session && !session.worktreeGone ? placeOf(session) : null;
+  });
+  const place = createMemo(
+    (): Place | null => own() && (props.repository ? { path: props.repository, base: null, branch: null } : own()),
+  );
+  const [repositories, { refetch: refetchRepositories }] = createResource(
+    () => {
+      const where = own();
+      const { folders } = sessionSettings.of(props.sessionId);
+      return where && folders.length ? { where, folders: [...folders] } : null;
+    },
+    ({ where, folders }) =>
+      executeCommand<Repository[]>("project.changedRepositories", {
+        places: [where, ...folders.map((path) => ({ path, base: null, branch: null }))],
+      }).catch(() => []),
+  );
+  const others = () => {
+    if (!own() || !sessionSettings.of(props.sessionId).folders.length) return [];
+    return (repositories.latest ?? []).filter(({ path }) => path !== own()!.path);
+  };
+  const repositoryOptions = () => {
+    const mine = own()?.path ?? "";
+    const files = repositories.latest?.find(({ path }) => path === mine)?.files;
+    return [
+      { value: "", label: baseName(mine), note: files === undefined ? undefined : filesText(files) },
+      ...others().map(({ root, files }) => ({ value: root, label: baseName(root), note: filesText(files) })),
+    ];
+  };
+  createEffect(() => {
+    const { repository } = props;
+    if (repository && repositories.state === "ready" && !others().some(({ root }) => root === repository))
+      props.onRepository(null);
   });
   const gone = () => opened()?.worktreeGone ?? false;
   const [sendError, setSendError] = createSignal("");
@@ -270,6 +312,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const refresh = () => {
     void refetchTitle();
     if (!changes.loading) void refetch();
+    if (!repositories.loading) void refetchRepositories();
   };
   const sub = events.on("sidecar.event", ({ payload: event }) => {
     if (event.type === "sessions.changed") void refetchTitle();
@@ -288,7 +331,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const [draft, setDraft] = createSignal<(CommentTarget & { file: string }) | null>(null);
   /** Comments on removed lines count from the start of the branch, so they fit nowhere else. */
   const placedComments = () => {
-    const all = comments.latest ?? [];
+    const all = commentsIn(comments.latest ?? [], props.repository);
     if (!partial()) return all;
     return endsNow(shownScope()) ? all.filter((c) => c.side === "new") : [];
   };
@@ -339,7 +382,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   };
   const askToFixHook = (output: string) => {
     setCommitting(null);
-    return askClaude(fixHookPrompt(output));
+    return askClaude(fixHookPrompt(output, props.repository));
   };
 
   const sendComments = async () => {
@@ -382,7 +425,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
       if (!file) return;
       const added = await executeCommand<ReviewComment>("review.addComment", {
         sessionId: props.sessionId,
-        file,
+        file: commentFile(props.repository, file),
         ...target,
         body,
       } satisfies NewComment);
@@ -404,9 +447,10 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const [asking, setAsking] = createSignal<{ x: number; y: number }>();
   const [closed, setClosed] = createSignal(false);
   createEffect(on([() => props.sessionId, () => !!claude.running()], () => setClosed(false)));
-  const hasReview = () => !!claude.running() || !!claude.outcome() || claude.findings().length > 0;
+  const hasReview = () =>
+    !props.repository && (!!claude.running() || !!claude.outcome() || claude.findings().length > 0);
   const showReview = () => hasReview() && (!!claude.running() || !closed());
-  const openFindings = () => claude.findings().filter((finding) => finding.status === "open");
+  const openFindings = () => (props.repository ? [] : claude.findings().filter((finding) => finding.status === "open"));
   const changedFile = (path: string) => changes.latest?.files.find((file) => file.path === path);
   /** Where the code of each comment is now; empty while only a part is compared, which can't tell. */
   const [places] = createResource(
@@ -467,6 +511,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     },
   };
   const reviewWaits = () => {
+    if (props.repository) return "Only for the session's own folder";
     if (claude.running()) return "Claude is already reviewing these changes";
     if (replying()) return "Claude is still replying in this session";
     if (workingHere()) return "Claude is working in this folder";
@@ -529,6 +574,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const files = () => changes.latest?.files ?? [];
   const counted = () => files().filter((file) => !isGenerated(file));
   createEffect(() => {
+    if (props.repository) return;
     if (!changes.latest) props.onFileCount?.(null);
     else if (!partial()) props.onFileCount?.(counted().length);
   });
@@ -571,7 +617,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
     if (!path || !viewedPaths().size) return setCommitting({});
     const found = await executeCommand<Uncommitted>("project.uncommittedFiles", {
       path,
-      sessionId: props.sessionId,
+      sessionId: props.repository ? undefined : props.sessionId,
     }).catch(() => null);
     const viewed = found && firstChoice(found.files, neverIncluded(found.project), viewedPaths()).ticked;
     if (!found || !viewed?.size || viewed.size === found.files.length) return setCommitting({});
@@ -746,7 +792,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
   const compareActions = ({ at, saved }: { at: { x: number; y: number }; saved: Checkpoints }) => {
     const icon = (kind: Scope["kind"]) => (scope().kind === kind ? <Tick /> : undefined);
     const inTurn = turnFiles(saved);
-    const base = opened()?.worktree ? opened()?.worktreeBase : null;
+    const base = place()?.base;
     return [
       ...(base
         ? [
@@ -762,7 +808,11 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
         label: "Only the last turn",
         note: inTurn === null ? undefined : filesText(inTurn),
         icon: icon("turn"),
-        disabledReason: turnStart(saved.checkpoints) ? undefined : "No message was sent in this session yet",
+        disabledReason: props.repository
+          ? NO_CHECKPOINTS
+          : turnStart(saved.checkpoints)
+            ? undefined
+            : "No message was sent in this session yet",
         run: () => setScope({ kind: "turn" }),
       },
       {
@@ -775,7 +825,11 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
         label: "Two checkpoints…",
         separated: true,
         icon: icon("checkpoints"),
-        disabledReason: saved.checkpoints.length ? undefined : "This session has no checkpoints yet",
+        disabledReason: props.repository
+          ? NO_CHECKPOINTS
+          : saved.checkpoints.length
+            ? undefined
+            : "This session has no checkpoints yet",
         run: () => setPicking({ at, saved }),
       },
     ];
@@ -788,13 +842,21 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
 
   createEffect(() => {
     const wanted = diffFocus.path();
+    if (wanted && others().length) {
+      const root = repositoryOf(wanted, others());
+      if (root !== props.repository) return props.onRepository(root);
+      if (root) return focusOn(relativePath(wanted, root));
+    } else if (wanted && props.repository) return;
+    focusOn(wanted);
+  });
+  function focusOn(wanted: string | null) {
     const file = wanted ? matchFocus(files(), wanted) : undefined;
     if (wanted && !file && partial()) setScope({ kind: "all" });
     if (!file) return;
     diffFocus.clear();
     setFilter("");
     setSelected(file.path);
-  });
+  }
 
   createEffect(() => {
     const list = order();
@@ -905,6 +967,17 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               </Show>
             </div>
           </div>
+          <Show when={others().length}>
+            <SelectMenu
+              below
+              label="Folder to review"
+              value={props.repository ?? ""}
+              text={baseName(place()?.path ?? "")}
+              icon={() => <FolderIcon />}
+              options={repositoryOptions()}
+              onSelect={(root) => props.onRepository(root || null)}
+            />
+          </Show>
           <Show when={place() && files().length}>
             <button
               type="button"
@@ -916,7 +989,12 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
               Commit…
             </button>
           </Show>
-          <Show when={place() && (opened()?.worktree || pending.latest?.length || files().length || hasReview())}>
+          <Show
+            when={
+              place() &&
+              ((opened()?.worktree && !props.repository) || pending.latest?.length || files().length || hasReview())
+            }
+          >
             <button
               type="button"
               class="review-button review-more"
@@ -1177,7 +1255,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                 <ClaudeReviewPanel
                   state={state()}
                   placed={placed}
-                  comments={comments.latest ?? []}
+                  comments={commentsIn(comments.latest ?? [], null)}
                   busy={deciding()}
                   stopping={stoppingReview()}
                   offReason={reviewWaits()}
@@ -1248,7 +1326,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
                 ...(hasReview() && !showReview()
                   ? [{ label: "Show Claude's review", run: () => setClosed(false) }]
                   : []),
-                ...(opened()?.worktree
+                ...(opened()?.worktree && !props.repository
                   ? [
                       {
                         label: "Merge into main…",
@@ -1333,7 +1411,7 @@ export function ReviewPage(props: { sessionId: string; onFileCount?: (count: num
         {(start) => (
           <CommitDialog
             path={place()!.path}
-            sessionId={props.sessionId}
+            sessionId={props.repository ? undefined : props.sessionId}
             viewed={viewedPaths()}
             only={start().only}
             working={workingHere()}

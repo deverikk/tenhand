@@ -10,6 +10,7 @@ use crate::{
     db::Database,
     projects,
     sidecar::{EffortLevel, SessionMode},
+    start_folder,
 };
 
 const KEYRING_SERVICE: &str = "Tenhand variable";
@@ -23,6 +24,8 @@ pub struct Defaults {
     pub permission_mode: Option<SessionMode>,
     pub place: Option<Place>,
     pub output_style: Option<String>,
+    /// Where Claude Code starts, when that isn't the project's own folder.
+    pub start_folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -54,16 +57,24 @@ pub fn project_defaults(
     folder: PathBuf,
     database: State<'_, Database>,
 ) -> Result<Defaults, String> {
-    defaults(&database.lock(), &key_of(&folder)).map_err(failed("read"))
+    defaults_of(&database.lock(), &folder).map_err(failed("read"))
 }
 
 #[tauri::command(async)]
 pub fn save_project_defaults(
     folder: PathBuf,
     defaults: Defaults,
+    app: AppHandle,
     database: State<'_, Database>,
 ) -> Result<(), String> {
-    save_defaults(&database.lock(), &key_of(&folder), &defaults).map_err(failed("save"))
+    let before = defaults_of(&database.lock(), &folder).map_err(failed("read"))?;
+    if let Some(start) = &defaults.start_folder
+        && before.start_folder.as_ref() != Some(start)
+    {
+        let home = app.path().home_dir().map_err(|error| error.to_string())?;
+        start_folder::check(start, &folder, &home)?;
+    }
+    save_defaults_of(&database.lock(), &folder, &defaults).map_err(failed("save"))
 }
 
 #[tauri::command(async)]
@@ -150,10 +161,11 @@ pub fn variables(app: &AppHandle, folder: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// What a session gets besides Windows' own variables. A connector's key wins, as its name is Tenhand's.
-pub fn for_session(app: &AppHandle, folder: &Path) -> BTreeMap<String, String> {
-    let mut all = variables(app, folder);
-    all.extend(connectors::keys(folder));
+/// What a session gets besides Windows' own variables: those of the project it works in, and the
+/// keys of the connectors where it starts. A connector's key wins, as its name is Tenhand's.
+pub fn for_session(app: &AppHandle, work: &Path, start: &Path) -> BTreeMap<String, String> {
+    let mut all = variables(app, work);
+    all.extend(connectors::keys(start));
     all
 }
 
@@ -190,6 +202,18 @@ fn check(name: &str, value: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+pub fn defaults_of(connection: &Connection, folder: &Path) -> rusqlite::Result<Defaults> {
+    defaults(connection, &key_of(folder))
+}
+
+pub fn save_defaults_of(
+    connection: &Connection,
+    folder: &Path,
+    chosen: &Defaults,
+) -> rusqlite::Result<()> {
+    save_defaults(connection, &key_of(folder), chosen)
 }
 
 fn defaults(connection: &Connection, project: &str) -> rusqlite::Result<Defaults> {
@@ -257,6 +281,7 @@ mod tests {
             permission_mode: Some(SessionMode::AcceptEdits),
             place: Some(Place::Checkout),
             output_style: Some("Concise".into()),
+            start_folder: Some(r"C:\studio".into()),
             ..Defaults::default()
         };
         save_defaults(&connection, "a", &chosen).unwrap();

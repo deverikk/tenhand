@@ -1,14 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
 import { SelectMenu } from "../../ui/SelectMenu";
-import { currentProject } from "../session";
+import { configProject } from "./configProject";
 import { mainText, type Hook, type HookEntry } from "./hooks";
 import { samples, testOf, verdict, type Tested } from "./hookTest";
 import { folderOf } from "./updates";
 
 /** Runs the hook as it's written now on a made-up event, and says what Claude would do. */
 export function HookTry(props: { hook: Hook; entry: HookEntry }) {
-  const folder = () => currentProject.folder();
+  const folder = () => configProject.folder();
   const events = createMemo(() => samples(props.entry, folder()));
   const [picked, setPicked] = createSignal("");
   const sample = () => events().find(({ label }) => label === picked()) ?? events()[0];

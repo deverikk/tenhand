@@ -64,8 +64,8 @@ async function inside(root: string, path: string) {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-/** Puts the artifact into the session's `.artifacts` folder, where the Artifacts pane picks it up. */
-export async function showArtifact(cwd: string, args: ShowArtifact): Promise<string> {
+/** Puts the artifact into the session's `.artifacts` folder, where the Artifacts pane picks it up. A path may also be from `start`. */
+export async function showArtifact(cwd: string, args: ShowArtifact, start = cwd): Promise<string> {
   if ((args.path === undefined) === (args.content === undefined)) {
     throw new Error("Pass either path or content, not both.");
   }
@@ -82,8 +82,10 @@ export async function showArtifact(cwd: string, args: ShowArtifact): Promise<str
     return name;
   }
 
-  const source = resolve(cwd, args.path!);
-  if (!(await inside(cwd, source))) throw new Error(`${args.path} is not a file in this project.`);
+  const own = resolve(cwd, args.path!);
+  const source = (await stat(own).catch(() => null)) ? own : resolve(start, args.path!);
+  if (!(await inside(cwd, source)) && !(await inside(start, source)))
+    throw new Error(`${args.path} is not a file in this project.`);
   const info = await stat(source);
   if (!info.isFile()) throw new Error(`${args.path} is not a file.`);
   if (info.size > MAX_BYTES) throw new Error(`${args.path} is larger than 64 MB.`);
@@ -97,7 +99,7 @@ HTML runs sandboxed with no network access: inline every script, style and image
 A React component (.tsx or .jsx) is one file with a default export and no props. It can import react, react-dom, recharts and lucide-react, and nothing else: no other packages, files or Tailwind, so style it with inline styles or a <style> element.
 Showing the same name again replaces it, and the pane updates live. Use it for reports, diagrams, mockups and previews the user should look at; don't use it for ordinary code changes.`;
 
-export function artifactTool(cwd: string) {
+export function artifactTool(cwd: string, start: string) {
   return tool(
     "show_artifact",
     DESCRIPTION,
@@ -109,7 +111,7 @@ export function artifactTool(cwd: string) {
     },
     async (args) => {
       try {
-        const name = await showArtifact(cwd, args);
+        const name = await showArtifact(cwd, args, start);
         return { content: [{ type: "text", text: `Showing ${name} in the Artifacts pane.` }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

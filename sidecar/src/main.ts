@@ -34,6 +34,7 @@ import {
   Spending,
   startOptions,
   suggestOptions,
+  workOptions,
   withSettings,
   withVariables,
 } from "./options.ts";
@@ -65,6 +66,7 @@ interface Session {
   abortController: AbortController;
   run: Run;
   query?: Query;
+  workFolder?: string;
   folders: string[];
   spending: Spending;
   mode: ModeNow;
@@ -167,12 +169,12 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
 });
 
 const keptOptions = (
-  { sessionId, cwd, resume, attachmentsFolder, fixing, loop }: StartCommand,
+  { sessionId, cwd, workFolder = cwd, resume, attachmentsFolder, fixing, loop }: StartCommand,
   askUser: AskUser,
   mode: ModeNow,
 ): Partial<Options> => ({
   hooks: {
-    ...keepVersions(cwd, sessionId, (requestId) => emit("artifacts.written", { sessionId, requestId })),
+    ...keepVersions(workFolder, sessionId, (requestId) => emit("artifacts.written", { sessionId, requestId })),
     PreToolUse: [...mode.hooks, ...((fixing && fixingOptions(fixing.budget).hooks?.PreToolUse) ?? [])],
   },
   ...(resume ? { resume: sessionId } : { sessionId }),
@@ -180,7 +182,7 @@ const keptOptions = (
     tenhand: createSdkMcpServer({
       name: "tenhand",
       tools: [
-        artifactTool(cwd),
+        artifactTool(workFolder, cwd),
         ...previewTools(sessionId, (request) => emit("preview.requested", request), askUser, mode.now),
         ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
         ...commandTools(sessionId, (request) => emit("command.requested", request), askUser, mode.planning),
@@ -202,7 +204,7 @@ const keptOptions = (
 });
 
 async function runSession(command: StartCommand) {
-  const { sessionId } = command;
+  const { sessionId, workFolder } = command;
   if (sessions.has(sessionId)) throw new Error(`session already running: ${sessionId}`);
 
   const abortController = new AbortController();
@@ -212,7 +214,8 @@ async function runSession(command: StartCommand) {
   const session: Session = {
     account: accountId(),
     abortController,
-    folders: [command.cwd, ...(command.options?.folders ?? [])],
+    workFolder,
+    folders: [command.cwd, ...(workFolder ? [workFolder] : []), ...(command.options?.folders ?? [])],
     spending: new Spending(
       command.options?.limit ?? null,
       async () => session.query && readCost(session.query),
@@ -227,14 +230,16 @@ async function runSession(command: StartCommand) {
     permissions: new Map(),
   };
   sessions.set(sessionId, session);
-  emit("session.started", { sessionId });
+  emit("session.started", { sessionId, ...(workFolder && { startFolder: command.cwd, workFolder }) });
 
   try {
     const kept = command.trial
       ? trialOptions(command.trial)
       : keptOptions(command, askItself(sessionId, session), session.mode);
+    const base = baseOptions(command.cwd);
     const options = {
-      ...baseOptions(command.cwd),
+      ...base,
+      ...workOptions(workFolder, base),
       abortController,
       includePartialMessages: true,
       includeHookEvents: true,
@@ -253,7 +258,7 @@ async function runSession(command: StartCommand) {
       ...(command.fixing && { ...fixingOptions(command.fixing.budget), hooks: kept.hooks }),
       ...(command.resume && command.resumeAt && { resumeSessionAt: command.resumeAt }),
       ...withSettings(
-        withSettings(startOptions(command.options, command.spent), suggestOptions(command.suggest)),
+        withSettings(startOptions(command.options, command.spent, workFolder), suggestOptions(command.suggest)),
         leftOut(command.withoutConnectors, command.withoutHooks),
       ),
       ...(ownBudget && { maxBudgetUsd: budget }),
@@ -397,7 +402,7 @@ function handle(command: Command) {
       // It may have been written a moment ago, and Claude Code only knows the styles it started with.
       const known = options.outputStyle && live?.reloadOutputStyles().catch(() => {});
       return void Promise.resolve(known)
-        .then(() => live?.applyFlagSettings(flagSettings(options)))
+        .then(() => live?.applyFlagSettings(flagSettings(options, session.workFolder)))
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.history": {

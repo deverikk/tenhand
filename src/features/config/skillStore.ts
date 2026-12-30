@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { events } from "../../core";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import { drafts } from "./drafts";
 import { instructionStore, type Saved } from "./instructionStore";
 import { change, createNews } from "./news";
@@ -12,7 +13,7 @@ export const skillStore = createRoot(() => {
   const [onDisk, setOnDisk] = createSignal<Skill[] | null>(null, sameData);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  const folder = currentProject.folder;
+  const folder = configProject.folder;
   const news = createNews();
 
   const refresh = async () => {

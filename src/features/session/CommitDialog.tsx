@@ -61,7 +61,8 @@ type Draft =
 
 export function CommitDialog(props: {
   path: string;
-  sessionId: string;
+  /** Left out in a project the session has no checkpoints of. */
+  sessionId?: string;
   /** Files read in Review, by path. */
   viewed: ReadonlySet<string>;
   /** Starts with only these ticked. */

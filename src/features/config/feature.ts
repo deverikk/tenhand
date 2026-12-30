@@ -1,5 +1,6 @@
 import { hookStore } from "./hookStore";
 import { activePage, type Feature } from "../../core";
+import type { HooksPlace } from "../session";
 import { ConfigPage } from "./ConfigPage";
 import { ConfigSidebar } from "./ConfigSidebar";
 import { configView, type ConfigView } from "./configView";
@@ -64,8 +65,8 @@ export const configFeature: Feature = {
       category: "Agent config",
       palette: true,
       icon: HookIcon,
-      run: (folder?: unknown) => {
-        hookStore.lookIn(typeof folder === "string" ? folder : null);
+      run: (place?: HooksPlace) => {
+        hookStore.lookIn(place?.folder ? place : null);
         open("hooks")();
       },
     });

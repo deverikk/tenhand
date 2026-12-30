@@ -33,6 +33,8 @@ export interface SessionRun {
   tasks: BackgroundTask[];
   folder: string | null;
   workingIn: string;
+  /** Set when Claude Code starts in another folder than the one it works in. */
+  elsewhere: { start: string; work: string } | null;
   mode: PermissionMode | null;
   model: string | null;
   stopping: boolean;
@@ -68,6 +70,7 @@ const emptyRun = (): SessionRun => ({
   tasks: [],
   folder: null,
   workingIn: "",
+  elsewhere: null,
   mode: null,
   model: null,
   stopping: false,
@@ -183,6 +186,9 @@ export function createRuns() {
         finish(run, "failed", text);
         run.notice = failure(text);
       });
+    } else if (event.type === "session.started") {
+      const { sessionId, startFolder: start, workFolder: work } = event.payload;
+      if (all[sessionId]) change(sessionId, (run) => (run.elsewhere = start && work ? { start, work } : null));
     } else if (event.type === "session.message") {
       const { sessionId, message } = event.payload;
       change(sessionId, (run) => {
@@ -200,7 +206,7 @@ export function createRuns() {
         if (message.type === "assistant" && isApiError(message)) return;
         if (message.type === "assistant") run.filled = tokensAfter(message) ?? run.filled;
         if (message.type === "system" && message.subtype === "init") {
-          run.workingIn = message.cwd;
+          run.workingIn = run.elsewhere?.work ?? message.cwd;
           run.mode = message.permissionMode;
           run.model = message.model;
         } else if (message.type === "system" && message.subtype === "status") {
@@ -294,12 +300,19 @@ export function createRuns() {
         if (run.wait?.kind === "limit") run.wait.held = held;
       }),
     stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
-    restore(id: string, turns: Turn[], hasHistory: boolean, failure: Failure | null = null) {
+    restore(
+      id: string,
+      turns: Turn[],
+      hasHistory: boolean,
+      failure: Failure | null = null,
+      elsewhere: SessionRun["elsewhere"] = null,
+    ) {
       if (isRunning(id)) return;
       change(id, (run) => {
         run.failure = failure;
         run.turns = turns;
         run.hasHistory = hasHistory;
+        run.elsewhere = elsewhere;
       });
     },
     truncate(id: string, keep: number) {

@@ -28,8 +28,10 @@ const ADD_FOLDER_HEIGHT = 41;
 
 interface ComposerProps {
   value: string;
-  /** Where Claude works, which decides the commands there are. */
+  /** Where Claude works, which decides the files to mention. */
   folder: string;
+  /** Where Claude starts, when that is elsewhere, which decides the commands there are. */
+  commandsFolder?: string;
   /** The session being written to, which can't be mentioned in itself. */
   session?: string;
   /** Files the session read or changed, the last one first. */
@@ -105,7 +107,7 @@ export function Composer(props: ComposerProps) {
   const slash = createSlashMenu({
     text: () => props.value,
     caret,
-    folder: () => props.folder,
+    folder: () => props.commandsFolder ?? props.folder,
     own: () => (Object.keys(own) as OwnCommand[]).filter((name) => own[name]),
     onOwn: runOwn,
     replace(length, text) {

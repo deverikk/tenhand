@@ -1,11 +1,12 @@
 import { createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { executeCommand } from "../../core";
+import { configProject } from "./configProject";
 import { InstructionEditor } from "./InstructionEditor";
 import { EmptyState } from "../../ui/EmptyState";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Strip } from "../../ui/Strip";
-import { currentProject, projectFor, SessionMenu, type MenuAction } from "../session";
+import { projectFor, SessionMenu, type MenuAction } from "../session";
 import { tokensText } from "../session/context";
 import { baseName, relativePath, samePath } from "../session/paths";
 import { BookIcon, FileIcon, FolderIcon, KeyIcon, LinkIcon, PlusIcon } from "./icons";
@@ -26,7 +27,7 @@ const iconOf = (file: InstructionFile) => {
 };
 
 function LookFrom() {
-  const root = currentProject.folder;
+  const root = configProject.folder;
   const label = (folder: string) =>
     samePath(folder, root()) ? baseName(folder) : `${baseName(root())}\\${relativePath(folder, root())}`;
   const known = () => [root(), ...store.places()];
@@ -57,7 +58,7 @@ function LookFrom() {
 }
 
 const places = () => {
-  const project = projectFor(currentProject.folder());
+  const project = projectFor(configProject.folder());
   return newPlaces(store.home(), project.path, project.name);
 };
 
@@ -65,7 +66,7 @@ function begin({ path }: { path: string }) {
   if (!store.exists(path) && !drafts.get(path)) {
     drafts.write(
       path,
-      `# ${path.startsWith(store.home()) ? "Every project" : baseName(currentProject.folder())}\n\n`,
+      `# ${path.startsWith(store.home()) ? "Every project" : baseName(configProject.folder())}\n\n`,
       null,
     );
   }
@@ -83,7 +84,7 @@ function AddInstructions() {
   let button!: HTMLButtonElement;
   const [at, setAt] = createSignal<{ x: number; y: number } | null>(null);
   const forFolder = async () => {
-    const root = currentProject.folder();
+    const root = configProject.folder();
     const folder = await executeCommand<string | null>("session.chooseFolder", { defaultPath: root });
     if (folder) begin({ path: `${folder}\\CLAUDE.md` });
   };
@@ -94,7 +95,7 @@ function AddInstructions() {
       shortcut: store.exists(place.path) ? "You have this" : undefined,
       run: () => begin(place),
     })),
-    ...(currentProject.folder()
+    ...(configProject.folder()
       ? [{ label: "For one folder…", icon: <FolderIcon />, separated: true, run: () => void forFolder() }]
       : []),
   ];
@@ -146,7 +147,7 @@ export function InstructionsPage() {
           <h2>Instructions</h2>
           <AddInstructions />
         </div>
-        <Show when={currentProject.folder()}>
+        <Show when={configProject.folder()}>
           <LookFrom />
         </Show>
         <For each={store.groups()}>
@@ -189,7 +190,7 @@ export function InstructionsPage() {
         <Show when={store.groups().length}>
           <p class="config-note">About {tokensText(everySession(store.groups()))} tokens in every message</p>
         </Show>
-        <Show when={currentProject.folder()}>
+        <Show when={configProject.folder()}>
           <button type="button" class="strip-button quiet config-suggest" onClick={() => setSuggesting(true)}>
             Suggest lines…
           </button>

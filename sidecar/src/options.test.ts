@@ -13,6 +13,7 @@ import {
   suggestOptions,
   withSettings,
   withVariables,
+  workOptions,
 } from "./options.ts";
 import type { SessionOptions } from "./protocol.ts";
 
@@ -47,6 +48,24 @@ describe("startOptions", () => {
       fallbackModel: ["sonnet"],
       fastMode: true,
     });
+  });
+
+  it("gives the folder to work in when the session starts elsewhere, also after a change", () => {
+    const given = { permissions: { additionalDirectories: ["C:\\studio\\web", "D:\\lib"] } };
+    const chosen = options({ folders: ["D:\\lib"] });
+    assert.deepEqual(startOptions(chosen, 0, "C:\\studio\\web").settings, given);
+    assert.deepEqual(flagSettings(chosen, "C:\\studio\\web").permissions, given.permissions);
+    assert.deepEqual(startOptions(undefined, 0, "C:\\studio\\web").settings, {
+      permissions: { additionalDirectories: ["C:\\studio\\web"] },
+    });
+  });
+
+  it("says where the work is only when that is elsewhere, and keeps the other arguments", () => {
+    const base = { extraArgs: { "thinking-display": "summarized" } };
+    assert.deepEqual(workOptions(undefined, base), {});
+    const { extraArgs } = workOptions("C:\\studio\\web", base);
+    assert.equal(extraArgs?.["thinking-display"], "summarized");
+    assert.match(extraArgs?.["append-system-prompt"] ?? "", /C:\\studio\\web/);
   });
 
   it("names a style only when one was chosen, and can take it back while running", () => {

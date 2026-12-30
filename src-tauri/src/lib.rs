@@ -104,6 +104,7 @@ mod skill_import;
 mod skill_sources;
 mod skills;
 mod spending;
+mod start_folder;
 mod start_over;
 mod stoppable;
 mod sync;
@@ -300,6 +301,7 @@ pub fn run() {
             files::watch_session_files,
             files::unwatch_session_files,
             review::changed_files,
+            review::changed_repositories,
             cards::list_cards,
             cards::create_card,
             cards::card_from_session,

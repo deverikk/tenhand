@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
-import { currentProject, projectFor } from "../session";
+import { projectFor, type HooksPlace } from "../session";
 import { samePath } from "../session/paths";
+import { configProject } from "./configProject";
 import { drafts } from "./drafts";
 import { hookGroups, hookKey, hookPlaces, isHookKey, newHookKey, readEntry, startHook, textOf } from "./hooks";
 import type { FoundHook, HeldHooks, Hook, HookStart } from "./hooks";
@@ -16,16 +17,19 @@ export const hookStore = createRoot(() => {
   const [selected, setSelected] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [held, setHeld] = createSignal<HeldHooks>({ asked: [], refused: 0 }, sameData);
-  const folder = currentProject.folder;
+  const folder = configProject.folder;
   const news = createNews();
   const places = () => hookPlaces(instructionStore.home(), folder(), projectFor(folder()).name);
 
   /** A session's own copy of the project can bring other hooks than the project's folder. */
-  const [copy, setCopy] = createSignal<string | null>(null);
-  const heldFolder = () => copy() ?? folder();
+  const [copy, setCopy] = createSignal<HooksPlace | null>(null);
+  const heldFolder = () => copy()?.folder ?? folder();
   const readHeld = async () => {
     const asked = heldFolder();
-    const found = asked ? await invoke<HeldHooks>("project_hooks", { folder: asked }) : { asked: [], refused: 0 };
+    const onlyWorksThere = copy()?.onlyWorksThere ?? false;
+    const found = asked
+      ? await invoke<HeldHooks>("project_hooks", { folder: asked, onlyWorksThere })
+      : { asked: [], refused: 0 };
     if (asked === heldFolder()) setHeld(found);
   };
   const refresh = async () => {
@@ -89,8 +93,8 @@ export const hookStore = createRoot(() => {
       await invoke("ask_project_hooks_again", { folder: heldFolder() });
       await readHeld();
     },
-    lookIn(folder: string | null) {
-      setCopy(folder);
+    lookIn(place: HooksPlace | null) {
+      setCopy(place);
       void refresh();
     },
     select(key: string) {

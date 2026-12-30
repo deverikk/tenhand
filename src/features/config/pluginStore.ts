@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createRoot, createSignal, on } from "solid-js";
-import { currentProject } from "../session";
+import { configProject } from "./configProject";
 import { change } from "./news";
 import { sameData } from "./pageHelpers";
 import { isStale, nameOf, type Installed, type Offered, type PluginLook, type Scope, type Source } from "./plugins";
@@ -37,7 +37,7 @@ export const pluginStore = createRoot(() => {
   const [working, setWorking] = createSignal<string | null>(null);
   const [unreachable, setUnreachable] = createSignal<Record<string, string>>({});
   const tried = new Set<string>();
-  const folder = currentProject.folder;
+  const folder = configProject.folder;
 
   const refresh = async () => {
     const asked = folder();
