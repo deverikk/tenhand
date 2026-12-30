@@ -73,7 +73,7 @@ fn check(options: &Options, home: &Path) -> Result<(), String> {
 }
 
 /// A whole drive, or a folder with the user's own in it.
-fn too_wide(folder: &Path, home: &Path) -> bool {
+pub(crate) fn too_wide(folder: &Path, home: &Path) -> bool {
     let named = folder
         .components()
         .any(|part| matches!(part, Component::Normal(_)));

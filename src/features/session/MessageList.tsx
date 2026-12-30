@@ -67,6 +67,8 @@ interface TurnViewProps {
   turn: Turn;
   cwd: string;
   project: string;
+  /** Where Claude started, when it isn't `cwd`. */
+  start?: string;
   touched(): string[];
   repo: string | null;
   enter: boolean;
@@ -96,8 +98,8 @@ function TurnView(props: TurnViewProps) {
   // Rendering markdown on every streamed token grows with the reply's length.
   const streaming = perFrame(() => props.turn.streaming);
   const files = createMemo((): FileContext => {
-    const { cwd, project, touched } = props;
-    return { message: props.turn.id, cwd, project, touched };
+    const { cwd, project, start, touched } = props;
+    return { message: props.turn.id, cwd, project, start, touched };
   });
   const handoff = createMemo(() => readHandoff(props.turn.prompt));
   const editor = createMemo(() => props.editor);
@@ -246,6 +248,8 @@ interface MessageListProps {
   /** The folder the session works in; the chat shows file paths relative to it. */
   cwd: string;
   project: string;
+  /** Where Claude started, when it isn't `cwd`. */
+  start?: string;
   scroller(): HTMLElement | undefined;
   atEnd?(): boolean;
   onLayout(): void;
@@ -406,6 +410,7 @@ export function MessageList(props: MessageListProps) {
                       turn={turn}
                       cwd={props.cwd}
                       project={props.project}
+                      start={props.start}
                       touched={() => touchedPaths(props.turns, props.cwd)}
                       repo={repo() ?? null}
                       enter={enter}

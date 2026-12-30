@@ -19,6 +19,8 @@ export interface FileContext {
   cwd: string;
   /** The project's main folder, when the session works in a worktree of it. */
   project: string;
+  /** Where Claude started, when it isn't `cwd`, as paths can be from there too. */
+  start?: string;
   /** Full paths of the files this session read or edited. */
   touched(): string[];
 }
@@ -64,6 +66,7 @@ const read = (context: FileContext, refs: FileRef[]) =>
   invoke<FileTarget[][]>("resolve_files", {
     cwd: context.cwd,
     project: context.project || null,
+    start: context.start ?? null,
     refs: refs.map(({ path, line }) => ({ path, line })),
   });
 

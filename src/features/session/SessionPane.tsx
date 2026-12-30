@@ -12,7 +12,7 @@ import {
   createRoot,
 } from "solid-js";
 import { unwrap } from "solid-js/store";
-import { events, executeCommand, ownWindow, withShortcut, workspace, type Command } from "../../core";
+import { activePage, events, executeCommand, ownWindow, withShortcut, workspace, type Command } from "../../core";
 import { RunControls, RunNotice } from "../runCommands";
 import { labelOf as accountLabel, limitText, planName } from "../accounts/accounts";
 import { askToMove } from "../accounts/actions";
@@ -20,7 +20,7 @@ import { OtherAccount } from "../accounts/OtherAccount";
 import { askSignIn } from "../accounts/SignInDialog";
 import { claudeAccounts } from "../accounts/store";
 import { blockingOf, LimitBanner, LimitWarning, readUsage, usageNow, usageOf } from "../usage";
-import { createHeldConnectors, createHeldHooks } from "./heldBack";
+import { createHeldConnectors, createHeldHooks, type HooksPlace } from "./heldBack";
 import { Banner, type Notice } from "./Banner";
 import { chatDetail } from "./chatDetail";
 import { OutlineMenu } from "./OutlineMenu";
@@ -115,9 +115,10 @@ import { ProjectTile } from "./ProjectSwitcher";
 import { offerCommands } from "./sideCommands";
 import { SplitView } from "./SplitView";
 import { ProjectHome } from "./ProjectHome";
-import { projectSettings } from "./projectSettings";
+import { projectSettings, startFolderOf } from "./projectSettings";
 import { MakeStyle } from "./MakeStyle";
 import { outputStyles, resolveStyle, styleLabel, styleSettings } from "./outputStyles";
+import { StartsIn } from "./StartsIn";
 import { styleChoice } from "./styleChoice";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ReadOnlyNote, WorktreeGoneNote } from "./ReadOnlyNote";
@@ -327,8 +328,27 @@ function SessionPane(props: {
     showProject(path);
     folders.remember(path);
   };
-  const held = createHeldConnectors(folder);
   const sessionPath = () => workingIn() || folder();
+  /** Where Claude starts, when that isn't where it works. */
+  const startsIn = (): string | null => {
+    const state = run();
+    if (state?.elsewhere) return state.elsewhere.start;
+    if (saved) return opened()?.startFolder ?? null;
+    return state?.workingIn ? null : startFolderOf(folder());
+  };
+  const held = createHeldConnectors(() => startsIn() ?? folder());
+  const checkFolders = (paths: string[]) => executeCommand<boolean[]>("session.foldersExist", { paths });
+  const [startThere, { refetch: checkStart }] = createResource(
+    () => {
+      const path = startsIn();
+      return path ? { path, page: activePage.get() } : null;
+    },
+    ({ path }) =>
+      checkFolders([path])
+        .then(([there]) => there)
+        .catch(() => true),
+  );
+  const startGone = () => !!startsIn() && startThere.latest === false;
   const settingUp = () => {
     const status = run()?.setup?.status;
     return status === "running" || status === "failed";
@@ -378,8 +398,13 @@ function SessionPane(props: {
     return { path: saved.worktree, base: saved.worktreeBase, branch: saved.worktreeBranch, port: saved.port };
   };
 
-  const hooksFolder = () => (opened()?.worktreeGone ? "" : (worktree()?.path ?? folder()));
-  const heldHooks = createHeldHooks(hooksFolder);
+  const hooksWork = () => (opened()?.worktreeGone ? "" : (worktree()?.path ?? folder()));
+  const hooksStart = () => (opened()?.worktreeGone ? "" : (startsIn() ?? hooksWork()));
+  const heldAtStart = createHeldHooks(hooksStart);
+  const heldAtWork = createHeldHooks(() => (startsIn() ? hooksWork() : ""), true);
+  const heldHooks = () => (heldAtStart.names().length ? heldAtStart : heldAtWork);
+  const hooksPlace = (): HooksPlace =>
+    heldHooks() === heldAtStart ? { folder: hooksStart() } : { folder: hooksWork(), onlyWorksThere: true };
 
   const windowOf = (value: string) => models().find((option) => option.value === value)?.contextWindow;
   const context = createSessionContext({
@@ -881,7 +906,7 @@ function SessionPane(props: {
     };
   };
 
-  const goneStyle = () => resolveStyle(settings().outputStyle, outputStyles.of(sessionPath())).gone;
+  const goneStyle = () => resolveStyle(settings().outputStyle, outputStyles.of(startsIn() ?? sessionPath())).gone;
   const [styledAt, setStyledAt] = createSignal<number | null>(null);
   const [makingStyle, setMakingStyle] = createSignal(false);
   const [goneSeen, setGoneSeen] = createSignal(goneToldFor.has(sessionId));
@@ -897,7 +922,7 @@ function SessionPane(props: {
   const ownStyle = () =>
     styleChoice({
       chosen: settings().outputStyle,
-      folder: sessionPath(),
+      folder: startsIn() ?? sessionPath(),
       project,
       canFollow: canFollow(),
       later: running() && styledAt() === turns().length,
@@ -922,8 +947,6 @@ function SessionPane(props: {
     if (picked) selectFolder(picked);
     else input?.focus();
   };
-
-  const checkFolders = (paths: string[]) => executeCommand<boolean[]>("session.foldersExist", { paths });
 
   const noProjectYet = () =>
     !saved && !props.start && !folders.folder() && !folders.pinned().length && !folders.recent().length;
@@ -1041,6 +1064,10 @@ function SessionPane(props: {
 
   const send = async (when: SendWhen = "step") => {
     if (loading() || sending()) return;
+    if (startGone()) {
+      await checkStart();
+      if (startGone()) return;
+    }
     if (!locked() && !projectSettings.loaded(folder())) {
       setSending(true);
       await projectSettings.load(folder()).finally(() => setSending(false));
@@ -1727,6 +1754,7 @@ function SessionPane(props: {
                 turns={turns()}
                 cwd={workingIn()}
                 project={folder() ?? ""}
+                start={startsIn() ?? undefined}
                 scroller={scroll.scroller}
                 onLayout={scroll.followEnd}
                 atEnd={scroll.pinned}
@@ -1956,6 +1984,23 @@ function SessionPane(props: {
                 </button>
               </Strip>
             </Show>
+            <Show when={!readOnly() && startGone()}>
+              <Strip
+                failed
+                title={`The folder ${baseName(startsIn()!)} isn't there anymore`}
+                body="Claude starts there for this project"
+              >
+                <Show when={!saved && !hasHistory()}>
+                  <button
+                    type="button"
+                    class="strip-button"
+                    onClick={() => void executeCommand("project.showSettings", { path: folder() })}
+                  >
+                    Project settings
+                  </button>
+                </Show>
+              </Strip>
+            </Show>
             <Show when={!readOnly() && held.names().length}>
               <Strip
                 icon={<PlugIcon />}
@@ -1968,17 +2013,17 @@ function SessionPane(props: {
                 </button>
               </Strip>
             </Show>
-            <Show when={!readOnly() && heldHooks.names().length}>
+            <Show when={!readOnly() && heldHooks().names().length}>
               <Strip
                 icon={<HookIcon />}
-                title={`This project wants to run ${heldHooks.names().length === 1 ? "a hook" : `${heldHooks.names().length} hooks`} on your computer`}
+                title={`This project wants to run ${heldHooks().names().length === 1 ? "a hook" : `${heldHooks().names().length} hooks`} on your computer`}
                 body="Until you decide, no hooks run in it, not even yours"
-                onDismiss={heldHooks.dismiss}
+                onDismiss={() => heldHooks().dismiss()}
               >
                 <button
                   type="button"
                   class="strip-button"
-                  onClick={() => void executeCommand("config.hooks", hooksFolder())}
+                  onClick={() => void executeCommand("config.hooks", hooksPlace())}
                 >
                   Look
                 </button>
@@ -2111,6 +2156,7 @@ function SessionPane(props: {
               <Composer
                 value={draft()}
                 folder={sessionPath() || folder() || home()}
+                commandsFolder={startsIn() ?? undefined}
                 session={sessionId}
                 touched={() => touchedPaths(turns(), sessionPath()).reverse()}
                 own={{
@@ -2201,6 +2247,7 @@ function SessionPane(props: {
                         />
                       )}
                     </Show>
+                    <StartsIn start={startsIn()} work={sessionPath()} />
                   </>
                 }
                 tools={
@@ -2260,7 +2307,7 @@ function SessionPane(props: {
       <Show when={makingStyle()}>
         {/* A new worktree wouldn't have a file that was only just added to the project. */}
         <MakeStyle
-          folder={inWorktree() ? "" : sessionPath()}
+          folder={startsIn() ?? (inWorktree() ? "" : sessionPath())}
           onMade={pickStyle}
           onClose={() => setMakingStyle(false)}
         />

@@ -46,6 +46,7 @@ function Followed(props: { tool: ToolCall; sessionId: string }) {
     message: props.tool.id,
     cwd: cwd(),
     project: session()?.folder ?? "",
+    start: session()?.elsewhere?.start,
     touched: () => touchedPaths(session()?.turns ?? [], cwd()),
   }));
 

@@ -37,6 +37,26 @@ describe("session runs", () => {
     expect(run).toMatchObject({ workingIn: "C:\\code\\app", mode: "plan", model: "opus", hasHistory: true });
   });
 
+  it("knows where a session works when it starts elsewhere, also once it was read back", () => {
+    const runs = setup();
+    const init = () => runs.handle(message("a", { type: "system", subtype: "init", cwd: "C:\\studio" }));
+    const places = { startFolder: "C:\\studio", workFolder: "C:\\studio\\web" };
+    runs.begin("a", "Fix it", "C:\\studio\\web");
+    runs.handle(event("session.started", { sessionId: "a", ...places }));
+    init();
+    const elsewhere = { start: "C:\\studio", work: "C:\\studio\\web" };
+    expect(runs.get("a")).toMatchObject({ workingIn: "C:\\studio\\web", elsewhere });
+
+    runs.restore("b", [], true, null, elsewhere);
+    expect(runs.get("b")!.elsewhere).toEqual(elsewhere);
+
+    runs.handle(event("session.started", { sessionId: "a" }));
+    init();
+    expect(runs.get("a")).toMatchObject({ workingIn: "C:\\studio", elsewhere: null });
+    runs.handle(event("session.started", { sessionId: "unknown" }));
+    expect(runs.get("unknown")).toBeUndefined();
+  });
+
   it("keeps a suggestion until the next message, and only after a reply that went well", () => {
     const runs = setup();
     const suggest = () => runs.handle(message("a", { type: "prompt_suggestion", suggestion: " run the\n tests " }));

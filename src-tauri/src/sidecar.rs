@@ -26,14 +26,14 @@ use crate::{
     db::{self, Database},
     notify, search, session_options,
     sessions::{self, CutOff, Setting},
-    tray,
+    start_folder, tray,
 };
 
 const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 39;
+const PROTOCOL_VERSION: u64 = 40;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -65,6 +65,9 @@ pub enum Command {
     SessionStart {
         session_id: String,
         cwd: String,
+        /// Where the code to change is, when the session doesn't start there.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        work_folder: Option<String>,
         prompt: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<Attachment>,
@@ -627,6 +630,9 @@ pub fn start_session(
         .as_ref()
         .and_then(|saved| saved.resume_at.clone())
         .filter(|_| resume);
+    let started_in = earlier
+        .as_ref()
+        .and_then(|saved| saved.start_folder.clone());
     let (worktree, port) = match worktree {
         Some(worktree) => (Some(worktree), port),
         None => earlier.map_or((None, None), |saved| (saved.worktree, saved.port)),
@@ -641,6 +647,12 @@ pub fn start_session(
         Some(cwd) => cwd,
         None => crate::folders::scratch_folder(&app, &session_id)?,
     };
+    let start_folder = start_folder::still_there(match (resume, &folder) {
+        (true, _) => started_in,
+        (false, Some(folder)) => start_folder::of_project(&database.lock(), Path::new(folder))
+            .map_err(|error| format!("Couldn't read this project's settings: {error}"))?,
+        (false, None) => None,
+    })?;
     let (options, spent) = {
         let connection = database.lock();
         session_options::saved(&connection, &session_id)
@@ -668,22 +680,26 @@ pub fn start_session(
                 worktree_base: worktree_base.as_deref(),
                 worktree_branch: worktree_branch.as_deref(),
                 port,
+                start_folder: start_folder.as_deref(),
             },
         )
     });
     crate::checkpoints::take(&app, &session_id, &cwd, &label);
     artifact_versions::starting(&app, &session_id, &cwd, &label);
+    let starts_in = start_folder.as_ref().unwrap_or(&cwd);
     let mut without_connectors = crate::context::connectors_off(&database.lock(), &session_id);
-    without_connectors.extend(crate::connectors::held_back(&app, Path::new(&cwd)));
-    let keys = crate::project_settings::for_session(&app, Path::new(&cwd));
-    let without_hooks = crate::project_hooks::hold(&app, Path::new(&cwd));
+    without_connectors.extend(crate::connectors::held_back(&app, Path::new(starts_in)));
+    let keys = crate::project_settings::for_session(&app, Path::new(&cwd), Path::new(starts_in));
+    let without_hooks =
+        crate::project_hooks::hold(&app, Path::new(starts_in), Some(Path::new(&cwd)));
     let account = accounts::of_session(&app, &session_id)?;
     let from_loop = crate::loops::started(&database.lock(), &session_id);
     let sent = sidecar.send_as(
         &account,
         &Command::SessionStart {
             session_id: session_id.clone(),
-            cwd,
+            cwd: starts_in.clone(),
+            work_folder: start_folder.is_some().then_some(cwd),
             prompt,
             attachments,
             attachments_folder: attachments::session_folder(&app, &session_id).ok(),
@@ -738,6 +754,8 @@ pub struct OpenedSession {
     cut_off: Option<String>,
     options: session_options::Options,
     cost_usd: f64,
+    /// Where Claude Code starts it, when that isn't `cwd`.
+    start_folder: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -790,6 +808,7 @@ pub fn open_session(
         cut_off: saved.cut_off,
         options,
         cost_usd,
+        start_folder: saved.start_folder,
     })
 }
 
@@ -798,8 +817,10 @@ pub fn open_session(
 pub fn load_history(
     session_id: String,
     cwd: String,
+    app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
+    let cwd = start_folder::for_session(&app, &session_id, cwd)?;
     sidecar.send(&Command::SessionHistory { session_id, cwd })
 }
 
@@ -969,6 +990,7 @@ struct Record<'a> {
     worktree_base: Option<&'a str>,
     worktree_branch: Option<&'a str>,
     port: Option<u16>,
+    start_folder: Option<&'a str>,
 }
 
 fn record_start(connection: &Connection, record: &Record) -> rusqlite::Result<()> {
@@ -983,6 +1005,7 @@ fn record_start(connection: &Connection, record: &Record) -> rusqlite::Result<()
         record.settings,
         db::now(),
     )?;
+    sessions::set_start_folder(connection, record.session_id, record.start_folder)?;
     match record.worktree {
         Some(worktree) => sessions::set_worktree(
             connection,
@@ -1025,8 +1048,16 @@ pub fn save_worktree_session(
         model: request.model.as_deref(),
         effort: effort.as_deref(),
     };
+    let connection = database.lock();
+    let start_folder = request
+        .folder
+        .as_deref()
+        .map_or(Ok(None), |folder| {
+            start_folder::of_project(&connection, Path::new(folder))
+        })
+        .map_err(|error| format!("Couldn't read this project's settings: {error}"))?;
     let result = record_start(
-        &database.lock(),
+        &connection,
         &Record {
             session_id: &request.session_id,
             folder: request.folder.as_deref(),
@@ -1036,8 +1067,10 @@ pub fn save_worktree_session(
             worktree_base: request.worktree_base.as_deref(),
             worktree_branch: request.worktree_branch.as_deref(),
             port: request.port,
+            start_folder: start_folder.as_deref(),
         },
     );
+    drop(connection);
     if let Some(port) = request.port {
         reserved.release(port);
     }
@@ -1104,7 +1137,7 @@ fn reindex(app: &AppHandle, id: &str) {
             app,
             vec![search::Stale {
                 id: id.into(),
-                folder: saved.worktree.or(saved.folder),
+                folder: saved.start_folder.or(saved.worktree).or(saved.folder),
             }],
         );
     }
@@ -1399,6 +1432,7 @@ mod tests {
         let start = Command::SessionStart {
             session_id: "s1".into(),
             cwd: r"C:\work".into(),
+            work_folder: None,
             prompt: "hi".into(),
             attachments: Vec::new(),
             attachments_folder: None,
@@ -1438,7 +1472,8 @@ mod tests {
 
         let planned = Command::SessionStart {
             session_id: "s1".into(),
-            cwd: "work".into(),
+            cwd: "studio".into(),
+            work_folder: Some("work".into()),
             prompt: "hi".into(),
             attachments: vec![Attachment {
                 kind: attachments::Kind::Image,
@@ -1469,6 +1504,8 @@ mod tests {
         };
         let planned = serde_json::to_value(&planned).unwrap();
         assert_eq!(planned["port"], json!(5174));
+        assert_eq!(planned["cwd"], json!("studio"));
+        assert_eq!(planned["workFolder"], json!("work"));
         assert_eq!(planned["withoutHooks"], json!(true));
         assert_eq!(planned["suggest"], json!(true));
         assert_eq!(planned["loop"], json!(true));

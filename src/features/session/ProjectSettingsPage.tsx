@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { executeCommand } from "../../core";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { current } from "./current";
 import { defaultEffort, effortLevels, effortMenuOptions } from "./effort";
@@ -7,7 +8,8 @@ import { createModelList } from "./modelList";
 import { modelLabel, modelMenuOptions } from "./models";
 import { MODE_OPTIONS, modeLabel } from "./modes";
 import { outputStyles, resolveStyle, styleLabel, stylesOf, styleSettings } from "./outputStyles";
-import { projectSettings, type ProjectDefaults } from "./projectSettings";
+import { baseName, samePath } from "./paths";
+import { projectSettings, startFolderOf, type ProjectDefaults } from "./projectSettings";
 import { projectFor, projectInitials } from "./projects";
 import type { EffortLevel, SessionMode } from "./protocol";
 import { repoAccounts } from "./repoAccounts";
@@ -23,6 +25,8 @@ const PLACES = [
   { value: "worktree" as const, label: "New worktree", detail: "A copy of its own on a new branch" },
   { value: "checkout" as const, label: "This checkout", detail: "Your own folder. Cards always get a worktree." },
 ];
+
+const PROJECT_FOLDER = "The project's folder";
 
 const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -70,14 +74,30 @@ export function ProjectSettingsPage(props: { path: string }) {
     modelMenuOptions(models()).map((option) => ({ ...option, value: option.alias ?? option.value }));
   // Tenhand's own default goes by the name of the model it stands for, so picking that keeps to it.
   const usualModel = () => modelOptions().find((option) => option.isDefault)?.value ?? "default";
-  const styles = () => outputStyles.of(props.path);
+  const stylesFolder = () => startFolderOf(props.path) ?? props.path;
+  const styles = () => outputStyles.of(stylesFolder());
   const style = () => resolveStyle(own().outputStyle ?? styleSettings.value().style, styles());
   const goneStyle = () => (own().outputStyle ? style().gone : null);
-  onMount(() => void outputStyles.read(props.path));
+  onMount(() => void projectSettings.load(props.path).then(() => outputStyles.read(stylesFolder())));
   const variablesText = () => {
     const count = variables.latest?.length;
     if (count === undefined) return "Given to sessions, checks and the setup script";
     return `${count || "None"} set, for sessions, checks and the setup script`;
+  };
+
+  const pickStart = async () => {
+    const picked = await executeCommand<string | null>("session.chooseFolder", {
+      title: "Choose the folder Claude starts in",
+      defaultPath: startFolderOf(props.path) ?? props.path,
+    });
+    if (picked) change({ startFolder: samePath(picked, props.path) ? null : picked });
+  };
+  const startOptions = (): SelectOption<string>[] => {
+    const start = startFolderOf(props.path);
+    return [
+      { value: "", label: PROJECT_FOLDER, detail: props.path },
+      ...(start ? [{ value: start, label: baseName(start), detail: start }] : []),
+    ];
   };
 
   function Row<T extends string>(row: {
@@ -87,6 +107,7 @@ export function ProjectSettingsPage(props: { path: string }) {
     text: string;
     note?: string | null;
     options: SelectOption<T>[];
+    action?: { label: string; run(): void };
     onChange(value: T | null): void;
   }) {
     return (
@@ -113,6 +134,7 @@ export function ProjectSettingsPage(props: { path: string }) {
           text={row.text}
           changed={row.own !== null}
           options={row.options}
+          action={row.action}
           below
           onSelect={(value) => row.onChange(value as T)}
         />
@@ -205,6 +227,16 @@ export function ProjectSettingsPage(props: { path: string }) {
             text={PLACES.find((place) => place.value === (own().place ?? "worktree"))!.label}
             options={PLACES}
             onChange={(value) => change({ place: value })}
+          />
+          <Row
+            label="Start Claude in"
+            own={startFolderOf(props.path)}
+            usual=""
+            text={baseName(startFolderOf(props.path) ?? "") || PROJECT_FOLDER}
+            note="Claude reads its instructions, skills, hooks and connectors there. Changes and commits stay in this project."
+            options={startOptions()}
+            action={{ label: "Choose a folder…", run: () => void pickStart() }}
+            onChange={(value) => change({ startFolder: value || null })}
           />
         </section>
 

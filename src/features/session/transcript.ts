@@ -7,7 +7,8 @@ import { cutOffFailure } from "./waits";
 export function restoreTurns(sessionId: string, session: OpenedSession | null, history: SavedHistory) {
   const turns = savedTurns(history, session?.cwd ?? "", session?.outcome ?? null, session?.resumeAt);
   const cutOff = turns.length && !session?.worktreeGone ? session?.cutOff : null;
-  runs.restore(sessionId, turns, history.messages.length > 0, cutOff ? cutOffFailure(cutOff) : null);
+  const elsewhere = session?.startFolder ? { start: session.startFolder, work: session.cwd } : null;
+  runs.restore(sessionId, turns, history.messages.length > 0, cutOff ? cutOffFailure(cutOff) : null, elsewhere);
   return turns;
 }
 

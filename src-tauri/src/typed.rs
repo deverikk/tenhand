@@ -34,7 +34,7 @@ fn transcripts(
 ) -> rusqlite::Result<Vec<(String, PathBuf)>> {
     connection
         .prepare(
-            "SELECT id, coalesce(worktree, folder) FROM sessions
+            "SELECT id, coalesce(start_folder, worktree, folder) FROM sessions
              WHERE folder_key(folder) = folder_key(?1) ORDER BY updated_at DESC LIMIT ?2",
         )?
         .query_map((folder, MOST_SESSIONS), |row| {
@@ -199,6 +199,10 @@ mod tests {
             &[first, user("2", json!("No npm"))],
         );
         add("c", r"C:\other", None, 3, &[user("3", json!("Else"))]);
+        crate::sessions::set_start_folder(&connection, "a", Some(r"C:\studio")).unwrap();
+        let paths = transcripts(&connection, &config, "c:/app").unwrap();
+        assert!(paths[1].1.ends_with(r"projects\C--studio\a.jsonl"));
+        crate::sessions::set_start_folder(&connection, "a", None).unwrap();
         let found = read(transcripts(&connection, &config, "c:/app").unwrap());
         let found: Vec<_> = found
             .iter()

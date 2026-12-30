@@ -25,7 +25,13 @@ export function DiffPane(props: PaneProps) {
     return shown.saved || runs.get(shown.id)?.turns.length ? shown.id : null;
   };
   const [count, setCount] = createSignal<number | null>(null);
-  createEffect(on(sessionId, () => setCount(null)));
+  const [repository, setRepository] = createSignal<string | null>(null);
+  createEffect(
+    on(sessionId, () => {
+      setCount(null);
+      setRepository(null);
+    }),
+  );
   createEffect(() => props.setTitle(paneTitle(count())));
 
   return (
@@ -41,7 +47,13 @@ export function DiffPane(props: PaneProps) {
         />
       }
     >
-      {(id) => <ReviewPage sessionId={id} onFileCount={setCount} />}
+      {(id) => (
+        <Show when={{ root: repository() }} keyed>
+          {({ root }) => (
+            <ReviewPage sessionId={id} repository={root} onRepository={setRepository} onFileCount={setCount} />
+          )}
+        </Show>
+      )}
     </Show>
   );
 }

@@ -7,7 +7,8 @@ import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import { exitDialog } from "../../ui/motion";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import { ChangedFiles } from "./ChangedFiles";
 import { trapFocus } from "./dialog";
 import { BoltIcon, BoxIcon, HookIcon, LinkIcon, PersonIcon, PlugIcon, PromptIcon } from "./icons";
@@ -66,7 +67,7 @@ export function PluginDialog(props: {
   const { plugin, which } = props;
   const mine = which === "offered" ? null : (plugin as Installed);
   const name = nameOf(plugin.id);
-  const project = currentProject.folder() ? projectFor(currentProject.folder()).name : null;
+  const project = configProject.folder() ? projectFor(configProject.folder()).name : null;
   const [look, setLook] = createSignal<PluginLook | null>(null);
   const [busy, setBusy] = createSignal("");
   const [problem, setProblem] = createSignal("");

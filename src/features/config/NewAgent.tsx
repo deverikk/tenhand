@@ -2,7 +2,8 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import type { AgentStart } from "./agents";
 import { agentStore as store } from "./agentStore";
 import { trapFocus } from "./dialog";
@@ -15,7 +16,7 @@ export function NewAgent(props: { start: AgentStart | "described"; onClose(): vo
   let need: HTMLTextAreaElement | undefined;
   let closed = false;
   const returnTo = document.activeElement as HTMLElement | null;
-  const folder = currentProject.folder();
+  const folder = configProject.folder();
   const template = props.start === "described" ? null : props.start;
   const [job, setJob] = createSignal("");
   const [everywhere, setEverywhere] = createSignal(!folder);

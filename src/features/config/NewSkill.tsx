@@ -2,7 +2,8 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import { trapFocus } from "./dialog";
 import { PlacePick } from "./PlacePick";
 import { readValue, setValue, slug } from "./skills";
@@ -13,7 +14,7 @@ export function NewSkill(props: { onClose(): void }) {
   let need!: HTMLTextAreaElement;
   let closed = false;
   const returnTo = document.activeElement as HTMLElement | null;
-  const folder = currentProject.folder();
+  const folder = configProject.folder();
   const [text, setText] = createSignal("");
   const [everywhere, setEverywhere] = createSignal(!folder);
   const [drafting, setDrafting] = createSignal(false);

@@ -1,8 +1,9 @@
 import { createSignal, For, Match, onMount, Show, Switch } from "solid-js";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
 import { tokensText } from "../session/context";
+import { configProject } from "./configProject";
 import { adding } from "./adding";
 import { ConfigList, type ListRow } from "./ConfigList";
 import { ConnectorDetail } from "./ConnectorDetail";
@@ -29,7 +30,7 @@ function Asking(props: { connectors: Connector[]; attempt(work: () => Promise<un
     <section class="config-asks" aria-label="Connectors from the project">
       <div>
         <b>
-          {projectFor(currentProject.folder()).name} wants to use{" "}
+          {projectFor(configProject.folder()).name} wants to use{" "}
           {props.connectors.length === 1 ? "a connector" : `${props.connectors.length} connectors`}
         </b>
         <span class="config-hint"> From .mcp.json in the project. They're off until you say yes.</span>
@@ -68,7 +69,7 @@ function Asking(props: { connectors: Connector[]; attempt(work: () => Promise<un
   );
 }
 
-const askKey = ({ name }: Connector) => `${currentProject.folder()}|${name}`;
+const askKey = ({ name }: Connector) => `${configProject.folder()}|${name}`;
 
 export function ConnectorsPage() {
   keepFresh(store.refresh);
@@ -87,7 +88,7 @@ export function ConnectorsPage() {
       setFailed(reason instanceof Error ? reason.message : String(reason));
     }
   };
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const asking = () => store.waiting().filter((connector) => !later().includes(askKey(connector)));
   const rowOf = (connector: Connector): ListRow => ({
     key: connector.name,

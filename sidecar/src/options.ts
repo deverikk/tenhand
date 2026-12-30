@@ -8,21 +8,24 @@ type FlagSettings = Parameters<Query["applyFlagSettings"]>[0];
 
 const NONE: SessionOptions = { folders: [], fallbackModel: null, fastMode: false, limit: null, outputStyle: null };
 
+const withWork = (folders: string[], workFolder?: string) => (workFolder ? [workFolder, ...folders] : folders);
+
 /**
  * Passed as settings rather than options of their own, which Claude Code would put above any
  * change made while it runs.
  */
-export const flagSettings = ({ folders, fallbackModel, fastMode, outputStyle }: SessionOptions) =>
+export const flagSettings = ({ folders, fallbackModel, fastMode, outputStyle }: SessionOptions, workFolder?: string) =>
   ({
-    permissions: { additionalDirectories: folders },
+    permissions: { additionalDirectories: withWork(folders, workFolder) },
     fallbackModel: fallbackModel ? [fallbackModel] : null,
     fastMode,
     outputStyle,
   }) satisfies FlagSettings;
 
 /** What a session starts with, and only what differs from having no options. */
-export function startOptions(options: SessionOptions = NONE, spent = 0): Partial<Options> {
-  const { folders, fallbackModel, fastMode, limit, outputStyle } = options;
+export function startOptions(options: SessionOptions = NONE, spent = 0, workFolder?: string): Partial<Options> {
+  const { fallbackModel, fastMode, limit, outputStyle } = options;
+  const folders = withWork(options.folders, workFolder);
   const settings: Options["settings"] = {
     ...(folders.length && { permissions: { additionalDirectories: folders } }),
     ...(fallbackModel && { fallbackModel: [fallbackModel] }),
@@ -35,6 +38,17 @@ export function startOptions(options: SessionOptions = NONE, spent = 0): Partial
     ...(limit !== null && { maxBudgetUsd: Math.max(limit - spent, 0.01) }),
   };
 }
+
+/** Tells Claude where the work is when it starts elsewhere. A system prompt option would replace what Claude Code says by itself. */
+export const workOptions = (workFolder: string | undefined, { extraArgs }: Partial<Options>): Partial<Options> =>
+  workFolder
+    ? {
+        extraArgs: {
+          ...extraArgs,
+          "append-system-prompt": `The code to change in this session is in ${workFolder}, not in the folder you started in. Make changes there unless the user asks for another place, and run git and the project's commands from there.`,
+        },
+      }
+    : {};
 
 /** On because the user asked for it here, whatever Claude Code's own setting says. */
 export const suggestOptions = (suggest = false): Partial<Options> =>

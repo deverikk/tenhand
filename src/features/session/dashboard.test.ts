@@ -8,6 +8,7 @@ const run = (over: Partial<SessionRun> = {}): SessionRun => ({
   hasHistory: false,
   folder: null,
   workingIn: "C:\\code\\app",
+  elsewhere: null,
   mode: null,
   model: null,
   stopping: false,

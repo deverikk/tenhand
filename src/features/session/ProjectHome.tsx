@@ -20,11 +20,13 @@ import { sessionTitle, timeAgo, type SessionSummary } from "./history";
 import { createModelList } from "./modelList";
 import { baseName } from "./paths";
 import { followOptions, followProject } from "./projectChoices";
+import { startFolderOf } from "./projectSettings";
 import { branchLabel, changesLabel, projectInitials, projectKey, projectTone } from "./projects";
 import type { SessionMode } from "./protocol";
 import { MakeStyle } from "./MakeStyle";
 import { styleSettings } from "./outputStyles";
 import { PermissionMenu, SessionOptions } from "./SessionOptions";
+import { StartsIn } from "./StartsIn";
 import { styleChoice } from "./styleChoice";
 import "./ProjectHome.css";
 
@@ -249,6 +251,7 @@ export function ProjectHome(props: { path: string }) {
           <Composer
             value={prompt()}
             folder={props.path}
+            commandsFolder={startFolderOf(props.path) ?? undefined}
             tray={tray}
             sending={sending()}
             onAttach={() => void attachFiles()}
@@ -261,18 +264,21 @@ export function ProjectHome(props: { path: string }) {
             onSend={() => void start()}
             onStop={() => {}}
             lead={
-              <PermissionMenu
-                mode={mode()}
-                follow={{
-                  on: project.follows("permissionMode"),
-                  mode: project.defaults().permissionMode ?? "default",
-                  onPick: () => project.follow("permissionMode"),
-                }}
-                onMode={(next) => {
-                  project.chose("permissionMode");
-                  setMode(next);
-                }}
-              />
+              <>
+                <PermissionMenu
+                  mode={mode()}
+                  follow={{
+                    on: project.follows("permissionMode"),
+                    mode: project.defaults().permissionMode ?? "default",
+                    onPick: () => project.follow("permissionMode"),
+                  }}
+                  onMode={(next) => {
+                    project.chose("permissionMode");
+                    setMode(next);
+                  }}
+                />
+                <StartsIn start={startFolderOf(props.path)} work={props.path} />
+              </>
             }
             tools={
               <div class="composer-tools">
@@ -284,7 +290,7 @@ export function ProjectHome(props: { path: string }) {
                   follow={followOptions(project, name)}
                   style={styleChoice({
                     chosen: style(),
-                    folder: props.path,
+                    folder: startFolderOf(props.path) ?? props.path,
                     project,
                     canFollow: true,
                     onPick: pickStyle,

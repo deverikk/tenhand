@@ -2,8 +2,9 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { executeCommand } from "../../core";
 import { askConfirm } from "../../ui/confirm";
 import { Strip } from "../../ui/Strip";
-import { currentProject, projectFor, type MenuAction } from "../session";
+import { projectFor, type MenuAction } from "../session";
 import { samePath } from "../session/paths";
+import { configProject } from "./configProject";
 import { MoreMenu, openFile } from "./Editing";
 import { CrossIcon, FolderIcon, PlusIcon, SearchIcon } from "./icons";
 import { keepFresh } from "./pageHelpers";
@@ -35,7 +36,7 @@ export function PermissionsPage() {
   const [pointed, setPointed] = createSignal<string | null>(null);
   const [dialog, setDialog] = createSignal<{ kind: Kind; change?: Rule } | null>(null);
   const [suggesting, setSuggesting] = createSignal(false);
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const isWaiting = (rule: Rule) =>
     !store.trusted() && rule.kind === "allow" && rule.origin === "project" && !rule.private;
   const counting = createMemo(() =>
@@ -88,7 +89,7 @@ export function PermissionsPage() {
   ];
   const addFolder = async () => {
     const picked = await executeCommand<string | null>("session.chooseFolder", {
-      defaultPath: currentProject.folder() || undefined,
+      defaultPath: configProject.folder() || undefined,
     });
     if (!picked) return;
     const entry: Entry = { file: store.places()[0].file, kind: "additionalDirectories", rule: picked };

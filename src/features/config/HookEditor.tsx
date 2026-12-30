@@ -1,8 +1,9 @@
 import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { askConfirm } from "../../ui/confirm";
 import { SelectMenu } from "../../ui/SelectMenu";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
 import { samePath } from "../session/paths";
+import { configProject } from "./configProject";
 import { createEditing, EditingFoot, EditingStrips, fileActions, MoreMenu } from "./Editing";
 import {
   hookName,
@@ -65,7 +66,7 @@ export function HookEditor(props: { hook: Hook }) {
   const moment = () => momentOf(entry().event);
   const choices = () => (moment().filter ? (FILTER_CHOICES[moment().filter!] ?? []) : []);
   const on = () => (moment().filter ? ticked(entry().matcher, moment().filter!) : []);
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const place = () => store.places().find(({ file }) => samePath(file, entry().file));
   const main = () => mainOf(entry());
   const shell = () => String(entry().hook.shell ?? DEFAULT);

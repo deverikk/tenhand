@@ -25,6 +25,7 @@ import type {
   SessionOptions,
   SidecarEvent,
 } from "./protocol";
+import type { Repository } from "./repositories";
 import { runningScope } from "./runningScope";
 import { ALL_PROJECTS, changeView, current, type OnBranch, type Side } from "./current";
 import { lastSession } from "./lastSession";
@@ -197,6 +198,8 @@ export interface OpenedSession {
   resumeAt: string | null;
   options: SessionOptions;
   costUsd: number;
+  /** Where Claude starts it, when that isn't `cwd`. */
+  startFolder: string | null;
 }
 
 export interface GitStatus {
@@ -773,6 +776,13 @@ export const sessionFeature: Feature = {
       category: "Project",
       run: (args: { path: string; base: string | null; branch: string | null }) =>
         invoke<Changes>("changed_files", args),
+    });
+    ctx.registerCommand({
+      id: "project.changedRepositories",
+      title: "Find the git projects among some folders",
+      category: "Project",
+      run: (args: { places: { path: string; base: string | null; branch: string | null }[] }) =>
+        invoke<Repository[]>("changed_repositories", args),
     });
     ctx.registerCommand({
       id: "project.fileVersions",

@@ -14,6 +14,7 @@ use crate::{
     db::{self, Database},
     sessions,
     sidecar::{Command, Sidecar},
+    start_folder,
 };
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -100,24 +101,32 @@ pub fn read_context(
             .display()
             .to_string(),
     };
-    let folder = Path::new(&cwd);
-    let held_back = crate::connectors::held_back(&app, folder);
-    let keys = crate::project_settings::for_session(&app, folder);
-    let (mut without_connectors, resume_at) = {
+    let (mut without_connectors, resume_at, start) = {
         let connection = database.lock();
-        let resume_at = sessions::saved(&connection, &session_id)
-            .ok()
-            .flatten()
-            .and_then(|saved| saved.resume_at);
-        (connectors_off(&connection, &session_id), resume_at)
+        let saved = sessions::saved(&connection, &session_id)
+            .map_err(|error| format!("Couldn't read this session: {error}"))?;
+        let (resume_at, start) = match saved {
+            Some(saved) => (saved.resume_at, saved.start_folder),
+            None => (
+                None,
+                start_folder::of_project(&connection, Path::new(&cwd))
+                    .map_err(|error| format!("Couldn't read this project's settings: {error}"))?,
+            ),
+        };
+        (connectors_off(&connection, &session_id), resume_at, start)
     };
+    let start = start_folder::still_there(start)?;
+    let work = Path::new(&cwd);
+    let folder = start.as_deref().map_or(work, Path::new);
+    let held_back = crate::connectors::held_back(&app, folder);
+    let keys = crate::project_settings::for_session(&app, work, folder);
     without_connectors.extend(held_back);
     let account = crate::accounts::of_session(&app, &session_id)?;
     sidecar.send_as(
         &account,
         &Command::ContextRead {
             session_id,
-            cwd,
+            cwd: folder.display().to_string(),
             resume,
             resume_at,
             model,

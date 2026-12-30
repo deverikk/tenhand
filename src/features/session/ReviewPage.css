@@ -16,6 +16,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+.review-head .select-menu .menu {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}
+
 .review-title {
   display: grid;
   flex: 1;

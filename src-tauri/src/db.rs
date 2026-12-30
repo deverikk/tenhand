@@ -561,6 +561,10 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (project, origin)
     ) STRICT;
 ",
+    // Where Claude Code started a session, when that isn't the folder it works in.
+    "
+    ALTER TABLE sessions ADD COLUMN start_folder TEXT;
+",
 ];
 
 const BACKUPS: &str = "backups";

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::checkpoints::Shadow;
 use crate::worktree::{compared_to, git, git_bytes};
@@ -49,6 +49,48 @@ pub async fn changed_files(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Compared {
+    path: String,
+    base: Option<String>,
+    branch: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Repository {
+    /// The folder it was found by.
+    path: String,
+    root: PathBuf,
+    files: usize,
+}
+
+/// The git projects among some folders, each once, with how many files changed there.
+#[tauri::command]
+pub async fn changed_repositories(places: Vec<Compared>) -> Result<Vec<Repository>, String> {
+    tauri::async_runtime::spawn_blocking(move || repositories(&places))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+fn repositories(places: &[Compared]) -> Vec<Repository> {
+    let mut found: Vec<Repository> = Vec::new();
+    for place in places {
+        let Ok(root) = root_of(Path::new(&place.path)) else {
+            continue;
+        };
+        if found.iter().any(|one| one.root == root) {
+            continue;
+        }
+        let changes = changes(&root, place.base.as_deref(), place.branch.as_deref());
+        found.push(Repository {
+            path: place.path.clone(),
+            files: changes.map_or(0, |changes| changes.files.len()),
+            root,
+        });
+    }
+    found
 }
 
 #[tauri::command]
@@ -315,6 +357,44 @@ mod tests {
         assert_eq!(line_count(b"one\ntwo"), Some(2));
         assert_eq!(line_count(b""), Some(0));
         assert_eq!(line_count(b"\x89PNG\0\0"), None);
+    }
+
+    #[test]
+    fn finds_each_project_once_and_skips_plain_folders() {
+        let root = std::env::temp_dir().join(format!("tenhand-review-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for name in ["web", "shared-ui"] {
+            let repo = root.join(name);
+            std::fs::create_dir_all(repo.join("src")).unwrap();
+            git(&repo, &["init", "-q"]).unwrap();
+            git(
+                &repo,
+                &[
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    "start",
+                ],
+            )
+            .unwrap();
+        }
+        std::fs::write(root.join("shared-ui/src/a.ts"), "a").unwrap();
+        let places = ["web", "web/src", "shared-ui", "", "gone"].map(|name| Compared {
+            path: root.join(name).display().to_string(),
+            base: None,
+            branch: None,
+        });
+        let found: Vec<_> = repositories(&places)
+            .into_iter()
+            .map(|one| (one.root.file_name().unwrap().to_owned(), one.files))
+            .collect();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, [("web".into(), 0), ("shared-ui".into(), 1)]);
     }
 
     #[test]

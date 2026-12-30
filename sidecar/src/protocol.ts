@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 39;
+export const PROTOCOL_VERSION = 40;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -58,6 +58,8 @@ type Work =
       type: "session.start";
       sessionId: string;
       cwd: string;
+      /** Where the code to change is, when the session doesn't start there. */
+      workFolder?: string;
       /** Empty when only attachments are sent. */
       prompt: string;
       attachments?: Attachment[];
@@ -493,7 +495,8 @@ export type EndReason = "completed" | "stopped" | "failed" | "limit";
 
 export interface EventPayloads {
   "sidecar.ready": { protocol: number; pid: number };
-  "session.started": { sessionId: string };
+  /** Both folders are there only when the session starts in one and works in another. */
+  "session.started": { sessionId: string; startFolder?: string; workFolder?: string };
   "session.messagesRead": MessagesRead;
   "session.message": { sessionId: string; message: SDKMessage };
   "session.history": { sessionId: string; messages: HistoryMessage[]; subagents: SavedSubagent[] };
@@ -596,6 +599,7 @@ export function parseCommand(line: string): Command {
     case "session.start":
       requireString(command, "sessionId");
       requireString(command, "cwd");
+      if (command.workFolder !== undefined) requireString(command, "workFolder");
       if (command.attachments !== undefined && !isAttachments(command.attachments)) {
         throw new Error("attachments must be a list with a kind, name and path");
       }

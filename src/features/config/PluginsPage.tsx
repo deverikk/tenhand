@@ -3,7 +3,8 @@ import { askConfirm } from "../../ui/confirm";
 import { Switch } from "../../ui/SettingRow";
 import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
-import { currentProject, projectFor, projectTone, type MenuAction } from "../session";
+import { projectFor, projectTone, type MenuAction } from "../session";
+import { configProject } from "./configProject";
 import { MoreMenu } from "./Editing";
 import { CheckIcon, SearchIcon } from "./icons";
 import { keepFresh } from "./pageHelpers";
@@ -42,7 +43,7 @@ export function PluginsPage() {
     plugin: Offered | Installed;
     which: "offered" | "installed" | "update";
   } | null>(null);
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const installed = createMemo(() => search(store.installed(), looking()));
   const offered = createMemo(() => search(store.offered(), looking()));
   createEffect(on(looking, () => setLimit(PAGE)));

@@ -41,7 +41,7 @@ pub fn stale(connection: &Connection, found: &[Found]) -> rusqlite::Result<Vec<S
         .map(|session| (session.session_id.as_str(), session.last_modified))
         .collect();
     let mut statement = connection.prepare(
-        "SELECT id, coalesce(worktree, folder), indexed_at FROM sessions ORDER BY updated_at DESC",
+        "SELECT id, coalesce(start_folder, worktree, folder), indexed_at FROM sessions ORDER BY updated_at DESC",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -249,5 +249,17 @@ mod tests {
             .map(|session| session.id)
             .collect();
         assert_eq!(stale, ["changed", "new"]);
+    }
+
+    #[test]
+    fn looks_for_a_transcript_where_the_session_started() {
+        let connection = db::in_memory();
+        session(&connection, "a", "Fix it", 100);
+        sessions::set_worktree(&connection, "a", r"C:\studio\web-wt\fix", None, None, None)
+            .unwrap();
+        let folder = || stale(&connection, &[]).unwrap().remove(0).folder;
+        assert_eq!(folder().as_deref(), Some(r"C:\studio\web-wt\fix"));
+        sessions::set_start_folder(&connection, "a", Some(r"C:\studio")).unwrap();
+        assert_eq!(folder().as_deref(), Some(r"C:\studio"));
     }
 }

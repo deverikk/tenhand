@@ -2,7 +2,8 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { Switch as Toggle } from "../../ui/SettingRow";
 import { EmptyState } from "../../ui/EmptyState";
 import { Strip } from "../../ui/Strip";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import { adding } from "./adding";
 import { ConfigList, type ListRow } from "./ConfigList";
 import { drafts } from "./drafts";
@@ -21,7 +22,7 @@ function Asking(props: { attempt(work: () => Promise<unknown>): Promise<void> })
     <section class="config-asks" aria-label="Hooks from the project">
       <div>
         <b>
-          {projectFor(currentProject.folder()).name} wants to run {count()} on your computer
+          {projectFor(configProject.folder()).name} wants to run {count()} on your computer
         </b>
         <span class="config-hint">
           {" "}
@@ -68,7 +69,7 @@ export function HooksPage() {
       setFailed(reason instanceof Error ? reason.message : String(reason));
     }
   };
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const rowOf = (hook: Hook): ListRow => ({
     key: hook.key,
     icon: HookIcon,

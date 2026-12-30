@@ -110,10 +110,15 @@ pub struct Target {
 pub async fn resolve_files(
     cwd: String,
     project: Option<String>,
+    start: Option<PathBuf>,
     refs: Vec<FileRef>,
 ) -> Result<Vec<Vec<Target>>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        Place::new(Path::new(&cwd), project.as_deref().map(Path::new)).resolve(&refs)
+        let place = Place {
+            start,
+            ..Place::new(Path::new(&cwd), project.as_deref().map(Path::new))
+        };
+        place.resolve(&refs)
     })
     .await
     .map_err(|error| error.to_string())
@@ -130,6 +135,8 @@ struct Place {
     cwd: PathBuf,
     root: PathBuf,
     project: Option<PathBuf>,
+    /// Where Claude Code started, when it isn't `cwd`: the paths it writes can be from there.
+    start: Option<PathBuf>,
 }
 
 impl Place {
@@ -141,6 +148,7 @@ impl Place {
             cwd: cwd.to_path_buf(),
             root,
             project: project.map(Path::to_path_buf),
+            start: None,
         }
     }
 
@@ -152,6 +160,9 @@ impl Place {
                     return Vec::new();
                 };
                 if path.is_file() || path.is_dir() {
+                    return vec![self.target(&path, wanted.line)];
+                }
+                if let Some(path) = self.in_start_folder(&wanted.path) {
                     return vec![self.target(&path, wanted.line)];
                 }
                 if Path::new(&wanted.path).is_absolute() || !path.starts_with(&self.cwd) {
@@ -189,6 +200,17 @@ impl Place {
         }
         let path = without_dots(&path);
         Some(self.in_worktree(&path).unwrap_or(path))
+    }
+
+    fn in_start_folder(&self, raw: &str) -> Option<PathBuf> {
+        let start = Place {
+            cwd: self.start.clone()?,
+            root: self.root.clone(),
+            project: self.project.clone(),
+            start: None,
+        };
+        let path = start.locate(raw)?;
+        (path.is_file() || path.is_dir()).then_some(path)
     }
 
     /// A worktree session's reply may name the main copy; the worktree's own is the one that counts.
@@ -794,6 +816,7 @@ mod tests {
             cwd: repo.0.join("project"),
             root: repo.0.join("project"),
             project: None,
+            start: None,
         };
         for path in [
             r"\\server\share\a.ts",
@@ -817,6 +840,35 @@ mod tests {
     }
 
     #[test]
+    fn finds_paths_written_from_where_the_session_started() {
+        let repo = Repo::new("start");
+        repo.write("studio/web/src/app.ts", "");
+        repo.write("studio/notes.md", "");
+        repo.write("tree/src/app.ts", "");
+        let place = Place {
+            cwd: repo.0.join("tree"),
+            root: repo.0.join("tree"),
+            project: Some(repo.0.join("studio/web")),
+            start: Some(repo.0.join("studio")),
+        };
+        let found = |path: &str| {
+            let refs = [FileRef {
+                path: path.into(),
+                line: None,
+            }];
+            place.resolve(&refs).remove(0).remove(0)
+        };
+        assert_eq!(found("src/app.ts").shown, "src/app.ts");
+        assert_eq!(found("web/src/app.ts").shown, "src/app.ts");
+        let notes = found("notes.md");
+        assert!(notes.outside);
+        assert_eq!(
+            PathBuf::from(notes.path),
+            repo.0.join("studio").join("notes.md")
+        );
+    }
+
+    #[test]
     fn a_worktree_session_gets_its_own_copy() {
         let repo = Repo::new("worktree");
         repo.write("main/src/app.ts", "main");
@@ -826,6 +878,7 @@ mod tests {
             cwd: repo.0.join("tree"),
             root: repo.0.join("tree"),
             project: Some(repo.0.join("main")),
+            start: None,
         };
         let at = |path: &str| {
             place

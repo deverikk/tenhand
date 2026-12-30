@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -33,6 +33,20 @@ test("shows written content and project files, but nothing from outside", async 
   } finally {
     await rm(cwd, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("finds a file by its path from where the session started, and keeps it with the work", async () => {
+  const start = await mkdtemp(join(tmpdir(), "tenhand-artifacts-"));
+  const work = join(start, "web");
+  try {
+    await mkdir(work);
+    await writeFile(join(work, "chart.svg"), "<svg/>");
+    assert.equal(await showArtifact(work, { path: "web/chart.svg" }, start), "chart.svg");
+    assert.equal(await readFile(join(work, ".artifacts", "chart.svg"), "utf8"), "<svg/>");
+    await assert.rejects(showArtifact(work, { path: "../x" }, start));
+  } finally {
+    await rm(start, { recursive: true, force: true });
   }
 });
 

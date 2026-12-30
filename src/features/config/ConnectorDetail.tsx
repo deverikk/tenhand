@@ -3,7 +3,8 @@ import { askConfirm } from "../../ui/confirm";
 import { SelectMenu } from "../../ui/SelectMenu";
 import { Switch as Toggle } from "../../ui/SettingRow";
 import { Spinner } from "../../ui/Spinner";
-import { currentProject, projectFor } from "../session";
+import { projectFor } from "../session";
+import { configProject } from "./configProject";
 import {
   connectorPlace,
   isAddress,
@@ -28,7 +29,7 @@ export function ConnectorDetail(props: {
   attempt(work: () => Promise<unknown>): Promise<void>;
   onEdit(): void;
 }) {
-  const project = () => projectFor(currentProject.folder()).name;
+  const project = () => projectFor(configProject.folder()).name;
   const name = () => props.connector.name;
   const kept = () => props.connector.kept;
   const state = () => props.connector.state;
