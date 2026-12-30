@@ -214,6 +214,12 @@ export interface GitStatus {
 export interface LoadHistory {
   sessionId: string;
   cwd: string;
+  /** How many messages one part may have. */
+  limit?: number;
+  /** Asks for the part before the one that began here. */
+  before?: string;
+  /** Where a rewound conversation goes on. */
+  until?: string;
 }
 
 export interface RenameSession {

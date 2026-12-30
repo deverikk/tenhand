@@ -8,6 +8,7 @@ export function createFollowScroll() {
   let scroller: HTMLElement | undefined;
   let intent: "down" | "up" | "drag" = "down";
   let lastTop = 0;
+  let holds = 0;
   const [pinned, setPinned] = createSignal(true);
 
   const distanceFromEnd = () => (scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : 0);
@@ -30,7 +31,7 @@ export function createFollowScroll() {
   const handlers = {
     onScroll: () => {
       if (scroller?.clientHeight) lastTop = scroller.scrollTop;
-      if (intent === "down") pinIfAtEnd();
+      if (intent === "down" && !holds) pinIfAtEnd();
     },
     onWheel: (e: WheelEvent) => {
       if (e.deltaY < 0) release("up");
@@ -80,7 +81,17 @@ export function createFollowScroll() {
       setPinned(true);
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     },
-    letGo: () => setPinned(false),
+    letGo() {
+      setPinned(false);
+      // The scroll event of a jump to the end just before this comes a frame late, and would pin it again.
+      holds++;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          holds--;
+          if (intent === "down" && !holds) pinIfAtEnd();
+        }),
+      );
+    },
     followEnd() {
       if (pinned() && scroller) scroller.scrollTop = scroller.scrollHeight;
     },

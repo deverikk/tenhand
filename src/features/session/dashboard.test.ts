@@ -4,6 +4,7 @@ import { newTurn, type Turn } from "./messages";
 import type { SessionRun } from "./runs";
 
 const run = (over: Partial<SessionRun> = {}): SessionRun => ({
+  earlier: null,
   turns: [],
   hasHistory: false,
   folder: null,

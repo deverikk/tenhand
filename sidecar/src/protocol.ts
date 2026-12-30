@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -116,7 +116,17 @@ type Work =
       known?: number;
     }
   | { type: "session.queue"; sessionId: string; messages: WaitingMessage[] }
-  | { type: "session.history"; sessionId: string; cwd: string }
+  | {
+      type: "session.history";
+      sessionId: string;
+      cwd: string;
+      /** How many messages one part may have. Without it, all of them come at once. */
+      limit?: number;
+      /** Asks for the part that ends where an earlier answer began. */
+      before?: string;
+      /** Where a rewound conversation goes on, so nothing after it counts. */
+      until?: string;
+    }
   | { type: "session.rename"; sessionId: string; title: string }
   | { type: "session.delete"; sessionId: string }
   | { type: "session.setMode"; sessionId: string; mode: SessionMode }
@@ -291,6 +301,20 @@ export type HistoryMessage = SessionMessage & {
   /** What Claude went on with from there. */
   summary?: string;
 };
+
+/** A session's messages, or as many of the newest whole turns as fit. */
+export interface HistoryPart {
+  messages: HistoryMessage[];
+  /** There is more before these messages. */
+  earlier?: {
+    /** Asks for the part before this one. */
+    cursor: string;
+    /** Those turns with little in them, only with the newest part. */
+    outline?: HistoryMessage[];
+    /** What was said anywhere in the session about background tasks that ended, only with the newest part. */
+    notices?: HistoryMessage[];
+  };
+}
 
 export type HookResponse = Extract<SDKMessage, { subtype: "hook_response" }> & { ms?: number };
 export type MemoryRecall = Extract<SDKMessage, { subtype: "memory_recall" }>;
@@ -524,7 +548,8 @@ export interface EventPayloads {
   "session.started": { sessionId: string; startFolder?: string; workFolder?: string };
   "session.messagesRead": MessagesRead;
   "session.message": { sessionId: string; message: SDKMessage };
-  "session.history": { sessionId: string; messages: HistoryMessage[]; subagents: SavedSubagent[] };
+  /** `before` is there when a part of a session was asked for that comes before another. */
+  "session.history": HistoryPart & { sessionId: string; before?: string; subagents: SavedSubagent[] };
   "session.context": { sessionId: string; reading: ContextReading };
   /** What the session has cost so far, while it works under a limit. */
   "session.spent": { sessionId: string; usd: number };
@@ -621,6 +646,11 @@ export function parseCommand(line: string): Command {
     case "session.history":
       requireString(command, "sessionId");
       requireString(command, "cwd");
+      if (command.limit !== undefined && (!Number.isInteger(command.limit) || command.limit < 1)) {
+        throw new Error("limit must be a whole number above 0");
+      }
+      if (command.before !== undefined) requireString(command, "before");
+      if (command.until !== undefined) requireString(command, "until");
       return command;
     case "session.start":
       requireString(command, "sessionId");

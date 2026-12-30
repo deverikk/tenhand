@@ -3,6 +3,7 @@ import { createRoot, createSignal } from "solid-js";
 import { executeCommand, fullTime } from "../../core";
 import { forDocuments, svgFile } from "./diagrams";
 import { exportBlocks, filesToLoad, type ExportOptions, type LoadedFiles } from "./exportBlocks";
+import { loadWhole } from "./earlier";
 import type { OpenedSession } from "./feature";
 import { formulaDrawer } from "./formulas";
 import { createKeyHider } from "./hideKeys";
@@ -30,12 +31,27 @@ export interface Exported {
 /** The session whose export dialog is open. */
 export const [exporting, setExporting] = createRoot(() => createSignal<Exporting | null>(null));
 
+async function openTurns(sessionId: string) {
+  if (runs.get(sessionId)?.turns.length) return;
+  const session = await executeCommand<OpenedSession>("session.open", { sessionId });
+  await loadTranscript(sessionId, session);
+}
+
 export async function turnsToExport(sessionId: string): Promise<Turn[]> {
-  if (!runs.get(sessionId)?.turns.length) {
-    const session = await executeCommand<OpenedSession>("session.open", { sessionId });
-    await loadTranscript(sessionId, session);
-  }
+  await openTurns(sessionId);
+  await loadWhole(sessionId);
   return runs.get(sessionId)?.turns ?? [];
+}
+
+/** The message a session began with. */
+export async function firstMessage(sessionId: string): Promise<string> {
+  await openTurns(sessionId);
+  return (
+    runs
+      .get(sessionId)
+      ?.turns.find((turn) => turn.prompt.trim())
+      ?.prompt.trim() ?? ""
+  );
 }
 
 const dataUrl = (blob: Blob) =>

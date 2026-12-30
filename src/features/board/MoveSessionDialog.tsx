@@ -3,7 +3,7 @@ import { Portal } from "solid-js/web";
 import { executeCommand } from "../../core";
 import { exitDialog } from "../../ui/motion";
 import "../../ui/Confirm.css";
-import { sessionPhaseOf, sessionTitle, sessionTurns, type SessionSummary } from "../session";
+import { firstMessage, sessionPhaseOf, sessionTitle, type SessionSummary } from "../session";
 import { board } from "./cards";
 import { columnTitle, type ColumnId } from "./columns";
 import { columnForSession, landsIn, movingSession, setMovingSession } from "./moveSession";
@@ -21,9 +21,6 @@ export function MoveSessionOverlay(props: { settle: Settle }) {
     </Show>
   );
 }
-
-const firstMessage = async (sessionId: string) =>
-  (await sessionTurns(sessionId)).find((turn) => turn.prompt.trim())?.prompt.trim() ?? "";
 
 function MoveSessionDialog(props: { session: SessionSummary; settle: Settle; onClose(): void }) {
   let dialog!: HTMLDivElement;

@@ -1,0 +1,48 @@
+.messages > .earlier-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding-top: 20px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.earlier-row::before,
+.earlier-row::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.earlier-row button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.earlier-row button:hover {
+  background: var(--surface-sunk);
+  color: var(--text);
+}
+
+.earlier-row button[aria-disabled="true"] {
+  background: none;
+  color: inherit;
+  cursor: default;
+}
+
+.earlier-row button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}

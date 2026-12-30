@@ -46,6 +46,7 @@ import { draftSkill } from "./skill.ts";
 import { sessionHistory } from "./history.ts";
 import { HookReports } from "./hooks.ts";
 import { inspectSessions, openedPulls } from "./inspect.ts";
+import { HistoryParts } from "./parts.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
 import { linkedToolNames, linkedTools, sessionsRequests } from "./linkedSessions.ts";
@@ -79,6 +80,8 @@ const sessions = new Map<string, Session>();
 const handoffs = new Map<string, AbortController>();
 
 const taskOutputs = new TaskOutputs();
+
+const histories = new HistoryParts(sessionHistory);
 
 const STOPPED = "The session stopped before the user answered.";
 
@@ -410,11 +413,12 @@ function handle(command: Command) {
         .catch((error) => emit("error", { message: errorMessage(error), command }));
     }
     case "session.history": {
-      const { sessionId, cwd } = command;
-      return void sessionHistory(sessionId, cwd)
-        .then(async (messages) => {
-          const subagents = await savedSubagents(sessionId, messages).catch(() => []);
-          emit("session.history", { sessionId, messages, subagents });
+      const { sessionId, before } = command;
+      return void histories
+        .answer(command)
+        .then(async (part) => {
+          const subagents = await savedSubagents(sessionId, part.messages).catch(() => []);
+          emit("session.history", { sessionId, ...(before !== undefined && { before }), ...part, subagents });
         })
         .catch((error: unknown) => emit("error", { message: errorMessage(error), command }));
     }
@@ -424,6 +428,7 @@ function handle(command: Command) {
       if (sessions.has(command.sessionId)) {
         return emit("error", { message: `session is running: ${command.sessionId}`, command });
       }
+      histories.forget(command.sessionId);
       return void changeTranscript(command, () => deleteSession(command.sessionId));
     case "sessions.index":
       indexing = indexing.then(() => indexSessions(command));

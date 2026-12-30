@@ -1,6 +1,19 @@
-import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createComputed, createMemo, createResource, createSignal, For, on, onMount, Show, type JSX } from "solid-js";
+import { createVirtualizer, elementScroll, type VirtualItem } from "@tanstack/solid-virtual";
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from "solid-js";
 import { createTicking } from "../../ui/ticking";
+import { EarlierRow } from "./EarlierRow";
 import { FilesCard } from "./FilesCard";
 import type { FileContext } from "./fileChips";
 import type { ChatReach } from "./FindBar";
@@ -25,6 +38,7 @@ import { isSubagent, statusOf, withSubagents } from "./subagents";
 import { clearedTasks } from "./clearedTasks";
 import { CopyReply } from "./CopyReply";
 import { replyOf } from "./replyCopy";
+import type { Earlier } from "./runs";
 import { TaskCard } from "./TaskCard";
 import { taskCards } from "./taskCards";
 import { finishedLists, isTaskTool, taskLine, type Task, type TaskLine } from "./taskList";
@@ -42,6 +56,9 @@ const ESTIMATED_TURN_HEIGHT = 240;
 const LIST_PADDING_START = 32;
 const LIST_PADDING_END = 16;
 const TURN_GAP = 32;
+const EARLIER_HEIGHT = 48;
+/** How far above the chat the first message can be before more is loaded. */
+const NEAR_TOP = 1200;
 export const READING_LINE = 72;
 
 const waitsForSubagent = (turn: Turn) =>
@@ -259,6 +276,9 @@ function TurnView(props: TurnViewProps) {
 
 interface MessageListProps {
   turns: Turn[];
+  /** The first turns are only there in outline, and aren't shown until they are loaded. */
+  earlier?: Pick<Earlier, "turns" | "state"> | null;
+  onEarlier?(): void;
   /** The folder the session works in; the chat shows file paths relative to it. */
   cwd: string;
   project: string;
@@ -302,7 +322,15 @@ export function MessageList(props: MessageListProps) {
   onMount(() => setMounted(true));
 
   const detail = () => props.detail ?? "everything";
+  const from = () => props.earlier?.turns ?? 0;
   const indexOf = (turnId: string) => props.turns.findIndex(({ id }) => id === turnId);
+  const rowOf = (turnId: string) => indexOf(turnId) - from();
+  // Once a chat has been loaded in parts, what is read has to stay in place when one is added above it.
+  const inParts = createMemo<boolean>((before) => before || !!props.earlier, false);
+  const keyOf = createMemo(() => {
+    const first = from();
+    return (index: number) => props.turns[first + index]?.id ?? index;
+  });
 
   const now = createTicking(60_000);
   const [enlarged, setEnlarged] = createSignal<string | null>(null);
@@ -320,30 +348,63 @@ export function MessageList(props: MessageListProps) {
     return list?.state === "stopped" && clearedTasks.has(list.key) ? null : list;
   });
 
+  let list: HTMLOListElement | undefined;
   const virtualizer = createVirtualizer({
     get count() {
-      return props.turns.length;
+      return props.turns.length - from();
     },
     getScrollElement: () => (mounted() && props.scroller()) || null,
-    getItemKey: (index) => props.turns[index]?.id ?? index,
+    get getItemKey() {
+      return keyOf();
+    },
+    get anchorTo() {
+      return inParts() ? ("end" as const) : ("start" as const);
+    },
     estimateSize: () => ESTIMATED_TURN_HEIGHT,
     overscan: 3,
-    paddingStart: LIST_PADDING_START,
+    get paddingStart() {
+      return LIST_PADDING_START + (props.earlier ? EARLIER_HEIGHT : 0);
+    },
     paddingEnd: LIST_PADDING_END,
     gap: TURN_GAP,
     onChange: () => props.onLayout(),
+    scrollToFn: (offset, options, instance) => {
+      // Messages added above need the list to be as long as it will be, or the browser stops the scroll short.
+      if (list) list.style.height = `${instance.getTotalSize()}px`;
+      elementScroll(offset, options, instance);
+    },
+  });
+
+  const rows = createMemo(() => new Map(virtualizer.getVirtualItems().map((row) => [row.key, row])));
+  // By id, as the place of each row only follows a moment after a part was added above it.
+  const shownTurns = createMemo(() =>
+    [...rows().values()].flatMap(({ key, index }) => {
+      const guess = props.turns[from() + index];
+      return (guess?.id === key ? guess : props.turns.find(({ id }) => id === key)) ?? [];
+    }),
+  );
+
+  let earlierRow: HTMLElement | undefined;
+  createEffect(() => {
+    if (props.earlier?.state !== "idle" || !from() || !earlierRow || props.atEnd?.()) return;
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && props.onEarlier?.(), {
+      root: props.scroller() ?? null,
+      rootMargin: `${NEAR_TOP}px 0px 0px`,
+    });
+    observer.observe(earlierRow);
+    onCleanup(() => observer.disconnect());
   });
 
   const reading = () => {
     const scroller = props.scroller();
     const top = scroller?.getBoundingClientRect().top ?? 0;
-    const rows = [...(scroller?.querySelectorAll<HTMLElement>(".messages > li") ?? [])];
+    const rows = [...(scroller?.querySelectorAll<HTMLElement>(".messages > [data-index]") ?? [])];
     // A message counts from a little under the header that covers the top of the chat.
     const line = top + READING_LINE;
     const row = rows
       .sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index))
       .find((one) => one.getBoundingClientRect().bottom > line);
-    const turn = row && props.turns[Number(row.dataset.index)];
+    const turn = row && props.turns[from() + Number(row.dataset.index)];
     if (!turn) return null;
     const message = row.querySelector(".user-message") ?? row;
     return { turnId: turn.id, inside: message.getBoundingClientRect().bottom < line };
@@ -356,14 +417,14 @@ export function MessageList(props: MessageListProps) {
       () => {
         const at = reading();
         if (!at || props.atEnd?.()) return;
-        setTimeout(() => virtualizer.scrollToIndex(indexOf(at.turnId), { align: "start" }), 60);
+        setTimeout(() => virtualizer.scrollToIndex(rowOf(at.turnId), { align: "start" }), 60);
       },
       { defer: true },
     ),
   );
 
   props.onReveal?.((turnId) => {
-    const index = props.turns.findIndex(({ id }) => id === turnId);
+    const index = rowOf(turnId);
     if (index < 0) return;
     virtualizer.scrollToIndex(index, { align: "start" });
     // The turn may only now get its row, and the line sits anywhere inside it.
@@ -376,10 +437,10 @@ export function MessageList(props: MessageListProps) {
   props.onReach?.({
     reading,
     show: (turnId) => {
-      const index = indexOf(turnId);
+      const index = rowOf(turnId);
       if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
     },
-    row: (turnId) => props.scroller()?.querySelector(`.messages > li[data-index="${indexOf(turnId)}"]`) ?? null,
+    row: (turnId) => props.scroller()?.querySelector(`.messages > li[data-index="${rowOf(turnId)}"]`) ?? null,
     unfold: (turnId, block) => {
       const turn = props.turns[indexOf(turnId)];
       const folds = turn ? foldsAround(turn, block, detail()) : [];
@@ -400,59 +461,63 @@ export function MessageList(props: MessageListProps) {
 
   return (
     <>
-      <ol class="messages" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-        <For each={virtualizer.getVirtualItems()}>
-          {(row) => (
-            <Show when={props.turns[row.index]} keyed>
-              {(turn) => {
-                const enter = !seen.has(turn.id);
-                seen.add(turn.id);
-                return (
-                  <li
-                    data-index={row.index}
-                    classList={{ replaced: editedIndex() >= 0 && row.index > editedIndex() }}
-                    aria-posinset={row.index + 1}
-                    aria-setsize={props.turns.length}
-                    ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
-                    style={{ transform: `translateY(${row.start}px)` }}
-                  >
-                    <Show when={dayMark(turn, props.turns[row.index - 1], now())}>
-                      {(name) => <div class="day-mark">{name()}</div>}
-                    </Show>
-                    {props.before?.(turn)}
-                    <TurnView
-                      turn={turn}
-                      cwd={props.cwd}
-                      project={props.project}
-                      start={props.start}
-                      touched={() => touchedPaths(props.turns, props.cwd)}
-                      repo={repo() ?? null}
-                      enter={enter}
-                      first={row.index === 0}
-                      last={row.index === props.turns.length - 1}
-                      expanded={expanded()}
-                      onToggle={toggle}
-                      onEnlarge={setEnlarged}
-                      wait={props.wait ?? null}
-                      withoutFiles={props.withoutFiles}
-                      sessionId={props.sessionId}
-                      detail={detail()}
-                      replied={!!props.replied}
-                      mark={props.mark?.turnId === turn.id ? props.mark : null}
-                      tools={props.tools?.(turn)}
-                      editor={row.index === editedIndex() ? props.editing!.editor() : undefined}
-                      ending={row.index === props.turns.length - 1 ? props.ending?.(turn) : undefined}
-                      tasksDone={finished().get(turn.id)}
-                      tasksNow={row.index === props.turns.length - 1 ? tasksNow() : null}
-                      scroller={props.scroller}
-                      planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
-                      onAnswerNow={row.index === props.turns.length - 1 ? props.onAnswerNow : undefined}
-                    />
-                  </li>
-                );
-              }}
-            </Show>
+      <ol class="messages" ref={list} style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        <Show when={props.earlier}>
+          {(earlier) => (
+            <EarlierRow ref={(el) => (earlierRow = el)} state={earlier().state} onLoad={() => props.onEarlier?.()} />
           )}
+        </Show>
+        <For each={shownTurns()}>
+          {(turn) => {
+            const row = createMemo<VirtualItem>((before) => rows().get(turn.id) ?? before!);
+            const index = () => from() + row().index;
+            const isLast = () => index() === props.turns.length - 1;
+            const enter = !seen.has(turn.id);
+            seen.add(turn.id);
+            return (
+              <li
+                data-index={row().index}
+                classList={{ replaced: editedIndex() >= 0 && index() > editedIndex() }}
+                aria-posinset={index() + 1}
+                aria-setsize={props.turns.length}
+                ref={(el) => queueMicrotask(() => virtualizer.measureElement(el))}
+                style={{ transform: `translateY(${row().start}px)` }}
+              >
+                <Show when={dayMark(turn, props.turns[index() - 1], now())}>
+                  {(name) => <div class="day-mark">{name()}</div>}
+                </Show>
+                {props.before?.(turn)}
+                <TurnView
+                  turn={turn}
+                  cwd={props.cwd}
+                  project={props.project}
+                  start={props.start}
+                  touched={() => touchedPaths(props.turns, props.cwd)}
+                  repo={repo() ?? null}
+                  enter={enter}
+                  first={index() === 0}
+                  last={isLast()}
+                  expanded={expanded()}
+                  onToggle={toggle}
+                  onEnlarge={setEnlarged}
+                  wait={props.wait ?? null}
+                  withoutFiles={props.withoutFiles}
+                  sessionId={props.sessionId}
+                  detail={detail()}
+                  replied={!!props.replied}
+                  mark={props.mark?.turnId === turn.id ? props.mark : null}
+                  tools={props.tools?.(turn)}
+                  editor={index() === editedIndex() ? props.editing!.editor() : undefined}
+                  ending={isLast() ? props.ending?.(turn) : undefined}
+                  tasksDone={finished().get(turn.id)}
+                  tasksNow={isLast() ? tasksNow() : null}
+                  scroller={props.scroller}
+                  planNumber={(id) => plansIn(props.turns).findIndex((plan) => plan.id === id) + 1}
+                  onAnswerNow={isLast() ? props.onAnswerNow : undefined}
+                />
+              </li>
+            );
+          }}
         </For>
       </ol>
       <Show when={enlarged()}>

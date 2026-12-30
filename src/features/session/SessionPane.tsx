@@ -47,7 +47,6 @@ import {
   type EffortChoice,
 } from "./effort";
 import type {
-  LoadHistory,
   SaveWorktreeSession,
   OpenedSession,
   RespondPermission,
@@ -67,6 +66,7 @@ import { createSessionContext } from "./sessionContext";
 import { detailsSource, type DetailsSource } from "./detailsSource";
 import { DetailsCard, DetailsIcon } from "./SessionDetails";
 import { DropOverlay } from "./DropOverlay";
+import { loadBackTo, loadEarlier, newestPart } from "./earlier";
 import { createDrop } from "./fileDrop";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { PictureIcon } from "./AttachmentTiles";
@@ -127,7 +127,7 @@ import { rememberStart, resumeSession, sendTurn } from "./resume";
 import { queues } from "./messageQueue";
 import { ProgressLine } from "./ProgressLine";
 import { SubagentsChip } from "./SubagentOverview";
-import { askedBy, type SavedHistory } from "./subagents";
+import { askedBy } from "./subagents";
 import { QueueList } from "./QueueList";
 import { isPaused, runs } from "./runs";
 import { restoreTurns } from "./transcript";
@@ -153,6 +153,7 @@ import { createFollowScroll } from "./scroll";
 import { touchedPaths } from "./touched";
 import { EmptyState, FolderOpenIcon } from "../../ui/EmptyState";
 import { Busy, createLoadPhase, LoadNote, Skeleton, type LoadPhase } from "../../ui/Loading";
+import { Spinner } from "../../ui/Spinner";
 import { Strip } from "../../ui/Strip";
 import {
   AllowIcon,
@@ -290,6 +291,8 @@ function SessionPane(props: {
   const loadPhase = createLoadPhase(loading);
   const run = () => runs.get(sessionId);
   const turns = () => run()?.turns ?? [];
+  const earlier = () => run()?.earlier ?? null;
+  const loadedTurns = createMemo(() => turns().slice(earlier()?.turns ?? 0));
   const hasHistory = () => run()?.hasHistory ?? false;
   const workingIn = () => run()?.workingIn || savedCwd();
   const stopping = () => run()?.stopping ?? false;
@@ -465,8 +468,24 @@ function SessionPane(props: {
   let openOutline = () => {};
   const [at, setAt] = createSignal(0);
   const [stepped, setStepped] = createSignal(false);
-  const goTo = (turnId: string) => {
+  const [goingBack, setGoingBack] = createSignal(false);
+  /** Loads the chat back to a turn, or says why that didn't work. */
+  const reachBack = async (turn: number) => {
+    if (turn < 0 || turn >= (earlier()?.turns ?? 0)) return true;
+    setGoingBack(true);
+    try {
+      await loadBackTo(sessionId, turn);
+      return true;
+    } catch (error) {
+      sessionFailed(`Couldn't load earlier messages: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    } finally {
+      setGoingBack(false);
+    }
+  };
+  const goTo = async (turnId: string) => {
     scroll.letGo();
+    if (!(await reachBack(turns().findIndex(({ id }) => id === turnId)))) return;
     chatReach?.show(turnId);
     setAt(turns().findIndex(({ id }) => id === turnId));
     setStepped(true);
@@ -481,10 +500,13 @@ function SessionPane(props: {
   };
   const [since, setSince] = createSignal<{ left: LeftAt; from: NewFrom; until: string; card: boolean } | null>(null);
   const noteLeft = () => leftPlaces.note(sessionId, turns(), run()?.spent ?? 0);
-  function showSince(left: LeftAt | undefined) {
-    const now = Date.now();
-    const from = sinceLeftSettings.value().on && wasAway(left, now) && newFrom(turns(), left);
+  async function showSince(left: LeftAt | undefined) {
+    const away = sinceLeftSettings.value().on && wasAway(left, Date.now());
     noteLeft();
+    if (away && left.turns <= (earlier()?.turns ?? 0)) {
+      if (!(await reachBack(left.turns - 1)) || !scroll.pinned()) return;
+    }
+    const from = away && newFrom(turns(), left);
     if (!left || !from) return;
     const asks = runs.needsYou(sessionId);
     setSince({ left, from, until: turns().at(-1)!.id, card: asks });
@@ -531,7 +553,7 @@ function SessionPane(props: {
   const clock = createTicking(60_000);
   const onFocus = () => {
     // Using the page in the preview takes the focus too, with the chat still in sight beside it.
-    if (!workspace.isOpen("preview")) showSince(leftPlaces.get(sessionId));
+    if (!workspace.isOpen("preview")) void showSince(leftPlaces.get(sessionId));
   };
   addEventListener("blur", noteLeft);
   addEventListener("focus", onFocus);
@@ -549,7 +571,7 @@ function SessionPane(props: {
     if (!reading) return;
     const from = turns().findIndex(({ id }) => id === reading.turnId);
     const next = stepFrom(from, reading.inside, by, turns().length);
-    goTo(turns()[next].id);
+    void goTo(turns()[next].id);
   };
   let focusFind = () => {};
   const [finding, setFinding] = createSignal<string | null>(null);
@@ -648,19 +670,19 @@ function SessionPane(props: {
         session.outcome === "stopped" && reached(session.options.limit, session.costUsd),
       );
       if (live) return;
-      await executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory);
+      await executeCommand("session.loadHistory", newestPart(sessionId, session));
     } catch (error) {
       setLoading(false);
       sessionFailed(String(error));
     }
   }
 
-  function showHistory(saved: SavedHistory) {
+  function showHistory(saved: Parameters<typeof restoreTurns>[2]) {
     const history = saved.messages;
     const restored = restoreTurns(sessionId, opened(), saved);
     setLoading(false);
     scroll.jumpToEnd();
-    showSince(left);
+    void showSince(left);
     if (!restored.length) {
       runs.setNotice(sessionId, {
         source: "session",
@@ -679,7 +701,7 @@ function SessionPane(props: {
     else sessionSettings.prepare(sessionId);
     if (live) {
       scroll.jumpToEnd();
-      showSince(left);
+      void showSince(left);
     }
     if (props.continueFrom) {
       startIn(props.continueFrom.project);
@@ -729,12 +751,12 @@ function SessionPane(props: {
       if (command.type === "session.setModel") {
         return sessionFailed(`Couldn't switch to ${modelLabel(models(), command.model)}: ${message}`);
       }
-      if (command.type === "session.history") {
+      if (command.type === "session.history" && command.before === undefined) {
         setLoading(false);
         return sessionFailed(`Couldn't load this session's messages: ${message}`);
       }
     } else if (event.type === "session.history" && event.payload.sessionId === sessionId) {
-      showHistory(event.payload);
+      if (event.payload.before === undefined) showHistory(event.payload);
     }
   });
   onCleanup(() => sub.dispose());
@@ -756,6 +778,7 @@ function SessionPane(props: {
     const path = sessionPath();
     const cut = choice === "code" ? null : conversationCut(turns(), placed(), target.checkpoint.id);
     if (cut && "reason" in cut) throw new Error(cut.reason);
+    if (cut) await loadBackTo(sessionId, cut.keep - 1);
     try {
       if (choice !== "conversation") {
         await executeCommand("session.rewindCode", {
@@ -1263,6 +1286,7 @@ function SessionPane(props: {
         },
       );
     }
+    await loadBackTo(sessionId, turns().length - replace.later - 2);
     await executeCommand("session.rewindConversation", { sessionId, resumeAt: replace.resumeAt });
     runs.truncate(sessionId, turns().length - replace.later - 1);
     setEdited(null);
@@ -1613,7 +1637,9 @@ function SessionPane(props: {
         </Show>
         <Show when={finding() !== null && turns().length}>
           <FindBar
-            turns={turns()}
+            turns={loadedTurns()}
+            earlier={earlier()?.state ?? null}
+            onEarlier={() => void loadEarlier(sessionId).catch(() => {})}
             start={finding()!}
             reach={chatReach!}
             scroller={scroll.scroller}
@@ -1644,7 +1670,7 @@ function SessionPane(props: {
                 <OutlineMenu
                   turns={turns()}
                   reading={() => chatReach?.reading()?.turnId ?? null}
-                  onPick={goTo}
+                  onPick={(turnId) => void goTo(turnId)}
                   onOpener={(open) => (openOutline = open)}
                 />
               </Show>
@@ -1758,6 +1784,8 @@ function SessionPane(props: {
             >
               <MessageList
                 turns={turns()}
+                earlier={earlier()}
+                onEarlier={() => void loadEarlier(sessionId).catch(() => {})}
                 cwd={workingIn()}
                 project={folder() ?? ""}
                 start={startsIn() ?? undefined}
@@ -1857,7 +1885,13 @@ function SessionPane(props: {
           </div>
         </div>
         <div class="dock" ref={dock}>
-          <Show when={turns().length && !scroll.pinned()}>
+          <Show when={goingBack()}>
+            <div class="jump going-back" role="status">
+              <Spinner />
+              Loading earlier messages
+            </div>
+          </Show>
+          <Show when={turns().length && !scroll.pinned() && !goingBack()}>
             <Show
               when={stepped()}
               fallback={
@@ -2269,10 +2303,11 @@ function SessionPane(props: {
                       blocked={running() ? "Claude is still replying" : hasHistory() ? null : "Nothing to shorten yet"}
                       onShorten={(keep) => void shorten(keep)}
                       onContinue={() => void handOff()}
-                      onShowShortened={() => {
+                      onShowShortened={async () => {
                         scroll.letGo();
                         const at = shortened();
-                        if (at) revealTurn(at.turnId);
+                        if (!at || !(await reachBack(turns().findIndex(({ id }) => id === at.turnId)))) return;
+                        revealTurn(at.turnId);
                       }}
                       onTurnOff={(name, tokens) => {
                         setContextView(null);

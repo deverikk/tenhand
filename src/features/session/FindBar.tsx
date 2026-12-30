@@ -1,6 +1,8 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { Spinner } from "../../ui/Spinner";
 import { createSearch, placesOf, sameMatch, type Match } from "./findInChat";
 import type { Turn } from "./messages";
+import type { Earlier } from "./runs";
 import "./FindBar.css";
 
 const ALL = "chat-find";
@@ -54,6 +56,9 @@ const Arrow = (props: { up?: boolean }) => (
 
 export function FindBar(props: {
   turns: Turn[];
+  /** Whether there is more of the chat than these turns, and what becomes of it. */
+  earlier: Earlier["state"] | null;
+  onEarlier(): void;
   start: string;
   reach: ChatReach;
   scroller(): HTMLElement | undefined;
@@ -68,6 +73,8 @@ export function FindBar(props: {
   const [steps, setSteps] = createSignal(false);
   const [at, setAt] = createSignal<Match | undefined>();
   const matches = createMemo(() => search(props.turns, query(), steps()));
+  const looking = () => !!query().trim() && (props.earlier === "idle" || props.earlier === "loading");
+  createEffect(() => looking() && props.earlier === "idle" && props.onEarlier());
   const index = () => matches().findIndex((match) => sameMatch(match, at()));
 
   let refold: (() => void) | null = null;
@@ -136,6 +143,12 @@ export function FindBar(props: {
 
   const wanted = createMemo(() => `${steps()} ${query()}`);
   createEffect(on(wanted, () => go(matches().at(-1))));
+  // The first match can come with an earlier part of the chat.
+  createEffect(
+    on([matches, looking], ([all], before) => {
+      if (before?.[1] && !before[0].length && all.length) go(all.at(-1));
+    }),
+  );
   // Something that was found can go away, such as when Claude's steps fold.
   createEffect(() => {
     if (matches().length && index() < 0) setAt(matches().at(-1));
@@ -164,7 +177,8 @@ export function FindBar(props: {
 
   const count = () => {
     if (!query().trim()) return "";
-    return matches().length ? `${index() + 1} of ${matches().length}` : "No matches";
+    if (matches().length) return `${index() + 1} of ${matches().length}`;
+    return looking() ? "Looking" : props.earlier ? "" : "No matches";
   };
 
   return (
@@ -209,7 +223,21 @@ export function FindBar(props: {
           <path d="m4.5 4.5 7 7m0-7-7 7" />
         </svg>
       </button>
-      <Show when={query().trim() && !matches().length && !steps()}>
+      <Show when={looking()}>
+        <div class="find-bar-none">
+          <span>Looking through earlier messages</span>
+          <Spinner />
+        </div>
+      </Show>
+      <Show when={query().trim() && props.earlier === "failed"}>
+        <div class="find-bar-none">
+          <span role="alert">Couldn't look through earlier messages.</span>
+          <button type="button" onClick={() => props.onEarlier()}>
+            Try again
+          </button>
+        </div>
+      </Show>
+      <Show when={query().trim() && !matches().length && !steps() && !props.earlier}>
         <div class="find-bar-none">
           <span>Nothing in messages and answers.</span>
           <button type="button" onClick={() => setSteps(true)}>

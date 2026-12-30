@@ -1,3 +1,4 @@
+import { noticesIn, tagged } from "../../../sidecar/src/turns.ts";
 import type { Outcome } from "./history";
 import { applyMessage, applySaved, finishTurn, newTurn, turnsFromHistory, type Turn, type TurnItem } from "./messages";
 import { permissionKind, permissionTitle } from "./permissions";
@@ -126,26 +127,18 @@ interface Notice {
   summary: string;
 }
 
-const tagged = (note: string, tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(note)?.[1].trim() ?? "";
-
 /** What Claude Code told Claude when a background task ended, by the step that started it. */
 export function endNotices(messages: HistoryMessage[]): Map<string, Notice> {
   const notices = new Map<string, Notice>();
-  for (const { type, message } of messages) {
-    if (type !== "user" || !isRecord(message)) continue;
-    const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
-    for (const block of Array.isArray(blocks) ? blocks : []) {
-      if (!isRecord(block) || !/^\s*<task-notification>/.test(text(block.text))) continue;
-      const note = text(block.text);
-      const status = tagged(note, "status");
-      if (!(status in ENDED)) continue;
-      const ms = Number(tagged(note, "duration_ms")) || undefined;
-      notices.set(tagged(note, "tool-use-id"), {
-        status: status as Notice["status"],
-        summary: tagged(note, "summary"),
-        ...(ms && { ms }),
-      });
-    }
+  for (const note of messages.flatMap(noticesIn)) {
+    const status = tagged(note, "status");
+    if (!(status in ENDED)) continue;
+    const ms = Number(tagged(note, "duration_ms")) || undefined;
+    notices.set(tagged(note, "tool-use-id"), {
+      status: status as Notice["status"],
+      summary: tagged(note, "summary"),
+      ...(ms && { ms }),
+    });
   }
   return notices;
 }
@@ -153,11 +146,13 @@ export function endNotices(messages: HistoryMessage[]): Map<string, Notice> {
 export interface SavedHistory {
   messages: HistoryMessage[];
   subagents?: SavedSubagent[];
+  /** Where to look for how background tasks ended, when these messages are only a part. */
+  notices?: HistoryMessage[];
 }
 
 /** A session's turns as they were saved, with what its subagents did. */
 export function savedTurns(
-  { messages, subagents = [] }: SavedHistory,
+  { messages, subagents = [], notices: told = messages }: SavedHistory,
   cwd: string,
   outcome: Outcome | null,
   until?: string | null,
@@ -178,7 +173,7 @@ export function savedTurns(
     if (next.length === left.length) break;
     left = next;
   }
-  const notices = endNotices(messages);
+  const notices = endNotices(told);
   const unfinished = new Set(subagents.flatMap(({ toolId, finished }) => (finished ? [] : [toolId])));
   for (const tool of subagentsIn(turns)) {
     const notice = notices.get(tool.id);
@@ -188,6 +183,13 @@ export function savedTurns(
     else if (tool.status === "failed") settle(tool, "failed", undefined, errorText(tool.output));
     else settle(tool, unfinished.has(tool.id) ? "stopped" : "done");
   }
+  return turns;
+}
+
+/** The turns of a part that isn't loaded, with little in them. What their subagents did is there once it is. */
+export function outlinedTurns(outline: HistoryMessage[], notices: HistoryMessage[], cwd: string): Turn[] {
+  const turns = savedTurns({ messages: outline, notices }, cwd, null);
+  for (const { agent } of subagentsIn(turns)) if (agent) agent.lost = false;
   return turns;
 }
 
