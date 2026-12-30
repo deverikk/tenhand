@@ -35,6 +35,7 @@ export interface Running {
   run(command: string, args?: unknown): void;
   openPane(pane: string, data?: unknown): void;
   setRows(section: string, rows: Row[]): void;
+  setHeight(section: string, height: number): void;
   setBadge(on: boolean): void;
   setStatus(status: Status | null): void;
   /** You chose something in it a moment ago. */
@@ -55,6 +56,7 @@ export interface Status {
 }
 
 const MOST_ROWS = 200;
+const TALLEST_SECTION = 240;
 const TOASTS_PER_MINUTE = 5;
 
 export const record = (value: unknown): Record<string, unknown> =>
@@ -193,6 +195,16 @@ const CALLS: Record<string, [Call, string | null]> = {
         words(section),
         all.map(({ id, title, note, args }) => ({ id: words(id), title: words(title), note: words(note, 60), args })),
       );
+    },
+    null,
+  ],
+  "sidebar.resize": [
+    (running, [section, height]) => {
+      if (!running.extension.manifest.adds.sidebar.some(({ id, page }) => id === section && page)) {
+        throw new Error(`There is no sidebar section "${words(section)}" with a page in tenhand-extension.json.`);
+      }
+      if (typeof height !== "number" || !Number.isFinite(height)) throw new Error("The height must be a number.");
+      running.setHeight(words(section), Math.min(Math.max(0, Math.round(height)), TALLEST_SECTION));
     },
     null,
   ],

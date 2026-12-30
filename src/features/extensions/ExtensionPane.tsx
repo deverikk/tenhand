@@ -26,6 +26,20 @@ export function Frame(props: { instance: Instance; pane: string | null; page: st
   );
 }
 
+const urlOf = (page: string) => page.split("/").map(encodeURIComponent).join("/");
+
+/** Takes up its own room, so that it can't cover anything of Tenhand's. */
+export function SidebarPage(props: { instance: Instance; id: string; page: string; title: string }) {
+  const height = () => props.instance.height(props.id);
+  return (
+    <Show when={height() > 0}>
+      <div class="extension-strip" style={{ height: `${height()}px` }}>
+        <Frame instance={props.instance} pane={`sidebar.${props.id}`} page={urlOf(props.page)} title={props.title} />
+      </div>
+    </Show>
+  );
+}
+
 export function ExtensionPane(props: { id: string; pane: string }): JSX.Element {
   const instance = () => instanceOf(props.id);
   return (
@@ -41,12 +55,7 @@ export function ExtensionPane(props: { id: string; pane: string }): JSX.Element 
             return (
               <Show when={pane}>
                 {(shown) => (
-                  <Frame
-                    instance={running}
-                    pane={shown().id}
-                    page={shown().page.split("/").map(encodeURIComponent).join("/")}
-                    title={shown().title}
-                  />
+                  <Frame instance={running} pane={shown().id} page={urlOf(shown().page)} title={shown().title} />
                 )}
               </Show>
             );
