@@ -67,6 +67,8 @@ describe("askOf", () => {
       approvable: true,
     });
     expect(askOf(run(), "C:\\code")).toBeNull();
+    const script = { ...request("mcp__tenhand__preview_eval", { script: "a()" }), preview: "script" as const };
+    expect(askOf(run({ permissions: [script] }), "C:\\code")).toMatchObject({ approvable: false });
   });
 });
 

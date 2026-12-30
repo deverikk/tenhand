@@ -81,6 +81,7 @@ mod pictures;
 mod plugins;
 mod ports;
 mod preview;
+mod preview_sites;
 mod project_hooks;
 mod project_settings;
 mod projects;
@@ -153,6 +154,7 @@ pub fn run() {
         .manage(window_place::Remembered::default())
         .manage(notify::Asking::default())
         .manage(approvals::Pending::default())
+        .manage(preview::Watchers::default())
         .manage(ports::Reserved::default())
         .manage(terminal::Terminals::default())
         .manage(stoppable::Commands::default())
@@ -562,6 +564,11 @@ pub fn run() {
             preview::preview_action,
             preview::preview_emulate,
             preview::preview_look,
+            preview::preview_address,
+            preview::preview_requests,
+            preview_sites::preview_sites,
+            preview_sites::allow_preview_site,
+            preview_sites::forget_preview_site,
             terminal::spawn_terminal,
             terminal::attach_terminal,
             terminal::terminal_output,

@@ -29,6 +29,12 @@ const LABELS: Record<string, string> = {
   mcp__tenhand__preview_type: "Type in preview",
   mcp__tenhand__preview_press: "Press key in preview",
   mcp__tenhand__preview_eval: "Run in preview",
+  mcp__tenhand__preview_zoom: "Zoom in",
+  mcp__tenhand__preview_wait: "Wait",
+  mcp__tenhand__preview_problems: "Read what went wrong",
+  mcp__tenhand__preview_size: "Change the size",
+  mcp__tenhand__preview_scroll: "Scroll in preview",
+  mcp__tenhand__preview_drag: "Drag in preview",
 };
 
 export const toolLabel = (name: string) => {
@@ -50,6 +56,19 @@ const HOUSEKEEPING = new Set([
 
 /** Steps with which Claude only keeps its own order, so they say nothing about the work. */
 export const isHousekeeping = (name: string) => HOUSEKEEPING.has(name);
+
+const SIZES: Record<string, string> = { responsive: "to fit the pane", phone: "to a phone", tablet: "to a tablet" };
+
+/** An element in the preview, by the words on it when Claude used those. */
+const partOfPage = (part: Input) => text(part?.text) || text(part?.selector);
+
+function scrolled(input: NonNullable<Input>): string {
+  const part = partOfPage(input);
+  if (part) return `to ${part}`;
+  const { down, right } = input;
+  if (typeof down === "number" && down) return down > 0 ? "down" : "up";
+  return typeof right === "number" && right ? (right > 0 ? "right" : "left") : "";
+}
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
 
@@ -75,6 +94,20 @@ export function toolSummary(name: string, input: Input, cwd: string): string {
       return `“${text(input.name)}”`;
     case "mcp__tenhand__terminal_suggest":
       return text(input.command);
+    case "mcp__tenhand__preview_zoom":
+      return partOfPage(input) ? `on ${partOfPage(input)}` : "on a part of the page";
+    case "mcp__tenhand__preview_wait":
+      return `${input.gone === true ? "until it is gone:" : "for"} ${text(input.selector) || `“${text(input.text)}”`}`;
+    case "mcp__tenhand__preview_size":
+      return SIZES[text(input.size)] ?? "to a laptop";
+    case "mcp__tenhand__preview_click": {
+      const times = input.count === 2 ? "twice on " : input.count === 3 ? "three times on " : "";
+      return `${times}${partOfPage(input)}`;
+    }
+    case "mcp__tenhand__preview_scroll":
+      return scrolled(input);
+    case "mcp__tenhand__preview_drag":
+      return `${partOfPage(input.from as Input)} onto ${partOfPage(input.to as Input)}`;
     case "Skill":
       return text(input.skill);
     case "Read":

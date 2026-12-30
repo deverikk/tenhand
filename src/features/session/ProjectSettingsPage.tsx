@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createResource, createSignal, onMount, Show, type JSX } from "solid-js";
+import { createResource, createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { SelectMenu, type SelectOption } from "../../ui/SelectMenu";
 import { current } from "./current";
 import { defaultEffort, effortLevels, effortMenuOptions } from "./effort";
@@ -12,6 +12,7 @@ import { projectFor, projectInitials } from "./projects";
 import type { EffortLevel, SessionMode } from "./protocol";
 import { repoAccounts } from "./repoAccounts";
 import type { ShownVariable } from "./variables";
+import { siteName } from "../../../sidecar/src/sites.ts";
 import { goneNote } from "./StyleRow";
 import { VariablesPanel } from "./VariablesPanel";
 import "../../ui/SettingRow.css";
@@ -46,6 +47,14 @@ export function ProjectSettingsPage(props: { path: string }) {
   );
   const [repo] = createResource(() => invoke<string | null>("github_repo", { path: props.path }).catch(() => null));
   const [email] = createResource(() => invoke<string>("commit_email", { path: props.path }).catch(() => ""));
+  const [websites, { refetch: readWebsites }] = createResource(() =>
+    invoke<string[]>("preview_sites", { folder: props.path }).catch((error) => {
+      setProblem(errorText(error));
+      return [];
+    }),
+  );
+  const removeWebsite = (origin: string) =>
+    void attempt(invoke("forget_preview_site", { folder: props.path, origin }).then(() => readWebsites()));
   const account = () => repoAccounts.of(repo.latest);
   const attempt = async (work: Promise<unknown>) => {
     setProblem("");
@@ -220,6 +229,36 @@ export function ProjectSettingsPage(props: { path: string }) {
               </EditRow>
             </section>
           )}
+        </Show>
+
+        <Show when={websites.latest?.length}>
+          <section aria-labelledby="ps-websites">
+            <h2 id="ps-websites" class="ps-cap">
+              Websites Claude may use
+            </h2>
+            <p class="ps-note">In the preview, for this project</p>
+            <ul class="ps-panel ps-sites">
+              <For each={websites.latest}>
+                {(origin) => (
+                  <li>
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.75" />
+                      <path d="M2.5 8h11M8 2.25c1.7 1.7 2.4 3.6 2.4 5.75S9.7 12.05 8 13.75C6.3 12.05 5.6 10.15 5.6 8S6.3 3.95 8 2.25z" />
+                    </svg>
+                    <span>{siteName(origin)}</span>
+                    <button
+                      type="button"
+                      class="ps-button quiet"
+                      aria-label={`Remove ${siteName(origin)}`}
+                      onClick={() => removeWebsite(origin)}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
         </Show>
 
         <section aria-labelledby="ps-commands">

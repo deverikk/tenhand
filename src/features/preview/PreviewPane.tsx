@@ -7,10 +7,10 @@ import { RunRow } from "../runCommands";
 import { SessionMenu, type MenuAction } from "../session/SessionMenu";
 import type { SessionPlace } from "../session/feature";
 import { DEVICES, frame, isLocal, resolveAddress } from "./address";
+import { driving } from "./driving";
 import { unusual, USUAL } from "./look";
 import { LookSettings } from "./LookSettings";
 import {
-  driving,
   overlayOpen,
   previewFor,
   takeBack,
@@ -277,7 +277,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
   let force = asked !== undefined;
   let host!: HTMLDivElement;
   let sheet: SVGSVGElement | undefined;
-  const drivingHere = () => (driving()?.sessionId === props.place.sessionId ? driving() : null);
+  const drivingHere = () => driving.of(props.place.sessionId);
 
   const bounds = (): Bounds | null => {
     // A page such as Settings covers the panes without unmounting them.
@@ -485,7 +485,7 @@ function SessionPreviewView(props: { place: SessionPlace }) {
           {(now) => (
             <div class="preview-driving" role="status">
               <span class="preview-driving-text">
-                <b>Claude is using this preview</b> · {now().label}
+                <b>Claude is using this preview</b> · {now()}
               </span>
               <button type="button" onClick={() => takeBack(props.place.sessionId)}>
                 Take back control

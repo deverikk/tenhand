@@ -2,7 +2,7 @@ import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { AppRequests } from "./appRequests.ts";
 import { denialMessage } from "./denial.ts";
-import type { PermissionReply, TerminalReply, TerminalRequest } from "./protocol.ts";
+import type { PermissionReply, PermissionRequest, TerminalReply, TerminalRequest } from "./protocol.ts";
 
 export const MOST_LINES = 200;
 const READ = "mcp__tenhand__terminal_read";
@@ -12,15 +12,10 @@ export const TERMINAL_TOOLS = ["mcp__tenhand__terminal_list", READ];
 
 export const terminalRequests = new AppRequests<TerminalReply>("Tenhand didn't answer in time.", 20_000);
 
-export interface TerminalAsk {
-  toolName: string;
-  input: Record<string, unknown>;
-  title: string;
-  description?: string;
-}
+export type OwnAsk = Pick<PermissionRequest, "toolName" | "input" | "description" | "preview"> & { title: string };
 
 /** The user's answer, or null when the session stopped first. */
-export type AskUser = (ask: TerminalAsk, signal?: AbortSignal) => Promise<PermissionReply | null>;
+export type AskUser = (ask: OwnAsk, signal?: AbortSignal) => Promise<PermissionReply | null>;
 
 export const said = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 export const told = (reply: { text?: string; error?: string }) =>

@@ -287,6 +287,14 @@ describe("parseCommand", () => {
     assert.throws(() => parseCommand(JSON.stringify({ ...draft, kind: "hook" })), /kind/);
   });
 
+  it("takes what the preview has to ask the user, for a website only", () => {
+    const answer = { type: "preview.respond", requestId: "r1" };
+    const ask = { kind: "act", origin: "https://shop.test", what: "Save" };
+    assert.deepEqual(parseCommand(JSON.stringify({ ...answer, ask })), { ...answer, ask });
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, ask: { ...ask, kind: "all" } })), /website/);
+    assert.throws(() => parseCommand(JSON.stringify({ ...answer, ask: { kind: "site" } })), /website/);
+  });
+
   it("rejects unknown and removed commands", () => {
     assert.throws(() => parseCommand('{"type":"ping"}'), /unknown command type: ping/);
     assert.throws(() => parseCommand('{"type":"shutdown"}'), /unknown command type: shutdown/);

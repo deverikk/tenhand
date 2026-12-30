@@ -5,7 +5,8 @@ import { EDIT_TOOLS } from "../session/turnFiles";
 import { PreviewIcon, PreviewPane } from "./PreviewPane";
 import { answerRequest } from "./agent";
 import { reloadAfter } from "./reload";
-import { closeAllPreviews, handBack, problemsOf, want } from "./previews";
+import { driving } from "./driving";
+import { closeAllPreviews, closePreview, handBack, problemsOf, want } from "./previews";
 
 const CLOSE_GRACE_MS = 1000;
 
@@ -44,6 +45,9 @@ export const previewFeature: Feature = {
         } else if (event.type === "session.ended") {
           problemsOf(event.payload.sessionId)?.turnEnded();
           reloadAfter.ended(event.payload.sessionId);
+          driving.turnEnded(event.payload.sessionId);
+          // Nothing else frees one that Claude used while the pane was closed.
+          if (!workspace.isOpen("preview")) closePreview(event.payload.sessionId);
         } else if (event.type === "session.message") {
           const { sessionId, message } = event.payload;
           reloadAfter.message(sessionId, message);

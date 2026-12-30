@@ -1,24 +1,26 @@
 import { storedSettings } from "../../core";
 import { EDIT_TOOLS } from "../session/turnFiles";
 import { evaluate, waitFor } from "./page";
-import { driving, openedPreview, type SessionPreview } from "./previews";
+import { driving } from "./driving";
+import { openedPreview } from "./previews";
 import { createEditWatch, createReloader, PAGE_NOW, parsePreviewSettings, scrollBack, type PageNow } from "./reloading";
 
 export const previewSettings = storedSettings("tenhand.preview", parsePreviewSettings);
 
 const LOAD_MS = 20_000;
 
-function stateOf(preview: SessionPreview | undefined) {
+function stateOf(sessionId: string) {
+  const preview = openedPreview(sessionId);
   if (previewSettings.value().reload === "off") return "gone";
   // An address nothing answers at is tried again anyway.
   if (!preview || preview.failed() || preview.blocked()) return "gone";
-  const busy = driving() !== null || preview.loading() || preview.picking() || preview.drawing();
+  const busy = driving.of(sessionId) !== null || preview.loading() || preview.picking() || preview.drawing();
   return preview.onScreen() && !busy ? "ready" : "wait";
 }
 
 function watch(sessionId: string) {
   const reloader = createReloader({
-    state: () => stateOf(openedPreview(sessionId)),
+    state: () => stateOf(sessionId),
     look: () => evaluate<PageNow>(sessionId, PAGE_NOW),
     reload({ x, y }) {
       const preview = openedPreview(sessionId);

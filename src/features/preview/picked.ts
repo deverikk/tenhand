@@ -1,3 +1,5 @@
+import { bare } from "./address";
+
 /** A part of the page the user pointed at, as the page described it. */
 export interface PickedPart {
   kind: string;
@@ -76,8 +78,6 @@ export function partPlace({ source }: PickedPart) {
     .replace(/[?#].*$/, "");
   return source.line === null ? file : `${file}:${source.line}`;
 }
-
-const bare = (url: string) => url.replace(/[?#].*$/, "");
 
 /** What Claude gets about it, for the user to send along with their own words. */
 export function partText(url: string, picked: PickedPart): string {

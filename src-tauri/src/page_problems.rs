@@ -1,9 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
 use tauri::Url;
+
+use crate::preview_sites::origin_of;
 
 /// What a preview's page tells about itself over the DevTools protocol.
 pub const EVENTS: [&str; 6] = [
@@ -18,6 +20,7 @@ pub const EVENTS: [&str; 6] = [
 const LONGEST: usize = 500;
 const MOST_FRAMES: usize = 5;
 const MOST_WAITING: usize = 2000;
+const MOST_ANSWERED: usize = 50;
 /// A page that fails in a loop would otherwise keep the whole app busy.
 const MOST_PER_SECOND: u32 = 50;
 
@@ -44,6 +47,18 @@ pub struct Problem {
     document: bool,
 }
 
+/// A request the page made, and how it went.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answered {
+    method: String,
+    address: String,
+    /// `None` when nothing came back.
+    status: Option<u64>,
+    #[serde(skip)]
+    page: Option<String>,
+}
+
 struct Request {
     method: String,
     address: String,
@@ -52,6 +67,8 @@ struct Request {
 
 pub struct Watcher {
     waiting: HashMap<String, Request>,
+    answered: VecDeque<Answered>,
+    page: Option<String>,
     second: Instant,
     sent: u32,
 }
@@ -60,9 +77,40 @@ impl Watcher {
     pub fn new() -> Self {
         Self {
             waiting: HashMap::new(),
+            answered: VecDeque::new(),
+            page: None,
             second: Instant::now(),
             sent: 0,
         }
+    }
+
+    /// The site whose page is open, which the requests that follow belong to.
+    pub fn on(&mut self, page: Option<String>) {
+        self.page = page;
+    }
+
+    /// The latest requests of one site's pages.
+    pub fn requests(&self, origin: &str) -> Vec<Answered> {
+        let own = |one: &&Answered| one.page.as_deref() == Some(origin);
+        self.answered.iter().filter(own).cloned().collect()
+    }
+
+    fn note(&mut self, request: &Request, status: Option<u64>, params: &Value) {
+        if self.answered.len() >= MOST_ANSWERED {
+            self.answered.pop_front();
+        }
+        // A page arrives while the one before it is still open.
+        let page = if params["type"] == "Document" {
+            origin_of(&request.address)
+        } else {
+            self.page.clone()
+        };
+        self.answered.push_back(Answered {
+            method: request.method.clone(),
+            address: request.address.clone(),
+            status,
+            page,
+        });
     }
 
     pub fn read(&mut self, event: &str, params: &Value) -> Option<Problem> {
@@ -106,12 +154,14 @@ impl Watcher {
         let request = self.waiting.remove(params["requestId"].as_str()?)?;
         let response = &params["response"];
         let status = response["status"].as_u64()?;
+        self.note(&request, Some(status), params);
         let reason = text(&response["statusText"]);
         (status >= 400).then(|| request.problem(&status.to_string(), &reason, params))?
     }
 
     fn failed(&mut self, params: &Value) -> Option<Problem> {
         let request = self.waiting.remove(params["requestId"].as_str()?)?;
+        self.note(&request, None, params);
         // The pane itself says when nothing answers at the page's address.
         if params["canceled"] == true || params["type"] == "Document" {
             return None;
@@ -454,6 +504,50 @@ mod tests {
         assert_eq!(ask(url, "Document", failed(refused)), None);
         let stopped = json!({ "errorText": "net::ERR_ABORTED", "canceled": true });
         assert_eq!(ask(url, "Fetch", failed(stopped)), None);
+    }
+
+    #[test]
+    fn keeps_the_latest_requests_of_each_site_apart() {
+        let mut watcher = Watcher::new();
+        let mut ask = |page: &str, url: &str, kind: &str, status: Option<u64>| {
+            watcher.on(origin_of(page));
+            let request = json!({ "requestId": "1", "request": { "url": url, "method": "GET" } });
+            watcher.read("Network.requestWillBeSent", &request);
+            let answer =
+                json!({ "requestId": "1", "type": kind, "response": { "status": status } });
+            let event = match status {
+                Some(_) => "Network.responseReceived",
+                None => "Network.loadingFailed",
+            };
+            watcher.read(event, &answer);
+        };
+        let shop = "https://shop.test/orders";
+        ask(shop, "https://shop.test/api?token=abc", "Fetch", Some(200));
+        ask(shop, "https://cdn.test/logo.svg", "Image", None);
+        ask(
+            shop,
+            "https://login.test/start?next=abc",
+            "Document",
+            Some(200),
+        );
+        let told = |origin: &str| {
+            let requests = watcher.requests(origin).into_iter();
+            requests
+                .map(|one| (one.address, one.status))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            told("https://shop.test"),
+            [
+                ("https://shop.test/api".into(), Some(200)),
+                ("https://cdn.test/logo.svg".into(), None)
+            ]
+        );
+        assert_eq!(
+            told("https://login.test"),
+            [("https://login.test/start".into(), Some(200))]
+        );
+        assert!(told("http://shop.test").is_empty());
     }
 
     #[test]

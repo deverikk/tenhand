@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { PermissionReply, TerminalReply } from "./protocol.ts";
-import { readTerminal, type TerminalAsk } from "./terminals.ts";
+import { readTerminal, type OwnAsk } from "./terminals.ts";
 
 function read(replies: TerminalReply[], answer: PermissionReply | null = null) {
   const requests: unknown[] = [];
-  const asked: TerminalAsk[] = [];
+  const asked: OwnAsk[] = [];
   const result = readTerminal(
     { terminal: "App", reason: "To see the error", lines: 40 },
     async (request) => {

@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -185,7 +185,8 @@ type Work =
       reason?: string;
     }
   | { type: "artifacts.kept"; requestId: string }
-  | { type: "preview.respond"; requestId: string; text?: string; image?: string; error?: string }
+  /** `ask` is something the user has to allow first. */
+  | { type: "preview.respond"; requestId: string; text?: string; image?: string; ask?: PreviewAsk; error?: string }
   /** `ask` names a terminal that the user has to allow first. */
   | { type: "terminal.respond"; requestId: string; text?: string; ask?: string; error?: string }
   /** `ask` is a saved command, and `read` a terminal, that the user has to allow first. */
@@ -327,7 +328,34 @@ export type PermissionReply = Omit<
   "type" | "sessionId" | "requestId"
 >;
 
-export type PreviewAction = "open" | "screenshot" | "read" | "click" | "type" | "press" | "eval";
+export const PREVIEW_ACTIONS = [
+  "open",
+  "screenshot",
+  "zoom",
+  "read",
+  "wait",
+  "problems",
+  "size",
+  "click",
+  "type",
+  "press",
+  "scroll",
+  "drag",
+  "eval",
+] as const;
+export type PreviewAction = (typeof PREVIEW_ACTIONS)[number];
+
+/** What the user allows on a website: using it at all, one step on it, or one script. */
+export interface PreviewAsk {
+  kind: "site" | "act" | "script";
+  /** Its scheme, host and port. */
+  origin: string;
+  /** The step in the page's own words, such as the button it clicks. */
+  what?: string;
+}
+
+/** The user's yes. Only a site's can be for the whole project. */
+export type PreviewGrant = PreviewAsk & { project?: boolean };
 
 /** Claude asking the app to use the session's preview pane. */
 export interface PreviewRequest {
@@ -335,6 +363,8 @@ export interface PreviewRequest {
   requestId: string;
   action: PreviewAction;
   args: Record<string, unknown>;
+  mode: PermissionMode;
+  granted: PreviewGrant[];
 }
 
 export type PreviewReply = Omit<Extract<Command, { type: "preview.respond" }>, "type" | "requestId">;
@@ -400,6 +430,8 @@ export interface PermissionRequest {
   alwaysAllow?: PermissionUpdate[];
   /** The folder it wants to read in, when the session hasn't been given that one. */
   outsideFolder?: string;
+  /** What Claude asks for on a website in the preview. */
+  preview?: PreviewAsk["kind"];
 }
 
 export type FoundSession = Pick<
@@ -707,6 +739,7 @@ export function parseCommand(line: string): Command {
       for (const key of ["text", "image", "error"] as const) {
         if (command[key] !== undefined) requireString(command, key);
       }
+      if (command.ask !== undefined && !isPreviewAsk(command.ask)) throw new Error("ask must name a website");
       return command;
     case "terminal.respond":
       requireString(command, "requestId");
@@ -748,6 +781,12 @@ const isAttachments = (value: unknown) =>
       isText(item.path) &&
       (item.about === undefined || typeof item.about === "string"),
   );
+
+function isPreviewAsk(value: unknown) {
+  if (!isObject(value)) return false;
+  const { kind, origin, what } = value as PreviewAsk;
+  return ["site", "act", "script"].includes(kind) && isText(origin) && (what === undefined || isText(what));
+}
 
 const isReviewFile = (value: unknown) =>
   isObject(value) &&

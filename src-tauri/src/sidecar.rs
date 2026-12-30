@@ -33,7 +33,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 38;
+const PROTOCOL_VERSION: u64 = 39;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -289,8 +289,27 @@ pub enum Command {
         #[serde(skip_serializing_if = "Option::is_none")]
         image: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<PreviewAsk>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+}
+
+/// What the user has to allow before Claude may go on in the preview.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviewAsk {
+    kind: PreviewAskKind,
+    origin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    what: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewAskKind {
+    Site,
+    Act,
+    Script,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -1246,12 +1265,13 @@ pub fn respond_permission(
     })
 }
 
-/// Answers Claude's request to use the preview: text, a PNG screenshot as base64, or an error.
+/// Answers Claude's request to use the preview: text, a PNG screenshot as base64, something to ask the user, or an error.
 #[tauri::command(async)]
 pub fn respond_preview(
     request_id: String,
     text: Option<String>,
     image: Option<String>,
+    ask: Option<PreviewAsk>,
     error: Option<String>,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
@@ -1259,6 +1279,7 @@ pub fn respond_preview(
         request_id,
         text,
         image,
+        ask,
         error,
     })
 }
@@ -1605,6 +1626,22 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&deny).unwrap()["reason"],
             json!("Use padStart")
+        );
+    }
+
+    #[test]
+    fn passes_on_what_the_preview_has_to_ask() {
+        let asks = json!({ "kind": "act", "origin": "https://shop.test", "what": "Save" });
+        let answer = Command::PreviewRespond {
+            request_id: "r1".into(),
+            text: None,
+            image: None,
+            ask: serde_json::from_value(asks.clone()).unwrap(),
+            error: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            json!({ "type": "preview.respond", "requestId": "r1", "ask": asks })
         );
     }
 

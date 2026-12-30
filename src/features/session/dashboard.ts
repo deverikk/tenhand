@@ -60,7 +60,8 @@ export function askOf(run: SessionRun, cwd: string): { label: string; preview: s
     return {
       label: title.charAt(0).toUpperCase() + title.slice(1),
       preview: permissionPreview(request)?.text.split("\n")[0] ?? "",
-      approvable: true,
+      // A script or a website is only allowed where all of it can be read.
+      approvable: !request.preview,
     };
   }
   if (run.setup?.status === "failed")
