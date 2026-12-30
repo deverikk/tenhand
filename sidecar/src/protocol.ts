@@ -20,7 +20,7 @@ export type {
   SessionMessage,
 };
 
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 
 export const SESSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -81,6 +81,8 @@ type Work =
       spent?: number;
       /** Ask for a suggested next message after each reply, which uses tokens. */
       suggest?: boolean;
+      /** A loop started the session, so it can report back to it. */
+      loop?: boolean;
       /** A run that isn't kept as a session, such as trying out a skill. */
       trial?: { withoutUserSettings: boolean };
     }

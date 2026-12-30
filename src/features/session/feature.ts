@@ -104,7 +104,7 @@ import { stopSession } from "./stopSession";
 import { ViewBar } from "./ViewBar";
 import { anySleeping, forgetWakeups, loadWakeups, nextWakeup, wakeOnTime, wakeups } from "./wakeupStore";
 import { joinMain, relayToWindows, serveWindows } from "./windows";
-import { startInWorktree, type StartInWorktree } from "./startInWorktree";
+import { startInFolder, startInWorktree, type StartInFolder, type StartInWorktree } from "./startInWorktree";
 import { DetailsIcon, DetailsPane } from "./SessionDetails";
 import { DiffIcon, DiffPane } from "./DiffPane";
 import {
@@ -992,6 +992,12 @@ export const sessionFeature: Feature = {
       title: "Start a session in a new worktree without opening it",
       category: "Session",
       run: (start: StartInWorktree) => startInWorktree(start),
+    });
+    ctx.registerCommand({
+      id: "session.startInFolder",
+      title: "Start a session in the project's folder without opening it",
+      category: "Session",
+      run: (start: StartInFolder) => startInFolder(start),
     });
     ctx.registerCommand({
       id: "session.onBranch",

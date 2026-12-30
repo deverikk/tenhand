@@ -86,10 +86,14 @@ pub fn command(id: &str, folder: &Path) -> Result<CommandBuilder, String> {
 pub fn one_line(line: &str, folder: &Path) -> CommandBuilder {
     let mut command = unattended(folder);
     command.arg("-Command");
-    command.arg(format!(
-        "{line}\n$ok = $?\nif (-not $ok) {{ if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; exit 1 }}\nexit 0"
-    ));
+    command.arg(with_exit_code(line));
     command
+}
+
+pub fn with_exit_code(line: &str) -> String {
+    format!(
+        "{line}\n$ok = $?\nif (-not $ok) {{ if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; exit 1 }}\nexit 0"
+    )
 }
 
 pub fn script(file: &Path, folder: &Path) -> CommandBuilder {

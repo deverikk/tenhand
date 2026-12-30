@@ -12,6 +12,7 @@ import { closingFeature } from "./closing";
 import { configFeature } from "./config";
 import { extensionsFeature } from "./extensions";
 import { githubFeature } from "./github";
+import { loopsFeature } from "./loops";
 import { previewFeature } from "./preview";
 import { setupFeature } from "./setup";
 import { terminalFeature } from "./terminal";
@@ -22,6 +23,7 @@ export const builtinFeatures: Feature[] = [
   settingsFeature,
   sessionFeature,
   boardFeature,
+  loopsFeature,
   terminalFeature,
   runCommandsFeature,
   previewFeature,

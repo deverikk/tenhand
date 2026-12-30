@@ -47,6 +47,7 @@ import { HookReports } from "./hooks.ts";
 import { inspectSessions, openedPulls } from "./inspect.ts";
 import { savedSubagents } from "./subagents.ts";
 import { TaskOutputs } from "./taskOutput.ts";
+import { REPORT_TOOL, reportTool } from "./loops.ts";
 import { TERMINAL_TOOLS, terminalRequests, terminalTools, type AskUser } from "./terminals.ts";
 import { transcriptText } from "./transcript.ts";
 import {
@@ -163,7 +164,7 @@ const trialOptions = ({ withoutUserSettings }: NonNullable<StartCommand["trial"]
 });
 
 const keptOptions = (
-  { sessionId, cwd, resume, attachmentsFolder, fixing }: StartCommand,
+  { sessionId, cwd, resume, attachmentsFolder, fixing, loop }: StartCommand,
   askUser: AskUser,
 ): Partial<Options> => ({
   hooks: {
@@ -178,6 +179,7 @@ const keptOptions = (
         artifactTool(cwd),
         ...previewTools(sessionId, (request) => emit("preview.requested", request)),
         ...terminalTools(sessionId, (request) => emit("terminal.requested", request), askUser),
+        ...(loop ? [reportTool()] : []),
       ],
     }),
   },
@@ -187,6 +189,7 @@ const keptOptions = (
     ARTIFACT_TOOL,
     ...PREVIEW_TOOLS,
     ...TERMINAL_TOOLS,
+    ...(loop ? [REPORT_TOOL] : []),
     ...(attachmentsFolder ? [readRule(attachmentsFolder)] : []),
   ],
 });
