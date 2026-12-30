@@ -34,7 +34,7 @@ export interface Failure {
 /** What went away in the middle of a run: Claude's helper process, or Tenhand by a crash or by quitting. */
 export type CutOff = "helper" | "crash" | "quit";
 
-export const RESUME_PROMPT = "Continue from where you left off.";
+export { RESUME_PROMPT } from "../../../sidecar/src/turns.ts";
 
 const SHORTEST_SHOWN = 2000;
 const SECOND = 1000;

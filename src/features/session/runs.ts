@@ -7,14 +7,16 @@ import type { ChannelEvent } from "./feature";
 import { finishTurn, newTurn, readMidTurn, restartClock, type Turn, type TurnStatus } from "./messages";
 import type {
   Attachment,
+  EventPayloads,
   FastModeDisabledReason,
   FastModeState,
+  HistoryMessage,
   PermissionMode,
   PermissionRequest,
   SDKMessage,
 } from "./protocol";
 import type { WorktreeSetup } from "./setup";
-import { applyToTurns, commandOf, endSubagents, subagentsIn } from "./subagents";
+import { applyToTurns, commandOf, endSubagents, savedTurns, subagentsIn } from "./subagents";
 import { nextUsage, tokensAfter, type SessionUsage } from "./usage";
 import {
   cutOffFailure,
@@ -27,8 +29,21 @@ import {
   type Wait,
 } from "./waits";
 
+/** The part of a long chat that isn't loaded. */
+export interface Earlier {
+  /** Asks for the part before what is loaded. */
+  cursor: string;
+  /** How many of the first turns are only there in outline. */
+  turns: number;
+  cwd: string;
+  /** What was said about background tasks that ended. */
+  notices: HistoryMessage[];
+  state: "idle" | "loading" | "failed";
+}
+
 export interface SessionRun {
   turns: Turn[];
+  earlier: Earlier | null;
   hasHistory: boolean;
   tasks: BackgroundTask[];
   folder: string | null;
@@ -66,6 +81,7 @@ export interface SessionRun {
 
 const emptyRun = (): SessionRun => ({
   turns: [],
+  earlier: null,
   hasHistory: false,
   tasks: [],
   folder: null,
@@ -158,6 +174,19 @@ export function createRuns() {
 
   const isRunning = (id: string) => all[id]?.turns.at(-1)?.status === "running";
 
+  /** Puts a part in the place of its outline. A window that shows the same session may have asked for it. */
+  function addEarlier({ sessionId, before, messages, subagents, earlier }: EventPayloads["session.history"]) {
+    if (!before || all[sessionId]?.earlier?.cursor !== before) return;
+    change(sessionId, (run) => {
+      const { turns: outlined, cwd, notices } = run.earlier!;
+      const turns = savedTurns({ messages, subagents, notices }, cwd, null);
+      const from = earlier ? Math.max(0, outlined - turns.length) : 0;
+      turns.forEach((turn, index) => (turn.id = run.turns[from + index]?.id ?? turn.id));
+      run.turns.splice(from, outlined - from, ...turns);
+      run.earlier = earlier && from ? { ...run.earlier!, cursor: earlier.cursor, turns: from, state: "idle" } : null;
+    });
+  }
+
   function handle(event: ChannelEvent) {
     if (event.type === "sidecar.exited") {
       setAll(
@@ -219,6 +248,8 @@ export function createRuns() {
           applyToTurns(run.turns, message, run.workingIn);
         }
       });
+    } else if (event.type === "session.history") {
+      addEarlier(event.payload);
     } else if (event.type === "session.spent") {
       const { sessionId, usd } = event.payload;
       change(sessionId, (run) => (run.spent = Math.max(run.spent, usd)));
@@ -300,17 +331,24 @@ export function createRuns() {
         if (run.wait?.kind === "limit") run.wait.held = held;
       }),
     stopWaiting: (id: string) => change(id, (run) => finish(run, "stopped", "Stopped waiting for the limit to reset")),
+    addEarlier,
+    setEarlier: (id: string, state: Earlier["state"]) =>
+      change(id, (run) => {
+        if (run.earlier) run.earlier.state = state;
+      }),
     restore(
       id: string,
       turns: Turn[],
       hasHistory: boolean,
       failure: Failure | null = null,
+      earlier: Earlier | null = null,
       elsewhere: SessionRun["elsewhere"] = null,
     ) {
       if (isRunning(id)) return;
       change(id, (run) => {
         run.failure = failure;
         run.turns = turns;
+        run.earlier = earlier;
         run.hasHistory = hasHistory;
         run.elsewhere = elsewhere;
       });
@@ -318,6 +356,7 @@ export function createRuns() {
     truncate(id: string, keep: number) {
       change(id, (run) => {
         run.turns.splice(keep);
+        if (!keep) run.earlier = null;
         run.failure = null;
         run.limited = false;
       });
@@ -365,7 +404,8 @@ export function createRuns() {
       }),
     setAnswering: (id: string, answering: boolean) => change(id, (run) => (run.answering = answering)),
     /** Takes a session over as another window has it. */
-    adopt: (id: string, run: SessionRun) => setAll(id, run),
+    adopt: (id: string, run: SessionRun) =>
+      setAll(id, { ...run, earlier: run.earlier && { ...run.earlier, state: "idle" } }),
     forget(id: string) {
       if (isRunning(id)) return;
       setAll(produce((runs) => void delete runs[id]));

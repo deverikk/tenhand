@@ -1,7 +1,9 @@
 import { createEffect, createMemo, createResource, createSignal, on, onMount, Show } from "solid-js";
 import { workspace, type PaneProps } from "../../core";
 import { EmptyState } from "../../ui/EmptyState";
+import { Busy, LoadNote, Skeleton } from "../../ui/Loading";
 import { current } from "./current";
+import { loadBackTo } from "./earlier";
 import type { FileContext } from "./fileChips";
 import { githubRepo } from "./linkChips";
 import { Markdown } from "./Markdown";
@@ -134,7 +136,19 @@ function Followed(props: { tool: ToolCall; sessionId: string }) {
 
 export function SubagentPane(_props: PaneProps) {
   const id = createMemo(() => shownSubagents.get(current.id()));
-  const tool = createMemo(() => subagentsIn(runs.get(current.id())?.turns ?? []).find((found) => found.id === id()));
+  const run = () => runs.get(current.id());
+  const tool = createMemo(() => subagentsIn(run()?.turns ?? []).find((found) => found.id === id()));
+  /** Its turn, when that isn't loaded yet. */
+  const missing = createMemo(() => {
+    const outlined = run()?.turns.slice(0, run()?.earlier?.turns ?? 0) ?? [];
+    const at = outlined.findIndex((turn) => turn.items.some((item) => item.kind === "tool" && item.id === id()));
+    return at < 0 ? null : at;
+  });
+  const load = () => {
+    const at = missing();
+    if (at !== null) void loadBackTo(current.id(), at).catch(() => {});
+  };
+  createEffect(on([() => current.id(), id, () => missing() !== null], load));
   return (
     <Show
       when={tool()}
@@ -148,7 +162,21 @@ export function SubagentPane(_props: PaneProps) {
         />
       }
     >
-      {(found) => <Followed tool={found} sessionId={current.id()} />}
+      {(found) => (
+        <Show when={missing() !== null} fallback={<Followed tool={found} sessionId={current.id()} />}>
+          <Show
+            when={run()?.earlier?.state === "failed"}
+            fallback={
+              <Busy label="Loading what it did" class="subagent-loading">
+                <Skeleton width="92%" />
+                <Skeleton width="60%" />
+              </Busy>
+            }
+          >
+            <LoadNote failed title="Couldn't load what it did" body="It is from earlier in this chat." onRetry={load} />
+          </Show>
+        </Show>
+      )}
     </Show>
   );
 }

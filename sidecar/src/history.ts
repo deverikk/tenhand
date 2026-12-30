@@ -74,15 +74,41 @@ export function markMidTurn(messages: SessionMessage[], entries: Entry[]): Histo
   return messages.map((message) => (read.has(message.uuid) ? { ...message, midTurn: true } : message));
 }
 
-const ATTACHED = '"type":"attachment"';
+const ATTACHED = Buffer.from('"type":"attachment"');
+const NEW_LINE = 10;
+const READ_BYTES = 1024 * 1024;
 const isAttached = ({ type }: Entry) => type === "attachment";
 
-/** Reading only what is attached to messages is much quicker in a long transcript. */
+/** The lines something is attached in. Looking for them before they are text is much quicker in a long transcript. */
+export async function* attachedLines(chunks: AsyncIterable<Buffer>): AsyncGenerator<string> {
+  let rest: Buffer[] = [];
+  const found = function* (lines: Buffer) {
+    let at = lines.indexOf(ATTACHED);
+    while (at >= 0) {
+      const end = lines.indexOf(NEW_LINE, at);
+      const next = end < 0 ? lines.length : end;
+      yield lines.toString("utf8", lines.lastIndexOf(NEW_LINE, at) + 1, next);
+      at = lines.indexOf(ATTACHED, next);
+    }
+  };
+  for await (const chunk of chunks) {
+    const end = chunk.lastIndexOf(NEW_LINE) + 1;
+    if (!end) {
+      rest.push(chunk);
+      continue;
+    }
+    yield* found(Buffer.concat([...rest, chunk.subarray(0, end)]));
+    rest = [chunk.subarray(end)];
+  }
+  yield* found(Buffer.concat(rest));
+}
+
 async function readEntries(path: string, every: boolean): Promise<Entry[]> {
   const entries: Entry[] = [];
-  const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
+  const lines = every
+    ? createInterface({ input: createReadStream(path), crlfDelay: Infinity })
+    : attachedLines(createReadStream(path, { highWaterMark: READ_BYTES }));
   for await (const line of lines) {
-    if (!every && !line.includes(ATTACHED)) continue;
     try {
       const entry = JSON.parse(line) as Entry | null;
       if (typeof entry?.uuid === "string") entries.push(entry);

@@ -47,7 +47,7 @@ describe("session runs", () => {
     const elsewhere = { start: "C:\\studio", work: "C:\\studio\\web" };
     expect(runs.get("a")).toMatchObject({ workingIn: "C:\\studio\\web", elsewhere });
 
-    runs.restore("b", [], true, null, elsewhere);
+    runs.restore("b", [], true, null, null, elsewhere);
     expect(runs.get("b")!.elsewhere).toEqual(elsewhere);
 
     runs.handle(event("session.started", { sessionId: "a" }));

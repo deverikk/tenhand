@@ -33,7 +33,7 @@ const SIDECAR: &str = "tenhand-sidecar";
 const EVENT_CHANNEL: &str = "sidecar://event";
 const TRIAL_CHANNEL: &str = "sidecar://trial";
 // Must match PROTOCOL_VERSION in sidecar/src/protocol.ts.
-const PROTOCOL_VERSION: u64 = 41;
+const PROTOCOL_VERSION: u64 = 42;
 const MAX_RESTARTS: u32 = 5;
 // A run this long counts as healthy, so the restart backoff starts over.
 const STABLE_RUN: Duration = Duration::from_secs(60);
@@ -146,7 +146,16 @@ pub enum Command {
         messages: Vec<crate::queue::Waiting>,
     },
     #[serde(rename = "session.history", rename_all = "camelCase")]
-    SessionHistory { session_id: String, cwd: String },
+    SessionHistory {
+        session_id: String,
+        cwd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<String>,
+    },
     #[serde(rename = "session.rename", rename_all = "camelCase")]
     SessionRename { session_id: String, title: String },
     #[serde(rename = "session.delete", rename_all = "camelCase")]
@@ -833,11 +842,20 @@ pub fn open_session(
 pub fn load_history(
     session_id: String,
     cwd: String,
+    limit: Option<u32>,
+    before: Option<String>,
+    until: Option<String>,
     app: AppHandle,
     sidecar: State<'_, Sidecar>,
 ) -> Result<(), String> {
     let cwd = start_folder::for_session(&app, &session_id, cwd)?;
-    sidecar.send(&Command::SessionHistory { session_id, cwd })
+    sidecar.send(&Command::SessionHistory {
+        session_id,
+        cwd,
+        limit,
+        before,
+        until,
+    })
 }
 
 // Claude Code's transcript gets the name too, so its own session list matches.
@@ -1720,13 +1738,25 @@ mod tests {
 
     #[test]
     fn asks_for_a_history_in_the_shape_the_sidecar_parses() {
-        let history = Command::SessionHistory {
-            session_id: "s1".into(),
-            cwd: r"C:\work".into(),
+        let history = |limit, before| {
+            let command = Command::SessionHistory {
+                session_id: "s1".into(),
+                cwd: r"C:\work".into(),
+                limit,
+                before,
+                until: None,
+            };
+            serde_json::to_value(&command).unwrap()
         };
         assert_eq!(
-            serde_json::to_value(&history).unwrap(),
+            history(None, None),
             json!({ "type": "session.history", "sessionId": "s1", "cwd": r"C:\work" })
+        );
+        assert_eq!(
+            history(Some(300), Some("u9".into())),
+            json!({
+                "type": "session.history", "sessionId": "s1", "cwd": r"C:\work", "limit": 300, "before": "u9"
+            })
         );
     }
 

@@ -1,3 +1,4 @@
+import { promptOf, RESUME_PROMPT, startsTurn } from "../../../sidecar/src/turns.ts";
 import type { Outcome } from "./history";
 import { hookRun, lastStep, type HookRun } from "./hookRuns";
 import { recalled, type Memory } from "./memories";
@@ -9,7 +10,6 @@ import { readableSummary } from "./summary";
 import { patchHunks } from "./toolFacts";
 import { isSubagentTool, toolSummary } from "./tools";
 import type { EditPatch } from "./turnFiles";
-import { RESUME_PROMPT } from "./waits";
 
 export type TurnStatus = "running" | "done" | "failed" | "stopped";
 
@@ -309,28 +309,12 @@ export function applySaved(turn: Turn, entry: SessionMessage, cwd: string) {
   else if (entry.type === "user") applyToolResults(turn, entry as UserMessage);
 }
 
-// Claude Code also writes user messages it made itself: command output, interrupt markers, reports.
-const INJECTED = /^(<[a-z-]+>|\[Request interrupted)/;
-
 const timeOf = (entry: SessionMessage) => {
   const at = Date.parse((entry as HistoryMessage).timestamp ?? "");
   return Number.isNaN(at) ? null : at;
 };
 
 const attachmentsOf = (entry: SessionMessage) => (entry as HistoryMessage).attachments;
-
-function promptOf(entry: SessionMessage): string | null {
-  if (entry.type !== "user") return null;
-  const { origin } = entry as { origin?: { kind?: string } };
-  if (origin && origin.kind !== "human") return null;
-  const { content } = entry.message as UserMessage["message"];
-  if (typeof content !== "string" && content.some((block) => block.type === "tool_result")) return null;
-  const text = (
-    typeof content === "string" ? content : content.map((block) => (block.type === "text" ? block.text : "")).join("\n")
-  ).trim();
-  if (!text) return attachmentsOf(entry)?.length ? "" : null;
-  return INJECTED.test(text) ? null : text;
-}
 
 const isSynthetic = (entry: SessionMessage) =>
   entry.type === "assistant" && (entry.message as { model?: string } | null)?.model === "<synthetic>";
@@ -350,19 +334,18 @@ export function turnsFromHistory(
       if (latest) applyEvent(latest, entry);
       continue;
     }
-    const resumes = turns.length > 0 && promptOf(entry) === RESUME_PROMPT;
     // The error that stopped the turn before it was resumed is no longer news.
     const next = history[index + 1];
     if (isSynthetic(entry) && next && promptOf(next) === RESUME_PROMPT) continue;
-    const prompt = resumes ? null : promptOf(entry);
+    const prompt = promptOf(entry);
     const last = turns.at(-1);
-    if (prompt !== null && last && (entry as HistoryMessage).midTurn) {
+    if (startsTurn(entry, prompt, !!last)) {
+      // A reply is worth showing even when what it answers was left out.
+      turns.push(prompt === null ? newTurn("", [], null) : newTurn(prompt, attachmentsOf(entry), timeOf(entry)));
+    } else if (last && prompt !== null && prompt !== RESUME_PROMPT) {
       readMidTurn(last, prompt, attachmentsOf(entry), timeOf(entry));
       continue;
     }
-    if (prompt !== null) turns.push(newTurn(prompt, attachmentsOf(entry), timeOf(entry)));
-    // A reply is worth showing even when what it answers was left out.
-    if (!turns.length && entry.type === "assistant") turns.push(newTurn("", [], null));
     const turn = turns.at(-1);
     if (!turn) continue;
     turn.lastUuid = entry.uuid;

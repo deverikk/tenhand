@@ -18,6 +18,9 @@ describe("parseCommand", () => {
     const line = JSON.stringify({ type: "session.history", sessionId: "s1", cwd: "C:\\a" });
     assert.deepEqual(parseCommand(line), JSON.parse(line));
     assert.throws(() => parseCommand(JSON.stringify({ type: "session.history", sessionId: "s1" })), /cwd/);
+    const part = { type: "session.history", sessionId: "s1", cwd: "C:\\a", limit: 300, before: "u9", until: "u20" };
+    assert.deepEqual(parseCommand(JSON.stringify(part)), part);
+    assert.throws(() => parseCommand(JSON.stringify({ ...part, limit: 0 })), /limit/);
   });
 
   it("accepts a rename with a title and a delete", () => {

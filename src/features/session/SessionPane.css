@@ -184,7 +184,11 @@
   cursor: pointer;
 }
 
-.jump:hover {
+.jump.going-back {
+  cursor: default;
+}
+
+.jump:not(.going-back):hover {
   background: color-mix(in srgb, var(--primary) 86%, var(--surface));
 }
 

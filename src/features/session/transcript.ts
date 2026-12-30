@@ -1,40 +1,42 @@
-import { events, executeCommand } from "../../core";
-import type { LoadHistory, OpenedSession } from "./feature";
+import { askHistory, newestPart } from "./earlier";
+import type { OpenedSession } from "./feature";
+import type { HistoryPart, SavedSubagent } from "./protocol";
 import { runs } from "./runs";
-import { savedTurns, type SavedHistory } from "./subagents";
+import { outlinedTurns, savedTurns } from "./subagents";
 import { cutOffFailure } from "./waits";
 
-export function restoreTurns(sessionId: string, session: OpenedSession | null, history: SavedHistory) {
-  const turns = savedTurns(history, session?.cwd ?? "", session?.outcome ?? null, session?.resumeAt);
+export function restoreTurns(
+  sessionId: string,
+  session: OpenedSession | null,
+  history: HistoryPart & { subagents?: SavedSubagent[] },
+) {
+  const { messages, subagents, earlier } = history;
+  const cwd = session?.cwd ?? "";
+  const notices = earlier?.notices;
+  const newest = savedTurns({ messages, subagents, notices }, cwd, session?.outcome ?? null, session?.resumeAt);
+  const outlined = earlier?.outline ? outlinedTurns(earlier.outline, notices ?? [], cwd) : [];
+  const turns = [...outlined, ...newest];
   const cutOff = turns.length && !session?.worktreeGone ? session?.cutOff : null;
   const elsewhere = session?.startFolder ? { start: session.startFolder, work: session.cwd } : null;
-  runs.restore(sessionId, turns, history.messages.length > 0, cutOff ? cutOffFailure(cutOff) : null, elsewhere);
+  runs.restore(
+    sessionId,
+    turns,
+    messages.length > 0,
+    cutOff ? cutOffFailure(cutOff) : null,
+    earlier && outlined.length
+      ? { cursor: earlier.cursor, turns: outlined.length, cwd, notices: notices ?? [], state: "idle" }
+      : null,
+    elsewhere,
+  );
   return turns;
 }
 
-/** A session that goes on while it isn't on screen must already hold its history, or the session view would show only the new turn. */
+/**
+ * A session that goes on while it isn't on screen must already hold its history, or the session view would show only
+ * the new turn. What came long before is there in outline.
+ */
 export async function loadTranscript(sessionId: string, session: OpenedSession) {
   if (runs.get(sessionId)?.turns.length) return;
-  const history = await new Promise<SavedHistory>((resolve, reject) => {
-    const sub = events.on("sidecar.event", ({ payload: event }) => {
-      if (event.type === "session.history" && event.payload.sessionId === sessionId) {
-        sub.dispose();
-        resolve(event.payload);
-      } else if (
-        event.type === "error" &&
-        typeof event.payload.command === "object" &&
-        event.payload.command.type === "session.history" &&
-        "sessionId" in event.payload.command &&
-        event.payload.command.sessionId === sessionId
-      ) {
-        sub.dispose();
-        reject(new Error(event.payload.message || "Couldn't load this session's messages."));
-      }
-    });
-    executeCommand("session.loadHistory", { sessionId, cwd: session.cwd } satisfies LoadHistory).catch((error) => {
-      sub.dispose();
-      reject(error);
-    });
-  });
+  const history = await askHistory(newestPart(sessionId, session));
   if (!runs.get(sessionId)?.turns.length) restoreTurns(sessionId, session, history);
 }

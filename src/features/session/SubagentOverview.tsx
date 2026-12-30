@@ -4,11 +4,13 @@ import { executeCommand, workspace } from "../../core";
 import { exitOnClose } from "../../ui/motion";
 import { Spinner } from "../../ui/Spinner";
 import { createTicking } from "../../ui/ticking";
+import { loadBackTo } from "./earlier";
 import { runs } from "./runs";
 import { shownSubagents } from "./shownSubagent";
 import { canStop, requestsOf, StatusMark, stopSubagent, SubagentIcon } from "./SubagentCard";
 import {
   endedText,
+  isSubagent,
   overviewLine,
   overviewOf,
   overviewText,
@@ -76,6 +78,10 @@ function Panel(props: { sessionId: string; trigger: HTMLElement; onClose(refocus
     addEventListener("pointerdown", onOutside, true);
     addEventListener("resize", onLeave);
     (stops()[0] ?? panel).focus({ preventScroll: true });
+    // How long the earlier ones took, and which started some of their own, is only known once they are loaded.
+    const run = runs.get(props.sessionId);
+    const first = run?.turns.findIndex((turn) => turn.items.some(isSubagent)) ?? -1;
+    if (first >= 0) void loadBackTo(props.sessionId, first).catch(() => {});
   });
   onCleanup(() => {
     removeEventListener("pointerdown", onOutside, true);

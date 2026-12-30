@@ -6,31 +6,64 @@ import type { SavedSubagent } from "./protocol.ts";
 
 const HAS_SUBAGENT = new Set(["Agent", "Task"]);
 
-const startsSubagent = (message: SessionMessage) => {
-  const content = (message.message as { content?: unknown } | null)?.content;
-  return (
-    message.type === "assistant" &&
-    Array.isArray(content) &&
-    content.some((block: { type?: unknown; name?: unknown } | null) =>
-      block?.type === "tool_use" ? HAS_SUBAGENT.has(String(block.name)) : false,
-    )
-  );
-};
+/** The steps that started a subagent. */
+const startsIn = (messages: SessionMessage[]): string[] =>
+  messages.flatMap(({ type, message }) => {
+    const content = (message as { content?: unknown } | null)?.content;
+    if (type !== "assistant" || !Array.isArray(content)) return [];
+    return content.flatMap((block: { type?: unknown; id?: unknown; name?: unknown } | null) =>
+      block?.type === "tool_use" && HAS_SUBAGENT.has(String(block.name)) ? [String(block.id)] : [],
+    );
+  });
 
-/** What the subagents a session started did, each kept by Claude Code in a transcript of its own. */
+/** What the subagents started in these messages did, each kept by Claude Code in a transcript of its own. */
 export async function savedSubagents(sessionId: string, messages: SessionMessage[]): Promise<SavedSubagent[]> {
-  if (!messages.some(startsSubagent)) return [];
+  const started = new Set(startsIn(messages));
+  if (!started.size) return [];
   const [ids, transcript] = await Promise.all([listSubagents(sessionId), transcriptPath(sessionId)]);
   if (!transcript) return [];
   const folder = join(transcript.replace(/\.jsonl$/, ""), "subagents");
-  const read = await Promise.all(
-    ids.map(async (id) => {
-      const messages = await getSubagentMessages(sessionId, id).catch(() => []);
-      const about = await readFile(join(folder, `agent-${id}.meta.json`), "utf8").catch(() => "{}");
-      return describe(id, messages, about);
-    }),
+  const known = await Promise.all(
+    ids.map(async (id) => ({
+      id,
+      about: await readFile(join(folder, `agent-${id}.meta.json`), "utf8").catch(() => "{}"),
+    })),
   );
-  return read.filter((subagent) => subagent !== null);
+  const read = ({ id, about }: Known) =>
+    getSubagentMessages(sessionId, id)
+      .catch(() => [])
+      .then((messages) => describe(id, messages, about));
+  return readFamilies(started, known, read);
+}
+
+interface Known {
+  id: string;
+  about: string;
+}
+
+/** Reads the subagents these steps started, and those they started themselves, but not the ones of other steps. */
+export async function readFamilies(
+  started: Set<string>,
+  known: Known[],
+  read: (one: Known) => Promise<SavedSubagent | null>,
+): Promise<SavedSubagent[]> {
+  const found: SavedSubagent[] = [];
+  let left = known;
+  while (left.length) {
+    // An older one doesn't say which step started it before it is read.
+    const next = left.filter(({ about }) => {
+      const { toolUseId } = parse(about);
+      return typeof toolUseId !== "string" || started.has(toolUseId);
+    });
+    if (!next.length) break;
+    left = left.filter((one) => !next.includes(one));
+    for (const subagent of await Promise.all(next.map(read))) {
+      if (!subagent) continue;
+      found.push(subagent);
+      for (const id of startsIn(subagent.messages)) started.add(id);
+    }
+  }
+  return found.filter(({ toolId }) => started.has(toolId));
 }
 
 export function describe(taskId: string, messages: SessionMessage[], about: string): SavedSubagent | null {
